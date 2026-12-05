@@ -373,7 +373,9 @@ test('an AI review station sends the item where the outcome the agent picked goe
   await inReview.getByRole('button', { name: approved, exact: true }).click()
   const dialog = page.getByRole('dialog')
   const run = dialog.getByRole('listitem', { name: 'Run ai-review attempt 1' })
-  await expect(run).toContainText('succeeded')
+  // The engine moves the item before it ends the Run, and on Jira the move returns only after
+  // reading the issue back, so the card can stand in its new column for seconds first.
+  await expect(run).toContainText('succeeded', { timeout: 30_000 })
   await expect(run).toContainText(/AI Review\s*→\s*to\s*In Review/)
   await expect(dialog.getByRole('article', { name: 'Comment by Agent' })).toContainText(
     'The fake runner reviewed this and says succeeded.',
@@ -544,7 +546,8 @@ test('an item dragged to Ready to Split is split, approved, executed, and accept
   await review.getByRole('button', { name: title, exact: true }).click()
   const dialog = page.getByRole('dialog')
   const run = dialog.getByRole('listitem', { name: 'Run split attempt 1' })
-  await expect(run).toContainText('succeeded')
+  // Ended after the move, as above.
+  await expect(run).toContainText('succeeded', { timeout: 30_000 })
   // Where it was claimed from and where the engine moved it.
   await expect(run).toContainText(/Ready to Split\s*→\s*to\s*Split Review/)
   // The engine's comment on it says the same, so it is not shown again among the comments.
@@ -578,6 +581,7 @@ test('an item dragged to Ready to Split is split, approved, executed, and accept
   await inReview.getByRole('button', { name: title, exact: true }).click()
   await expect(dialog.getByRole('listitem', { name: 'Run execute attempt 1' })).toContainText(
     'succeeded',
+    { timeout: 30_000 },
   )
   await expect(dialog.getByRole('listitem', { name: 'Task Build' })).toContainText('Done')
   // Each move the agent made left its reason on the task (D67).
