@@ -178,6 +178,7 @@ describe('claude-cli runner', () => {
           type: 'http',
           url: 'http://127.0.0.1:8787/agent-mcp',
           headers: { Authorization: 'Bearer secret-token' },
+          timeout: 86400000,
         },
       },
     })
