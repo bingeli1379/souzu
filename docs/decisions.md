@@ -184,6 +184,7 @@
 - 預設關閉：長時間工具呼叫期間 CLI 可能沒有輸出，開著會誤殺。CLI 的實際行為在 plan.md 待驗證，M3 驗完再定預設值。
 - 順帶決定：`runTimeoutMinutes` 全域維持 60，預設規則 B（execute）覆寫成 `timeoutMinutes: 480`，因為一個 orchestrator 要跑完整張 item，作者實測通常要好幾個小時。`limits` 補上 `softGraceSeconds`（300）與 `hardGraceSeconds`（10）。
 - 重新檢視：M3 驗證完 CLI 輸出行為時。
+- 實測（2026-12-05，claude 2.1.332，照 runner 預設的 `--strict-mcp-config --setting-sources ''`）：前景跑 90 秒的 Bash 指令時，stream-json 每 30 秒吐一行 `tool_progress`（`tool_use_id` 帶 `-heartbeat-N`），stdout 最久安靜約 30 秒。CLI 自己擋前景的 `sleep`（叫 agent 改用背景），agent 把指令丟到背景時：先吐一個 `result`，然後到背景工作做完、被通知叫醒之前一行都沒有（這次 89 秒），醒來再跑一輪、吐第二個 `result`，process 這段期間不結束。runner 等 process `close` 才算結束，所以第二輪不會被吃掉；`permission_denials` 取的是最後一個 `result`。預設值還是 `null`，因為 `idleTimeoutMinutes` 還沒讀，定預設值留到實作那時：前景只要大於 1 分鐘就不會誤殺，背景工作的安靜長度看工作本身。codex 沒查。
 
 ## D35 agent 的 `allowedTools` 預設全擋，憑證只走 `env`
 - 決定：`allowedTools` 空陣列或省略，代表只有 runner 注入的 tasuki MCP tool 可用，其餘一律不准。`auth` 只宣告方式（`inherit-login` / `api-key` / `oauth-token`），憑證一律放 `env`，不開專用欄位。`auth` 省略時是 `inherit-login`，`codex-main` 範例補上同一個欄位。
@@ -1050,6 +1051,7 @@
   - `read_attachment` 依 mimeType 回：png、jpeg、gif、webp 回 image content，`text/*` 與 json、xml、yaml 回 text，其他回 base64 的 resource blob。附件上限 10MB，清單先列、要用才讀，大圖不會一開始就塞進對話。
 - 實測：engine 的整合測試一條：沒連進 body 的附件也列得出來，item 上的圖片回 image、task 上的文字檔回內容，別張 item 的附件讀不到。`pnpm test` 491 條、`pnpm check` 沒有錯誤。
 - 沒驗的：真的 claude 與 codex 收到 image content 與 resource blob 會怎麼處理（plan.md 待驗證）。
+- 實測（2026-12-05，claude 2.1.332，haiku，照 runner 預設的 `--strict-mcp-config --setting-sources ''`，假的 stdio MCP 回同樣的 content）：image content 模型直接看得到，一張 64×64 的純紅 PNG 答「Red」。PDF 的 resource blob 不會直接進對話：CLI 把它存成本機檔案，模型再用 `Read` 打開，答出 PDF 裡的字。所以讀 PDF 這類附件要 agent 能用 `Read`；這次白名單只放 MCP tool，`Read` 照 default 模式沒有問人就讀了，tasuki 的白名單模式下沒有另外試。codex 沒查。
 - 重新檢視：agent 讀大附件的 token 成本成為問題時（例如圖片先縮圖）；要讓 agent 寫附件時。
 
 
