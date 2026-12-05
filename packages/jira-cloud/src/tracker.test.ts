@@ -126,6 +126,73 @@ describe('jira-cloud reads on the way to a start', () => {
   })
 })
 
+describe('jira-cloud doctor on the board order (D159)', () => {
+  const doctorWith = (columns: { name: string; statuses: { id: string }[] }[]) => {
+    const jira = (async (method: string, path: string) => {
+      if (path === '/project/S') return { id: '100' }
+      if (path === '/project/S/statuses')
+        return [{ id: '10', statuses: ['1', '2', '3'].map((id) => ({ id, name: id })) }]
+      if (path.startsWith('/rest/agile/1.0/board?'))
+        return {
+          values: [
+            { id: 7, name: 'S board' },
+            { id: 8, name: 'Other' },
+          ],
+        }
+      if (path === '/rest/agile/1.0/board/7/configuration') return { columnConfig: { columns } }
+      if (path === '/rest/agile/1.0/board/8/configuration')
+        return { columnConfig: { columns: [...columns].reverse() } }
+      throw new Error(`unexpected ${method} ${path}`)
+    }) as JiraRequest
+    const tracker = createJiraTracker(
+      {
+        clock: { now: () => new Date(0) },
+        configDir: '',
+        dataDir: '',
+        // "gone" is keyed to a status the project lacks: listStatuses reports it, not the order.
+        statuses: createStatusMap({ item: { todo: '1', gone: '9', doing: '2', done: '3' } }),
+      },
+      parseOptions({
+        baseUrl: 'https://x.atlassian.net',
+        email: 'e',
+        apiToken: 't',
+        project: 'S',
+        issueTypes: { items: ['10'], task: '10' },
+        dependencyLinkType: '1',
+      }),
+      jira,
+      (() => Promise.reject(new Error('not used'))) as JiraFetch,
+    )
+    return tracker.doctor?.([])
+  }
+
+  it('warns when the first board shows the statuses out of their order, and a push fixes it', async () => {
+    expect(
+      await doctorWith([
+        { name: 'To Do', statuses: [{ id: '1' }] },
+        { name: 'Done', statuses: [{ id: '3' }] },
+        { name: 'Doing', statuses: [{ id: '2' }] },
+      ]),
+    ).toEqual([
+      {
+        level: 'warning',
+        message:
+          'board "S board" does not show the statuses in their order (todo › doing › done): its columns are To Do › Done › Doing',
+        pushFixes: true,
+      },
+    ])
+  })
+
+  it('says nothing when it does; the other boards are not the one tasuki reads', async () => {
+    expect(
+      await doctorWith([
+        { name: 'To Do', statuses: [{ id: '1' }] },
+        { name: 'Doing', statuses: [{ id: '2' }, { id: '3' }] },
+      ]),
+    ).toEqual([])
+  })
+})
+
 describe('jira-cloud people', () => {
   it('lists the people with their avatar, leaving apps out', async () => {
     const jira = (async (_method: string, path: string) => {

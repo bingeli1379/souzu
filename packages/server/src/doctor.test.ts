@@ -171,6 +171,7 @@ describe('trackerChecks', () => {
         where: 'tracker jira',
         message:
           '3 are not statuses in the tracker: refining, done, task to-do; no agent starts until the settings page maps them, or pushes the statuses to the tracker from the Workflow page (D135)',
+        pushFixes: true,
       },
     ])
   })
@@ -187,5 +188,27 @@ describe('trackerChecks', () => {
     expect(
       await trackerChecks(holding(['1']), 'jira', flowWith({ item: { 'to-do': '1' } })),
     ).toEqual([])
+  })
+
+  it('says where to push from on what a push fixes, only when the tracker pushes (D159)', async () => {
+    const out = { level: 'warning' as const, message: 'out of order', pushFixes: true }
+    const tracker = { ...holding(['1']), doctor: async () => [out] } as TrackerPort
+    const flow = flowWith({ item: { 'to-do': '1' } })
+    expect(await trackerChecks(tracker, 'jira', flow)).toEqual([
+      {
+        level: 'warning',
+        where: 'tracker jira',
+        message:
+          'out of order; pushing the statuses to the tracker from the Workflow page puts it right (D159)',
+        pushFixes: true,
+      },
+    ])
+    const cannotPush = {
+      listStatuses: async () => [{ key: '1', name: '1' }],
+      doctor: async () => [out],
+    } as unknown as TrackerPort
+    expect(await trackerChecks(cannotPush, 'jira', flow)).toEqual([
+      { level: 'warning', where: 'tracker jira', message: 'out of order' },
+    ])
   })
 })

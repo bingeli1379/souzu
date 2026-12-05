@@ -1921,3 +1921,16 @@
 - 代價：第一次換上這版時，repo 裡別人的 open issue 會一次全部進到 To Do。store 的 `source_link` 多兩欄，五個 store 各一條 migration。
 - 實測：`pnpm test` 969 條（1 條 skip）、`pnpm check` 0 error。store 契約的那條在 sqlite、Postgres、MySQL、SQL Server、MongoDB 都過。core 多的：同步抄指派人並跟著改、只留人選的字並在關完清掉、沒人選就只關、那邊關掉不留言；草稿只收成功的 Run 依時間排、沒有就空的、不是拉進來的卡沒有草稿；人選的字去頭尾空白、空白當沒留；卡片帶 engine 的 assignee 優先、沒設時是第一個、人員清單來自 source；看板篩人比對整串名單（不改時這條是紅的）。plugin 的假 API 多驗全部拉進來帶指派人、人員與頭像。`pnpm test:github` 16 條、`pnpm test:gitlab` 15 條打真的 repo 過。`pnpm e2e:github`、`pnpm e2e:gitlab` 各 4 條過：移到 Done 跳出 `Close #N`，草稿是 split 的 summary，換成自己的字送出後 issue 上只有那則；指派給自己與沒指派的兩張都進 To Do，篩自己只剩自己那張。`pnpm e2e` 37 條過。
 - 重新檢視：有團隊要在 tasuki 裡指派時；要一次設好收尾規則不想每次跳框時。
+
+## D159 看板順序跟站不同時提示，push 修得好的警告直接帶 Push 按鈕
+
+- 背景：plan 待釐清 14 的最後一塊。作者 2026-12-04 同意「`init` 與 `doctor` 發現對不上時提示，可以從 Workflow 頁一鍵推過去」。查下來沒對到的 status 已經會說可以 push（D136），看板少欄也會警告（D95），還沒做的是看板欄位順序的比對，以及「一鍵」：警告跟 Push 按鈕在 Workflow 頁上分在兩個地方。
+- 決定：
+  - `jira-cloud` 的 `doctor` 多比一項：第一個看板（D140，push 排的也是它）的欄位，照站的順序走。只比 project 有的 status（沒有的由 `listStatuses` 那條報），幾站共用一個 status 時算在第一站的位置，task status 放哪都可以。跟 push 用同一個 `inOrder`。讀的是已經共用的 `layout()`，啟動路上沒有多打請求。
+  - `DoctorFinding` 多一個選填的 `pushFixes`：tracker 說這條 push 修得好。去哪裡 push 是 engine 的畫面，tracker 不該知道，所以 `trackerChecks` 在 tracker 有 `pushStatuses` 時才在訊息後面補一句、保留旗標，沒有就拿掉。沒對到 status 那條也掛上旗標。
+  - Workflow 頁上掛著旗標的警告多一顆「Push the statuses to the tracker」，按了開跟下面那顆同一個預覽，並捲到預覽框，因為它在 Statuses 下面、從頁面最上面看不到。
+  - workflow 不允許的轉移、看板少欄不掛旗標：push 只替新建的 status 加轉移、只排既有的欄，這兩種 push 修不好，掛了會讓人按了還是一樣。
+- 理由：警告說「可以 push」，人還要自己往下找按鈕；放在警告上，看到就能按。旗標由 tracker 給，因為只有它知道哪條 push 修得好。
+- 代價：`DoctorFinding` 多一個欄位，第三方 tracker 不設就跟以前一樣。
+- 實測：`pnpm test` 975 條（1 條 skip）、`pnpm check` 0 error（1 條 warning 是 `repos.ts` 原本就有的）。`jira-cloud` 多兩條假 Jira 的測試：順序亂時警告並掛旗標、訊息不列 project 沒有的站；順序對時不講話，第二個看板反過來也不算。server 的 `trackerChecks` 多一條：能 push 時補字留旗標，不能時拿掉。沒有在真的 KAN 上跑：比對讀的欄位與欄名，D134 已經在真的 Jira 上用同一份 `layout()` 讀過。Workflow 頁的按鈕沒有 E2E，sqlite 不能 push，Jira 的 E2E 要把 KAN 的看板弄亂才看得到。
+- 重新檢視：push 也能補轉移或補欄位時（那兩種警告也掛旗標）；有第三方 tracker 實作 `pushStatuses` 時。

@@ -7,7 +7,7 @@ import {
   TASK_STATUS_DISPLAY,
   TASK_STATUSES,
 } from '@tasuki/core'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { ApiError, call, currentBoard, messageOf, sendJson, type Board } from '../api'
 import PromptInput from './PromptInput.vue'
 
@@ -81,6 +81,8 @@ interface FlowResponse {
 interface TrackerFinding {
   level: 'error' | 'warning'
   message: string
+  // Pushing the statuses to the tracker puts it right (D159).
+  pushFixes?: boolean
 }
 
 // What pushing the stations does to the tracker, or did (D135).
@@ -464,6 +466,7 @@ function addFromTracker(): void {
 // Shown before anything changes in the tracker; cleared once it is done or called off.
 const pushing = ref<StatusPush>()
 const pushBusy = ref(false)
+const pushPreview = useTemplateRef<{ $el?: HTMLElement }>('pushPreview')
 const pushBody = (preview: boolean) =>
   sendJson('POST', {
     stations: stations.value
@@ -488,6 +491,13 @@ async function previewPush(): Promise<void> {
   } finally {
     pushBusy.value = false
   }
+}
+
+// From a finding at the top, where the preview below the statuses is out of sight.
+async function previewPushHere(): Promise<void> {
+  await previewPush()
+  await nextTick()
+  pushPreview.value?.$el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 }
 
 // Every station's and task status's key goes into the draft, the ones matched by name too;
@@ -741,6 +751,20 @@ function dropOutcome(rule: RuleDraft, name: string): void {
             :color="f.level === 'error' ? 'error' : 'warning'"
             variant="subtle"
             :title="f.message"
+            :actions="
+              f.pushFixes && loaded?.canPush && !pushing
+                ? [
+                    {
+                      label: 'Push the statuses to the tracker',
+                      icon: 'i-lucide-upload',
+                      color: 'neutral',
+                      variant: 'outline',
+                      loading: pushBusy,
+                      onClick: previewPushHere,
+                    },
+                  ]
+                : []
+            "
           />
         </section>
         <section aria-label="Statuses" class="flex flex-col gap-3">
@@ -860,6 +884,7 @@ function dropOutcome(rule: RuleDraft, name: string): void {
           </div>
           <UAlert
             v-if="pushing"
+            ref="pushPreview"
             color="warning"
             variant="subtle"
             title="This changes the tracker's workflow, for everyone using it"

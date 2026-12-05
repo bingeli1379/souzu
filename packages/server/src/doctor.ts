@@ -54,6 +54,7 @@ export async function trackerChecks(
   flow: LiveFlow,
 ): Promise<Finding[]> {
   const where = `tracker ${trackerPlugin}`
+  const canPush = tracker.pushStatuses !== undefined
   // One finding for them all: a fresh flow on Jira lacks every status at once, and a line each
   // repeats the same advice a dozen times.
   const unmatched = await asked(where, async () => {
@@ -63,18 +64,30 @@ export async function trackerChecks(
       {
         level: 'warning' as const,
         message: `${statuses.length === 1 ? 'not a status' : `${statuses.length} are not statuses`} in the tracker: ${statuses.join(', ')}; no agent starts until the settings page maps ${statuses.length === 1 ? 'it' : 'them'}${
-          tracker.pushStatuses === undefined
-            ? ''
-            : ', or pushes the statuses to the tracker from the Workflow page (D135)'
+          canPush ? ', or pushes the statuses to the tracker from the Workflow page (D135)' : ''
         }`,
+        ...(canPush ? { pushFixes: true } : {}),
       },
     ]
   })
   if (tracker.doctor === undefined) return unmatched
   const transitions = ruleTransitions(flow.current().rules)
+  // The tracker says what a push would fix; where to push from is ours to say, and only when
+  // this tracker pushes at all (D159).
+  const told = (f: Finding): Finding => {
+    const { pushFixes, ...rest } = f
+    if (pushFixes !== true) return f
+    return canPush
+      ? {
+          ...rest,
+          message: `${rest.message}; pushing the statuses to the tracker from the Workflow page puts it right (D159)`,
+          pushFixes,
+        }
+      : rest
+  }
   return [
     ...unmatched,
-    ...(await asked(where, async () => (await tracker.doctor?.(transitions)) ?? [])),
+    ...(await asked(where, async () => (await tracker.doctor?.(transitions)) ?? [])).map(told),
   ]
 }
 

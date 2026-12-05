@@ -48,6 +48,13 @@ export function allowsMove(workflow: JiraWorkflow, from: string, to: string): bo
   )
 }
 
+// Whether a board's status ids, column by column, follow `order`. Ids it does not name, task
+// statuses among them, may sit anywhere.
+function inOrder(shown: readonly string[], order: readonly string[]): boolean {
+  const seen = shown.filter((id) => order.includes(id))
+  return seen.every((id, i) => i === 0 || order.indexOf(seen[i - 1] ?? '') < order.indexOf(id))
+}
+
 const FIELDS = [
   'summary',
   'description',
@@ -375,11 +382,7 @@ export function createJiraTracker(
           `/rest/agile/1.0/board/${board.id}/configuration`,
         )
       ).columnConfig.columns.flatMap((c) => c.statuses.map((st) => st.id))
-    const inOrder = (ids: string[]) => {
-      const seen = ids.filter((id) => order.includes(id))
-      return seen.every((id, i) => i === 0 || order.indexOf(seen[i - 1] ?? '') < order.indexOf(id))
-    }
-    if (inOrder(await shown())) return true
+    if (inOrder(await shown(), order)) return true
     try {
       type Column = {
         id: number
@@ -413,7 +416,7 @@ export function createJiraTracker(
     } catch {
       return false
     }
-    return inOrder(await shown())
+    return inOrder(await shown(), order)
   }
 
   // The project's statuses by issue type and every board's columns. listStatuses for each kind
@@ -1027,6 +1030,25 @@ export function createJiraTracker(
               })
           }
       }
+      // The board push orders is the first, the one tasuki reads (D140). mapped() lists the
+      // stations in their order; two sharing a status count once, where the first sits.
+      const first = boards[0]
+      const stations = ctx.statuses
+        .mapped('item')
+        .filter((s) => inProject.has(ctx.statuses.toTracker('item', s)))
+      const order = [...new Set(stations.map((s) => ctx.statuses.toTracker('item', s)))]
+      if (
+        first !== undefined &&
+        !inOrder(
+          first.columns.flatMap((c) => c.statuses.map((s) => s.id)),
+          order,
+        )
+      )
+        findings.push({
+          level: 'warning',
+          message: `board "${first.name}" does not show the statuses in their order (${stations.join(' › ')}): its columns are ${first.columns.map((c) => c.name).join(' › ')}`,
+          pushFixes: true,
+        })
       return findings
     },
 
