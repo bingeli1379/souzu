@@ -1762,7 +1762,7 @@
 - 理由：提示叫使用者按 push，push 卻只做一半，使用者照做完還是卡住，也不知道還差什麼。這是 D148 那面牆的最後一塊。
 - 用中文介面建的 project：Jira 給預設的四個 status 取了翻譯過的名字（KAN 是待辦事項、進行中、審核中、完成），`/project/{key}/statuses` 回的是這些名字，另外帶 `untranslatedName`（To Do、In Progress、In Review、Done）。push 讀的 `/workflows` 回的是沒翻譯的原名，所以 To Do 站照名字就對上待辦事項，不會再建一個英文的 To Do（2026-12-04 對 KAN 查過兩支 API）。設定頁的下拉照樣顯示翻譯過的名字。
 - 代價：team-managed project 裡 task 的 issue type 用的不是同一個 workflow 時，新建的 status 只加進 item 那個 workflow，task 那邊還是要手動選。KAN 與 MID 都是所有 issue type 共用一個 workflow（D59）。
-- 實測：`pnpm test` 899 條、`pnpm check` 0 error。core 的 push 測試加上 task 的分類；jira-cloud 多兩條假 Jira 的測試：真的 push 時，照名字對上的站與 task 都拿到 key、站與 task 同名的 In Review 只建一次、task 才有的 Manual 也建；預覽不動 Jira，只回報要加的名字與已經對得上的 key。還沒在真的 KAN 上按過，要等作者那台裝了新版再按一次確認。
+- 實測：`pnpm test` 899 條、`pnpm check` 0 error。core 的 push 測試加上 task 的分類；jira-cloud 多兩條假 Jira 的測試：真的 push 時，照名字對上的站與 task 都拿到 key、站與 task 同名的 In Review 只建一次、task 才有的 Manual 也建；預覽不動 Jira，只回報要加的名字與已經對得上的 key。還沒在真的 KAN 上按過，要等作者那台裝了新版再按一次確認。2026-12-06 在真的 KAN 上按過：全新的 instance 接 KAN、預設流程，預覽是「Every status is in the tracker already」，沒有要建任何 status（中文名的四個照英文原名對上，D156 擔心的多開四個沒有發生）；按下去九站的 key 全部填好，存檔後 flow check 沒有警告，看板照站的順序排好。
 - 重新檢視：有 team-managed project 的 task 用另一個 workflow 時。
 
 ## D150 Done 欄可以清空，清掉的卡記在 store
@@ -1823,7 +1823,7 @@
 - 代價：有 sprint 在跑時，每個存活的 Run 每輪多一支 Jira 請求。有勾 Paragraph 欄位時，tracker 第一次讀卡多一支 `GET /field`。TrackerPort 多一個選用方法，`NotFound` 多一個欄位，`WorkUnit` 多兩個選填欄位。
 - 實測：`pnpm check` 0 error（`repos.ts` 原本就有的 warning）；`pnpm test` 922 條過、1 條 skip。core 多 5 條（卡不見與不是我們的 hard、task 或它的 item 不見 hard、出範圍 soft 與沒有 `inScope` 照舊、task 問它的 item 而 hold 排在 moved 前面、被取消的 Run 在卡不見時照樣收尾）；jira-cloud 用假的 Jira 多 5 條（sprint 裡外、沒有 sprint 在跑時不問 issue、404 與不是我們的分開、沒對到的 status 帶名字、Paragraph 欄位照名字讀而且欄位清單只讀一次）；engine 多 2 條（卡被刪時當輪 SIGTERM、Run 是 `cancelled`/`hard`/`moved`；清理時兩張都不見整輪不刪、foreign 留著而旁邊真的不見的照刪）。
 - 真的 Jira 上實測（2026-12-05，KAN，team-managed、simple board）：暫時開 sprint 功能，一張卡放進進行中的 sprint、一張留在 backlog，agile issue API 回的 `sprint` 分別是 `{ id: 1, state: "active", … }` 與 `null`，`inScope` 分別是 true 與 false；把 sprint 關掉、沒有下一個時兩張都是 true。不存在的 key 是 `NotFound`、`foreign` false，別的 project 的卡是 `foreign` true。sub-task 停在 task 沒對照的 Blocked（10011）時，`get` 帶 `status: "10011"`、`statusName: "Blocked"`。team-managed 加的 Paragraph 欄位在 `/field` 是 `schema.custom: customfieldtypes:textarea`、帶 project scope，Tracker 頁的選項列得出它；內容是 ADF，`get` 讀成 `sections: [{ name, body }]`，粗體與清單轉成 markdown，空的那張不列。`pnpm test:jira` 77 條過，doctor 那條紅，見下一點。
-- 驗證的副作用：在 team-managed 的 simple board 用 agile API 開關 `jsw.agility.backlog` 與 `jsw.agility.sprints` 之後，KAN board 的欄只剩「To Do」（10003），其他 13 個 status 沒有欄，doctor 那條契約測試因此變紅。public API 改不了 team-managed board 的欄，要在 Jira 的看板設定補回去。重新檢視的條件：下次要在真的 Jira 驗 sprint，開一個用完即丟的 project，不要動 KAN。
+- 驗證的副作用：在 team-managed 的 simple board 用 agile API 開關 `jsw.agility.backlog` 與 `jsw.agility.sprints` 之後，KAN board 的欄只剩「To Do」（10003），其他 13 個 status 沒有欄，doctor 那條契約測試因此變紅。public API 改不了 team-managed board 的欄，要在 Jira 的看板設定補回去。2026-12-06 用 push 排欄位的同一支內部 API（`PUT /rest/greenhopper/1.0/rapidviewconfig/columns`，帶沒有 `id` 的欄就是新開一欄）把 14 個 status 各開一欄補回去，回 400 但有存進去，`test:jira` 80 條全過。重新檢視的條件：下次要在真的 Jira 驗 sprint，開一個用完即丟的 project，不要動 KAN。
 - 重新檢視：Paragraph 欄位要能在 tasuki 編輯時；task 也要有 `unmapped` 時；清理真的誤刪過東西時。
 
 ## D154 GitHub、GitLab Issues 是 issue 來源，不是 tracker：卡片放在本地，issue 只進出兩次
@@ -1936,4 +1936,6 @@
 - 理由：警告說「可以 push」，人還要自己往下找按鈕；放在警告上，看到就能按。旗標由 tracker 給，因為只有它知道哪條 push 修得好。
 - 代價：`DoctorFinding` 多一個欄位，第三方 tracker 不設就跟以前一樣。
 - 實測：`pnpm test` 975 條（1 條 skip）、`pnpm check` 0 error（1 條 warning 是 `repos.ts` 原本就有的）。`jira-cloud` 多兩條假 Jira 的測試：順序亂時警告並掛旗標、訊息不列 project 沒有的站；順序對時不講話，第二個看板反過來也不算。server 的 `trackerChecks` 多一條：能 push 時補字留旗標，不能時拿掉。沒有在真的 KAN 上跑：比對讀的欄位與欄名，D134 已經在真的 Jira 上用同一份 `layout()` 讀過。Workflow 頁的按鈕沒有 E2E，sqlite 不能 push，Jira 的 E2E 要把 KAN 的看板弄亂才看得到。
+- 真的 Jira 上實測（2026-12-06，KAN）：流程對好之後把「完成」那欄挪到「進行中」前面，flow check 報出這條順序警告、帶 `pushFixes`；Workflow 頁的警告上有 Push 按鈕，按了開預覽，按「Order the board」之後看板排回站的順序，警告歸零。一開始什麼都沒對到時，沒對到 status 那條警告上也有同一顆按鈕。
+- 測試上的影響：`test:jira` 的 doctor 那條拿 `.env` 的 `JIRA_TEST_ITEM_STATUSES` 當站，所以 KAN 的看板要照那份的順序排，用別的流程 push 過 KAN（例如預設的九站）之後這條會紅，照 `.env` 的順序重排就好。
 - 重新檢視：push 也能補轉移或補欄位時（那兩種警告也掛旗標）；有第三方 tracker 實作 `pushStatuses` 時。
