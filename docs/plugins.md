@@ -82,7 +82,7 @@ tracker 在 Tracker 頁、其他角色在 config 用 npm 套件名指定 plugin�
 這些文件裡完全沒有，也沒有被確認過，實作前要先問作者。
 
 1. （已定，D96）plugin 的 options 由 plugin 在工廠裡自己驗，不對就丟錯，走「載入失敗」。給編輯器補全的 JSON Schema 跟 config 的一起決定（plan.md 待釐清 13）。
-2. （已定，D95）`doctor` 怎麼把檢查委派給 plugin：`TrackerPort` 與 `RunnerPort` 各有選用的 `doctor`，回傳 `{ level, message, fix? }[]`，`fix` 是讓人自己複製去跑的指令，例如 CLI 的安裝指令（D108）。tracker 拿到規則會走的轉移（邏輯名），自己判斷 workflow 允不允許；runner 自己檢查 CLI 與 `requires`。前綴（哪個 plugin、哪個 agent）由 engine 加。沒實作就是沒東西要檢查。心跳也是 tracker 的選用方法（`readHeartbeats`、`writeHeartbeat`），sqlite 不實作；每顆心跳帶它接誰的 item，判斷撞不撞在 core（D133）。
+2. （已定，D95）`doctor` 怎麼把檢查委派給 plugin：`TrackerPort` 與 `RunnerPort` 各有選用的 `doctor`，回傳 `{ level, message, fix?, pushFixes? }[]`，`fix` 是讓人自己複製去跑的指令，例如 CLI 的安裝指令（D108）；`pushFixes` 是 tracker 說這條 push 修得好，engine 在 tracker 有 `pushStatuses` 時補上去哪裡 push，Workflow 頁在那條上放 Push 按鈕，沒有 `pushStatuses` 就拿掉（D159）。tracker 拿到規則會走的轉移（邏輯名），自己判斷 workflow 允不允許；runner 自己檢查 CLI 與 `requires`。前綴（哪個 plugin、哪個 agent）由 engine 加。沒實作就是沒東西要檢查。心跳也是 tracker 的選用方法（`readHeartbeats`、`writeHeartbeat`），sqlite 不實作；每顆心跳帶它接誰的 item，判斷撞不撞在 core（D133）。
 3. （已定，D96）`apiVersion` 要求完全相等。
 4. （已定，D96）第三方套件取 `tasuki-plugin-<名字>` 或 `@<scope>/tasuki-plugin-<名字>`，`@tasuki/` 留給內建的。
 5. （已定，D89）`auth` 的內建實作是 `@tasuki/auth-builtin` 與 `@tasuki/auth-http` 兩個套件；不登入是省略 `auth`，不是一個套件。builtin 讀寫 store 裡的帳號與密碼 hash，所以 `auth` 工廠拿到的 `ctx` 多一個 `store`（`AuthContext`）。

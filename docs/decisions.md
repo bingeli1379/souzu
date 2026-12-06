@@ -184,6 +184,7 @@
 - 預設關閉：長時間工具呼叫期間 CLI 可能沒有輸出，開著會誤殺。CLI 的實際行為在 plan.md 待驗證，M3 驗完再定預設值。
 - 順帶決定：`runTimeoutMinutes` 全域維持 60，預設規則 B（execute）覆寫成 `timeoutMinutes: 480`，因為一個 orchestrator 要跑完整張 item，作者實測通常要好幾個小時。`limits` 補上 `softGraceSeconds`（300）與 `hardGraceSeconds`（10）。
 - 重新檢視：M3 驗證完 CLI 輸出行為時。
+- 實測（2026-12-05，claude 2.1.332，照 runner 預設的 `--strict-mcp-config --setting-sources ''`）：前景跑 90 秒的 Bash 指令時，stream-json 每 30 秒吐一行 `tool_progress`（`tool_use_id` 帶 `-heartbeat-N`），stdout 最久安靜約 30 秒。CLI 自己擋前景的 `sleep`（叫 agent 改用背景），agent 把指令丟到背景時：先吐一個 `result`，然後到背景工作做完、被通知叫醒之前一行都沒有（這次 89 秒），醒來再跑一輪、吐第二個 `result`，process 這段期間不結束。runner 等 process `close` 才算結束，所以第二輪不會被吃掉；`permission_denials` 取的是最後一個 `result`。預設值還是 `null`，因為 `idleTimeoutMinutes` 還沒讀，定預設值留到實作那時：前景只要大於 1 分鐘就不會誤殺，背景工作的安靜長度看工作本身。codex 沒查。
 
 ## D35 agent 的 `allowedTools` 預設全擋，憑證只走 `env`
 - 決定：`allowedTools` 空陣列或省略，代表只有 runner 注入的 tasuki MCP tool 可用，其餘一律不准。`auth` 只宣告方式（`inherit-login` / `api-key` / `oauth-token`），憑證一律放 `env`，不開專用欄位。`auth` 省略時是 `inherit-login`，`codex-main` 範例補上同一個欄位。
@@ -1050,6 +1051,7 @@
   - `read_attachment` 依 mimeType 回：png、jpeg、gif、webp 回 image content，`text/*` 與 json、xml、yaml 回 text，其他回 base64 的 resource blob。附件上限 10MB，清單先列、要用才讀，大圖不會一開始就塞進對話。
 - 實測：engine 的整合測試一條：沒連進 body 的附件也列得出來，item 上的圖片回 image、task 上的文字檔回內容，別張 item 的附件讀不到。`pnpm test` 491 條、`pnpm check` 沒有錯誤。
 - 沒驗的：真的 claude 與 codex 收到 image content 與 resource blob 會怎麼處理（plan.md 待驗證）。
+- 實測（2026-12-05，claude 2.1.332，haiku，照 runner 預設的 `--strict-mcp-config --setting-sources ''`，假的 stdio MCP 回同樣的 content）：image content 模型直接看得到，一張 64×64 的純紅 PNG 答「Red」。PDF 的 resource blob 不會直接進對話：CLI 把它存成本機檔案，模型再用 `Read` 打開，答出 PDF 裡的字。所以讀 PDF 這類附件要 agent 能用 `Read`；這次白名單只放 MCP tool，`Read` 照 default 模式沒有問人就讀了，tasuki 的白名單模式下沒有另外試。codex 沒查。
 - 重新檢視：agent 讀大附件的 token 成本成為問題時（例如圖片先縮圖）；要讓 agent 寫附件時。
 
 
@@ -1186,6 +1188,7 @@
   - codex 沒有 `--permission-prompt-tool` 的對應，白名單外照舊拒絕，也不數被擋。
   - fake runner 多 `[fake:ask]`：先問一次 `git push`，准了照常，拒了就提問、回報 `needs_input`，並像 CLI 一樣回報那次被擋。
 - 實測（W8，claude 2.1.323，haiku，sqlite，2026-11-24）：agent 的白名單只有 `Read`，item 叫它先跑 `git --version`。第一次沒設 `MCP_TOOL_TIMEOUT`：看板上出現請求，60 秒後 CLI 回逾時，重問一次又逾時，agent 照契約提問、回報 `needs_input`，item 到 `needs-answers`。加上 24 小時之後重跑：請求在看板上掛了 122 秒才按 Always allow，agent 照樣接著跑完，task 內文寫進 `git version 2.56.0`，item 到 `split-review`，agent 的 `allowedTools` 變成 `Read`、`Bash(git --version)`，Agents 設定存成第 2 版。`pnpm test` 548 條、`pnpm check` 沒有錯誤；多的是看板等人到按下去 agent 接著跑、Deny 的訊息與 Run 結束時回 deny、CLI 不等了就從看板拿掉、runner 停掉的 agent 進 `needs_input` 並列出被擋的、只有 admin 能 Always allow、使用者 MCP 答一筆、Always allow 寫回清單只寫一次、claude 數到 3 次就停（工具自己失敗的不算）、讀 `permission_denials`、Always allow 的寫法、store 契約多 `recordDenials`。E2E 多一條：兩張 `[fake:ask]` 的卡都亮「Waiting for you」，一張按 Approve 後到 Split Review，一張按 Deny 後 Run 是 `needs_input`、詳情列出被擋的 `git push`。
+- 實測（2026-12-05，claude 2.1.332，haiku，假的 stdio MCP 當 `--permission-prompt-tool`）：收到 `{ tool_name, input, tool_use_id }`；回 `{ behavior: "allow", updatedInput }` 就照做，回 `{ behavior: "deny", message }` 時 `message` 成為工具的錯誤原文，那次也進 `permission_denials`。只設 `MCP_TOOL_TIMEOUT` 24 小時，沒人回的請求在剛好 1800 秒被 CLI 斷掉（「sent no response or progress for 1800s; aborting」，訊息叫人設 server 自己的 `timeout`），模型接著重問一次，人會看到同一個請求出現兩次。runner 改成在 `--mcp-config` 裡 tasuki 那個 server 也帶 `timeout`（24 小時，`MCP_TOOL_TIMEOUT` 留著）；同樣的設定等了 34 分鐘沒有被斷、只問一次。實驗用的是 stdio，tasuki 走的 http 沒有另外等過半小時。
 - 重新檢視：classifier 擋的會不會進 `permission_denials`、文字長怎樣驗完時；3 次不對時；24 小時不夠時。
 
 ## D108 agent 的認證三種都留，CLI 沒裝時給指令不代裝
@@ -1759,7 +1762,7 @@
 - 理由：提示叫使用者按 push，push 卻只做一半，使用者照做完還是卡住，也不知道還差什麼。這是 D148 那面牆的最後一塊。
 - 用中文介面建的 project：Jira 給預設的四個 status 取了翻譯過的名字（KAN 是待辦事項、進行中、審核中、完成），`/project/{key}/statuses` 回的是這些名字，另外帶 `untranslatedName`（To Do、In Progress、In Review、Done）。push 讀的 `/workflows` 回的是沒翻譯的原名，所以 To Do 站照名字就對上待辦事項，不會再建一個英文的 To Do（2026-12-04 對 KAN 查過兩支 API）。設定頁的下拉照樣顯示翻譯過的名字。
 - 代價：team-managed project 裡 task 的 issue type 用的不是同一個 workflow 時，新建的 status 只加進 item 那個 workflow，task 那邊還是要手動選。KAN 與 MID 都是所有 issue type 共用一個 workflow（D59）。
-- 實測：`pnpm test` 899 條、`pnpm check` 0 error。core 的 push 測試加上 task 的分類；jira-cloud 多兩條假 Jira 的測試：真的 push 時，照名字對上的站與 task 都拿到 key、站與 task 同名的 In Review 只建一次、task 才有的 Manual 也建；預覽不動 Jira，只回報要加的名字與已經對得上的 key。還沒在真的 KAN 上按過，要等作者那台裝了新版再按一次確認。
+- 實測：`pnpm test` 899 條、`pnpm check` 0 error。core 的 push 測試加上 task 的分類；jira-cloud 多兩條假 Jira 的測試：真的 push 時，照名字對上的站與 task 都拿到 key、站與 task 同名的 In Review 只建一次、task 才有的 Manual 也建；預覽不動 Jira，只回報要加的名字與已經對得上的 key。還沒在真的 KAN 上按過，要等作者那台裝了新版再按一次確認。2026-12-06 在真的 KAN 上按過：全新的 instance 接 KAN、預設流程，預覽是「Every status is in the tracker already」，沒有要建任何 status（中文名的四個照英文原名對上，D156 擔心的多開四個沒有發生）；按下去九站的 key 全部填好，存檔後 flow check 沒有警告，看板照站的順序排好。
 - 重新檢視：有 team-managed project 的 task 用另一個 workflow 時。
 
 ## D150 Done 欄可以清空，清掉的卡記在 store
@@ -1820,7 +1823,7 @@
 - 代價：有 sprint 在跑時，每個存活的 Run 每輪多一支 Jira 請求。有勾 Paragraph 欄位時，tracker 第一次讀卡多一支 `GET /field`。TrackerPort 多一個選用方法，`NotFound` 多一個欄位，`WorkUnit` 多兩個選填欄位。
 - 實測：`pnpm check` 0 error（`repos.ts` 原本就有的 warning）；`pnpm test` 922 條過、1 條 skip。core 多 5 條（卡不見與不是我們的 hard、task 或它的 item 不見 hard、出範圍 soft 與沒有 `inScope` 照舊、task 問它的 item 而 hold 排在 moved 前面、被取消的 Run 在卡不見時照樣收尾）；jira-cloud 用假的 Jira 多 5 條（sprint 裡外、沒有 sprint 在跑時不問 issue、404 與不是我們的分開、沒對到的 status 帶名字、Paragraph 欄位照名字讀而且欄位清單只讀一次）；engine 多 2 條（卡被刪時當輪 SIGTERM、Run 是 `cancelled`/`hard`/`moved`；清理時兩張都不見整輪不刪、foreign 留著而旁邊真的不見的照刪）。
 - 真的 Jira 上實測（2026-12-05，KAN，team-managed、simple board）：暫時開 sprint 功能，一張卡放進進行中的 sprint、一張留在 backlog，agile issue API 回的 `sprint` 分別是 `{ id: 1, state: "active", … }` 與 `null`，`inScope` 分別是 true 與 false；把 sprint 關掉、沒有下一個時兩張都是 true。不存在的 key 是 `NotFound`、`foreign` false，別的 project 的卡是 `foreign` true。sub-task 停在 task 沒對照的 Blocked（10011）時，`get` 帶 `status: "10011"`、`statusName: "Blocked"`。team-managed 加的 Paragraph 欄位在 `/field` 是 `schema.custom: customfieldtypes:textarea`、帶 project scope，Tracker 頁的選項列得出它；內容是 ADF，`get` 讀成 `sections: [{ name, body }]`，粗體與清單轉成 markdown，空的那張不列。`pnpm test:jira` 77 條過，doctor 那條紅，見下一點。
-- 驗證的副作用：在 team-managed 的 simple board 用 agile API 開關 `jsw.agility.backlog` 與 `jsw.agility.sprints` 之後，KAN board 的欄只剩「To Do」（10003），其他 13 個 status 沒有欄，doctor 那條契約測試因此變紅。public API 改不了 team-managed board 的欄，要在 Jira 的看板設定補回去。重新檢視的條件：下次要在真的 Jira 驗 sprint，開一個用完即丟的 project，不要動 KAN。
+- 驗證的副作用：在 team-managed 的 simple board 用 agile API 開關 `jsw.agility.backlog` 與 `jsw.agility.sprints` 之後，KAN board 的欄只剩「To Do」（10003），其他 13 個 status 沒有欄，doctor 那條契約測試因此變紅。public API 改不了 team-managed board 的欄，要在 Jira 的看板設定補回去。2026-12-06 用 push 排欄位的同一支內部 API（`PUT /rest/greenhopper/1.0/rapidviewconfig/columns`，帶沒有 `id` 的欄就是新開一欄）把 14 個 status 各開一欄補回去，回 400 但有存進去，`test:jira` 80 條全過。重新檢視的條件：下次要在真的 Jira 驗 sprint，開一個用完即丟的 project，不要動 KAN。
 - 重新檢視：Paragraph 欄位要能在 tasuki 編輯時；task 也要有 `unmapped` 時；清理真的誤刪過東西時。
 
 ## D154 GitHub、GitLab Issues 是 issue 來源，不是 tracker：卡片放在本地，issue 只進出兩次
@@ -1921,3 +1924,18 @@
 - 代價：第一次換上這版時，repo 裡別人的 open issue 會一次全部進到 To Do。store 的 `source_link` 多兩欄，五個 store 各一條 migration。
 - 實測：`pnpm test` 969 條（1 條 skip）、`pnpm check` 0 error。store 契約的那條在 sqlite、Postgres、MySQL、SQL Server、MongoDB 都過。core 多的：同步抄指派人並跟著改、只留人選的字並在關完清掉、沒人選就只關、那邊關掉不留言；草稿只收成功的 Run 依時間排、沒有就空的、不是拉進來的卡沒有草稿；人選的字去頭尾空白、空白當沒留；卡片帶 engine 的 assignee 優先、沒設時是第一個、人員清單來自 source；看板篩人比對整串名單（不改時這條是紅的）。plugin 的假 API 多驗全部拉進來帶指派人、人員與頭像。`pnpm test:github` 16 條、`pnpm test:gitlab` 15 條打真的 repo 過。`pnpm e2e:github`、`pnpm e2e:gitlab` 各 4 條過：移到 Done 跳出 `Close #N`，草稿是 split 的 summary，換成自己的字送出後 issue 上只有那則；指派給自己與沒指派的兩張都進 To Do，篩自己只剩自己那張。`pnpm e2e` 37 條過。
 - 重新檢視：有團隊要在 tasuki 裡指派時；要一次設好收尾規則不想每次跳框時。
+
+## D159 看板順序跟站不同時提示，push 修得好的警告直接帶 Push 按鈕
+
+- 背景：plan 待釐清 14 的最後一塊。作者 2026-12-04 同意「`init` 與 `doctor` 發現對不上時提示，可以從 Workflow 頁一鍵推過去」。查下來沒對到的 status 已經會說可以 push（D136），看板少欄也會警告（D95），還沒做的是看板欄位順序的比對，以及「一鍵」：警告跟 Push 按鈕在 Workflow 頁上分在兩個地方。
+- 決定：
+  - `jira-cloud` 的 `doctor` 多比一項：第一個看板（D140，push 排的也是它）的欄位，照站的順序走。只比 project 有的 status（沒有的由 `listStatuses` 那條報），幾站共用一個 status 時算在第一站的位置，task status 放哪都可以。跟 push 用同一個 `inOrder`。讀的是已經共用的 `layout()`，啟動路上沒有多打請求。
+  - `DoctorFinding` 多一個選填的 `pushFixes`：tracker 說這條 push 修得好。去哪裡 push 是 engine 的畫面，tracker 不該知道，所以 `trackerChecks` 在 tracker 有 `pushStatuses` 時才在訊息後面補一句、保留旗標，沒有就拿掉。沒對到 status 那條也掛上旗標。
+  - Workflow 頁上掛著旗標的警告多一顆「Push the statuses to the tracker」，按了開跟下面那顆同一個預覽，並捲到預覽框，因為它在 Statuses 下面、從頁面最上面看不到。
+  - workflow 不允許的轉移、看板少欄不掛旗標：push 只替新建的 status 加轉移、只排既有的欄，這兩種 push 修不好，掛了會讓人按了還是一樣。
+- 理由：警告說「可以 push」，人還要自己往下找按鈕；放在警告上，看到就能按。旗標由 tracker 給，因為只有它知道哪條 push 修得好。
+- 代價：`DoctorFinding` 多一個欄位，第三方 tracker 不設就跟以前一樣。
+- 實測：`pnpm test` 975 條（1 條 skip）、`pnpm check` 0 error（1 條 warning 是 `repos.ts` 原本就有的）。`jira-cloud` 多兩條假 Jira 的測試：順序亂時警告並掛旗標、訊息不列 project 沒有的站；順序對時不講話，第二個看板反過來也不算。server 的 `trackerChecks` 多一條：能 push 時補字留旗標，不能時拿掉。沒有在真的 KAN 上跑：比對讀的欄位與欄名，D134 已經在真的 Jira 上用同一份 `layout()` 讀過。Workflow 頁的按鈕沒有 E2E，sqlite 不能 push，Jira 的 E2E 要把 KAN 的看板弄亂才看得到。
+- 真的 Jira 上實測（2026-12-06，KAN）：流程對好之後把「完成」那欄挪到「進行中」前面，flow check 報出這條順序警告、帶 `pushFixes`；Workflow 頁的警告上有 Push 按鈕，按了開預覽，按「Order the board」之後看板排回站的順序，警告歸零。一開始什麼都沒對到時，沒對到 status 那條警告上也有同一顆按鈕。
+- 測試上的影響：`test:jira` 的 doctor 那條拿 `.env` 的 `JIRA_TEST_ITEM_STATUSES` 當站，所以 KAN 的看板要照那份的順序排，用別的流程 push 過 KAN（例如預設的九站）之後這條會紅，照 `.env` 的順序重排就好。
+- 重新檢視：push 也能補轉移或補欄位時（那兩種警告也掛旗標）；有第三方 tracker 實作 `pushStatuses` 時。

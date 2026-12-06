@@ -192,6 +192,9 @@ function claudeArgs(
         type: 'http',
         url: spec.mcp.url,
         headers: { Authorization: `Bearer ${spec.mcp.token}` },
+        // MCP_TOOL_TIMEOUT alone still ends a call that is silent for 1800 seconds; the
+        // server's own timeout lifts that, so a person can take longer to answer (D107).
+        timeout: Number(TOOL_TIMEOUT_MS),
       },
     },
   }
@@ -374,7 +377,9 @@ const loading = (options: ClaudeOptions): string[] => [
 
 // How long claude waits on an MCP tool: over HTTP it gives up after 60 seconds otherwise,
 // and ask_permission waits for a person (claude 2.1.323, D107). Past this the agent is told
-// the call timed out, and the contract has it ask on the item.
+// the call timed out, and the contract has it ask on the item. Set both as MCP_TOOL_TIMEOUT
+// and as the tasuki server's timeout: 2.1.332 cuts a silent call at 1800 seconds without
+// the latter.
 const TOOL_TIMEOUT_MS = String(24 * 60 * 60 * 1000)
 
 function agentEnv(options: ClaudeOptions): Record<string, string> {

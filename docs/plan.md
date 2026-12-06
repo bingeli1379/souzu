@@ -135,7 +135,7 @@ S13 做完、進 S14 之前，作者自己把整個產品測過一輪並調整�
 11. （已定，D69）不變量 3：Run 結束（`cancelled` 除外）或被 `abandoned` 時，engine 把殘留的 `in-progress` task 送回 `to-do`，每張留一則原因。
 12. （已定，D70，D74 改）engine 與 agent 不重開 `done` 的 task。人可以改回 `to-do` 或 `manual`，但只在 item 沒有存活的 Run 時。
 13. （不做，D136）config 的 JSON Schema：config 檔只剩 `server`、`store`、`auth`、`dataDir`、`version`，其他設定都在 store、由各頁的表單描述，寫 schema 換不到什麼。
-14. config 與 Jira 的 workflow 不同步。sqlite 的 status 完全由 config 決定，改 config 就生效；Jira 的 status、轉移、issue type 在 Jira 那邊，config 改了 Jira 不會跟著變。`doctor` 已經會列出 workflow 不允許的轉移，與沒有放進任何一欄的 status（D95）；還沒做的是下面的代為去改與欄位順序。方向：`init` 或 `doctor` 發現對不上時，問使用者要不要代為去改 Jira。改的是別人的 Jira workflow，按下去之前要讓使用者清楚看到會改哪些 status 與轉移、確定他知道自己在做什麼（作者 2026-11-23）；tracker 搬進設定頁之後（W6b），這個入口也跟著搬過去。補 status 與排看板已在 T8 做完（D135），刪 status 公開 API 做不到，維持請人在 Jira 刪；`init` 與 `doctor` 發現對不上時的提示還沒做。team-managed 的 workflow 可以用 `POST /workflows/update` 改，S2 設定 KAN 時用過（D59）。Jira 看板的欄位也要一起檢查：`doctor` 用公開的 `GET /rest/agile/1.0/board/{id}/configuration` 比對，tasuki 用到的 status 沒有出現在任何一欄就警告（那些卡片在 Jira 看板上會看不到），欄位順序跟 state-machine.md 不同也提示。公開 API 不能改看板欄位，所以順序對不上時問使用者要不要「試著」自動排：用 Jira 網頁自己用的內部 API `PUT /rest/greenhopper/1.0/rapidviewconfig/columns`（2026-11-20 在 KAN 的 team-managed 看板上試過，回 500 但順序已經存進去），排完重讀一次確認；失敗或結果不對，就退回列出正確順序請使用者自己拖。內部 API 沒有文件、隨時會變，不能當成唯一的路。 作者 2026-12-04 同意做：`init` 與 `doctor` 發現對不上時提示，可以從 Workflow 頁一鍵推過去（T8）。
+14. （已定，D135、D136、D159）config 與 Jira 的 workflow 不同步。補 status、加轉移、排看板從 Workflow 頁 push（D135）；刪 status 公開 API 做不到，請人在 Jira 刪。`doctor` 與啟動列出 tracker 沒有的 status、workflow 不允許的轉移、看板沒有欄位放的 status（D95），以及第一個看板的欄位順序跟站不同（D159）；push 修得好的那幾條在 Workflow 頁上帶 Push 按鈕。`init` 不碰 tracker（D105），沒有東西要提示。看板順序靠 Jira 的內部 API `PUT /rest/greenhopper/1.0/rapidviewconfig/columns`，沒有文件、隨時會變，排完重讀，排不好就列出順序請人自己拖。
 
 15. （已定，D150）看板大量 item 的效能：Done 欄有一顆清空，清掉的卡記在 store 的 `board` 文件，看板不列，按 Show 全部回來。不限張數，也不做虛擬滾動：慢的是每次重讀把 Done 的卡從 tracker 撈回來，不是畫卡片；一欄真的有幾百張、拖拉跟著卡時再看。Jira 看板有 sprint 時，sprint 結束的卡本來就不會出現（D140）。
 
@@ -153,16 +153,16 @@ S13 做完、進 S14 之前，作者自己把整個產品測過一輪並調整�
 
 - codex 真的叫模型時的行為（D101，作者沒有 Codex 帳號）：`exec` 模式下 `approval_policy="never"` 能不能直接呼叫 tasuki 的 MCP tool，還是要另外設 tool 的批准；`workspace-write` 的 sandbox 預設不給網路，agent 能不能 `git push`；`api-key` 用的 `CODEX_API_KEY` 是從官方 SDK 的原始碼讀到的，沒實際打過。headless 的參數、`thread.started` 的 session、resume 找不到時的訊息、`-c` 注入 http MCP 都已經用 0.169.0 實際驗過。claude 的部分已在 S8 與 S12c 驗過（D76、D100）。
 - Claude Code 的 Channels（MCP server 主動推事件進正在跑的 session）能不能給 `execute` 當比較快的 soft stop（D102）：它是 stdio、要 `--channels` 指名、還在 research preview，2.1.323 的 `--help` 裡沒有這個旗標，`claude -p` 底下收不收得到沒查。tasuki 的 facade 是 stateless 的 http，現在推不了。就算推到了，停不停 subagent 還是 orchestrator 自己決定，仍然是 soft。codex 有沒有類似的沒查。
-- agent 讀附件（D103）：真的 claude 收到 `read_attachment` 回的 image content 看不看得到圖、resource blob（PDF 這類）會不會讀；codex 兩種都沒查。
+- agent 讀附件（D103）：codex 收到 image content 與 resource blob 會怎麼處理。claude 已在 2026-12-05 驗過：圖直接看得到，PDF 由 CLI 存成檔案、模型用 `Read` 讀。
 - 通知（D122）：Chrome 與 Safari 在背景分頁照樣發桌面通知、點了會帶回分頁並開卡；背景每 30 秒讀看板對 Jira 的 rate limit 有沒有影響。
 - agent 照契約自己讀 repo 的說明（D121）：真的 Run 在 midas 這種有 CLAUDE.md 與 local skill 的 repo 上，會不會先讀、會不會在對的時候讀 skill 全文、寫出來的有沒有照著做。
-- 長時間工具呼叫（例如跑測試）期間 CLI 有沒有輸出，決定 `idleTimeoutMinutes` 的預設值（D34）。
+- 長時間工具呼叫（例如跑測試）期間 codex 有沒有輸出（D34）。claude 已在 2026-12-05 驗過：前景每 30 秒一行 `tool_progress`，丟到背景時安靜到工作做完。
 - agent preflight：怎麼偵測某個 CLI 裝了哪些 MCP server 與 skill。claude 已在 S10 做成 `doctor` 第 9 條（D95）：stream-json 的 `init` 列出 `skills` 與帶 `status` 的 `mcp_servers`，不一定是第一行。codex 還沒查，codex agent 目前不收 `requires`（D101）。
 - 使用者 MCP 接 Codex（D57）：2026-11-16 用 codex-cli 0.169.0 驗過 `initialize` 與 `tools/list`（中間放 proxy 記錄請求），`tools/call` 沒驗，因為手上沒有 Codex 帳號，模型叫不起來。Claude Code 2.1.311 已實際呼叫 `create_item` 與 `list_board` 成功。
 - Jira Cloud：API token 的 rate limit。transitions API 已在 S2 實際走過（D59）；ADF 轉換（marklassian 加自寫的反向）與 comment property 已在 S3 實際走過（D61）。
 - Sortie 的 adapter 介面與 SQLite schema（決定 D20 的待辦）。
 - mermaid 圖在實際預覽下是否渲染正常（目前沒有在本機渲染驗證過）。
-- `--permission-prompt-tool`（D107）：claude 2.1.323 的 `--help` 只在 `--permission-prompts` 的說明裡提到它，沒列出來。要實際接一支 MCP tool 跑一次，確認收到什麼、要回什麼格式，以及人半小時沒回時 MCP 的呼叫會不會 timeout、CLI 會不會自己放棄。
+- `--permission-prompt-tool` 走 http 時，server 的 `timeout` 一樣撐得過 30 分鐘（D107）：stdio 已在 2026-12-05 等過 34 分鐘，格式、拒絕與 1800 秒的斷線也驗過。
 - auto 的 classifier 擋下的工具會不會寫進 `permission_denials`（D107）。2026-11-23 試了兩輪都沒輪到 classifier 出手：prompt 叫的它全放行，檔案叫的模型自己先拒絕。
 - codex 的 `--approve-for-me` 跟 runner 寫死的 `approval_policy=never` 能不能一起用（D107）。never 不發審核，自動審查可能沒東西可接，八成要改 `on-request`；白名單那段在 codex 要怎麼翻也一起看。
 - Repositories 的 SSH key 實際 push（D120）：設定與 `core.sshCommand` 有單元測試，沒有用貼上去的 key 對 GitHub push 過；`SSH_AUTH_SOCK` 對只放在 agent 的 key（1Password、硬體金鑰）也沒驗到；帳號（`owner/*`）與 plugin 用 Repositories 頁的 key 拉 private repo，也只有假的 ssh 指令的單元測試。codex 的 `--add-dir` 加 `workspace-write` 沙盒能不能在 `<dataDir>/repos` 開 worktree，也沒跑過真的（作者沒有 Codex 帳號），而且沙盒預設不能連網，fetch 與 push 可能本來就不行。
