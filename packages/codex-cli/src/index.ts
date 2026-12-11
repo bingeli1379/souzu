@@ -115,16 +115,18 @@ function codexArgs(options: CodexOptions, spec: RunSpec, resume: string | undefi
     ...PERMISSION_ARGS[options.permissions],
     ...(options.model === undefined ? [] : ['--model', options.model]),
     ...(options.inheritSettings ? [] : ['--ignore-user-config', '--ignore-rules']),
-    ...config('mcp_servers.tasuki.url', spec.mcp.url),
-    ...config('mcp_servers.tasuki.bearer_token_env_var', TOKEN_ENV),
+    // The runner owns this name so it does not merge with the user's board MCP configuration.
+    ...config('mcp_servers.tasuki_run.url', spec.mcp.url),
+    ...config('mcp_servers.tasuki_run.bearer_token_env_var', TOKEN_ENV),
+    // The run token already scopes this server; approval_policy=never rejects its tools by default.
+    ...config('mcp_servers.tasuki_run.default_tools_approval_mode', 'approve'),
     ...(resume === undefined ? [] : ['resume', resume]),
     // The prompt comes on stdin.
     '-',
   ]
 }
 
-// Each way of permitting in codex's own flags (D107; codex-cli 0.169.0, not run for real: the
-// author has no Codex account).
+// Each way of permitting in codex's own flags (D107).
 const PERMISSION_ARGS: Record<Permissions, string[]> = {
   allowlist: ['--sandbox', 'workspace-write', ...config('approval_policy', 'never')],
   auto: ['--approve-for-me'],

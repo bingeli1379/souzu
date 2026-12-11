@@ -13,9 +13,9 @@
 | env `TASUKI_TARGET` | item 的 ref。`dispatch` 是被派的那張 task 的 ref |
 | env `TASUKI_WORKSPACE` | 同 cwd |
 | env `TASUKI_REPOS` | tasuki 放 clone 的資料夾（`<dataDir>/repos`），只在有 repo 時給。runner 也用 `--add-dir` 讓 agent 能寫進去，worktree 的紀錄寫在那裡（D120） |
-| MCP | 指向 engine 的 MCP facade（`/agent-mcp`），帶 run token（`Authorization: Bearer <token>`）。runner 從 `RunSpec.mcp` 拿到網址與 token，在 spawn 時注入，做法依 CLI 而定。claude 是 `--mcp-config` 給一個 `type: "http"` 的 server，名字是 `tasuki`，tool 在 CLI 裡叫 `mcp__tasuki__<tool>`。連不上時 claude 不會失敗，只是沒有 tool 可用，最後因為沒有 verdict 而 `failed` |
+| MCP | 指向 engine 的 MCP facade（`/agent-mcp`），帶 run token（`Authorization: Bearer <token>`）。runner 從 `RunSpec.mcp` 拿到網址與 token，在 spawn 時注入，做法依 CLI 而定。claude 是 `--mcp-config` 給一個 `type: "http"` 的 server，名字是 `tasuki`，tool 在 CLI 裡叫 `mcp__tasuki__<tool>`。連不上時 claude 不會失敗，只是沒有 tool 可用，最後因為沒有 verdict 而 `failed`。Codex 注入的 server 叫 `tasuki_run`，只對這個 server 設 `default_tools_approval_mode = "approve"`，每次呼叫仍由 engine 驗 Run token（D160） |
 | env | 只有 runner 放行的少數變數（claude-cli 是 `PATH`、`HOME`、`USER`、`LOGNAME`、`SHELL`、`TMPDIR`、`LANG`、`TERM`、`SSH_AUTH_SOCK`，最後一個讓 git 用這台機器的 ssh-agent，D120）、上面的 `TASUKI_*`，以及 agent 的 `options.env`。engine 自己的環境（含 `.env` 載入的 tracker token）不傳下去（D76） |
-| session | rule 的 `session` 是 `per-item` 且找得到舊 session 時，runner 用 resume。找不到或 resume 失敗就開新的。runner 透過 `onSession` 回報這次用的 session，記在 Run 上 |
+| session | rule 的 `session` 是 `per-item` 且有舊 session ID 時，runner 用 resume。沒有 ID，或 CLI 明確回報找不到該 session 時，才開新的。runner 透過 `onSession` 回報這次用的 session，記在 Run 上（D76、D101、D160） |
 | log | runner 把 agent 的輸出寫到 `RunSpec.logPath`（`<dataDir>/logs/<runId>.log`），每有輸出就呼叫 `onActivity`，engine 一秒最多寫一次 `lastActivityAt` |
 
 ## MCP tools
@@ -90,14 +90,14 @@ Run 被取消之後，所有寫入類 tool（`create_task`、`add_comment`、`se
 
 ## 等人核准
 
-agent 的權限是白名單（`allowlist`）時，白名單外的呼叫不直接拒絕：claude 透過 `--permission-prompt-tool` 呼叫 `ask_permission`，engine 把請求掛在 Run 上，卡片標「Waiting for you」，詳情列出要跑什麼（D107）。
+Claude 在 `allowlist` 模式下透過 `--permission-prompt-tool` 呼叫 `ask_permission`。engine 把請求掛在 Run 上，卡片標「Waiting for you」，詳情列出要跑什麼（D107）。各 runner 的 `allowlist` 行為見 [權限設定](config-and-rules.md)。
 
 - Approve：這一次放行，agent 從原地繼續。能移動 item 的人都能按。
 - Always allow：放行，再把它寫進這個 agent 的白名單（claude 的 `allowedTools`，指令照原樣寫成 `Bash(<指令>)`，其他 tool 整個允許），之後不再問。只有 `admin` 能按，因為它改的是 agent。
 - Deny：告訴 agent 有人拒絕了，叫它不要繞路、改成在 item 上提問並回報 `needs_input`。
 - 等人時 lease 照常續約，Stop 照樣打斷；Run 結束時還掛著的請求一律回 deny。請求只放在 engine 的記憶體裡，engine 重啟時等它的 agent 也一起沒了。
 - 使用者 MCP 有同樣的三個操作：`list_approvals`、`approve_permission`（`always` 給 admin）、`deny_permission`（D57）。
-- 等多久都不會 timeout：2026-11-24 用 claude 2.1.323 經過 tasuki 的 HTTP MCP 等了 2 分鐘以上再按，agent 照樣接著跑（D107 的實測）。
+- Claude runner 預設把 MCP 等候時限設為 24 小時。CLI 若先逾時並斷開，engine 會把請求從看板拿掉（D107）。
 - 自動審查（`auto`）與 hook 擋下的沒有人可以問：runner 邊讀 stream 邊數，被擋到第 3 次就停掉 Run（見上）。claude 擋人的文字是 `Permission to use … has been denied`，hook 是 `PreToolUse:… hook error`；auto 的 classifier 擋下時怎麼寫還沒看過。codex 還沒有對應 `--permission-prompt-tool` 的東西，白名單外照舊拒絕。
 
 ## 互動式 agent（refine 階段）

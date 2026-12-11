@@ -98,8 +98,9 @@ describe('codex-cli runner', () => {
     expect(args).toContain('--sandbox workspace-write')
     expect(args).toContain('--ignore-user-config --ignore-rules')
     expect(args).toContain('approval_policy="never"')
-    expect(args).toContain('mcp_servers.tasuki.url="http://127.0.0.1:8787/agent-mcp"')
-    expect(args).toContain('mcp_servers.tasuki.bearer_token_env_var="TASUKI_MCP_TOKEN"')
+    expect(args).toContain('mcp_servers.tasuki_run.url="http://127.0.0.1:8787/agent-mcp"')
+    expect(args).toContain('mcp_servers.tasuki_run.bearer_token_env_var="TASUKI_MCP_TOKEN"')
+    expect(args).toContain('mcp_servers.tasuki_run.default_tools_approval_mode="approve"')
     expect(args).not.toContain('secret-token')
     expect(call?.env['TASUKI_MCP_TOKEN']).toBe('secret-token')
   })
@@ -167,6 +168,18 @@ describe('codex-cli runner', () => {
     const kept = setup('', { env: { CODEX_API_KEY: 'k' } })
     await kept.runner.start(kept.spec()).exit
     expect(kept.calls()[0]?.env['CODEX_API_KEY']).toBeUndefined()
+  })
+
+  it('passes the selected API key to exec and keeps the machine config off', async () => {
+    const t = setup('', {
+      auth: 'api-key',
+      env: { CODEX_API_KEY: 'agent-key' },
+      inheritSettings: true,
+    })
+    await t.runner.start(t.spec()).exit
+    const [call] = t.calls()
+    expect(call?.env['CODEX_API_KEY']).toBe('agent-key')
+    expect(call?.args).toContain('--ignore-user-config')
   })
 
   it('ends the whole process tree on terminate', async () => {

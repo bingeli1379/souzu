@@ -45,6 +45,8 @@ item 或 task 在 tracker 上不見了（刪掉、改成不收的類型、搬到
 
 取消與升級不靠 Poller：engine 每秒看一次本機的 store（不碰 tracker），hard 的送 SIGTERM，soft 超過寬限就升級成 hard，SIGTERM 之後超過寬限送 SIGKILL。按下 Stop 到 agent 收到訊號最多一秒。
 
+Codex App Server 提供 `turn/steer`（把指示加到進行中的 turn）與 `turn/interrupt`（中斷 turn），都已用 0.175.0 試過。目前 Codex runner 走 `exec`，依上面的 Run 取消流程（D160）。
+
 取消後 Run 的 outcome 是 `cancelled`，item 的 status 不動，task 也不送回（不變量 6）。item 停在哪就在哪，由人決定下一步。engine 留一則 system comment，寫是誰停的（Stop、hold、被移走）與 agent 的 summary。
 
 `hold` 被拿掉之後：

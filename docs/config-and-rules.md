@@ -126,7 +126,11 @@ config 檔旁邊有 `.env` 的話，啟動時先讀進環境變數（Node 內建
 
 `env` 是給被 spawn 的 agent CLI 用的，engine 自己不使用裡面的值。engine 不碰 git，所以不放 GitHub / GitLab 的設定。
 
-`permissions` 是三段之一，每個 runner 翻成自己的旗標（D107）：`allowlist` 只准 `allowedTools`，其他的 claude 掛到看板上等人核准（W8，見 agent-contract.md 的「等人核准」），codex 照舊拒絕；`auto` 交給 CLI 自己的審查（claude 的 auto mode 加 `--permission-prompts none`，codex 的 `--approve-for-me`）；`bypass` 全開，只適合跑在 container 裡。省略是 `allowlist`。`allowedTools` 是 CLI 自己的工具名稱清單，claude 的 tasuki MCP tool 永遠在裡面。codex 沒有逐個 tool 的清單，給它 `allowedTools` 會拒絕載入，`allowlist` 是 `workspace-write` 沙盒加不核准任何東西（D101）。預設的 claude agent 帶 `Read`、`Edit`、`Write`、`Glob`、`Grep`、`Bash(git:*)`、`Bash(node:*)`。
+`permissions` 有三種，省略時用 `allowlist`（D107、D160）。
+
+- `allowlist`：Claude 直接放行 `allowedTools` 和 Run 的 MCP 工具，其他工具掛到看板等人核准。預設 Claude agent 帶 `Read`、`Edit`、`Write`、`Glob`、`Grep`、`Bash(git:*)`、`Bash(node:*)`。Codex runner 不收 `allowedTools`，用 `workspace-write` 與 `approval_policy="never"`，並單獨預先核准 Run 專用 MCP server 的工具。
+- `auto`：交給 CLI 審查。Claude 用 auto mode 加 `--permission-prompts none`，Codex 用 `--approve-for-me`。
+- `bypass`：全開，只適合在容器裡跑。
 
 `auth` 只宣告認證方式，憑證本身放 `env`，Agents 頁上是兩格 secret。`inherit-login` 沿用 CLI 自己的登入，不需要任何變數。`api-key` 與 `oauth-token` 要求 `env` 裡有對應的變數，變數名稱依 CLI 而定：claude 是 `ANTHROPIC_API_KEY` 與 `CLAUDE_CODE_OAUTH_TOKEN`，沒選的那個不交給 CLI，因為 claude 會優先用 API key（D100），頁面上存過的 secret 只能換不能清；codex 只收 `inherit-login` 與 `api-key`（`CODEX_API_KEY`），訂閱的登入是 `CODEX_HOME` 裡的 `auth.json`，算 `inherit-login`（D101）。省略時是 `inherit-login`。
 
@@ -293,7 +297,7 @@ prompt 範本可用的變數：`{{item.ref}}`、`{{task.ref}}`（只有 `dispatc
 6. `${VAR}` 都能展開。`labels.hold` 是一個不含空白的字（Jira 的 label 不能有空白）。
 7. `server.host` 非 loopback 又沒設 `auth` 又沒設 `allowInsecure` 就拒絕啟動；非 loopback 時 `server.publicUrl` 必填且是 `https`。`allowInsecure` 兩條都豁免（D90，見 security-and-auth.md）。
 8. Jira：mapping 的每個 status 都存在於 project 的 workflow，規則用到的每一個轉移（from 到 to）在 workflow 裡目前都允許。逐條列出不合法的轉移。「規則用到的」是 engine 與 agent 會走的：認領進出 claim status、從工作中的 status 到每個結果、從 watch 放棄、`blocked_manual` 自動接回；有 execute 或 custom 規則時再加 agent 能走的 task 轉移（`ruleTransitions`）。人的移動不算，Jira 當下不准就拒絕。共用 key 的同一組裡的移動不算，它不打 Jira（D104）。Jira 看板上沒有任何一欄放 tasuki 用到的 status 時警告，那些卡片在看板上看不到（D95）。第一個看板（tasuki 讀的那個，D140）的欄位順序跟站的順序不同時也警告，只比 Jira 有的站，task status 放哪都可以。tracker 能 push 時（D135），push 修得好的兩種警告，tracker 沒有的 status 與看板順序，在 Workflow 頁上多一顆「Push the statuses to the tracker」，按了直接開預覽；`doctor` 與啟動印的文字也說可以從 Workflow 頁 push（D159）。
-9. agent preflight：CLI 跑得起來（`--version`）。`mcpServers` 給的每個 MCP server 都已連上、`plugins` 給的每個來源都載成 plugin、單個 skill 都在 skill 清單裡（D116、D118）；git 來源抓失敗但有舊版時是警告。claude 照 Run 的載入方式（`plugins`、`mcpServers`、`inheritSettings`）起一次，讀 stream-json 的 `init`，在問模型之前砍掉（D95）；`mcpServers`、`plugins` 都沒給就不起。codex 只檢查 `--version`。engine 執行中也會再跑（Agents 頁打開、存檔時等它跑完再回應），有 error 的 agent 規則不開工（D119）；`mcpServers` 引用的 `${NAME}` 在 `env` 沒有時存檔就被拒絕。
-10. agent 的 `auth` 不是 `inherit-login` 時，`env` 裡有對應的變數而且不是空字串。`permissions` 是 `allowlist` 而 `allowedTools` 是空的就警告，因為這個 agent 只能呼叫 tasuki 的 MCP tool，沒辦法改檔。`doctor` 只查有規則指著的 agent，Agents 頁查全部（W7）。
+9. agent preflight：CLI 跑得起來（`--version`）。`mcpServers` 給的每個 MCP server 都已連上、`plugins` 給的每個來源都載成 plugin、單個 skill 都在 skill 清單裡（D116、D118）；git 來源抓失敗但有舊版時是警告。claude 照 Run 的載入方式（`plugins`、`mcpServers`、`inheritSettings`）起一次，讀 stream-json 的 `init`，在問模型之前砍掉（D95）；`mcpServers`、`plugins` 都沒給就不起。Codex 目前只檢查 `--version`。Codex App Server 可查 skill 與已載入的 MCP server（D160）。engine 執行中也會再跑（Agents 頁打開、存檔時等它跑完再回應），有 error 的 agent 規則不開工（D119）；`mcpServers` 引用的 `${NAME}` 在 `env` 沒有時存檔就被拒絕。
+10. agent 的 `auth` 不是 `inherit-login` 時，`env` 裡有對應的變數而且不是空字串。Claude 在 `allowlist` 下的 `allowedTools` 若是空的，會警告目前只有 Run 的 MCP 工具預先放行。`doctor` 只查有規則指著的 agent，Agents 頁查全部（W7）。
 11. claude agent 的 `appendSystemPrompt` 與 `appendSystemPromptFile` 不能同時設定，`appendSystemPromptFile` 指到的檔案要存在，`plugins` 的資料夾要存在，`mcpServers` 不能用 `tasuki` 這個名字。
 12. 另一個 engine：tracker 上的心跳是別的 engine 寫的，比三輪 poll 還新，而且會跟這個搶同一批 item（其中一個沒設 assignee，或兩個設同一個人），拒絕啟動並說出是哪一個（D66、D95、D133）。

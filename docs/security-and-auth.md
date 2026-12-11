@@ -124,6 +124,16 @@ Claude Code 與 Codex 不會填登入表單，也不適合放一個幾天就過�
 - `/mcp` 只收 `Authorization: Bearer <token>`，不吃看板的 cookie。惡意網頁就算讓瀏覽器對 `/mcp` 發請求，也帶不到使用者的身分。
 - 沒設 `auth` 時不需要 token，跟看板一樣。
 
+Codex CLI 可以在使用者的 `config.toml` 設定這個 server。從啟動 Codex 的環境提供 `TASUKI_USER_MCP_TOKEN`，值是在看板上產生的個人 API token。沒開登入時省略 `bearer_token_env_var`。
+
+```toml
+[mcp_servers.tasuki]
+url = "http://127.0.0.1:8787/mcp?board=main"
+bearer_token_env_var = "TASUKI_USER_MCP_TOKEN"
+```
+
+`tasuki_run` 是 Tasuki runner 留給 `/agent-mcp` 的名字。使用者的 `/mcp` 用上例的 `tasuki`，就能跟 Run 的設定分開（D160）。
+
 已知風險：只綁 loopback 擋不住 DNS rebinding，惡意網頁可以讓瀏覽器把請求送到 `127.0.0.1:8787`。REST 與 `/mcp` 都受影響，所以每個請求都檢查 `Host` header：只接受 loopback 的名稱（`localhost`、`127.0.0.1`、`[::1]`）、`server.publicUrl` 的 host（S9c），以及任何 IP 位址，對不上回 403。不登入時也檢查。IP 位址放行是因為 DNS rebinding 要靠一個名稱被改指過去，`Host` 是 IP 代表使用者自己打了那個位址，跟 Vite 的 `server.allowedHosts` 預設一樣（D157）。
 
 ## 附件與內容
@@ -154,7 +164,7 @@ Claude Code 與 Codex 不會填登入表單，也不適合放一個幾天就過�
 
 ## Agent 的權限
 
-- 每個 agent 設 `allowedTools` 白名單。headless 執行需要預先授權，沒有人可以現場按同意。
+- headless 的授權由各 runner 的 [權限設定](config-and-rules.md) 決定。Claude 在 `allowlist` 模式會把需要許可的呼叫送到 [看板等人核准](agent-contract.md#等人核准)。
 - 不建議用跳過所有權限檢查的模式，除非整個 runner 在沙箱或容器裡。
 - 雲端部署的 runner 放在容器裡。
 - 人工把關有兩處：`split-review`（檢查 AI 開的 task）與 `in-review`（檢查成果）。
@@ -181,9 +191,13 @@ Claude Code 與 Codex 不會填登入表單，也不適合放一個幾天就過�
 - 團隊共用一台 engine、用某個人的訂閱替其他人跑：就是原文禁止的「on behalf of their users」，要用 `api-key`。
 - `oauth-token` 是使用者自己貼的 token，tasuki 把它存起來給 CLI 用；這在共用部署下碰到「collect, store, or intermediate」那句。README 要講明它只適合本人自用。
 
-Codex 的 [authentication](https://developers.openai.com/codex/auth) 頁（現在轉到 learn.chatgpt.com，只拿到摘要、沒拿到逐字原文）：自動化、CI、程式化的用法建議用 API key；用 ChatGPT 登入是互動式的訂閱用法；管理者發的 access token 給受信任的 script 與私有 CI runner。頁面沒有連到服務條款。OpenAI Terms of Use 對自動化的條文還沒對。
-
 `claude setup-token` 這類繞法不寫進官方文件。
+
+## Codex 的認證方式
+
+- `inherit-login` 沿用本機 Codex CLI 的登入。OpenAI 的 [Authentication](https://learn.chatgpt.com/docs/auth) 說明，本機 CLI 支援 ChatGPT 訂閱或 OpenAI Platform API key。ChatGPT 登入受該帳號與 workspace 的控制。
+- `api-key` 把 Agents 頁填的 OpenAI Platform key 以 `CODEX_API_KEY` 傳給該次 `codex exec`。[Non-interactive mode](https://learn.chatgpt.com/docs/non-interactive-mode) 建議自動化預設用 API key，並說明受信任且私有的 CI 才適用其 ChatGPT-managed auth 流程。團隊或共用部署的 README 照這個預設寫。
+- 2026-12-11 對過 OpenAI 的 [Terms of Use](https://openai.com/policies/terms-of-use/)。個人條款限制共享帳號或憑證、以自動或程式化方式擷取資料或輸出，以及規避用量限制。API 使用適用 [Business Terms](https://openai.com/policies/business-terms/)。本機能以 ChatGPT 登入跑完 `codex exec` 是實測結果（D160），部署時仍要依帳號與使用方式適用的條款。
 
 ## Jira 的身分
 

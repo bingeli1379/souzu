@@ -184,7 +184,7 @@
 - 預設關閉：長時間工具呼叫期間 CLI 可能沒有輸出，開著會誤殺。CLI 的實際行為在 plan.md 待驗證，M3 驗完再定預設值。
 - 順帶決定：`runTimeoutMinutes` 全域維持 60，預設規則 B（execute）覆寫成 `timeoutMinutes: 480`，因為一個 orchestrator 要跑完整張 item，作者實測通常要好幾個小時。`limits` 補上 `softGraceSeconds`（300）與 `hardGraceSeconds`（10）。
 - 重新檢視：M3 驗證完 CLI 輸出行為時。
-- 實測（2026-12-05，claude 2.1.332，照 runner 預設的 `--strict-mcp-config --setting-sources ''`）：前景跑 90 秒的 Bash 指令時，stream-json 每 30 秒吐一行 `tool_progress`（`tool_use_id` 帶 `-heartbeat-N`），stdout 最久安靜約 30 秒。CLI 自己擋前景的 `sleep`（叫 agent 改用背景），agent 把指令丟到背景時：先吐一個 `result`，然後到背景工作做完、被通知叫醒之前一行都沒有（這次 89 秒），醒來再跑一輪、吐第二個 `result`，process 這段期間不結束。runner 等 process `close` 才算結束，所以第二輪不會被吃掉；`permission_denials` 取的是最後一個 `result`。預設值還是 `null`，因為 `idleTimeoutMinutes` 還沒讀，定預設值留到實作那時：前景只要大於 1 分鐘就不會誤殺，背景工作的安靜長度看工作本身。codex 沒查。
+- 實測（2026-12-05，claude 2.1.332，照 runner 預設的 `--strict-mcp-config --setting-sources ''`）：前景跑 90 秒的 Bash 指令時，stream-json 每 30 秒吐一行 `tool_progress`（`tool_use_id` 帶 `-heartbeat-N`），stdout 最久安靜約 30 秒。CLI 自己擋前景的 `sleep`（叫 agent 改用背景），agent 把指令丟到背景時：先吐一個 `result`，然後到背景工作做完、被通知叫醒之前一行都沒有（這次 89 秒），醒來再跑一輪、吐第二個 `result`，process 這段期間不結束。runner 等 process `close` 才算結束，所以第二輪不會被吃掉；`permission_denials` 取的是最後一個 `result`。預設值還是 `null`，因為 `idleTimeoutMinutes` 還沒讀，定預設值留到實作那時：前景只要大於 1 分鐘就不會誤殺，背景工作的安靜長度看工作本身。Codex 後來的實測見 D160。
 
 ## D35 agent 的 `allowedTools` 預設全擋，憑證只走 `env`
 - 決定：`allowedTools` 空陣列或省略，代表只有 runner 注入的 tasuki MCP tool 可用，其餘一律不准。`auth` 只宣告方式（`inherit-login` / `api-key` / `oauth-token`），憑證一律放 `env`，不開專用欄位。`auth` 省略時是 `inherit-login`，`codex-main` 範例補上同一個欄位。
@@ -962,7 +962,7 @@
 
 - 背景：S12（2026-11-22）。原本一片包了 CLI 打包、container image、codex runner，`init` 怎麼做文件也沒定。全域裝的 CLI 有個載入問題：plugin 只從 config 所在的資料夾解析（plugins.md），使用者隨便開的 instance 資料夾裡沒有 `node_modules`，連 `@tasuki/sqlite` 都找不到。
 - 決定（作者同意）：
-  - S12 拆成四片：S12a CLI（`start`、`doctor`、`pause`、`resume`）、engine serve 看板、從 tarball 裝；S12b 互動式 `init`；S12c container image 加 claude 的 `api-key` 與 `oauth-token`；S12d codex runner，做到契約測試會過（作者沒有 Codex 帳號，真的跑掛在 plan.md 待驗證）。
+  - S12 拆成四片：S12a CLI（`start`、`doctor`、`pause`、`resume`）、engine serve 看板、從 tarball 裝；S12b 互動式 `init`；S12c container image 加 claude 的 `api-key` 與 `oauth-token`；S12d codex runner，做到契約測試會過（當時只跑契約測試，真的 Run 後來在 D160 驗過）。
   - 新增 `packages/cli`（`@tasuki/cli`，bin 是 `tasuki`），只做參數解析。`server` 從可執行檔改成 library，匯出 `startEngine`、`runDoctor`、`pauseCommand`、`resumeCommand`。
   - 內建 plugin 全部列在 CLI 的 `dependencies`，跟著 CLI 一起裝。loader 先從 config 的資料夾解析，找不到再從 engine 自己安裝的位置解析。config 旁邊裝了同名套件的話，用 config 旁邊那份。內建的沒有因此多拿到什麼，第三方放在 config 旁邊一樣找得到，D44 不變。
   - engine 在 `/` serve 建好的看板（`createApp` 的 `webDir`）。CLI build 時把 `web/dist` 複製到自己的 `web/`，跟著 tarball 走；沒有 client 路由，不做 SPA fallback。開發時照舊由 Vite 在 5173 serve。
@@ -1010,7 +1010,7 @@
   - testkit 加 `describeRunnerContract`：成功時 exit 是 0、log 有內容、`onActivity` 與 `onSession` 有被呼叫；resume 的 session 不在時開新的並回報新的 id；`terminate` 之後 `exit` 會結束；CLI 不存在時 exit 沒有 code。每個 runner 提供一支假 CLI 演 `succeed`、`hang`、`no-session`，傳給 CLI 的參數仍由各自的測試驗。claude-cli 與 codex-cli 都跑這份。testkit 的 tsconfig 加上 node 的型別，對外的 `.d.ts` 沒有用到任何 `node:` 型別。
   - CLI 的依賴、`pack-cli.ts`、init 的 agent 選單都加上 codex，init 寫 `"sandbox": "workspace-write"`。
 - 實測（codex-cli 0.169.0，沒登入，暫時的 `CODEX_HOME`）：用 build 好的 runner 帶真的參數跑真的 codex，沒有任何參數錯誤，第一行是 `thread.started`，session 有回報；log 有 `rmcp` 連不上的錯誤，表示注入的 http MCP 被讀進去了（故意指到連不到的 port）。resume 一個不存在的 id，codex 印 `no rollout found`，runner 開新的並回報新的 thread id。`codex mcp list --json` 讀 `-c` 注入的 server 是 `streamable_http`、`auth_status: bearer_token`。單元測試 10 條（含契約 4 條、process tree 的 terminate），claude-cli 加跑契約後 16 條。從 tarball 裝好的 `tasuki` 對只有 codex agent 的 config 跑 `doctor` 0 errors。`pnpm test` 471 條、`pnpm check` 沒有錯誤、`verify:plugin-example` 31 條過。
-- 沒驗的：真的叫模型（沒帳號），所以 MCP tool 在 `approval_policy="never"` 下會不會被擋、`workspace-write` 沒網路時能不能 `git push`、`CODEX_API_KEY` 實際能不能登入，都留在 plan.md 待驗證。
+- 當時沒有帳號，沒叫到模型。後來用 ChatGPT 登入驗了真的 Run、MCP 權限與 Git push（D160）。
 - 重新檢視：有 Codex 帳號時；codex 出了逐個 tool 的權限設定時。
 
 ## D102 S13 設計：`dispatch` mode，engine 照依賴圖一張 task 一個 Run
@@ -1050,8 +1050,8 @@
   - 走 MCP，不把檔案放進 workspace：agent 的 `allowedTools` 預設全擋（D35），放進資料夾也打不開；MCP 是每個 runner 都接得到的那一條。
   - `read_attachment` 依 mimeType 回：png、jpeg、gif、webp 回 image content，`text/*` 與 json、xml、yaml 回 text，其他回 base64 的 resource blob。附件上限 10MB，清單先列、要用才讀，大圖不會一開始就塞進對話。
 - 實測：engine 的整合測試一條：沒連進 body 的附件也列得出來，item 上的圖片回 image、task 上的文字檔回內容，別張 item 的附件讀不到。`pnpm test` 491 條、`pnpm check` 沒有錯誤。
-- 沒驗的：真的 claude 與 codex 收到 image content 與 resource blob 會怎麼處理（plan.md 待驗證）。
-- 實測（2026-12-05，claude 2.1.332，haiku，照 runner 預設的 `--strict-mcp-config --setting-sources ''`，假的 stdio MCP 回同樣的 content）：image content 模型直接看得到，一張 64×64 的純紅 PNG 答「Red」。PDF 的 resource blob 不會直接進對話：CLI 把它存成本機檔案，模型再用 `Read` 打開，答出 PDF 裡的字。所以讀 PDF 這類附件要 agent 能用 `Read`；這次白名單只放 MCP tool，`Read` 照 default 模式沒有問人就讀了，tasuki 的白名單模式下沒有另外試。codex 沒查。
+- 當時還沒用真的 Claude 與 Codex 驗證 image content 與 resource blob。Claude 的結果在下方，Codex 見 D160。
+- 實測（2026-12-05，claude 2.1.332，haiku，照 runner 預設的 `--strict-mcp-config --setting-sources ''`，假的 stdio MCP 回同樣的 content）：image content 模型直接看得到，一張 64×64 的純紅 PNG 答「Red」。PDF 的 resource blob 不會直接進對話：CLI 把它存成本機檔案，模型再用 `Read` 打開，答出 PDF 裡的字。所以讀 PDF 這類附件要 agent 能用 `Read`；這次白名單只放 MCP tool，`Read` 照 default 模式沒有問人就讀了，tasuki 的白名單模式下沒有另外試。Codex 後來的實測見 D160。
 - 重新檢視：agent 讀大附件的 token 成本成為問題時（例如圖片先縮圖）；要讓 agent 寫附件時。
 
 
@@ -1939,3 +1939,14 @@
 - 真的 Jira 上實測（2026-12-06，KAN）：流程對好之後把「完成」那欄挪到「進行中」前面，flow check 報出這條順序警告、帶 `pushFixes`；Workflow 頁的警告上有 Push 按鈕，按了開預覽，按「Order the board」之後看板排回站的順序，警告歸零。一開始什麼都沒對到時，沒對到 status 那條警告上也有同一顆按鈕。
 - 測試上的影響：`test:jira` 的 doctor 那條拿 `.env` 的 `JIRA_TEST_ITEM_STATUSES` 當站，所以 KAN 的看板要照那份的順序排，用別的流程 push 過 KAN（例如預設的九站）之後這條會紅，照 `.env` 的順序重排就好。
 - 重新檢視：push 也能補轉移或補欄位時（那兩種警告也掛旗標）；有第三方 tracker 實作 `pushStatuses` 時。
+
+## D160 Codex 的 Run MCP 單獨核准
+
+- 背景：2026-12-11，Codex CLI 0.175.0 已用 ChatGPT 登入。真的 Run 在 `allowlist` 模式下，連 `get_item` 都回 `MCP tool call requires approval, but approval policy is never`。規則也無法呼叫 `report_result`，最後因為沒有 verdict 而失敗。
+- 決定：runner 把 Run 專用的 `/agent-mcp` 以 `tasuki_run` 注入，給這個 server 設 `default_tools_approval_mode = "approve"`。每次呼叫仍要通過既有的 Run token 檢查。使用者原本可以在 Codex 裡把 `/mcp` 取名 `tasuki`，改用 `tasuki_run` 避免 `inheritSettings` 把兩份 server 設定合在一起。實測同名 stdio server 會讓 Codex 拒絕載入，改名後兩個 server 都能列出。
+- 流程實測（sqlite、0.175.0）：`allowlist` 下拆一個 task，人放行後以相同 session 執行，兩個 Run 都成功，task 到 Done、item 到 In Review。不存在的 session id 仍回 `no rollout found for thread id`。另一個獨立實例開 `auth-builtin`，Codex 帶個人 API token 從使用者 MCP 建卡、列看板，撤銷後回 401。容器目前固定的 CLI 0.169.0 也實際用同一個 approval 設定呼叫了 `list_board`。
+- 附件與 repo：從 Run MCP 收到 `image` 與 `resource`，模型辨認出 PNG 的亮綠色與 PDF 印出的識別字，期間沒有執行 shell。Codex 在 `--add-dir` 指定的 clone 建 worktree，讀測試 repo 的 `AGENTS.md` 與本地 skill，產生的檔案內容符合 skill 指定的值。推到本機 `file://` remote 成功。相同沙盒經 TCP 推到可連線的本機 Git daemon 時，連線回 `Operation not permitted`。
+- 權限與進度：`allowlist` 下寫入工作區外的測試檔被拒。用 `--approve-for-me` 可以寫入同一個測試目錄，即使同時傳 `-c approval_policy="never"` 也成功（0.175.0）。Runner 的 `auto` 只傳 `--approve-for-me`。前景跑 `sleep 70` 時，`exec --json` 在 command 的開始與結束發事件，中間沒有進度事件（D34）。
+- preflight 與停止：App Server 的 `skills/list` 列出本地測試 skill，`mcpServerStatus/list` 列出 Tasuki MCP 的工具，不需要叫模型。另一次真的 turn 可用 `turn/steer` 送新指示，`turn/interrupt` 後收到 `interrupted`。目前 runner 用的是 `exec`，doctor 仍只查版本。用 Tasuki Stop 停正在執行 shell 的真 Codex Run，結果為 `cancelled`。
+- 認證：官方明列 `CODEX_API_KEY` 可用於 `codex exec`。本機用假 key 與 loopback HTTP endpoint 驗證 CLI 送出對應的 Bearer header，收到預期的 401。作者確認本次驗證到 Bearer header 即可。
+- 重新檢視：Codex 改 MCP approval 預設，或 Tasuki 要把 Codex 的工具核准、preflight 或 turn 控制接到看板時。
