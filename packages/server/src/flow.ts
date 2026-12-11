@@ -20,7 +20,7 @@ import {
   type StorePort,
   type TrackerPort,
   type Workflow,
-} from '@tasuki/core'
+} from '@bingeli1379/core'
 import { TEMPLATES } from './prompts'
 
 // The part of the settings kept in the store and edited on the settings page (D91).

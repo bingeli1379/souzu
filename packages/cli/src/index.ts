@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import type { Clock } from '@tasuki/core'
+import type { Clock } from '@bingeli1379/core'
 import {
   pauseCommand,
   resumeCommand,
@@ -8,7 +8,7 @@ import {
   startEngine,
   statusCommand,
   stopCommand,
-} from '@tasuki/server'
+} from '@bingeli1379/server'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'

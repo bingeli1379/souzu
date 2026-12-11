@@ -1,4 +1,4 @@
-import type { AgentSkill, Clock, FetchedPlugin, PluginContext, RowChoice } from '@tasuki/core'
+import type { AgentSkill, Clock, FetchedPlugin, PluginContext, RowChoice } from '@bingeli1379/core'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {

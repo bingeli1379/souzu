@@ -15,9 +15,9 @@
 
   // Left out, nobody signs in. auth-builtin keeps the accounts in tasuki; the first admin
   // comes from the setup token in the start-up log (security-and-auth.md).
-  // "auth": { "plugin": "@tasuki/auth-builtin", "session": { "ttl": "7d" } },
+  // "auth": { "plugin": "@bingeli1379/auth-builtin", "session": { "ttl": "7d" } },
   // auth-http asks another system instead; the first person in raises themselves with it.
-  // "auth": { "plugin": "@tasuki/auth-http", "options": { "url": "https://sso.example.com/verify" } },
+  // "auth": { "plugin": "@bingeli1379/auth-http", "options": { "url": "https://sso.example.com/verify" } },
 
   // The tracker is not in this file: it is picked on the Tracker page under the gear, for an
   // admin, sqlite until then. A Jira token typed there is kept encrypted with a key made in

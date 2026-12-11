@@ -1,4 +1,4 @@
-import { tasukiHome } from '@tasuki/server'
+import { officialPluginSpec, tasukiHome } from '@bingeli1379/server'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -12,9 +12,13 @@ export function pluginAdd(spec: string, config?: string): string {
   const manifest = join(dir, 'package.json')
   if (!existsSync(manifest))
     writeFileSync(manifest, `${JSON.stringify({ private: true }, null, 2)}\n`)
-  execFileSync('npm', ['install', '--save-exact', '--no-audit', '--no-fund', spec], {
-    cwd: dir,
-    stdio: ['ignore', 'inherit', 'inherit'],
-  })
+  execFileSync(
+    'npm',
+    ['install', '--save-exact', '--no-audit', '--no-fund', officialPluginSpec(spec)],
+    {
+      cwd: dir,
+      stdio: ['ignore', 'inherit', 'inherit'],
+    },
+  )
   return dir
 }

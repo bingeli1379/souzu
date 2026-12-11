@@ -1,4 +1,4 @@
-import type { RuleSession } from '@tasuki/core'
+import type { RuleSession } from '@bingeli1379/core'
 import type { RepoEntry } from './repos'
 
 // How to work with tasuki, put in front of every Run's prompt whatever the rule says (D77):

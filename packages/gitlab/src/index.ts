@@ -1,4 +1,4 @@
-import { API_VERSION, definePlugin, type Plugin } from '@tasuki/core'
+import { API_VERSION, definePlugin, type Plugin } from '@bingeli1379/core'
 import { createHttp } from './client'
 import { createGitLabSource, people, type GitLabOptions } from './source'
 
@@ -24,7 +24,7 @@ export function parseOptions(options: unknown): GitLabOptions {
 }
 
 const plugin: Plugin = definePlugin({
-  name: '@tasuki/gitlab',
+  name: '@bingeli1379/gitlab',
   apiVersion: API_VERSION,
   source: (_, options) => {
     const parsed = parseOptions(options)

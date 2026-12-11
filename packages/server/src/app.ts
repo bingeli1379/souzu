@@ -53,7 +53,7 @@ import {
   type Comment,
   type StorePort,
   type TrackerPort,
-} from '@tasuki/core'
+} from '@bingeli1379/core'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'

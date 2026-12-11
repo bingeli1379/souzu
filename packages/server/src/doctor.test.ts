@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import { DEFAULT_WORKFLOW, type StatusMapping, type TrackerPort } from '@tasuki/core'
+import { DEFAULT_WORKFLOW, type StatusMapping, type TrackerPort } from '@bingeli1379/core'
 import { runDoctor, trackerChecks } from './doctor'
 import { createLiveFlow, DEFAULT_FLOW } from './flow'
 

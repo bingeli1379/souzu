@@ -1,11 +1,11 @@
-import { API_VERSION, definePlugin, type Plugin } from '@tasuki/core'
+import { API_VERSION, definePlugin, type Plugin } from '@bingeli1379/core'
 import { createClient, createFetch } from './client'
 import { JIRA_FORM } from './form'
 import { parseOptions } from './options'
 import { createJiraTracker } from './tracker'
 
 const plugin: Plugin = definePlugin({
-  name: '@tasuki/jira-cloud',
+  name: '@bingeli1379/jira-cloud',
   apiVersion: API_VERSION,
   tracker: (ctx, raw) => {
     const options = parseOptions(raw)

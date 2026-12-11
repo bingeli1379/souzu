@@ -1,5 +1,5 @@
-import { createStatusMap } from '@tasuki/core'
-import { describeStoreContract } from '@tasuki/testkit'
+import { createStatusMap } from '@bingeli1379/core'
+import { describeStoreContract } from '@bingeli1379/testkit'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vite-plus/test'

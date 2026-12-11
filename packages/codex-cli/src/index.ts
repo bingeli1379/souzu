@@ -5,7 +5,7 @@ import {
   type Plugin,
   type RunExit,
   type RunSpec,
-} from '@tasuki/core'
+} from '@bingeli1379/core'
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createWriteStream } from 'node:fs'
 
@@ -198,7 +198,7 @@ function agentEnv(options: CodexOptions): Record<string, string> {
 }
 
 const plugin: Plugin = definePlugin({
-  name: '@tasuki/codex-cli',
+  name: '@bingeli1379/codex-cli',
   apiVersion: API_VERSION,
   forms: { runner: FORM },
   runner: (_ctx, raw) => {

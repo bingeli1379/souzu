@@ -5,7 +5,7 @@ import {
   type RunExit,
   type RunnerPort,
   type RunSpec,
-} from '@tasuki/core'
+} from '@bingeli1379/core'
 import {
   chmodSync,
   mkdirSync,
@@ -19,7 +19,7 @@ import { execFileSync } from 'node:child_process'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { describeRunnerContract } from '@tasuki/testkit'
+import { describeRunnerContract } from '@bingeli1379/testkit'
 import { describe, expect, it } from 'vite-plus/test'
 import plugin from './index'
 

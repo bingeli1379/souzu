@@ -181,7 +181,7 @@ export function loadConfig(
     throw new Error(
       `${envPort === undefined ? 'config server.port' : ENV.port} must be a port number`,
     )
-  const store = pluginRef(raw['store'] ?? { plugin: '@tasuki/sqlite' }, 'store')
+  const store = pluginRef(raw['store'] ?? { plugin: '@bingeli1379/sqlite' }, 'store')
   const dataDir =
     fromEnv(ENV.dataDir) === undefined && typeof raw['dataDir'] === 'string'
       ? resolve(configDir, raw['dataDir'])

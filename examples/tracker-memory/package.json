@@ -18,12 +18,12 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@tasuki/core": "0.0.0",
-    "@tasuki/testkit": "0.0.0",
+    "@bingeli1379/core": "1.0.0-beta.1",
+    "@bingeli1379/testkit": "1.0.0-beta.1",
     "typescript": "7.0.2",
     "vitest": "5.1.0"
   },
   "peerDependencies": {
-    "@tasuki/core": "0.0.0"
+    "@bingeli1379/core": "1.0.0-beta.1"
   }
 }

@@ -1,4 +1,4 @@
-import { API_VERSION, definePlugin, type Plugin } from '@tasuki/core'
+import { API_VERSION, definePlugin, type Plugin } from '@bingeli1379/core'
 import { DEFAULT_SCHEMA, openSchema } from './database'
 import { migrate } from './migrate'
 import { createPostgresStore } from './store'
@@ -28,7 +28,7 @@ const borrowed = (name: string | undefined, board: string | undefined): string |
   name === undefined || board === undefined ? name : `${name}_${board.replace(/-/g, '_')}`
 
 const plugin: Plugin = definePlugin({
-  name: '@tasuki/postgres',
+  name: '@bingeli1379/postgres',
   apiVersion: API_VERSION,
   store: async (ctx, options) => {
     const url = given(options, 'url')

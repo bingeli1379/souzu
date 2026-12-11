@@ -7,7 +7,7 @@ import {
   type Plugin,
   type RunExit,
   type TaskNode,
-} from '@tasuki/core'
+} from '@bingeli1379/core'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 // A stand-in agent for trying the engine without an LLM. It talks to the MCP facade over
@@ -29,7 +29,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 // alone. Reviewing ("review the item"), or with no job it knows, it leaves a note and
 // reports the rule's first outcome.
 const plugin: Plugin = definePlugin({
-  name: '@tasuki/fake-runner',
+  name: '@bingeli1379/fake-runner',
   apiVersion: API_VERSION,
   runner: (_ctx, options) => {
     const seconds = (options as { seconds?: unknown }).seconds ?? 3

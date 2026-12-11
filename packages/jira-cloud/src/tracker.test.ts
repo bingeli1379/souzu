@@ -1,5 +1,5 @@
-import { createStatusMap, NotFound, type TrackerPort } from '@tasuki/core'
-import { describeTrackerContract } from '@tasuki/testkit'
+import { createStatusMap, NotFound, type TrackerPort } from '@bingeli1379/core'
+import { describeTrackerContract } from '@bingeli1379/testkit'
 import { existsSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import {

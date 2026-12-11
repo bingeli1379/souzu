@@ -1,6 +1,11 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { createStatusMap, type StatusMapping, type WorkUnit, type Workflow } from '@tasuki/core'
+import {
+  createStatusMap,
+  type StatusMapping,
+  type WorkUnit,
+  type Workflow,
+} from '@bingeli1379/core'
 import {
   createSqliteStore,
   createSqliteTracker,
@@ -8,7 +13,7 @@ import {
   openDatabase,
   STORE_MIGRATIONS,
   TRACKER_MIGRATIONS,
-} from '@tasuki/sqlite'
+} from '@bingeli1379/sqlite'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

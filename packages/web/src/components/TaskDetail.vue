@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { TASK_STATUS_DISPLAY } from '@tasuki/core'
+import { TASK_STATUS_DISPLAY } from '@bingeli1379/core'
 import { computed, ref, watch } from 'vue'
 import { ApiError, call, messageOf, sendJson, type Comment, type TaskDetail } from '../api'
 import {

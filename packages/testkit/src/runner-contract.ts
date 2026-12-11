@@ -1,4 +1,4 @@
-import type { RunExit, RunnerPort, RunSpec } from '@tasuki/core'
+import type { RunExit, RunnerPort, RunSpec } from '@bingeli1379/core'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

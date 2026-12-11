@@ -3,8 +3,8 @@ import {
   DEFAULT_WORKFLOW,
   TASK_STATUS_DISPLAY,
   type PluginContext,
-} from '@tasuki/core'
-import { describeTrackerContract } from '@tasuki/testkit'
+} from '@bingeli1379/core'
+import { describeTrackerContract } from '@bingeli1379/testkit'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

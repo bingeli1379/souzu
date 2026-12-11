@@ -12,7 +12,7 @@ import {
   type Ref,
   type TrackerPort,
   type WorkUnit,
-} from '@tasuki/core'
+} from '@bingeli1379/core'
 
 interface Stored {
   unit: WorkUnit

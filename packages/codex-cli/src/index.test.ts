@@ -1,5 +1,5 @@
-import { createStatusMap, type RunnerPort, type RunSpec } from '@tasuki/core'
-import { describeRunnerContract } from '@tasuki/testkit'
+import { createStatusMap, type RunnerPort, type RunSpec } from '@bingeli1379/core'
+import { describeRunnerContract } from '@bingeli1379/testkit'
 import { chmodSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

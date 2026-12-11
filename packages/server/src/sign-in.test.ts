@@ -1,13 +1,13 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { createBuiltinAuth } from '@tasuki/auth-builtin'
+import { createBuiltinAuth } from '@bingeli1379/auth-builtin'
 import {
   createStatusMap,
   type AuthPort,
   type Comment,
   type StorePort,
   type Workflow,
-} from '@tasuki/core'
+} from '@bingeli1379/core'
 import {
   createSqliteStore,
   createSqliteTracker,
@@ -15,7 +15,7 @@ import {
   openDatabase,
   STORE_MIGRATIONS,
   TRACKER_MIGRATIONS,
-} from '@tasuki/sqlite'
+} from '@bingeli1379/sqlite'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

@@ -1,4 +1,4 @@
-import type { SourcePort } from '@tasuki/core'
+import type { SourcePort } from '@bingeli1379/core'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 // What a source suite needs besides the source: a way to make issues the way a person would

@@ -5,7 +5,7 @@ import {
   type Account,
   type Clock,
   type StorePort,
-} from '@tasuki/core'
+} from '@bingeli1379/core'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, sep } from 'node:path'

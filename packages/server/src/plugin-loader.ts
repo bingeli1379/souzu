@@ -10,7 +10,7 @@ import {
   type StatusMap,
   type StorePort,
   type TrackerPort,
-} from '@tasuki/core'
+} from '@bingeli1379/core'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'

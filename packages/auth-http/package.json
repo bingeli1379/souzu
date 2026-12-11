@@ -1,7 +1,6 @@
 {
-  "name": "@tasuki/auth-http",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@bingeli1379/auth-http",
+  "version": "1.0.0-beta.1",
   "license": "AGPL-3.0-only",
   "files": [
     "dist"
@@ -13,13 +12,17 @@
       "default": "./dist/index.mjs"
     }
   },
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
+  },
   "scripts": {
     "build": "vp pack"
   },
   "devDependencies": {
-    "@tasuki/core": "workspace:*"
+    "@bingeli1379/core": "workspace:*"
   },
   "peerDependencies": {
-    "@tasuki/core": "workspace:*"
+    "@bingeli1379/core": "workspace:*"
   }
 }

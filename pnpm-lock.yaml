@@ -170,37 +170,37 @@ importers:
 
   .:
     devDependencies:
-      '@tasuki/auth-builtin':
+      '@bingeli1379/auth-builtin':
         specifier: workspace:*
         version: link:packages/auth-builtin
-      '@tasuki/auth-http':
+      '@bingeli1379/auth-http':
         specifier: workspace:*
         version: link:packages/auth-http
-      '@tasuki/claude-cli':
+      '@bingeli1379/claude-cli':
         specifier: workspace:*
         version: link:packages/claude-cli
-      '@tasuki/codex-cli':
+      '@bingeli1379/codex-cli':
         specifier: workspace:*
         version: link:packages/codex-cli
-      '@tasuki/fake-runner':
+      '@bingeli1379/fake-runner':
         specifier: workspace:*
         version: link:packages/fake-runner
-      '@tasuki/jira-cloud':
+      '@bingeli1379/jira-cloud':
         specifier: workspace:*
         version: link:packages/jira-cloud
-      '@tasuki/mongodb':
+      '@bingeli1379/mongodb':
         specifier: workspace:*
         version: link:packages/mongodb
-      '@tasuki/mssql':
+      '@bingeli1379/mssql':
         specifier: workspace:*
         version: link:packages/mssql
-      '@tasuki/mysql':
+      '@bingeli1379/mysql':
         specifier: workspace:*
         version: link:packages/mysql
-      '@tasuki/postgres':
+      '@bingeli1379/postgres':
         specifier: workspace:*
         version: link:packages/postgres
-      '@tasuki/sqlite':
+      '@bingeli1379/sqlite':
         specifier: workspace:*
         version: link:packages/sqlite
       '@types/node':
@@ -215,71 +215,71 @@ importers:
 
   packages/auth-builtin:
     devDependencies:
-      '@tasuki/core':
+      '@bingeli1379/core':
         specifier: workspace:*
         version: link:../core
-      '@tasuki/sqlite':
+      '@bingeli1379/sqlite':
         specifier: workspace:*
         version: link:../sqlite
 
   packages/auth-http:
     devDependencies:
-      '@tasuki/core':
+      '@bingeli1379/core':
         specifier: workspace:*
         version: link:../core
 
   packages/claude-cli:
     devDependencies:
-      '@tasuki/core':
+      '@bingeli1379/core':
         specifier: workspace:*
         version: link:../core
-      '@tasuki/testkit':
+      '@bingeli1379/testkit':
         specifier: workspace:*
         version: link:../testkit
 
   packages/cli:
     dependencies:
+      '@bingeli1379/auth-builtin':
+        specifier: workspace:*
+        version: link:../auth-builtin
+      '@bingeli1379/auth-http':
+        specifier: workspace:*
+        version: link:../auth-http
+      '@bingeli1379/claude-cli':
+        specifier: workspace:*
+        version: link:../claude-cli
+      '@bingeli1379/codex-cli':
+        specifier: workspace:*
+        version: link:../codex-cli
+      '@bingeli1379/core':
+        specifier: workspace:*
+        version: link:../core
+      '@bingeli1379/fake-runner':
+        specifier: workspace:*
+        version: link:../fake-runner
+      '@bingeli1379/jira-cloud':
+        specifier: workspace:*
+        version: link:../jira-cloud
+      '@bingeli1379/server':
+        specifier: workspace:*
+        version: link:../server
+      '@bingeli1379/sqlite':
+        specifier: workspace:*
+        version: link:../sqlite
       '@clack/prompts':
         specifier: 1.9.0
         version: 1.9.0
-      '@tasuki/auth-builtin':
-        specifier: workspace:*
-        version: link:../auth-builtin
-      '@tasuki/auth-http':
-        specifier: workspace:*
-        version: link:../auth-http
-      '@tasuki/claude-cli':
-        specifier: workspace:*
-        version: link:../claude-cli
-      '@tasuki/codex-cli':
-        specifier: workspace:*
-        version: link:../codex-cli
-      '@tasuki/core':
-        specifier: workspace:*
-        version: link:../core
-      '@tasuki/fake-runner':
-        specifier: workspace:*
-        version: link:../fake-runner
-      '@tasuki/jira-cloud':
-        specifier: workspace:*
-        version: link:../jira-cloud
-      '@tasuki/server':
-        specifier: workspace:*
-        version: link:../server
-      '@tasuki/sqlite':
-        specifier: workspace:*
-        version: link:../sqlite
     devDependencies:
-      '@tasuki/web':
+      '@bingeli1379/web':
         specifier: workspace:*
         version: link:../web
 
   packages/codex-cli:
     devDependencies:
-      '@tasuki/core':
+      '@bingeli1379/core':
         specifier: workspace:*
         version: link:../core
-      '@tasuki/testkit':
+      '@bingeli1379/testkit':
         specifier: workspace:*
         version: link:../testkit
 
@@ -291,25 +291,25 @@ importers:
         specifier: 1.32.2
         version: 1.32.2(zod@4.6.7)
     devDependencies:
-      '@tasuki/core':
+      '@bingeli1379/core':
         specifier: workspace:*
         version: link:../core
 
   packages/github:
     devDependencies:
-      '@tasuki/core':
+      '@bingeli1379/core':
         specifier: workspace:*
         version: link:../core
-      '@tasuki/testkit':
+      '@bingeli1379/testkit':
         specifier: workspace:*
         version: link:../testkit
 
   packages/gitlab:
     devDependencies:
-      '@tasuki/core':
+      '@bingeli1379/core':
         specifier: workspace:*
         version: link:../core
-      '@tasuki/testkit':
+      '@bingeli1379/testkit':
         specifier: workspace:*
         version: link:../testkit
 
@@ -319,10 +319,10 @@ importers:
         specifier: 1.2.1
         version: 1.2.1
     devDependencies:
-      '@tasuki/core':
+      '@bingeli1379/core':
         specifier: workspace:*
         version: link:../core
-      '@tasuki/testkit':
+      '@bingeli1379/testkit':
         specifier: workspace:*
         version: link:../testkit
 
@@ -332,10 +332,10 @@ importers:
         specifier: 7.9.1
         version: 7.9.1
     devDependencies:
-      '@tasuki/core':
+      '@bingeli1379/core':
         specifier: workspace:*
         version: link:../core
-      '@tasuki/testkit':
+      '@bingeli1379/testkit':
         specifier: workspace:*
         version: link:../testkit
 
@@ -345,10 +345,10 @@ importers:
         specifier: 12.8.1
         version: 12.8.1
     devDependencies:
-      '@tasuki/core':
+      '@bingeli1379/core':
         specifier: workspace:*
         version: link:../core
-      '@tasuki/testkit':
+      '@bingeli1379/testkit':
         specifier: workspace:*
         version: link:../testkit
       '@types/mssql':
@@ -361,10 +361,10 @@ importers:
         specifier: 3.24.6
         version: 3.24.6(@types/node@24.19.2)
     devDependencies:
-      '@tasuki/core':
+      '@bingeli1379/core':
         specifier: workspace:*
         version: link:../core
-      '@tasuki/testkit':
+      '@bingeli1379/testkit':
         specifier: workspace:*
         version: link:../testkit
 
@@ -374,10 +374,10 @@ importers:
         specifier: 8.23.1
         version: 8.23.1
     devDependencies:
-      '@tasuki/core':
+      '@bingeli1379/core':
         specifier: workspace:*
         version: link:../core
-      '@tasuki/testkit':
+      '@bingeli1379/testkit':
         specifier: workspace:*
         version: link:../testkit
       '@types/pg':
@@ -386,15 +386,15 @@ importers:
 
   packages/server:
     dependencies:
+      '@bingeli1379/core':
+        specifier: workspace:*
+        version: link:../core
       '@hono/node-server':
         specifier: 2.1.11
         version: 2.1.11(hono@4.13.21)
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(zod@4.6.7)
-      '@tasuki/core':
-        specifier: workspace:*
-        version: link:../core
       hono:
         specifier: 4.13.21
         version: 4.13.21
@@ -402,31 +402,31 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      '@tasuki/auth-builtin':
+      '@bingeli1379/auth-builtin':
         specifier: workspace:*
         version: link:../auth-builtin
-      '@tasuki/auth-http':
+      '@bingeli1379/auth-http':
         specifier: workspace:*
         version: link:../auth-http
-      '@tasuki/fake-runner':
+      '@bingeli1379/fake-runner':
         specifier: workspace:*
         version: link:../fake-runner
-      '@tasuki/sqlite':
+      '@bingeli1379/sqlite':
         specifier: workspace:*
         version: link:../sqlite
 
   packages/sqlite:
     devDependencies:
-      '@tasuki/core':
+      '@bingeli1379/core':
         specifier: workspace:*
         version: link:../core
-      '@tasuki/testkit':
+      '@bingeli1379/testkit':
         specifier: workspace:*
         version: link:../testkit
 
   packages/testkit:
     dependencies:
-      '@tasuki/core':
+      '@bingeli1379/core':
         specifier: workspace:*
         version: link:../core
     devDependencies:
@@ -436,15 +436,15 @@ importers:
 
   packages/web:
     dependencies:
+      '@bingeli1379/core':
+        specifier: workspace:*
+        version: link:../core
       '@fontsource-variable/bricolage-grotesque':
         specifier: 5.3.0
         version: 5.3.0
       '@nuxt/ui':
         specifier: 4.13.1
         version: 4.13.1(d38c57076f822fb38347ef35bc9ef6fc)
-      '@tasuki/core':
-        specifier: workspace:*
-        version: link:../core
       '@tiptap/core':
         specifier: 3.35.0
         version: 3.35.0(@tiptap/pm@3.35.0)

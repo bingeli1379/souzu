@@ -1,9 +1,9 @@
 // Packs the CLI and every package it ships with, and installs them from the tarballs into the
-// folder given, the way npm will install @tasuki/cli once it is published (S14). Both the
+// folder given, the way npm will install @bingeli1379/cli once it is published (S14). Both the
 // container image and verify-cli-install.ts take the CLI from here.
 // Usage: node scripts/pack-cli.ts <folder>; the bin is then <folder>/node_modules/.bin/tasuki.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const PACKAGES = [
@@ -30,20 +30,20 @@ const run = (cmd: string, args: string[], cwd: string): void => {
   execFileSync(cmd, args, { cwd, stdio: ['ignore', 'ignore', 'inherit'] })
 }
 
+const tarball = (name: string): string => `file:${join(tarballs, `tasuki-${name}.tgz`)}`
 for (const pkg of PACKAGES)
-  run('pnpm', ['pack', '--pack-destination', tarballs], join(root, 'packages', pkg))
-const tarball = (name: string): string => {
-  const file = readdirSync(tarballs).find((f) => f.startsWith(`tasuki-${name}-0`))
-  if (file === undefined) throw new Error(`no tarball for @tasuki/${name}`)
-  return `file:${join(tarballs, file)}`
-}
-// Each package asks for the others by version, which is not on the registry until S14.
-const overrides = Object.fromEntries(PACKAGES.map((p) => [`@tasuki/${p}`, tarball(p)]))
+  run('pnpm', ['pack', '--out', join(tarballs, `tasuki-${pkg}.tgz`)], join(root, 'packages', pkg))
+// Resolve workspace dependencies from this build so the image can be built before npm publication.
+const overrides = Object.fromEntries(PACKAGES.map((p) => [`@bingeli1379/${p}`, tarball(p)]))
 writeFileSync(
   join(app, 'package.json'),
-  JSON.stringify({ private: true, dependencies: { '@tasuki/cli': tarball('cli') }, overrides }),
+  JSON.stringify({
+    private: true,
+    dependencies: { '@bingeli1379/cli': tarball('cli') },
+    overrides,
+  }),
 )
-// Every version is 0.0.0 until S14, so npm would keep a previous install's copies as they were.
+// A rebuild can keep the same version. Force npm to read the new tarballs.
 rmSync(join(app, 'package-lock.json'), { force: true })
-rmSync(join(app, 'node_modules', '@tasuki'), { recursive: true, force: true })
+rmSync(join(app, 'node_modules', '@bingeli1379'), { recursive: true, force: true })
 run('npm', ['install', '--omit=dev', '--no-audit', '--no-fund'], app)

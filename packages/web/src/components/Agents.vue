@@ -62,8 +62,8 @@ interface Agent {
 }
 
 const BUILT_IN = [
-  { label: 'claude', value: '@tasuki/claude-cli' },
-  { label: 'codex', value: '@tasuki/codex-cli' },
+  { label: 'claude', value: '@bingeli1379/claude-cli' },
+  { label: 'codex', value: '@bingeli1379/codex-cli' },
 ]
 const OTHER = '_other'
 

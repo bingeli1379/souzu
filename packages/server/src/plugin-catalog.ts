@@ -1,47 +1,48 @@
+import manifest from '../package.json' with { type: 'json' }
 import { configFileIn, tasukiHome } from './config'
 import { pluginInstalled } from './plugin-loader'
 
-// The @tasuki plugins the Store and Tracker pages offer, with what each says on that page.
+// The @bingeli1379 plugins the Store and Tracker pages offer, with what each says on that page.
 // SQLite and Jira ship with the CLI; the rest are installed with `tasuki plugin add` (D146).
 const OFFICIAL: { package: string; label: string; store?: string; tracker?: string }[] = [
   {
-    package: '@tasuki/sqlite',
+    package: '@bingeli1379/sqlite',
     label: 'SQLite',
     store: 'Files in the data folder',
     tracker: 'Files in this folder',
   },
   {
-    package: '@tasuki/postgres',
+    package: '@bingeli1379/postgres',
     label: 'Postgres',
     store: 'A database several machines reach',
     tracker: "The store's database, or another",
   },
   {
-    package: '@tasuki/mysql',
+    package: '@bingeli1379/mysql',
     label: 'MySQL',
     store: 'A MySQL database several machines reach',
     tracker: "The store's database, or another",
   },
   {
-    package: '@tasuki/mssql',
+    package: '@bingeli1379/mssql',
     label: 'SQL Server',
     store: 'A SQL Server database several machines reach',
     tracker: "The store's database, or another",
   },
   {
-    package: '@tasuki/mongodb',
+    package: '@bingeli1379/mongodb',
     label: 'MongoDB',
     store: 'A MongoDB replica set several machines reach',
     tracker: "The store's database, or another",
   },
-  { package: '@tasuki/jira-cloud', label: 'Jira', tracker: 'A Jira Cloud project' },
+  { package: '@bingeli1379/jira-cloud', label: 'Jira', tracker: 'A Jira Cloud project' },
   {
-    package: '@tasuki/github',
+    package: '@bingeli1379/github',
     label: 'GitHub Issues',
     tracker: "A repo's open issues, worked on a board kept in the store",
   },
   {
-    package: '@tasuki/gitlab',
+    package: '@bingeli1379/gitlab',
     label: 'GitLab Issues',
     tracker: "A project's open issues, worked on a board kept in the store",
   },
@@ -54,6 +55,10 @@ export interface OfferedPlugin {
   installed: boolean
   // The command that installs it into this instance, when it is not.
   install?: string
+}
+
+export function officialPluginSpec(spec: string): string {
+  return OFFICIAL.some((p) => p.package === spec) ? `${spec}@${manifest.version}` : spec
 }
 
 export function offeredPlugins(role: 'store' | 'tracker', configDir: string): OfferedPlugin[] {
@@ -69,7 +74,9 @@ export function offeredPlugins(role: 'store' | 'tracker', configDir: string): Of
         label: p.label,
         description,
         installed,
-        ...(installed ? {} : { install: `tasuki plugin add ${p.package}${flag}` }),
+        ...(installed
+          ? {}
+          : { install: `tasuki plugin add ${officialPluginSpec(p.package)}${flag}` }),
       },
     ]
   })

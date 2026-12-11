@@ -260,7 +260,7 @@
 ## D44 plugin 是一等公民：in-process npm 套件，三個角色，一個技術一個套件
 - 決定：tracker、runner、auth 三個角色都可以由第三方寫成 npm 套件，內建的 sqlite、Jira Cloud、claude-cli、codex-cli 與第三方走同一條載入路徑。plugin 與 engine 同一個 process。RuntimeStore 不開放，放在 `server`。套件按技術切（`sqlite`、`jira-cloud`、`claude-cli`、`codex-cli`），不按角色切。`core` 是公開契約，另有 `testkit` 放契約測試。plugin 宣告 `apiVersion`。細節見 plugins.md。
 - 理由：作者確定一定會支援第三方，而且已經知道最終的形狀，一開始就做成那個形狀。內建的如果跟第三方長得不一樣，內建的就會偷用內部細節，第三方寫不出同等的東西。in-process 讓型別直接共用，是 Vite、ESLint 這類 plugin 的做法。RuntimeStore 是 engine 自己的狀態，開放它就得要求每個實作撐得住 lease 的原子操作。
-- 後果：ports 與它們引用的型別變成公開 API，改簽名是 breaking change。`@tasuki/adapters` 已改名 `@tasuki/sqlite`。Jira 模式下 `sqlite` 套件不是必裝，runtime store 的 sqlite 程式碼在 `server` 裡另有一份開 DB 加 migration 的小程式（約 35 行），接受重複，因為兩顆 DB 的 schema 各走各的。
+- 後果：ports 與它們引用的型別變成公開 API，改簽名是 breaking change。`@bingeli1379/adapters` 已改名 `@bingeli1379/sqlite`。Jira 模式下 `sqlite` 套件不是必裝，runtime store 的 sqlite 程式碼在 `server` 裡另有一份開 DB 加 migration 的小程式（約 35 行），接受重複，因為兩顆 DB 的 schema 各走各的。
 - 風險：plugin 能讀到環境變數與檔案系統，沒有沙箱（security-and-auth.md）。形狀的細節還有九項待定（plugins.md）。
 - 取代：`plan.md` 原本把「plugin 載入機制」列在 v1 不做，這一條推翻它。
 - 重新檢視：需要執行不受信任的 plugin 時，才考慮獨立 process 加協定。
@@ -307,7 +307,7 @@
 - sqlite 的 ref 格式已由 D52 定案。
 - 省略 `statuses` 時，每個邏輯名對到顯示名；`statuses.item` 一定要對照 `refining`，否則拒絕啟動。
 - 看板只顯示 config 有對照的 item status，順序照 state-machine.md。S1 時 KAN 只對照 `refining`，只有一欄；S2 補齊了十個（D59）。
-- plugin 從 config 所在的資料夾解析。本機開發的 config 在 repo 根目錄，所以根目錄的 `package.json` 把 `@tasuki/sqlite`、`@tasuki/jira-cloud` 列成 devDependencies。
+- plugin 從 config 所在的資料夾解析。本機開發的 config 在 repo 根目錄，所以根目錄的 `package.json` 把 `@bingeli1379/sqlite`、`@bingeli1379/jira-cloud` 列成 devDependencies。
 - `apiVersion` 要求完全相等（plugins.md 待定 3）。
 - Jira 的 body 先當純文字，一行一個 ADF paragraph，markdown 格式會掉。
 - 建 Jira issue 之後，如果落在的初始 status 不是要的 status，再做一次轉移。兩次呼叫不是原子的（D47），轉移失敗時 issue 留在初始 status，錯誤照樣丟出來。
@@ -315,7 +315,7 @@
 - 重新檢視：作者確認或推翻任何一項時，改這條並更新對應文件。
 
 ## D52 sqlite 的 ref 前綴由使用者在 config 設定
-- 決定：sqlite 的 ref 是 `<refPrefix>-<n>`。`refPrefix` 放在 `@tasuki/sqlite` 的 `options`，預設 `TSK`，只能是大寫英文字母開頭的大寫字母與數字（跟 Jira 的 project key 同一種形狀），不合格就拒絕啟動。n 是流水號，和前綴無關，在同一個 INSERT 裡算出來，兩個同時建立也不會撞號。
+- 決定：sqlite 的 ref 是 `<refPrefix>-<n>`。`refPrefix` 放在 `@bingeli1379/sqlite` 的 `options`，預設 `TSK`，只能是大寫英文字母開頭的大寫字母與數字（跟 Jira 的 project key 同一種形狀），不合格就拒絕啟動。n 是流水號，和前綴無關，在同一個 INSERT 裡算出來，兩個同時建立也不會撞號。
 - 理由：ref 是人每天在看板上看到的名字，前綴應該是使用者的專案名，不是 tasuki 的。只有 sqlite 需要前綴，Jira 的 key 由 Jira 決定，所以放 plugin 自己的 options，不放 config 最外層（D48）。限制成 key 的形狀，ref 之後放進 URL、filter 都不用跳脫。
 - 改前綴：已經存在的 item 保留原本的 ref，新建的才用新前綴，流水號繼續往下數。不回頭改名，因為 runtime store 的 Run 用 ref 指向 item，改名會斷掉。
 - 取代：D51 裡「sqlite 的 ref 是 `TSK-<n>`」那一項。
@@ -460,7 +460,7 @@
   - 每 `leaseSeconds / 3` 續約一次。`lastActivityAt` 還沒有更新的來源，先等於 `startedAt`。
   - verdict 驗證先不做，直接採信，只處理「沒有 verdict」與「exit code 非零」兩種 `failed`。split 的 `succeeded` 要求 item 底下有 task，S5 才有 task，現在做的話每次都是 `failed`。
   - MCP facade 提前一小塊：`/agent-mcp`，只收 `Authorization: Bearer <run token>`，tool 只有 `get_item`（不帶參數，讀被派的那張 item）與 `report_result`。run token 每個 Run 一個，只放記憶體，Run 結束就撤銷；engine 重啟本來就會讓所有 Run 變成 `abandoned`，token 不需要活過重啟。`report_result` 只收第一次，之後回錯。
-  - 假 runner 是一個 runner plugin `@tasuki/fake-runner`，跟真的 agent 一樣用 HTTP 打 facade，沒有任何第三方拿不到的東西（D44）。它讀 item 的標題決定回報什麼：`[fake:needs_input]`、`[fake:failed]`、`[fake:blocked_manual]`，`[fake:hang]` 永遠不結束（拿來試 lease 復原：跑到一半把 server 砍掉，超過 `leaseSeconds` 再開）；其他都是 `succeeded`。`options.seconds` 是回報前等幾秒，預設 3。
+  - 假 runner 是一個 runner plugin `@bingeli1379/fake-runner`，跟真的 agent 一樣用 HTTP 打 facade，沒有任何第三方拿不到的東西（D44）。它讀 item 的標題決定回報什麼：`[fake:needs_input]`、`[fake:failed]`、`[fake:blocked_manual]`，`[fake:hang]` 永遠不結束（拿來試 lease 復原：跑到一半把 server 砍掉，超過 `leaseSeconds` 再開）；其他都是 `succeeded`。`options.seconds` 是回報前等幾秒，預設 3。
   - config 的 agent 跟 tracker 同一種寫法：`{ plugin, options }`，原本說等 S8 再定的 `kind` 不用了。沒寫 `rules` 就是沒有規則，engine 不碰任何 item。啟動時檢查 config-and-rules.md 驗證的第 1 到 5 條，加上 `on` 只能用規則會移動的 outcome、規則名稱不重複。
   - `RuntimeStorePort` 放在 `core`（use case 要用），實作在 `server`，不是 plugin 角色。`createRun` 撞上「一張 item 一個存活的 Run」的 unique index 時丟 `RunConflict`。`Run` 加 `verdict`、`summary` 兩欄，存 agent 回報的內容，Run 結束時才換算成 outcome。DDL 只建 S4 用到的欄位，cancel、session、produced、usage 等用到的切片再加。
   - `getItem` 帶回 `runs`（新的在前），`listBoard` 帶回 `running`（有存活 Run 的 ref）。看板與使用者 MCP 都走這兩個 use case（D57）。看板卡片在有存活 Run 時顯示「Running」，詳情多一區 Runs。
@@ -618,7 +618,7 @@
 
 ## D76 S8：真的 claude runner
 - 決定：
-  - 新套件 `@tasuki/claude-cli`，跟其他 plugin 走同一條載入路徑。每個 Run spawn 一次 `claude -p <prompt> --output-format stream-json --verbose`，cwd 是 item 的 workspace，自己一個 process group（`detached`），`terminate` 對整個 group 送訊號，CLI 叫起來的子 process 一起停。
+  - 新套件 `@bingeli1379/claude-cli`，跟其他 plugin 走同一條載入路徑。每個 Run spawn 一次 `claude -p <prompt> --output-format stream-json --verbose`，cwd 是 item 的 workspace，自己一個 process group（`detached`），`terminate` 對整個 group 送訊號，CLI 叫起來的子 process 一起停。
   - 權限：`--permission-mode dontAsk`，`--allowedTools` 一律是 `mcp__tasuki` 加上 `options.allowedTools`。白名單外的 tool 直接拒絕，不會停下來等人（D35）。
   - 預設隔離：`--setting-sources ""` 加 `--strict-mcp-config`，agent 不載入這台機器的 Claude 設定、CLAUDE.md、hooks、plugin、MCP server，同一個 Run 換台機器跑結果一樣。`options.inheritSettings: true` 改成跟互動 session 一樣全部載入，要用自己裝的 skill 或 MCP 時開。`requires` 的檢查留給 S10 的 `doctor`，只在繼承時才有意義。
   - env 白名單：engine 的 process 載入了 `.env`，裡面有 tracker 的 token，整包繼承會讓 agent 拿到它（違反 agent-contract.md 的第一條）。runner 只放行 `PATH`、`HOME`、`USER`、`LOGNAME`、`SHELL`、`TMPDIR`、`LANG`、`TERM`，加上 `TASUKI_*` 與 `options.env`。
@@ -782,8 +782,8 @@
 - 背景：W3，照 D78 把 store 從 `server` 搬成 plugin 的一個角色（2026-11-22）。
 - 決定：
   - `RuntimeStorePort` 改名 `StorePort`，`StoragePort` 改名 `TrackerPort`，use case 的依賴欄位跟著從 `storage`、`runtime` 改成 `tracker`、`store`。不改的話 `StorePort` 跟 `StoragePort` 只差三個字母，一定會看錯；保留 `RuntimeStorePort` 的話，W4 把流程設定放進來就名不副實（作者選的）。testkit 的 `describeStorageContract` 改名 `describeTrackerContract`。
-  - `Plugin` 多一個 `store` 工廠，config 多一個 `store`（`plugin` 加 `options`），省略時是 `@tasuki/sqlite`，跟 `tracker` 一樣。
-  - `@tasuki/sqlite` 同時提供 tracker 與 store，store 開 `<dataDir>/store.db`，migration 帶在 plugin 裡（`store-migrations.ts`），server 那份重複的開 DB 加 migration 的小程式刪掉。檔名從 `runtime.db` 改成 `store.db`，不寫轉換（D45 之後不顧兼容）；migration 鏈原封不動，舊檔改名就接得上。
+  - `Plugin` 多一個 `store` 工廠，config 多一個 `store`（`plugin` 加 `options`），省略時是 `@bingeli1379/sqlite`，跟 `tracker` 一樣。
+  - `@bingeli1379/sqlite` 同時提供 tracker 與 store，store 開 `<dataDir>/store.db`，migration 帶在 plugin 裡（`store-migrations.ts`），server 那份重複的開 DB 加 migration 的小程式刪掉。檔名從 `runtime.db` 改成 `store.db`，不寫轉換（D45 之後不顧兼容）；migration 鏈原封不動，舊檔改名就接得上。
   - Run 的 log 檔由 engine 命名（`<dataDir>/logs/<runId>.log`），不再由 store 決定。log 是 engine 那台機器上的檔案，換成遠端的 store 時它看不到那個資料夾。`Run.logPath` 拿掉，`run.log_path` 用一條 migration `DROP COLUMN`，engine 多一個 `logDir` 依賴。
   - testkit 多一套 `describeStoreContract`：setup 每條測試給一個空的 store 與契約控制的 clock，涵蓋一張 item 一個存活的 Run、lease、取消的升級規則、結果只收第一次、最新在前的排序（同一毫秒也一樣）、`latestRunsEndedIn`、暫停旗標。sqlite 通過。
   - `/api/health` 只回 `{ ok: true }`。schema 版本是 sqlite 的細節，web 早就不顯示，只剩 E2E 拿它確認 server 起來了。
@@ -798,7 +798,7 @@
 - 決定：
   - auth plugin 只回答身分（`userId`、`displayName`）。access 存在 store，用 `userId` 對，不管帳號是誰管的，指派都在看板上做。
   - access 三種：`admin` 管帳號、改設定、用系統；`maintainer` 改設定、用系統；`member` 只用系統。設定頁在 W4，在那之前 `maintainer` 與 `member` 實際上一樣。命名跟 workflow 的 role 分開，叫 access。
-  - 內建兩個 auth plugin：`@tasuki/auth-builtin`（帳號與 scrypt 密碼 hash 在 store，admin 在看板上建帳號）與 `@tasuki/auth-http`（登入頁的帳密轉給外部 API）。不登入是省略 `auth`，每個請求當成 `admin`。`static` 拿掉。config 跟其他角色一樣寫 `plugin` 加 `options`，`auth.kind` 拿掉。
+  - 內建兩個 auth plugin：`@bingeli1379/auth-builtin`（帳號與 scrypt 密碼 hash 在 store，admin 在看板上建帳號）與 `@bingeli1379/auth-http`（登入頁的帳密轉給外部 API）。不登入是省略 `auth`，每個請求當成 `admin`。`static` 拿掉。config 跟其他角色一樣寫 `plugin` 加 `options`，`auth.kind` 拿掉。
   - 外部帳號第一次登入建成 `member`（D90 改：admin 先加才能登入）。停用的帳號 session 與 token 立刻失效；外部帳號只能停用（D90 改：都能刪）。最後一個 `admin` 不能降級或停用。
   - 第一個 admin 用 setup token：store 沒有啟用中的 `admin` 時，啟動 log 印一次性 token，builtin 用它建第一個帳號，http 登入後用它升級自己（D90 改：token 加外部帳密直接建）。token 只在記憶體，有 admin 就作廢。
   - session ttl 預設 7 天。session 記著發出時的 ttl，跟現在的設定不同就失效，所以改 ttl 會讓之前的 cookie 全部失效。
@@ -919,7 +919,7 @@
 
 - 背景：S10（2026-11-22）。plugins.md 待定 2 問 `doctor` 怎麼把 Jira workflow 與 CLI preflight 這種只有 plugin 知道的事交出去；D66 定了用心跳擋第二個 engine，但沒定多久算新鮮。
 - 決定（作者選 A）：
-  - `TrackerPort` 與 `RunnerPort` 各加一個選用的 `doctor`，回傳 `{ level: 'error' | 'warning', message }[]`。engine 把規則會走的轉移整理好（邏輯名，`ruleTransitions`）交給 tracker，plugin 自己判斷合不合法；engine 只收集、加上「tracker @tasuki/jira-cloud」「agent claude-main」這種前綴再印。沒實作就是沒東西要查。選用的方法舊 plugin 不用改，`apiVersion` 維持 1。
+  - `TrackerPort` 與 `RunnerPort` 各加一個選用的 `doctor`，回傳 `{ level: 'error' | 'warning', message }[]`。engine 把規則會走的轉移整理好（邏輯名，`ruleTransitions`）交給 tracker，plugin 自己判斷合不合法；engine 只收集、加上「tracker @bingeli1379/jira-cloud」「agent claude-main」這種前綴再印。沒實作就是沒東西要查。選用的方法舊 plugin 不用改，`apiVersion` 維持 1。
   - 心跳是 tracker 的選用方法 `readHeartbeat`、`writeHeartbeat`（`undefined` 是清掉）。Jira 存在 project property `tasuki.heartbeat`，sqlite 不實作。engine 每輪一開始就寫，暫停或有沒對上的 status 時也寫，因為它還佔著這個 project。比三輪 poll 新就算還活著（Jira 預設 30 秒一輪，就是 90 秒）。`engineId` 是「主機名:data dir」，同一台機器、同一個 data dir 重開時認得出是自己留下的，`pnpm dev` 改檔重啟不用等。收到 SIGINT、SIGTERM 時清掉自己的心跳，下一個 engine 馬上能起。
   - `doctor` 先做成 server 的子指令，S12 再包成 `tasuki doctor`。每一項都跑完才結束：config 讀不了、store 或流程載不起來時後面沒得查才停，tracker、各 agent、auth 各自失敗不影響別人。
   - 啟動時：另一個 engine、agent preflight 的 error 拒絕啟動。流程對 tracker 的問題（tracker 沒有的 status、workflow 不允許的轉移）只印出來照樣啟動，跟 D91 一樣，因為流程要在設定頁改，拒絕啟動就改不了了。
@@ -939,8 +939,8 @@
   - 這片做到「發得出去」：`core` 與 `testkit` 拿掉 `private`、加上 `files: ["dist"]`，用 `pnpm pack` 的 tarball 驗。真的 `npm publish` 在 S14（D97），因為現在發出去，別人也裝不到 engine。版本留在 `0.0.0`，發版時再定。
   - testkit 改成從 `vitest` import，peer 是 `vitest`，workspace 裡用 devDependency 的 `vitest` 5.1.0。`vite-plus/test` 本身就是 `export * from 'vitest'`，workspace 解析到同一份 vitest，內建 plugin 的契約照常跑。
   - testkit 依賴確切版本的 `core`（`workspace:*` pack 成 `0.0.0`），兩個一起升，契約永遠對著它那一版的 port。這回答了 D62 「發布時要不要改回範圍」的問題：先不改。
-  - 第三方把 `@tasuki/core` 寫成 `peerDependencies`。core 的 use case 與 server 用 `instanceof` 認 `StatusConflict`、`NotFound` 這些錯誤，plugin 自己帶一份 core 的話 class 對不上。
-  - plugins.md 待定 1：options 由 plugin 在工廠裡自己驗，丟錯走載入失敗；JSON Schema 跟 config 的一起決定（待釐清 13）。待定 3：`apiVersion` 維持完全相等，上線前不顧兼容，用不到範圍。待定 4：`tasuki-plugin-<名字>` 或 `@<scope>/tasuki-plugin-<名字>`，`@tasuki/` 留給內建的。
+  - 第三方把 `@bingeli1379/core` 寫成 `peerDependencies`。core 的 use case 與 server 用 `instanceof` 認 `StatusConflict`、`NotFound` 這些錯誤，plugin 自己帶一份 core 的話 class 對不上。
+  - plugins.md 待定 1：options 由 plugin 在工廠裡自己驗，丟錯走載入失敗；JSON Schema 跟 config 的一起決定（待釐清 13）。待定 3：`apiVersion` 維持完全相等，上線前不顧兼容，用不到範圍。待定 4：`tasuki-plugin-<名字>` 或 `@<scope>/tasuki-plugin-<名字>`，`@bingeli1379/` 留給內建的。
   - 範例放 `examples/tracker-memory/`，不在 `pnpm-workspace.yaml` 的 `packages/*` 裡，也不用 `workspace:*`，工具鏈用一般的 `tsc` 與 `vitest`，相對 import 寫 `.js`（`NodeNext`），跟 repo 自己的 D43 不同，因為它要照第三方的樣子 build 出 Node 直接跑得動的檔案。root 的 lint 跳過 `examples/`（在 repo 裡沒有裝它的依賴），由 `pnpm verify:plugin-example` 檢查。
   - 契約只做 tracker 跟原本就有的 store。runner 的契約等 S12 有第二個真的 runner（codex）再長，auth 還沒排。
 - 理由：驗收是「照文件寫出第三方 tracker」，只有在 workspace 外面、從發佈出去的形狀安裝，才擋得住 `files` 漏掉、依賴寫錯這種問題，`workspace:*` 都會把它們蓋掉。
@@ -960,16 +960,16 @@
 
 ## D98 S12a：`tasuki` CLI、內建 plugin 跟著 CLI 裝、engine serve 看板
 
-- 背景：S12（2026-11-22）。原本一片包了 CLI 打包、container image、codex runner，`init` 怎麼做文件也沒定。全域裝的 CLI 有個載入問題：plugin 只從 config 所在的資料夾解析（plugins.md），使用者隨便開的 instance 資料夾裡沒有 `node_modules`，連 `@tasuki/sqlite` 都找不到。
+- 背景：S12（2026-11-22）。原本一片包了 CLI 打包、container image、codex runner，`init` 怎麼做文件也沒定。全域裝的 CLI 有個載入問題：plugin 只從 config 所在的資料夾解析（plugins.md），使用者隨便開的 instance 資料夾裡沒有 `node_modules`，連 `@bingeli1379/sqlite` 都找不到。
 - 決定（作者同意）：
   - S12 拆成四片：S12a CLI（`start`、`doctor`、`pause`、`resume`）、engine serve 看板、從 tarball 裝；S12b 互動式 `init`；S12c container image 加 claude 的 `api-key` 與 `oauth-token`；S12d codex runner，做到契約測試會過（當時只跑契約測試，真的 Run 後來在 D160 驗過）。
-  - 新增 `packages/cli`（`@tasuki/cli`，bin 是 `tasuki`），只做參數解析。`server` 從可執行檔改成 library，匯出 `startEngine`、`runDoctor`、`pauseCommand`、`resumeCommand`。
+  - 新增 `packages/cli`（`@bingeli1379/cli`，bin 是 `tasuki`），只做參數解析。`server` 從可執行檔改成 library，匯出 `startEngine`、`runDoctor`、`pauseCommand`、`resumeCommand`。
   - 內建 plugin 全部列在 CLI 的 `dependencies`，跟著 CLI 一起裝。loader 先從 config 的資料夾解析，找不到再從 engine 自己安裝的位置解析。config 旁邊裝了同名套件的話，用 config 旁邊那份。內建的沒有因此多拿到什麼，第三方放在 config 旁邊一樣找得到，D44 不變。
   - engine 在 `/` serve 建好的看板（`createApp` 的 `webDir`）。CLI build 時把 `web/dist` 複製到自己的 `web/`，跟著 tarball 走；沒有 client 路由，不做 SPA fallback。開發時照舊由 Vite 在 5173 serve。
   - `tasuki pause [--kill]` 與 `resume` 直接開 store 呼叫 `pauseEngine`、`resumeEngine`（D73 的同一組 use case），不打 REST。跑著的 engine 每一輪從 store 讀暫停旗標，`enforce` 每秒讀 cancel 要求，所以不需要連到 engine，有 auth 也不用登入。sqlite 開 DB 加 5 秒的 busy timeout，兩個 process 同時寫時等鎖，不直接丟 `SQLITE_BUSY`。
-- 理由：每個 instance 資料夾各裝一次內建 plugin，前台多一步、每個資料夾多一包 `node_modules`，plugin 帶的 core 也可能跟 CLI 的不同版。退回 engine 安裝位置只多一層 `createRequire`，npm 裝出來的樹裡 `@tasuki/server` 跟內建 plugin 是兄弟，workspace 裡則走到根目錄的 devDependencies，兩邊都不用多傳參數。
+- 理由：每個 instance 資料夾各裝一次內建 plugin，前台多一步、每個資料夾多一包 `node_modules`，plugin 帶的 core 也可能跟 CLI 的不同版。退回 engine 安裝位置只多一層 `createRequire`，npm 裝出來的樹裡 `@bingeli1379/server` 跟內建 plugin 是兄弟，workspace 裡則走到根目錄的 devDependencies，兩邊都不用多傳參數。
 - 實測：`pnpm verify:cli-install` 用 `pnpm pack` 打出 core、server、六個內建 plugin 與 cli 的 tarball，在暫存資料夾用 npm 裝起來（各套件互相要 `0.0.0`，registry 上沒有，用 `overrides` 指到 tarball），另一個只放 config（sqlite 加 fake-runner）的 instance 資料夾跑裝好的 `tasuki`：`doctor` 0 errors 0 warnings；`start` 之後 `/` 是看板、它的 script 拿得到；`pause --kill` 後 `GET /api/board` 回 `paused: true`，`resume` 後回 false。`pnpm test` 453 條、`pnpm check` 沒有錯誤、E2E 的 sqlite、auth、auth-http 共 19 條過（jira 沒跑，會清空 KAN）。D96 說留給 S12 的 `files` 也一起補了，這次的 tarball 有 `dist`。
-- 沒驗的：真的 `npm i -g`。registry 上沒有 `@tasuki/*`，全域安裝不吃 `overrides`，各套件的依賴解析不到，要等 S14 發佈後才驗得了。上面裝進資料夾的樹跟全域的差別只在外面多一層 `@tasuki/cli/node_modules`，從 `server` 往上解析一樣走得到。
+- 沒驗的：真的 `npm i -g`。registry 上沒有 `@bingeli1379/*`，全域安裝不吃 `overrides`，各套件的依賴解析不到，要等 S14 發佈後才驗得了。上面裝進資料夾的樹跟全域的差別只在外面多一層 `@bingeli1379/cli/node_modules`，從 `server` 往上解析一樣走得到。
 - 重新檢視：內建 plugin 要獨立升版、不想跟著 CLI 一起裝時。
 
 ## D99 S12b：互動式 `tasuki init`
@@ -1003,7 +1003,7 @@
 
 - 背景：S12d（2026-11-22）。D96 說 runner 的契約等第二個真的 runner 再長。作者沒有 Codex 帳號，只能做到契約測試會過（D98）。
 - 決定（作者同意）：
-  - `@tasuki/codex-cli` 跑 `codex exec --json --skip-git-repo-check --cd <workspace> --sandbox <sandbox>`，prompt 從 stdin 給（最後的參數是 `-`），`-c approval_policy="never"`，tasuki 的 MCP 用 `-c mcp_servers.tasuki.url=…` 與 `mcp_servers.tasuki.bearer_token_env_var="TASUKI_MCP_TOKEN"`，run token 放在那個環境變數，不出現在命令列。選項放在 `resume <id>` 前面，跟官方 TypeScript SDK（`@openai/codex-sdk` 0.169.0）的排法一樣。
+  - `@bingeli1379/codex-cli` 跑 `codex exec --json --skip-git-repo-check --cd <workspace> --sandbox <sandbox>`，prompt 從 stdin 給（最後的參數是 `-`），`-c approval_policy="never"`，tasuki 的 MCP 用 `-c mcp_servers.tasuki.url=…` 與 `mcp_servers.tasuki.bearer_token_env_var="TASUKI_MCP_TOKEN"`，run token 放在那個環境變數，不出現在命令列。選項放在 `resume <id>` 前面，跟官方 TypeScript SDK（`@openai/codex-sdk` 0.169.0）的排法一樣。
   - codex 不能事先指定 session id，runner 讀 `--json` 的第一個事件 `thread.started` 的 `thread_id` 再呼叫 `onSession`。RunnerPort 本來就是事後回報（`onSession`），core 不用改。resume 時 stderr 出現 `no rollout found for thread id`（exit 1）就開新的，跟 claude 一樣。
   - options：`auth`（`inherit-login` 或 `api-key`，後者要 `env.CODEX_API_KEY`；codex 沒有 OAuth token 那種變數，訂閱就是 `CODEX_HOME` 的 `auth.json`）、`model`、`sandbox`（預設 `workspace-write`）、`env`、`inheritSettings`（預設 false，加 `--ignore-user-config --ignore-rules`，登入照樣讀 `CODEX_HOME`）。傳給 CLI 的環境變數是 claude 那份加上 `CODEX_HOME`。
   - 給 codex `allowedTools` 直接拒絕載入，叫人改用 `sandbox`。另一種是把常見的 tool 名稱翻成 sandbox 等級，但那個對應是編出來的；默默忽略又會讓人以為擋住了。`requires` 也拒絕，因為還不知道怎麼偵測 codex 的 MCP server 與 skill；doctor 只檢查 `--version`。
@@ -1469,7 +1469,7 @@
 
 - 背景：作者 2026-12-03 想多支援一個資料庫，證明第三方能接自己的 DB。store 到現在只有 sqlite 一個實作，D88 之後的「真的第二個實作等 postgres」一直沒做；tracker 已經有 sqlite 與 Jira 兩個。
 - 決定：
-  - 新的 `@tasuki/postgres` 跟 `@tasuki/sqlite` 一樣，一個 package 提供 store 與 tracker 兩個角色。同一個 database 裡兩邊的表分開，各自帶 migration。先做 store（P1），tracker 下一片（P2）。
+  - 新的 `@bingeli1379/postgres` 跟 `@bingeli1379/sqlite` 一樣，一個 package 提供 store 與 tracker 兩個角色。同一個 database 裡兩邊的表分開，各自帶 migration。先做 store（P1），tracker 下一片（P2）。
   - 資料庫類 plugin 自己就能提供兩個角色；Jira 只當 tracker，store 用 config 裡設的那個，沒設是 sqlite。tracker 與 store 仍是兩個角色，因為 tracker 可能是別人的系統，放不了 Run、lease、暫停旗標。
   - store 不在頁面上換。頁面上的帳號與每一頁的設定都存在 store 裡，從頁面換 store 等於要整包搬資料再重啟；server 寫回 config 檔也不行，container 裡常是唯讀的 ConfigMap，連線密碼會變成明文。store 照 D91、D105 留在啟動設定，由 `init` 問。
   - 換 store 只是改 config 指向哪一個，不搬資料：從 postgres 改成 sqlite 再改回來，postgres 上原本的資料還在；sqlite 那段期間新增的留在 sqlite，不合併。
@@ -1484,7 +1484,7 @@
   - schema 直接寫成 sqlite store 現在的形狀，一支 migration；還沒上線，不重演 sqlite 的歷史。時間跟 sqlite 一樣存 ISO 字串，設定與 denials 存 JSON 文字，讀回來跟存進去的一字不差。`seq`（bigserial）代替 `rowid` 排同一毫秒寫進的列。版本記在 `store_migration` 表，跑之前拿 `pg_advisory_lock`。
   - sqlite 是單一連線、同步執行，比較再寫入天生不會被插隊；postgres 的 compare-and-set 改成一句 SQL 或靠唯一鍵：`setItemStatus` 每種情況一句，`saveSettings` 撞到 `(doc, version)` 主鍵就是 `SettingsConflict`。
   - `init` 問 postgres 的連線字串後先用 plugin 開一次 store，連不上就重問，所以寫出的 config 一定指向連得上的資料庫。值寫進 config 旁的 `.env`（權限 600，同名的行換掉），config 寫 `${POSTGRES_URL}`。環境變數優先於 `.env`（D49），shell 裡已經有不同的 `POSTGRES_URL` 時會警告，種預設流程時用的是剛問到的那個。
-- 實測（P1）：`pnpm check` 沒有錯誤，`pnpm test` 49 個檔案 629 條全過。`postgres` 的 store 契約 29 條對真的 postgres 18 全過，另有三條：沒給 `url` 先拒絕、兩個 pool 同時 migrate 只跑一次、同一個資料庫上第二個 engine 讀得到第一個寫的暫停旗標。`init` 多兩條：「只改設定」留下資料與原本的流程；postgres 先給連不上的網址會重問，config 只有 `${POSTGRES_URL}`、`.env` 權限 600、沒有 `store.db`、預設流程寫進 postgres。原本「重新開始」那條加上 `secret.key` 留著。手動：config 的 store 指向 postgres，`doctor` 0 errors，`tasuki start` 印出 `store: @tasuki/postgres`、看板 200，Resume 與 General 頁存檔後 postgres 的 `engine_state` 與 `settings_version` 都有，`dataDir` 沒有 `store.db`；重啟後 poll 還是存的 7 秒、引擎還開著。沒加 E2E：這片沒有新的畫面，E2E 換成 postgres 要另外一組環境，先不做。
+- 實測（P1）：`pnpm check` 沒有錯誤，`pnpm test` 49 個檔案 629 條全過。`postgres` 的 store 契約 29 條對真的 postgres 18 全過，另有三條：沒給 `url` 先拒絕、兩個 pool 同時 migrate 只跑一次、同一個資料庫上第二個 engine 讀得到第一個寫的暫停旗標。`init` 多兩條：「只改設定」留下資料與原本的流程；postgres 先給連不上的網址會重問，config 只有 `${POSTGRES_URL}`、`.env` 權限 600、沒有 `store.db`、預設流程寫進 postgres。原本「重新開始」那條加上 `secret.key` 留著。手動：config 的 store 指向 postgres，`doctor` 0 errors，`tasuki start` 印出 `store: @bingeli1379/postgres`、看板 200，Resume 與 General 頁存檔後 postgres 的 `engine_state` 與 `settings_version` 都有，`dataDir` 沒有 `store.db`；重啟後 poll 還是存的 7 秒、引擎還開著。沒加 E2E：這片沒有新的畫面，E2E 換成 postgres 要另外一組環境，先不做。
 - 實作（P2，2026-12-03）：
   - tracker 跟 store 同一個 package、同一個資料庫，表分開，版本記在 `tracker_migration`。sqlite 版靠單一連線不被插隊的地方都改成一句 SQL：label 存 `text[]`，加減用 `array_remove`／`array_append`；ref 的號碼用 sequence；rank 用一句 `UPDATE … WITH`。
   - sqlite 的 tracker 不寫心跳，因為只有一個 process 打得開那個檔案；postgres 好幾台機器都連得到，所以跟 Jira 一樣實作 `readHeartbeat`、`writeHeartbeat`，存在只有一列的 `tracker_heartbeat`（D66）。
@@ -1505,14 +1505,14 @@
 - 代價：store 的來源多一層（`dataDir` 的指標蓋過 config），config 寫的 `store` 不一定是正在用的，`doctor` 與啟動訊息要印出實際用的是哪個、從哪裡來。engine 要能自己重開。
 - 重新檢視：有人要換 store 時把資料一起搬過去時。
 - 實作（P3，2026-12-03）：`definePlugin` 的 `forms` 多一個 `store`，postgres 用它描述 `url`（secret、必填）。`init` 的 Store 是 sqlite、postgres、Another plugin（填套件或資料夾，找不到或不是 store 就重問）三選一，接著照 `forms.store` 問：`text`、`textarea`、`secret`、`boolean` 與有固定選項的 `select` 會問，其他種類請人自己寫進 config。問完用那些值開一次 store，開不起來整份重問；沒有欄位的（sqlite）不先開，不然最後一題還沒答就多出 `store.db`。secret 的值寫進 `.env`，名字是 `TASUKI_STORE_` 加欄位的點路徑轉大寫（P1 的 `POSTGRES_URL` 改成 `TASUKI_STORE_URL`，還沒上線，不留舊名）。tracker 沒存過時由 `readTrackerSettings` 看 store 的 plugin 有沒有 tracker 決定預設。
-- 實測（P3）：`pnpm check` 0 error，`pnpm test` 50 個檔案 668 條全過。`init` 多一條：Another plugin 先填不存在的套件會重問名字，token 錯會整份重問，config 寫 `${TASUKI_STORE_AUTH_TOKEN}`、`.env` 只有那個值，store 開的時候拿到真的值；postgres 那條改成 `TASUKI_STORE_URL`。tracker 設定多一條：同時有 store 與 tracker 的 plugin 當 store 時，沒存過的 tracker 預設是它，只有 store 的 plugin 時是 sqlite。手動：config 的 store 是 postgres、tracker 從沒存過，啟動印出 `tracker: @tasuki/postgres`，Tracker 頁顯示 Postgres，新卡 `TSK-1` 寫進 postgres，資料夾裡沒有 `tracker.db` 也沒有 `store.db`。
+- 實測（P3）：`pnpm check` 0 error，`pnpm test` 50 個檔案 668 條全過。`init` 多一條：Another plugin 先填不存在的套件會重問名字，token 錯會整份重問，config 寫 `${TASUKI_STORE_AUTH_TOKEN}`、`.env` 只有那個值，store 開的時候拿到真的值；postgres 那條改成 `TASUKI_STORE_URL`。tracker 設定多一條：同時有 store 與 tracker 的 plugin 當 store 時，沒存過的 tracker 預設是它，只有 store 的 plugin 時是 sqlite。手動：config 的 store 是 postgres、tracker 從沒存過，啟動印出 `tracker: @bingeli1379/postgres`，Tracker 頁顯示 Postgres，新卡 `TSK-1` 寫進 postgres，資料夾裡沒有 `tracker.db` 也沒有 `store.db`。
 - 實作（P4，2026-12-03）：
   - 指標是 `<dataDir>/store.json`，options 整包用 `secret.key` 封起來（讀它不需要 plugin 的表單），`loadConfig` 讀到就蓋過檔案的 `store`，`Config.storeSource` 記是 `board` 還是 `config`；`start` 印出「picked on the Store page」，`doctor` 的 store 錯誤也這樣標。`pause`、`resume` 這些指令都走 `loadConfig`，所以跟介面看到同一個。
   - Store 頁（齒輪底下，只給 admin）的表單是 plugin 的 `forms.store`，secret 只寫不讀，同一個 plugin 留空沿用。存檔：有 agent 在跑就擋，用新的 options 開一次 store，開不起來就擋；新 store 要建 admin 時先產生 setup token，寫指標，回應送出後重開。
   - 重開在同一個 process：收掉 server（連線一起關）、輪詢與 enforce 的 timer、清心跳，再照新的指標從頭 boot。訊號處理只綁一次，指向目前那個 engine。pid 檔、`start -d` 都不受影響。
   - setup token 改成檔案還在就沿用，重開後印出來的跟 Store 頁拿到的是同一把。
   - 舊的 session 屬於離開的那個 store，看板在重開後打 API 會拿到 401、自己切到登入頁，連 Store 視窗一起卸掉，所以 setup 連結不顯示在視窗裡，而是等 `/api/health` 回來後直接開它；沒有 setup 就回首頁。
-- 實測（P4）：`pnpm check` 0 error，`pnpm test` 51 個檔案 672 條全過；Store 頁的單元測試四條：只有 admin、開不起來就不換也不重開、換了以後 `loadConfig` 讀到指標而且 secret 不回傳、留空沿用、有 agent 在跑就擋、沒有 admin 的 store 給的 setup 連結跟下次開機用的是同一把。手動（`auth-builtin`）：在 sqlite 建 admin `onsqlite`；Store 頁換 Postgres，engine 重開成 `store: @tasuki/postgres (picked on the Store page)`、tracker 跟著預設成 postgres，畫面自己開到 setup 並帶好 token，建 `onpg` 進 postgres；Store 頁上連線字串只顯示「Saved. The value can't be shown again.」，`store.json` 裡搜不到明文；換回 SQLite，engine 回到 sqlite、不要 setup，用 `onsqlite` 登得進去。第一次手動時視窗被 401 卸掉、看不到 setup 連結，所以改成直接開連結。
+- 實測（P4）：`pnpm check` 0 error，`pnpm test` 51 個檔案 672 條全過；Store 頁的單元測試四條：只有 admin、開不起來就不換也不重開、換了以後 `loadConfig` 讀到指標而且 secret 不回傳、留空沿用、有 agent 在跑就擋、沒有 admin 的 store 給的 setup 連結跟下次開機用的是同一把。手動（`auth-builtin`）：在 sqlite 建 admin `onsqlite`；Store 頁換 Postgres，engine 重開成 `store: @bingeli1379/postgres (picked on the Store page)`、tracker 跟著預設成 postgres，畫面自己開到 setup 並帶好 token，建 `onpg` 進 postgres；Store 頁上連線字串只顯示「Saved. The value can't be shown again.」，`store.json` 裡搜不到明文；換回 SQLite，engine 回到 sqlite、不要 setup，用 `onsqlite` 登得進去。第一次手動時視窗被 401 卸掉、看不到 setup 連結，所以改成直接開連結。
 
 ## D132 `init` 不問 store，一律從 sqlite 開始
 
@@ -1525,7 +1525,7 @@
 - 代價：一開始就想用 postgres 又開了登入的人，要先在 sqlite 建一次 admin，換過去再照 setup 連結建一次。
 - 重新檢視：有人要 `init` 一次就落在別的 store、不想先過一次 sqlite 時。
 - 實作（T5，2026-12-03）：
-  - `init.ts` 拿掉 store 問答、`.env` 寫入與 `TASUKI_STORE_` 的命名；`loadStoreForm`、`loadStore` 照樣由 Store 頁使用。`@tasuki/cli` 拿掉只有那條 postgres 測試在用的 `pg`、`@types/pg`。
+  - `init.ts` 拿掉 store 問答、`.env` 寫入與 `TASUKI_STORE_` 的命名；`loadStoreForm`、`loadStore` 照樣由 Store 頁使用。`@bingeli1379/cli` 拿掉只有那條 postgres 測試在用的 `pg`、`@types/pg`。
   - `init` 選的 agent 只種進 sqlite 的流程。Store 頁換到還沒有流程的 store 時，用目前流程第一條規則的 agent 種預設流程，不然新的 store 會照「沒存過就跟著第一個 agent」變回 claude（D114）。已經有流程的 store 不動，其他東西照 D131 都不帶過去。
   - `storeSource` 多一個 `default`：config 沒寫 `store`、也沒有指標時，Store 頁寫「Now the default」，不再說是 config 檔的。
   - 測試不讀真的 `~/.tasuki`：`config.test` 每條先把 `TASUKI_DATA_DIR` 指到暫存資料夾，`doctor.test` 的 config 帶自己的 `dataDir`。P4 之後家目錄有 `store.json` 時，這些測試會讀到它而失敗。
@@ -1604,7 +1604,7 @@
 - 背景：待釐清 9，S14 前要定。作者 2026-12-03 想要程式碼公開、誰都能自架，不想被打包拿去賣；營利不是目標，但想留一點可能。
 - 決定：
   - engine、CLI、看板與內建 plugin 用 AGPL-3.0-only，根目錄 `LICENSE`。
-  - `@tasuki/core` 與 `@tasuki/testkit` 用 Apache-2.0，各自帶 `LICENSE`。第三方 plugin import 的是它們，plugin 的授權不受 AGPL 影響。
+  - `@bingeli1379/core` 與 `@bingeli1379/testkit` 用 Apache-2.0，各自帶 `LICENSE`。第三方 plugin import 的是它們，plugin 的授權不受 AGPL 影響。
   - 外部的 PR 合併前，作者要同意 tasuki 的著作權人可以另外授權他的貢獻（`CONTRIBUTING.md`）。現在只有作者一人，先寫一句，有外部貢獻時再換成正式的 CLA。
   - 每個套件的 `package.json` 寫 `license`。README 的授權段落與每個 AGPL 套件 tarball 裡的 `LICENSE` 留到 S14。
 - 理由：
@@ -1647,7 +1647,7 @@
 - 背景：2026-12-04 作者擔心全部放 postgres 時表太多，大家不想要外部工具在自己的資料庫裡開一堆表。store 7 張、tracker 也用 postgres 時再 5 張，各加一張 migration 紀錄。同一天作者前景 `tasuki start` 撞上背景已經在跑的那顆，只看到 Node 的 `EADDRINUSE` stack。
 - 決定：
   - 表不合併。每張對到一個概念（Run、帳號、session、token、設定、站的紀錄、卡、comment、附件、相依、heartbeat），合併只會拆掉外鍵與唯一約束。讓人在意的是跟自己的表混在一起，所以改成住在自己的 schema。
-  - `@tasuki/postgres` 的 store 與 tracker 多選填的 `schema`，省略是 `tasuki`，沒有就 `CREATE SCHEMA IF NOT EXISTS`，建不了時說是哪個 schema、請人建或給權限。tracker 沒給連線字串時連 schema 一起借 store 的。原本 `openPool` 就能指定 schema（測試在用），只是 plugin 沒開出來，使用者只能自己在連線字串塞 `search_path`。
+  - `@bingeli1379/postgres` 的 store 與 tracker 多選填的 `schema`，省略是 `tasuki`，沒有就 `CREATE SCHEMA IF NOT EXISTS`，建不了時說是哪個 schema、請人建或給權限。tracker 沒給連線字串時連 schema 一起借 store 的。原本 `openPool` 就能指定 schema（測試在用），只是 plugin 沒開出來，使用者只能自己在連線字串塞 `search_path`。
   - 前景的 `start` 先確定拿到 port 才跑第一輪 poll。原本是邊等 listen 邊跑第一輪，撞 port 時第二顆 engine 已經在同一個 tracker 上 poll 了一輪才變成沒處理的 rejection 掛掉。撞 port 時，同一個 `dataDir` 有活著的 pid 就說「已經在跑、pid 多少、開哪個網址或先 `tasuki stop`」，沒有就說 port 被別的程式佔了。不在啟動時先看 pid 檔擋：`pnpm dev` 重啟時新舊兩顆會短暫重疊（`releasePidFile` 的註解）。
 - 影響：還沒上線，不搬資料（CLAUDE.md）。之前落在 `public`（或連線字串指的 schema）的 postgres store，升級後讀的是 `tasuki` 裡的新表；要沿用就把 `schema` 設回原本那個。
 - 實測：postgres 71 條全過，多一條：給一個不存在的 schema 時建出來、表放進去，省略時落在 `tasuki`。tracker 借 store 連線的那條改成借 schema。server 與 cli 258 條全過。撞 port 用打包後的版本試過：背景一顆在跑時前景再 `tasuki start`，印出「already running on ~/.tasuki (pid 26389): open http://127.0.0.1:8787, or tasuki stop first」、exit 1，背景那顆照常活著。
@@ -1705,8 +1705,8 @@
 
 - 背景：2026-12-04 作者想在上線前多接幾種資料庫（MySQL、SQL Server、MongoDB）與 tracker（GitHub Issues、GitLab Issues），都做成官方的，但不想全部塞進本體。plugin loader 早就會先從 config 所在的資料夾找套件（D98），只是 CLI 的 `package.json` 把 `postgres`、`jira-cloud` 等全部列成依賴。同一天也重新想過 tasuki 的定位：團隊流程放在 engine 的設定裡，其他人照舊只碰 tracker，不用裝任何東西；跟「每個人自己裝共用的 skill」那條路是互補的，不是競爭。
 - 決定：
-  - 內建 = CLI 的依賴，`tasuki init` 完不用再裝東西就跑得起來的那組：`sqlite`、`jira-cloud`、`claude-cli`、`codex-cli`、`auth-builtin`、`auth-http`。其他 `@tasuki/` 的 plugin 是官方 plugin，要用再裝。`postgres` 從內建移到官方。
-  - 所有 plugin，內建的也一樣，把 `@tasuki/core` 寫成 `peerDependencies`。server 用 `instanceof` 認 `StatusConflict`、`NotFound`、`SettingsConflict` 這些錯誤（`server/src/app.ts`），plugin 帶自己一份 core 時 class 對不上，錯誤會默默變成 500。D96 已經這樣要求第三方，官方的照同一條。
+  - 內建 = CLI 的依賴，`tasuki init` 完不用再裝東西就跑得起來的那組：`sqlite`、`jira-cloud`、`claude-cli`、`codex-cli`、`auth-builtin`、`auth-http`。其他 `@bingeli1379/` 的 plugin 是官方 plugin，要用再裝。`postgres` 從內建移到官方。
+  - 所有 plugin，內建的也一樣，把 `@bingeli1379/core` 寫成 `peerDependencies`。server 用 `instanceof` 認 `StatusConflict`、`NotFound`、`SettingsConflict` 這些錯誤（`server/src/app.ts`），plugin 帶自己一份 core 時 class 對不上，錯誤會默默變成 500。D96 已經這樣要求第三方，官方的照同一條。
   - 新指令 `tasuki plugin add <套件>`：裝進這台 instance 的家目錄，找法跟其他指令找 config 一樣（`--config` 的資料夾；沒帶就是 `TASUKI_DATA_DIR`，再沒有是 `~/.tasuki`，D112），沒有 `package.json` 就建一份。一台機器多個家目錄就是多台 instance，各裝各的，不另外給選資料夾的參數。
   - Store、Tracker 頁列出沒裝的官方 plugin，選了就顯示安裝指令，跟 Agents 頁偵測 CLI 一樣（D107）。
   - MySQL、SQL Server、MongoDB 跟 postgres 一樣，tracker 與 store 兩個角色都提供：不接 Jira、只拿 tasuki 當看板時，卡片也能放在團隊已經有的那顆資料庫（作者 2026-12-04）。
@@ -1717,15 +1717,15 @@
 - 理由：大部分官方 plugin 的使用者只會用到其中一個，全部帶著等於讓每個人背所有 driver 的依賴與安全警告。容量其實省不多，`pg`、`mysql2` 這類純 JS driver 本來就小，肥的是 MongoDB 與 SQL Server 的 driver（大小沒量過）；主要賺的是依賴面變小、各 plugin 能自己發版，以及官方 plugin 跟第三方走完全一樣的路（D44）。這是 Keyv、Payload CMS 的 db adapter、TypeORM 與 Knex 的 driver 都在用的形狀。
 - 代價：多一個指令與「沒裝」的畫面狀態；用 container 的人要自己多 build 一層 image；MongoDB 跨文件的 transaction 要 replica set，store 的原子操作只能靠單一文件。
 - 做法（PL1，2026-12-04）：
-  - npm 7 之後會自動裝 peer，所以 `plugin add` 裝 postgres 時，家目錄的 `node_modules` 也會多一份 `@tasuki/core`，postgres 用的是那一份。光改成 peer 擋不住 class 對不上。core 的七個錯誤 class 改成在建構時掛一個 `Symbol.for('@tasuki/core.error')` 的記號，`Symbol.hasInstance` 照記號認，兩份 core 共用全域的 symbol registry，所以 engine 那份的 `instanceof` 認得 plugin 那份丟出來的錯誤（`core-error.ts`）。第三方裝在 config 旁邊（D98）本來就有同一個問題，一起修掉。
+  - npm 7 之後會自動裝 peer，所以 `plugin add` 裝 postgres 時，家目錄的 `node_modules` 也會多一份 `@bingeli1379/core`，postgres 用的是那一份。光改成 peer 擋不住 class 對不上。core 的七個錯誤 class 改成在建構時掛一個 `Symbol.for('@bingeli1379/core.error')` 的記號，`Symbol.hasInstance` 照記號認，兩份 core 共用全域的 symbol registry，所以 engine 那份的 `instanceof` 認得 plugin 那份丟出來的錯誤（`core-error.ts`）。第三方裝在 config 旁邊（D98）本來就有同一個問題，一起修掉。
   - 官方 plugin 的清單放在 server 的 `plugin-catalog.ts`，`GET /api/store/plugins` 與 `GET /api/tracker/plugins` 回傳每一個的名字、說明、這台有沒有裝（`pluginInstalled`，照載入時的解析順序找）與沒裝時的安裝指令。家目錄就是這台 instance 的家時，指令不帶 `--config`。看板的兩頁不再自己寫死清單；選到沒裝的就顯示指令、複製鍵與「Check again」，Switch 與 Save 鎖住。設定頁本來就不在使用者 MCP 裡，這片也不加。
   - `scripts/pack-cli.ts` 不再打包 postgres；`verify-cli-install` 在引擎跑著時 `plugin add` postgres 的 tarball，確認清單從沒裝變成裝了、不用重開。S14 前 npm 抓不到 core，腳本用 `overrides` 把 core 指到 tarball。
-- 實測（PL1）：`pnpm test` 675 條過、`pnpm check` 0 error，`pnpm e2e` 33 條過。core 多 3 條：用 `vi.resetModules()` 再載一次錯誤 class 當成另一份 core，拿掉記號時「另一份 core 的錯誤認得出來」那條會紅。cli 多 3 條（裝進家目錄、裝進 `--config` 旁邊而另一個家看不到、保留原本的 `package.json`），server 多 3 條（清單、安裝指令帶不帶 `--config`、`pluginInstalled`）。`pnpm verify:cli-install` 過。在它裝好的 instance 上手動把 store 與 tracker 換成 postgres：家目錄裡確實有自己的一份 core，`GET /api/items/TSK-999` 回 404，不是 500。瀏覽器開一個沒裝 postgres 的 instance：Store 頁選 Postgres 顯示 `tasuki plugin add @tasuki/postgres`、Switch 鎖住；在終端機裝完按 Check again，換成連線欄位、Switch 解鎖。沒有 E2E：workspace 根目錄裝著所有 plugin，做不出沒裝的狀態，跟 D133 一樣靠上面的檢查。
-- 做法（PL4，2026-12-04）：`@tasuki/mysql`，形狀照 postgres，driver 是 `mysql2`。跟 postgres 不同的地方都寫在 data-model.md 與 architecture.md：`live_target` 代替部分索引、`utf8mb4_bin`、`ref_number` 發號碼、label 與 rank 先鎖列再寫、DDL 不能回復、閒置連線 `unref`。「資料庫自己的一份」對 postgres 是 schema，對 MySQL 是 database，表單欄位叫 Database，預設 `tasuki`，沒有就建。
+- 實測（PL1）：`pnpm test` 675 條過、`pnpm check` 0 error，`pnpm e2e` 33 條過。core 多 3 條：用 `vi.resetModules()` 再載一次錯誤 class 當成另一份 core，拿掉記號時「另一份 core 的錯誤認得出來」那條會紅。cli 多 3 條（裝進家目錄、裝進 `--config` 旁邊而另一個家看不到、保留原本的 `package.json`），server 多 3 條（清單、安裝指令帶不帶 `--config`、`pluginInstalled`）。`pnpm verify:cli-install` 過。在它裝好的 instance 上手動把 store 與 tracker 換成 postgres：家目錄裡確實有自己的一份 core，`GET /api/items/TSK-999` 回 404，不是 500。瀏覽器開一個沒裝 postgres 的 instance：Store 頁選 Postgres 顯示 `tasuki plugin add @bingeli1379/postgres`、Switch 鎖住；在終端機裝完按 Check again，換成連線欄位、Switch 解鎖。沒有 E2E：workspace 根目錄裝著所有 plugin，做不出沒裝的狀態，跟 D133 一樣靠上面的檢查。
+- 做法（PL4，2026-12-04）：`@bingeli1379/mysql`，形狀照 postgres，driver 是 `mysql2`。跟 postgres 不同的地方都寫在 data-model.md 與 architecture.md：`live_target` 代替部分索引、`utf8mb4_bin`、`ref_number` 發號碼、label 與 rank 先鎖列再寫、DDL 不能回復、閒置連線 `unref`。「資料庫自己的一份」對 postgres 是 schema，對 MySQL 是 database，表單欄位叫 Database，預設 `tasuki`，沒有就建。
 - 實測（PL4）：本機 `tasuki-mysql` container（MySQL 8.4，53306），根目錄 `.env` 的 `MYSQL_URL` 讀到才跑。契約與 plugin 測試 73 條過，每條開自己的 database、跑完 drop；`pnpm test` 748 條過、`pnpm check` 0 error。多兩條防回歸：帳號分大小寫（預設 collation 會把它們當同一個），短指令查完會結束（子 process，10 秒沒結束就紅；拿掉 `release` 時的 `unref` 會逾時）。用 workspace build 的 CLI 起一台空的 instance，API 照頁面的呼叫把 store 換成 MySQL、tracker 選 MySQL、建一張卡，重開 engine 之後看板上還在，MySQL 的 `work_unit` 查得到那一列。沒有 E2E，理由同 PL1。
-- 做法（PL5，2026-12-04）：`@tasuki/mssql`，形狀照 postgres，driver 是 `mssql`。套件名用 mssql 是照 npm 上 SQL Server 生態的慣例，畫面上叫 SQL Server。SQL Server 有 schema、filtered index、sequence、會回復的 DDL，所以比 MySQL 更接近 postgres；差別寫在 data-model.md 與 architecture.md。連線字串只吃 ADO 的寫法，URI 會被 driver 拒絕，表單的 placeholder 照這個寫。
+- 做法（PL5，2026-12-04）：`@bingeli1379/mssql`，形狀照 postgres，driver 是 `mssql`。套件名用 mssql 是照 npm 上 SQL Server 生態的慣例，畫面上叫 SQL Server。SQL Server 有 schema、filtered index、sequence、會回復的 DDL，所以比 MySQL 更接近 postgres；差別寫在 data-model.md 與 architecture.md。連線字串只吃 ADO 的寫法，URI 會被 driver 拒絕，表單的 placeholder 照這個寫。
 - 實測（PL5）：本機 `tasuki-mssql` container（SQL Server 2022 CU28，arm64 上用 amd64 映像，51433），`.env` 的 `MSSQL_URL` 讀到才跑，連到 container 裡的 `tasuki` database。契約與 plugin 測試 73 條過，每條開自己的 schema、跑完連表與 sequence 一起 drop；`pnpm test` 821 條過、`pnpm check` 0 error。防回歸兩條跟 MySQL 一樣：帳號分大小寫、短指令會結束（拿掉 pool 的 idle 設定會等滿 30 秒，10 秒就紅）。用 workspace build 的 CLI 起一台空的 instance，API 把 store 換成 SQL Server、tracker 選 SQL Server、建一張卡，重開後還在。沒有 E2E，理由同 PL1。
-- 做法（PL6，2026-12-04）：`@tasuki/mongodb`，driver 是官方的 `mongodb`。同一組欄位放進 collection，差別寫在 data-model.md。plan 原本說「lease 與 compare-and-set 用單一文件的原子操作，跨文件要 replica set」，做下來單一文件的部分照做（Run 的 lease、report、cancel，unit status，item 的 status、version、label 都是一句帶條件的寫入），跨文件的兩處（刪帳號連 session 與 token、刪 item 連 task 與留言附件）用 transaction，所以直接要求 replica set：開 store 時問 `hello`，沒有 `setName` 也不是 mongos 就拒絕，訊息說單節點的 replica set 就夠、怎麼開。不做「沒有 replica set 時不用 transaction」的退路：那會讓刪到一半的資料留下來，而單節點 replica set 只多一個啟動參數。
+- 做法（PL6，2026-12-04）：`@bingeli1379/mongodb`，driver 是官方的 `mongodb`。同一組欄位放進 collection，差別寫在 data-model.md。plan 原本說「lease 與 compare-and-set 用單一文件的原子操作，跨文件要 replica set」，做下來單一文件的部分照做（Run 的 lease、report、cancel，unit status，item 的 status、version、label 都是一句帶條件的寫入），跨文件的兩處（刪帳號連 session 與 token、刪 item 連 task 與留言附件）用 transaction，所以直接要求 replica set：開 store 時問 `hello`，沒有 `setName` 也不是 mongos 就拒絕，訊息說單節點的 replica set 就夠、怎麼開。不做「沒有 replica set 時不用 transaction」的退路：那會讓刪到一半的資料留下來，而單節點 replica set 只多一個啟動參數。
   - MongoClient 的監控 timer 放不掉 event loop，`tasuki pause` 做完不會結束。不在 StorePort 加 `close()`（契約變大，第三方都得跟著改），改成 CLI 的短指令做完、stdout 送完之後自己 `process.exit(0)`；engine 本來就是收到 SIGINT、SIGTERM 時自己 exit。MySQL 與 SQL Server 各自的處理（unref、短 idle）留著，被當成 library 用時一樣不會卡。
 - 實測（PL6）：本機 `tasuki-mongo` container（MongoDB 8，`--replSet rs0` 加一次 `rs.initiate()`，57017），`.env` 的 `MONGODB_URL` 讀到才跑。契約與 plugin 測試 71 條過，每條開自己的 database、跑完 drop；`pnpm test` 892 條過、`pnpm check` 0 error、`pnpm verify:cli-install` 過、`pnpm e2e` 33 條過（CLI 改了短指令的結束方式）。另外起一顆沒有 `--replSet` 的臨時 mongod：plugin 直接開與 Store 頁存檔（`PUT /api/store` 回 400）都看到那段訊息。用 workspace build 的 CLI 起一台空的 instance，store 與 tracker 換成 MongoDB、建一張卡、`GET /api/items/TSK-999` 回 404、`tasuki pause` 0 秒結束，重開後卡還在、還是暫停。拿掉 CLI 那段 `process.exit` 時 `tasuki resume` 卡滿 15 秒的逾時。沒有 E2E，理由同 PL1。
 - 重新檢視：大部分使用者都要某個官方 plugin 時（把它收回內建）；`npm` 不在 engine 跑的環境裡時（`plugin add` 要換別的裝法）。
@@ -1830,7 +1830,7 @@
 
 - 背景：2026-12-05 PL2 動工前查 GitHub 的 API（待釐清 17）。sub-issue 與 issue dependencies 都有正式的 REST，status 可以對 Projects 的 Status 欄位；但附件沒有公開的上傳 API，Projects 的排序 REST 改不了，寫入不吃 `If-Match`，也沒有放心跳的地方。作者看完說他的情境不一樣：GitHub、GitLab 上沒有團隊要看站，只有他一個人用 tasuki，一台機器（筆電或 VM 二選一）接一個 repo；每張卡開跑時要讀到整張 issue 與底下的留言，做完確定沒問題才把 issue 關掉。
 - 決定（作者 2026-12-05）：
-  - 新的 plugin 角色 `source`，跟 tracker、store、runner、auth 並列，契約只有：列出符合條件的 open issue、讀一張 issue 與它的留言（不見了回 `undefined`）、留言、關閉、重開。GitHub（`@tasuki/github`）與 GitLab（`@tasuki/gitlab`）是官方 plugin，各自只實作這一層。
+  - 新的 plugin 角色 `source`，跟 tracker、store、runner、auth 並列，契約只有：列出符合條件的 open issue、讀一張 issue 與它的留言（不見了回 `undefined`）、留言、關閉、重開。GitHub（`@bingeli1379/github`）與 GitLab（`@bingeli1379/gitlab`）是官方 plugin，各自只實作這一層。
   - Tracker 頁選到帶 `source` 的 plugin 時，卡片放在本地：用 store 那個 plugin 的 tracker 角色，options 全部留空（postgres 這類留空時用 store 的連線，D130）；store 的 plugin 沒有 tracker 角色時用內建的 sqlite。core 在它外面包一層同步，跟 D104 的站一樣，engine、REST、使用者 MCP 拿到的都是包過的那個。
   - 拉進來：每輪 poll 列一次 open issue，沒有對應卡片的建一張，落在 `entry` 那站，title 照抄 issue，body 留空給人寫筆記。要拉誰的由 plugin 的 `assignee` 決定（`narrows`，空著是全部，同 D133）（D158 改了：open issue 全部拉進來，`assignee` 只決定 agent 接誰的）。被人在 tasuki 刪掉的卡不再拉回來。
   - 讀卡：對應到 issue 的卡，`get` 時現場讀 issue，issue 內文與每則留言各變成一段 `sections`（D153），agent 的 `get_item` 原樣拿到。`list` 不讀，看板不會每輪多打 GitHub。
@@ -1843,7 +1843,7 @@
 - 沒選的做法：status 對 Projects 的 Status 欄位、task 用 sub-issue、依賴用 issue dependencies（2026-12-05 查過都做得到，留給有團隊要在 GitHub 上看進度的那天）。本地那層放 plugin 自己開的 sqlite：作者要它跟著 Store 頁選的走。用 label 記 issue 編號：分不出上次同步是開是關。
 - 代價：plugin 多一個角色；StorePort 多一組讀寫，五個 store 都要實作；卡片的資料在本地，換 store 就留在舊的那邊（P4 的「換過去就是那個 store 自己的世界」），下一輪會把還 open 的 issue 重新拉一次。之後做多版子時，兩個版子都用 store 的 tracker 會共用同一組表，要另外分開（D155）。
 - 做法（PL2，2026-12-05）：
-  - 本地那層一開始想在 plugin 的 `ctx` 塞一個借來的 tracker 與一塊 key-value；改成放在 core，因為移卡、判斷 `done`、找成功的 Run 都要 core 才有的東西，plugin 那層就只剩五支呼叫。server 的 `openTracker` 決定開哪個：選到的 plugin 只有 `source` 時，開 store 那個 plugin 的 tracker（沒有就 `@tasuki/sqlite`），包 `withSourcedItems`，`LiveTracker.sync()` 跑 `syncSource`，engine 每輪在流程對上之後呼叫一次，失敗只印一行、這輪照跑。doctor 走同一個 `openTracker`。
+  - 本地那層一開始想在 plugin 的 `ctx` 塞一個借來的 tracker 與一塊 key-value；改成放在 core，因為移卡、判斷 `done`、找成功的 Run 都要 core 才有的東西，plugin 那層就只剩五支呼叫。server 的 `openTracker` 決定開哪個：選到的 plugin 只有 `source` 時，開 store 那個 plugin 的 tracker（沒有就 `@bingeli1379/sqlite`），包 `withSourcedItems`，`LiveTracker.sync()` 跑 `syncSource`，engine 每輪在流程對上之後呼叫一次，失敗只印一行、這輪照跑。doctor 走同一個 `openTracker`。
   - issue 的 key 是它的網址，跨 repo 不會撞；GitHub 讀 issue 時照網址裡的 repo 去讀，Tracker 頁換過 repo，舊的連結照樣讀得到自己的 issue。
   - 拉進來的卡 body 留空、title 照抄、留一行 system 留言「Brought in from #12.」；移卡也留一行，原因寫在冒號後面（`the issue was closed`、`the issue was reopened`）。摘要是英文（`Done in tasuki as TSK-3.`，接著每個成功 Run 一段 `**rule**: summary`），跟看板的其他字一樣。
   - 「成功的 Run」：已結束、有 summary、outcome 不是 `needs_input`、`failed`、`max_attempts`、`cancelled`、`abandoned`。review 規則自訂的結果（例如 `changes`）算成功。
@@ -1851,7 +1851,7 @@
   - `list` 會落後：GitHub 實測（2026-12-05，`bingeli1379/test-tasuki-sdd`）新開的 issue 約 5 秒才出現在 `GET /repos/{repo}/issues?state=open`，關掉的約 3 秒才消失，`GET` 單張是即時的。所以 `syncSource` 只在 `list` 與上次同步的結果不同時才 `get` 那張 issue，照 `get` 決定；沒這樣做的話，tasuki 剛關的 issue 下一輪還在 list 裡，會被當成在 GitHub 重開、把卡搬回 To Do。testkit 的 source 契約對 `list` 的斷言等最多 20 秒。
 - 實測：`pnpm test` 948 條（1 條 skip）、`pnpm check` 0 error；core 多 11 條（拉進來只一次、進 done 留摘要再關而且只關一次、沒有成功的 Run 只關不講話、GitHub 關掉移到 done 並照 Run 決定講不講、重開回 entry、移出 done 重開、兩邊同一輪都動時 issue 贏、刪掉的卡與不見的 issue 與只是 list 撈不到的都不動、移卡撞到 StatusConflict 下一輪再試、list 還列著剛關的 issue 時先讀 issue、拉進來的 item 帶 issue 與留言當 sections）；五個 store 的契約多一條（`sourceLinks`）；`github` 用假的 GitHub 跑 source 契約與三條自己的（濾掉 PR、只拿 assignee 的、翻頁；用網址讀別的 repo；options 的錯誤訊息）。`pnpm test:github` 對 `bingeli1379/test-tasuki-sdd` 15 條過。`pnpm e2e:github` 3 條過：issue 帶留言進 To Do，詳情看得到 issue 內文與留言，拖到 Ready to Split 跑完 split，移到 Done 後 GitHub 上多一則 `**split**: The fake runner reported succeeded.` 的摘要、issue 關掉；另一張在 GitHub 關掉後卡片自己到 Done、沒有留言。`pnpm e2e` 34 條過。
 - 做法（PL3，2026-12-05）：
-  - `@tasuki/gitlab` 跟 GitHub 同一個形狀，多一欄選填的 GitLab 網址（空著是 gitlab.com），自架的 GitLab 很常見。project 填路徑（`group/sub/name`），API 用 URL encode 過的路徑當 id。
+  - `@bingeli1379/gitlab` 跟 GitHub 同一個形狀，多一欄選填的 GitLab 網址（空著是 gitlab.com），自架的 GitLab 很常見。project 填路徑（`group/sub/name`），API 用 URL encode 過的路徑當 id。
   - gitlab.com 現在給的 `web_url` 是 `/-/work_items/N`，不是 `/-/issues/N`（2026-12-05 在 `bingeli1379/test-tasuki-sdd` 看到，issue 改成 work item 之後的樣子）；REST 照樣在 `/projects/:id/issues/:iid` 讀得到。key 照它給的網址存，兩種網址都認。
   - notes 裡 GitLab 自己寫的（`system: true`，例如「changed the description」）不算留言，不給 agent。
   - 實測：`pnpm test` 957 條（1 條 skip）；`gitlab` 用假的 GitLab 跑 source 契約與三條自己的（只拿 assignee 的、翻頁、濾掉系統 note；用網址讀別的 project、兩種網址；options 的錯誤訊息與預設網址）。`pnpm test:gitlab` 對 `bingeli1379/test-tasuki-sdd`（private）15 條過。E2E 的 spec 跟 GitHub 共用一份（`issues.spec.ts`），`pnpm e2e:gitlab` 3 條過、`pnpm e2e:github` 再跑一次 3 條過；預設的 `pnpm e2e` 照舊 34 條，不含這份。
@@ -1950,3 +1950,17 @@
 - preflight 與停止：App Server 的 `skills/list` 列出本地測試 skill，`mcpServerStatus/list` 列出 Tasuki MCP 的工具，不需要叫模型。另一次真的 turn 可用 `turn/steer` 送新指示，`turn/interrupt` 後收到 `interrupted`。目前 runner 用的是 `exec`，doctor 仍只查版本。用 Tasuki Stop 停正在執行 shell 的真 Codex Run，結果為 `cancelled`。
 - 認證：官方明列 `CODEX_API_KEY` 可用於 `codex exec`。本機用假 key 與 loopback HTTP endpoint 驗證 CLI 送出對應的 Bearer header，收到預期的 401。作者確認本次驗證到 Bearer header 即可。
 - 重新檢視：Codex 改 MCP approval 預設，或 Tasuki 要把 Codex 的工具核准、preflight 或 turn 控制接到看板時。
+
+## D161 第一版 beta 的發版預演
+
+- 17 個 npm 發佈套件同為 `1.0.0-beta.1`，預設發到 `beta` 且為 public。`@bingeli1379/web` 留在工作區，CLI 帶 build 好的看板。發佈的 AGPL 套件帶上根目錄的授權文本。兩個 Apache 套件各帶自己的授權檔。pack 時 `workspace:*` 轉成同版的確切依賴與 peer 版本。
+- 看板產生的官方 plugin 安裝指令帶確切版本。`tasuki plugin add` 收到沒有版本的官方套件名時，也使用本體版本。指定版本、第三方套件或 tarball 時用原本的 spec。
+- image 仍從同一批本機 tarball 裝 CLI，打包先指定檔名，不用猜版本字首。容器的 `node` 使用者可以寫 `/instance`，衍生 image 能把 plugin 裝在 config 旁。
+- 2026-12-11 查到未加 scope 的 `tasuki` 已經被使用，17 個目標 `@tasuki/*` 名稱當時都回 404。404 只能確認查不到公開套件，發佈還要有 scope 權限，後來查到 `@tasuki` org 屬於別人（D162）。
+- 本機預演：從只有 `beta` tag 的 npm registry 裝 CLI，省略 tag 時回 `ETARGET`。瀏覽器建卡後重整仍看得到，Store 頁顯示同版 Postgres 的安裝指令，裝好按 Check again 就會更新。GitHub plugin 也裝到同版。CLI tarball 安裝測試和第三方 plugin 範例都過。本機容器 registry 推拉同一個 beta image，啟動後可開看板，`doctor` 0 錯誤、0 警告。
+
+## D162 npm scope 改用 `@bingeli1379`
+
+- 2026-12-11 發佈前查 `npm org ls tasuki`，`@tasuki` org 已存在，唯一成員是 `tasuki`（owner），不是作者的帳號，底下另有一個看不到內容的套件。作者的 npm 帳號是 `bingeli1379`。
+- 所有套件改名為 `@bingeli1379/*`，用作者帳號本身的 user scope，不必建 org 或要權限。CLI 的指令仍是 `tasuki`。config 裡的 plugin 名稱、看板的安裝指令、文件一起改，不保留 `@tasuki/*` 的寫法（D147）。
+- 重新檢視：拿到 `@tasuki` org 或決定另立 org 時。改 scope 會改到所有使用者 config 裡的 plugin 名稱，要在正式版之前決定。

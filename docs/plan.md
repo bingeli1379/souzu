@@ -78,7 +78,7 @@
 | T2 | 拿掉 `ready-to-rework`：打回與回答都是留言再移回去，agent 開跑前讀整張卡；dispatch 有新 note 時先起一個 Run 把它變成 task（已完成，D123） | 在 In Review 留言後按 → In Progress，agent 開一張新 task 做完，卡片回到 In Review |
 | T3 | 作者跑真的 claude 後的看板回饋：Activity 一行一筆、留言用編輯器、刪自己的留言、看得出誰在講、工具列加標題層級與 link（已完成，D125）；Needs Answers 與 Blocked 都能回覆並繼續（已完成，D124）；改到一半點外面不會關掉設定類視窗（已完成） | 在 Blocked 的卡上留言按一下就送回去，留錯的留言刪得掉 |
 | T4 | engine 丟到背景跑：`tasuki start -d`、`stop`、`status`，pid 檔與 log 放在 data dir（已完成，D127） | `tasuki start -d` 回到提示字元，看板照樣開得起來，`tasuki stop` 之後 port 放掉 |
-| P1 | postgres store：`@tasuki/postgres` 提供 store 角色，自己帶 migration，通過 `testkit` 的 store 契約。`init` 多問 store 用 sqlite 還是 postgres，postgres 問連線，密碼寫進 `.env`。已經有 config 時重跑 `init` 改成三選一：取消（預設）、只改設定資料留著、清掉這台的本機資料（`secret.key` 與 `.env` 留著）。契約測試讀到 `POSTGRES_URL` 才跑（已完成，D130） | `init` 選 postgres 後 `tasuki start`，帳號與設定都存在 postgres；`init` 改回 sqlite 再改回 postgres，原本的帳號與設定還在 |
+| P1 | postgres store：`@bingeli1379/postgres` 提供 store 角色，自己帶 migration，通過 `testkit` 的 store 契約。`init` 多問 store 用 sqlite 還是 postgres，postgres 問連線，密碼寫進 `.env`。已經有 config 時重跑 `init` 改成三選一：取消（預設）、只改設定資料留著、清掉這台的本機資料（`secret.key` 與 `.env` 留著）。契約測試讀到 `POSTGRES_URL` 才跑（已完成，D130） | `init` 選 postgres 後 `tasuki start`，帳號與設定都存在 postgres；`init` 改回 sqlite 再改回 postgres，原本的帳號與設定還在 |
 | P2 | postgres tracker：同一個 package 提供 tracker 角色，連線沒填時用 store 那條，通過 tracker 契約；Tracker 頁的內建選項多一個 Postgres（已完成，D130） | Tracker 頁選 Postgres，新增的卡重新整理後還在，資料在 postgres 裡 |
 | P3 | store 的表單：plugin 多一個 `forms.store`，postgres 用它描述連線；`init` 的 Store 改成通用的問答（sqlite、postgres、Another plugin 填套件名稱 → 照它的 `forms.store` 一格一格問 → 先連一次，連不上重問），secret 欄位的值寫進 `.env`；tracker 沒存過時預設用 store 的 plugin（它有 tracker 的話），Tracker 頁的選項不跟著 store 過濾（已完成，D131） | `init` 選 postgres，起來後 Tracker 頁預設就是 Postgres；寫一個帶 `forms.store` 的第三方 store，`init` 照它的欄位問完就跑得起來 |
 | P4 | 在介面上換 store：齒輪底下多一頁 Store，表單是 plugin 的 `forms.store`；存檔先連一次，指標寫進 `dataDir`，比 config 的 `store` 優先，所有 CLI 指令都認它；換過去就是那個 store 自己的世界，空的就跟剛 `init` 完一樣，要建 admin 時先在畫面上給 setup 連結；存完 engine 自己重開（已完成，D131） | 在介面上把 store 從 SQLite 換成 Postgres，照畫面給的連結建 admin，看板起來是新的；換回 SQLite，原本的帳號與設定還在 |
@@ -87,9 +87,9 @@
 | T7 | 從 Jira 補站：Workflow 頁一鍵把沒對到任何一站的 Jira status 各補一站，照 Jira 看板欄位的順序；流程多一個角色 `unmapped`：沒對到的卡放哪一站，預設跟新卡一樣（已完成，D134） | Jira 有 4 個 status、tasuki 只對到 3 個，沒對到的卡出現在 To Do；按一下補成 4 站，存檔後卡跑到新的那一欄 |
 | T8 | 把站推到 Jira：team-managed 的 project 照 tasuki 的站補上 status 與轉移，先預覽要人確認，看板欄位用內部 API 排成站的順序、排完重讀確認，排不好就列出順序請人自己拖；沒有站用到的 status 只列出來，Jira 的公開 API 刪不掉（已完成，D135） | tasuki 多一站 AI Review，按一下 Jira 多一個 status，看板順序跟 tasuki 一樣，卡片拖得過去 |
 | T9 | 看板依人篩選：看板上方選要看誰的卡，可多選，含 Unassigned，預設全部，選擇存在瀏覽器；跟 engine 接誰的卡分開；使用者 MCP 的 `list_board` 一樣能篩（已完成，D144） | Tracker 頁設了 assignee，看板照樣列全部；只選 Unassigned 時只剩沒指派的；重新整理之後選擇還在 |
-| PL1 | 官方 plugin 要用再裝：CLI 只帶 `sqlite`、`jira-cloud`、`claude-cli`、`codex-cli`、`auth-builtin`、`auth-http`，`postgres` 與之後的官方 plugin 移出 CLI 的依賴；所有 plugin 的 `@tasuki/core` 改成 `peerDependencies`（D96 對第三方的同一條，class 才對得上 `instanceof`）；新指令 `tasuki plugin add <套件>`，裝進這台 instance 的家目錄（跟其他指令找 config 的規則一樣：`--config` 的資料夾，沒帶就是 `TASUKI_DATA_DIR` 或 `~/.tasuki`，D112），沒有 `package.json` 就建；Store、Tracker 頁列出沒裝的官方 plugin，選了給安裝指令，跟 Agents 頁偵測 CLI 一樣；plugins.md、architecture.md 的內建清單一起改（已完成，D146） | 乾淨安裝的 CLI 沒有 `pg`；`tasuki plugin add @tasuki/postgres` 之後 Store 頁換得到 Postgres；同一台機器兩個家目錄，裝在其中一個，另一個的 Store 頁顯示沒裝 |
-| PL2 | GitHub Issues 來源（官方 plugin `@tasuki/github`）：新的 plugin 角色 `source`，卡片放在 store 那個 plugin 的 tracker（沒有就 sqlite），core 包一層同步：open issue 拉進 `entry`、`get` 現場讀 issue 與留言當 `sections`、進 `done` 留摘要再關、issue 那邊關或重開跟著動；StorePort 多一組同步紀錄；testkit 多 source 契約（已完成，D154） | Tracker 頁選 GitHub、填 repo 與 token，指派給自己的 open issue 出現在 To Do；拖到 Ready to Split 開跑，agent 讀得到 issue 底下的留言；走到 Done 後 GitHub 上多一則摘要、issue 關掉；在 GitHub 上關掉另一張，卡片跑到 Done |
-| PL3 | GitLab Issues 來源（官方 plugin `@tasuki/gitlab`），同步那層與 PL2 共用（已完成，D154） | 同 PL2，對 GitLab project |
+| PL1 | 官方 plugin 要用再裝：CLI 只帶 `sqlite`、`jira-cloud`、`claude-cli`、`codex-cli`、`auth-builtin`、`auth-http`，`postgres` 與之後的官方 plugin 移出 CLI 的依賴；所有 plugin 的 `@bingeli1379/core` 改成 `peerDependencies`（D96 對第三方的同一條，class 才對得上 `instanceof`）；新指令 `tasuki plugin add <套件>`，裝進這台 instance 的家目錄（跟其他指令找 config 的規則一樣：`--config` 的資料夾，沒帶就是 `TASUKI_DATA_DIR` 或 `~/.tasuki`，D112），沒有 `package.json` 就建；Store、Tracker 頁列出沒裝的官方 plugin，選了給安裝指令，跟 Agents 頁偵測 CLI 一樣；plugins.md、architecture.md 的內建清單一起改（已完成，D146） | 乾淨安裝的 CLI 沒有 `pg`；`tasuki plugin add @bingeli1379/postgres` 之後 Store 頁換得到 Postgres；同一台機器兩個家目錄，裝在其中一個，另一個的 Store 頁顯示沒裝 |
+| PL2 | GitHub Issues 來源（官方 plugin `@bingeli1379/github`）：新的 plugin 角色 `source`，卡片放在 store 那個 plugin 的 tracker（沒有就 sqlite），core 包一層同步：open issue 拉進 `entry`、`get` 現場讀 issue 與留言當 `sections`、進 `done` 留摘要再關、issue 那邊關或重開跟著動；StorePort 多一組同步紀錄；testkit 多 source 契約（已完成，D154） | Tracker 頁選 GitHub、填 repo 與 token，指派給自己的 open issue 出現在 To Do；拖到 Ready to Split 開跑，agent 讀得到 issue 底下的留言；走到 Done 後 GitHub 上多一則摘要、issue 關掉；在 GitHub 上關掉另一張，卡片跑到 Done |
+| PL3 | GitLab Issues 來源（官方 plugin `@bingeli1379/gitlab`），同步那層與 PL2 共用（已完成，D154） | 同 PL2，對 GitLab project |
 | PL4 | MySQL tracker 與 store（官方 plugin），跟 postgres 一樣兩個角色，通過 tracker 與 store 契約（已完成），讀到 `MYSQL_URL` 才跑契約測試（同 D130）（D146） | Store 頁換成 MySQL，帳號與設定存在 MySQL；Tracker 頁選 MySQL，新增的卡重新整理後還在 |
 | PL5 | SQL Server tracker 與 store（官方 plugin），兩個角色（已完成），讀到 `MSSQL_URL` 才跑契約測試（D146） | Store 頁換成 SQL Server，帳號與設定存在 SQL Server；Tracker 頁選 SQL Server，新增的卡重新整理後還在 |
 | PL6 | MongoDB tracker 與 store（官方 plugin），兩個角色（已完成），讀到 `MONGODB_URL` 才跑契約測試；lease 與 D104 的 compare-and-set 用單一文件的原子操作，跨文件的 transaction 要 replica set，連單機時 Store 頁存檔先連一次就要講清楚（D146） | Store 頁換成 MongoDB，帳號與設定存在 MongoDB；Tracker 頁選 MongoDB，新增的卡重新整理後還在；連到沒開 replica set 的 MongoDB 時看得到原因 |
@@ -98,6 +98,8 @@
 | S14 | 對外發佈：每個 AGPL 套件的 tarball 帶上 `LICENSE`、README 加授權段落（D138）、套件名稱查撞名（D23）、版本號與依賴範圍（D62、D96）、`npm publish`（core、testkit、內建與官方 plugin、CLI）、container image 推到 registry、給使用者看的 README（含訂閱帳號與 API key 的條款）（D97）。版本：所有套件從 `0.0.0` 一起改成 `1.0.0`，彼此的依賴與 peer 範圍跟著改；先發 beta（`1.0.0-beta.N`，npm 的 dist-tag `beta`，image 的 tag 也是 beta，`latest` 不動），作者用過、沒問題才發 `1.0.0` 到 `latest`（D147） | 在一台乾淨的機器上從 npm（`@beta`）與 registry 裝起來，照 README 跑得起來，`tasuki plugin add` 裝得到同一版的官方 plugin；`npm i -g` 不帶 tag 時還裝不到 beta |
 
 S13 做完、進 S14 之前，作者自己把整個產品測過一輪並調整。調整照 S7e 的方式插成切片，全部定了才進 S14（D97）。所有對外發佈的事只放在 S14，前面的切片做到本機裝得起來為止。
+
+S14 的 `1.0.0-beta.1` 已完成本機發版預演（D161）。對外發佈與公開 registry 的安裝驗收照 [發版流程](release.md)。
 
 ## 測試策略
 
@@ -130,7 +132,7 @@ S13 做完、進 S14 之前，作者自己把整個產品測過一輪並調整�
 6. （已定，D30、D76）splitter 遇到 item 底下已經有 task 時的冪等準則：engine 不判斷，預設 prompt 叫 agent 保留現有的 task、只補缺的。
 7. （已定，D137）Run 記 agent 的 process group 與電腦名稱，engine 啟動時把上一個 engine 留下的結束掉。
 8. （已定）UI 的細節範圍：kanban 直接改 status（S2）；task 在 `split-review` 能改 title、body 與刪除，blockedBy 不能改（D70）。
-9. （已定，D138）license：主體 AGPLv3，`@tasuki/core` 與 `@tasuki/testkit` 用 Apache-2.0，外部貢獻要同意可重新授權。
+9. （已定，D138）license：主體 AGPLv3，`@bingeli1379/core` 與 `@bingeli1379/testkit` 用 Apache-2.0，外部貢獻要同意可重新授權。
 10. webhook 驅動端。webhook 只是外部系統打 tasuki 的一支 API，測試時自己送請求就能模擬，跟測假 Jira 一樣；限制在真的 Jira Cloud 打不到本機，要公開網址或 tunnel 才收得到。換到的是比 poll 快、對 Jira 的請求少，poll 照樣要留著補漏掉的事件（作者 2026-12-04）。
 11. （已定，D69）不變量 3：Run 結束（`cancelled` 除外）或被 `abandoned` 時，engine 把殘留的 `in-progress` task 送回 `to-do`，每張留一則原因。
 12. （已定，D70，D74 改）engine 與 agent 不重開 `done` 的 task。人可以改回 `to-do` 或 `manual`，但只在 item 沒有存活的 Run 時。

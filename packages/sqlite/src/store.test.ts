@@ -1,5 +1,5 @@
-import { createStatusMap } from '@tasuki/core'
-import { describeStoreContract } from '@tasuki/testkit'
+import { createStatusMap } from '@bingeli1379/core'
+import { describeStoreContract } from '@bingeli1379/testkit'
 import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

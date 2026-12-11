@@ -1,7 +1,6 @@
 {
-  "name": "@tasuki/postgres",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@bingeli1379/postgres",
+  "version": "1.0.0-beta.1",
   "license": "AGPL-3.0-only",
   "files": [
     "dist"
@@ -13,6 +12,10 @@
       "default": "./dist/index.mjs"
     }
   },
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
+  },
   "scripts": {
     "build": "vp pack"
   },
@@ -20,11 +23,11 @@
     "pg": "8.23.1"
   },
   "devDependencies": {
-    "@tasuki/core": "workspace:*",
-    "@tasuki/testkit": "workspace:*",
+    "@bingeli1379/core": "workspace:*",
+    "@bingeli1379/testkit": "workspace:*",
     "@types/pg": "8.23.1"
   },
   "peerDependencies": {
-    "@tasuki/core": "workspace:*"
+    "@bingeli1379/core": "workspace:*"
   }
 }

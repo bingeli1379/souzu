@@ -1,4 +1,4 @@
-import { describeSourceContract } from '@tasuki/testkit'
+import { describeSourceContract } from '@bingeli1379/testkit'
 import { describe, expect, it } from 'vite-plus/test'
 import { createHttp, type GitHubHttp } from './client'
 import { parseOptions } from './index'

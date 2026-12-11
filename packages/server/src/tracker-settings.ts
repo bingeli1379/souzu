@@ -21,7 +21,7 @@ import {
   type SourcePort,
   type StorePort,
   type TrackerPort,
-} from '@tasuki/core'
+} from '@bingeli1379/core'
 import type { LiveFlow } from './flow'
 import { offeredPlugins, type OfferedPlugin } from './plugin-catalog'
 import {
@@ -52,7 +52,7 @@ export interface TrackerSettings {
 }
 
 // Until an admin picks one (D1).
-export const DEFAULT_TRACKER: TrackerSettings = { plugin: '@tasuki/sqlite', options: {} }
+export const DEFAULT_TRACKER: TrackerSettings = { plugin: '@bingeli1379/sqlite', options: {} }
 
 // What the Tracker page shows: never a secret, only whether it is set.
 export interface TrackerView {
@@ -146,7 +146,9 @@ export async function openTracker(
   if (!(await providesSource(settings.plugin, configDir)))
     return { tracker: await loadTracker(settings.plugin, settings.options, configDir, ctx) }
   const source = await loadSource(settings.plugin, settings.options, configDir, ctx)
-  const local = (await providesTracker(storePlugin, configDir)) ? storePlugin : '@tasuki/sqlite'
+  const local = (await providesTracker(storePlugin, configDir))
+    ? storePlugin
+    : '@bingeli1379/sqlite'
   const tracker = await loadTracker(local, {}, configDir, ctx)
   return { tracker: withSourcedItems(tracker, source, store), source }
 }

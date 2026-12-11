@@ -1,5 +1,5 @@
 import type { EditorToolbarItem } from '@nuxt/ui'
-import { ATTACHMENT_SCHEME, formatEmbed } from '@tasuki/core'
+import { ATTACHMENT_SCHEME, formatEmbed } from '@bingeli1379/core'
 import { mergeAttributes, Node } from '@tiptap/core'
 import Image, { type ImageOptions } from '@tiptap/extension-image'
 import { attachmentUrl } from './api'

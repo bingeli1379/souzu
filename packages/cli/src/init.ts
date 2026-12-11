@@ -1,5 +1,5 @@
 import * as p from '@clack/prompts'
-import { configFileIn, expandHome, seedFlow, tasukiHome } from '@tasuki/server'
+import { configFileIn, expandHome, seedFlow, tasukiHome } from '@bingeli1379/server'
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
@@ -101,7 +101,7 @@ export async function init(): Promise<void> {
         '  "version": 1,',
         `  "server": { "host": "127.0.0.1", "port": ${port} },`,
         ...(auth
-          ? ['  "auth": { "plugin": "@tasuki/auth-builtin", "session": { "ttl": "7d" } },']
+          ? ['  "auth": { "plugin": "@bingeli1379/auth-builtin", "session": { "ttl": "7d" } },']
           : []),
         '}',
       ]

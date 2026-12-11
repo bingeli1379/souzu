@@ -1,4 +1,4 @@
-import { ATTACHMENT_SCHEME, EMBED_PATTERN, formatEmbed } from '@tasuki/core'
+import { ATTACHMENT_SCHEME, EMBED_PATTERN, formatEmbed } from '@bingeli1379/core'
 import { markdownToAdf as parseMarkdown } from 'marklassian'
 
 export interface AdfNode {

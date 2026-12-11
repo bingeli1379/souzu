@@ -1,7 +1,6 @@
 {
-  "name": "@tasuki/cli",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@bingeli1379/cli",
+  "version": "1.0.0-beta.1",
   "license": "AGPL-3.0-only",
   "bin": {
     "tasuki": "./dist/index.mjs"
@@ -11,22 +10,29 @@
     "web"
   ],
   "type": "module",
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
+  },
   "scripts": {
     "build": "vp pack && rm -rf web && cp -R ../web/dist web"
   },
   "dependencies": {
-    "@clack/prompts": "1.9.0",
-    "@tasuki/auth-builtin": "workspace:*",
-    "@tasuki/auth-http": "workspace:*",
-    "@tasuki/claude-cli": "workspace:*",
-    "@tasuki/codex-cli": "workspace:*",
-    "@tasuki/core": "workspace:*",
-    "@tasuki/fake-runner": "workspace:*",
-    "@tasuki/jira-cloud": "workspace:*",
-    "@tasuki/server": "workspace:*",
-    "@tasuki/sqlite": "workspace:*"
+    "@bingeli1379/auth-builtin": "workspace:*",
+    "@bingeli1379/auth-http": "workspace:*",
+    "@bingeli1379/claude-cli": "workspace:*",
+    "@bingeli1379/codex-cli": "workspace:*",
+    "@bingeli1379/core": "workspace:*",
+    "@bingeli1379/fake-runner": "workspace:*",
+    "@bingeli1379/jira-cloud": "workspace:*",
+    "@bingeli1379/server": "workspace:*",
+    "@bingeli1379/sqlite": "workspace:*",
+    "@clack/prompts": "1.9.0"
   },
   "devDependencies": {
-    "@tasuki/web": "workspace:*"
+    "@bingeli1379/web": "workspace:*"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

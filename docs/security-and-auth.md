@@ -41,8 +41,8 @@ auth 是 plugin 的一個角色，config 寫法跟其他角色一樣（`plugin` 
 | plugin | 帳號在哪 | 行為 |
 |---|---|---|
 | 省略 | 沒有帳號 | 不登入，本機用。每個請求都當成 `admin`，看板不顯示管理帳號的頁面。 |
-| `@tasuki/auth-builtin` | tasuki 的 store | tasuki 自己管帳號：`admin` 在看板上建帳號、重設密碼。不提供預設帳號或預設密碼。帳號沒有另外的顯示名，大家看到的就是帳號名。 |
-| `@tasuki/auth-http` | 外部系統 | 登入頁收到的帳密轉給使用者提供的 API：`POST <url>` 帶 JSON `{ username, password }`，成功回 `200 { userId, displayName }`，帳密不對回 4xx。`displayName` 沒給就用 username。5xx、逾時、連不上算驗證服務壞了，登入回 500，不當成密碼錯。options 可以加 `headers`（例如公司 API 要的 key，用 `${VAR}` 放 `.env`）與 `timeoutSeconds`（預設 10），一般不用設（D90）。外部改了名字，下次登入就更新。 |
+| `@bingeli1379/auth-builtin` | tasuki 的 store | tasuki 自己管帳號：`admin` 在看板上建帳號、重設密碼。不提供預設帳號或預設密碼。帳號沒有另外的顯示名，大家看到的就是帳號名。 |
+| `@bingeli1379/auth-http` | 外部系統 | 登入頁收到的帳密轉給使用者提供的 API：`POST <url>` 帶 JSON `{ username, password }`，成功回 `200 { userId, displayName }`，帳密不對回 4xx。`displayName` 沒給就用 username。5xx、逾時、連不上算驗證服務壞了，登入回 500，不當成密碼錯。options 可以加 `headers`（例如公司 API 要的 key，用 `${VAR}` 放 `.env`）與 `timeoutSeconds`（預設 10），一般不用設（D90）。外部改了名字，下次登入就更新。 |
 
 `auth-http` 不是 SSO：使用者每次都在 tasuki 的登入頁打帳密，密碼會經過 tasuki，所以非 loopback 時一定要在 HTTPS proxy 後面，engine 也不把它寫進 log。公司只開 OIDC 或 SAML 時，另做一個 `auth-oidc` 之類的 plugin，權限那一半不用動。
 

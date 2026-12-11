@@ -14,7 +14,7 @@ import {
   type SettingsVersion,
   type StorePort,
   type Verdict,
-} from '@tasuki/core'
+} from '@bingeli1379/core'
 import { randomUUID } from 'node:crypto'
 import type pg from 'pg'
 

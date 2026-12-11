@@ -1,4 +1,4 @@
-import { createStatusMap, DEFAULT_WORKFLOW, type PluginContext } from '@tasuki/core'
+import { createStatusMap, DEFAULT_WORKFLOW, type PluginContext } from '@bingeli1379/core'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -31,7 +31,7 @@ describe('loadTracker', () => {
   it('loads the sqlite plugin from the config folder and creates items', async () => {
     const repoRoot = resolve(import.meta.dirname, '../../..')
     const tracker = await loadTracker(
-      '@tasuki/sqlite',
+      '@bingeli1379/sqlite',
       {},
       repoRoot,
       ctx(mkdtempSync(join(tmpdir(), 'tasuki-data-'))),
@@ -62,7 +62,7 @@ describe('loadTracker', () => {
 describe('resolving', () => {
   it('falls back to where the engine is installed when the config folder lacks the plugin', async () => {
     const dir = configDirWith({})
-    const tracker = await loadTracker('@tasuki/sqlite', {}, dir, ctx(dir))
+    const tracker = await loadTracker('@bingeli1379/sqlite', {}, dir, ctx(dir))
     expect(typeof tracker.createItem).toBe('function')
   })
 
@@ -86,16 +86,22 @@ describe('resolving', () => {
 
   it('takes the config folder copy over the one the engine came with', async () => {
     const dir = configDirWith({
-      '@tasuki/fake-runner': "{ name: 'local', apiVersion: 1, runner: () => ({ mine: true }) }",
+      '@bingeli1379/fake-runner':
+        "{ name: 'local', apiVersion: 1, runner: () => ({ mine: true }) }",
     })
-    expect(await loadRunner('@tasuki/fake-runner', {}, dir, ctx(dir))).toEqual({ mine: true })
+    expect(await loadRunner('@bingeli1379/fake-runner', {}, dir, ctx(dir))).toEqual({ mine: true })
   })
 })
 
 describe('loadRunner', () => {
   it('loads the fake runner from the config folder', async () => {
     const repoRoot = resolve(import.meta.dirname, '../../..')
-    const runner = await loadRunner('@tasuki/fake-runner', { seconds: 0 }, repoRoot, ctx(repoRoot))
+    const runner = await loadRunner(
+      '@bingeli1379/fake-runner',
+      { seconds: 0 },
+      repoRoot,
+      ctx(repoRoot),
+    )
     expect(typeof runner.start).toBe('function')
   })
 
@@ -113,7 +119,7 @@ describe('pluginInstalled (D146)', () => {
   it('finds a plugin next to the config, or where the engine is, and nothing else', () => {
     const dir = configDirWith({ 'tasuki-plugin-here': '{}' })
     expect(pluginInstalled('tasuki-plugin-here', dir)).toBe(true)
-    expect(pluginInstalled('@tasuki/sqlite', dir)).toBe(true)
+    expect(pluginInstalled('@bingeli1379/sqlite', dir)).toBe(true)
     expect(pluginInstalled('tasuki-plugin-nowhere', dir)).toBe(false)
   })
 })

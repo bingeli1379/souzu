@@ -1,4 +1,4 @@
-import { MAIN_BOARD, pauseEngine, resumeEngine, scopedStore, type Clock } from '@tasuki/core'
+import { MAIN_BOARD, pauseEngine, resumeEngine, scopedStore, type Clock } from '@bingeli1379/core'
 import { loadConfig } from './config'
 import { defaultFlow } from './flow'
 import { loadStore, NO_STATUSES } from './plugin-loader'

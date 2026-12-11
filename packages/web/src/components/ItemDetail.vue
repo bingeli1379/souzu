@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { runReport, TASK_STATUS_DISPLAY } from '@tasuki/core'
+import { runReport, TASK_STATUS_DISPLAY } from '@bingeli1379/core'
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import {
   ApiError,

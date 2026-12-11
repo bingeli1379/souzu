@@ -6,7 +6,7 @@ import {
   REQUIRED_OUTCOMES,
   TASK_STATUS_DISPLAY,
   TASK_STATUSES,
-} from '@tasuki/core'
+} from '@bingeli1379/core'
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { ApiError, call, currentBoard, messageOf, sendJson, type Board } from '../api'
 import PromptInput from './PromptInput.vue'

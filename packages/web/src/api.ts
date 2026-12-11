@@ -1,4 +1,4 @@
-// What the server sends back. Mirrors @tasuki/core's types for the fields the board uses.
+// What the server sends back. Mirrors @bingeli1379/core's types for the fields the board uses.
 export interface Item {
   ref: string
   title: string

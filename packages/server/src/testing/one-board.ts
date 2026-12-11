@@ -1,4 +1,4 @@
-import { MAIN_BOARD, NotFound, type StorePort, type TrackerPort } from '@tasuki/core'
+import { MAIN_BOARD, NotFound, type StorePort, type TrackerPort } from '@bingeli1379/core'
 import type { BoardRuntime, LiveBoards } from '../boards'
 import type { Engine } from '../engine'
 import type { LiveFlow } from '../flow'

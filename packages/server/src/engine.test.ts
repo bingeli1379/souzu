@@ -15,7 +15,7 @@ import {
   type RunSpec,
   type TaskNode,
   type WorkUnit,
-} from '@tasuki/core'
+} from '@bingeli1379/core'
 import {
   createSqliteStore,
   createSqliteTracker,
@@ -23,7 +23,7 @@ import {
   openDatabase,
   STORE_MIGRATIONS,
   TRACKER_MIGRATIONS,
-} from '@tasuki/sqlite'
+} from '@bingeli1379/sqlite'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

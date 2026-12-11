@@ -1,4 +1,4 @@
-import { API_VERSION, definePlugin, type Plugin } from '@tasuki/core'
+import { API_VERSION, definePlugin, type Plugin } from '@bingeli1379/core'
 import { DEFAULT_DATABASE, openDatabase } from './database'
 import { createMongoStore, storeIndexes } from './store'
 import { createMongoTracker, trackerIndexes } from './tracker'
@@ -22,7 +22,7 @@ const borrowed = (name: string | undefined, board: string | undefined): string |
   name === undefined || board === undefined ? name : `${name}_${board.replace(/-/g, '_')}`
 
 const plugin: Plugin = definePlugin({
-  name: '@tasuki/mongodb',
+  name: '@bingeli1379/mongodb',
   apiVersion: API_VERSION,
   store: async (ctx, options) => {
     const url = given(options, 'url')

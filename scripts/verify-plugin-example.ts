@@ -1,4 +1,4 @@
-// Installs @tasuki/core and @tasuki/testkit from packed tarballs into a copy of
+// Installs @bingeli1379/core and @bingeli1379/testkit from packed tarballs into a copy of
 // examples/tracker-memory outside the workspace, the way a third-party plugin gets them,
 // then typechecks, runs the contract, builds, and imports the built plugin.
 import { execFileSync } from 'node:child_process'
@@ -20,8 +20,8 @@ const run = (cmd: string, args: string[], cwd: string): void => {
 for (const pkg of ['core', 'testkit'])
   run('pnpm', ['pack', '--pack-destination', tarballs], join(root, 'packages', pkg))
 const tarball = (name: string): string => {
-  const file = readdirSync(tarballs).find((f) => f.startsWith(`tasuki-${name}-`))
-  if (file === undefined) throw new Error(`no tarball for @tasuki/${name}`)
+  const file = readdirSync(tarballs).find((f) => f.startsWith(`bingeli1379-${name}-`))
+  if (file === undefined) throw new Error(`no tarball for @bingeli1379/${name}`)
   return `file:${join(tarballs, file)}`
 }
 
@@ -32,10 +32,10 @@ cpSync(join(root, 'examples', 'tracker-memory'), app, {
 const manifestPath = join(app, 'package.json')
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
 const core = tarball('core')
-manifest.devDependencies['@tasuki/core'] = core
-manifest.devDependencies['@tasuki/testkit'] = tarball('testkit')
-// testkit asks for @tasuki/core by version, which is not on the registry yet.
-manifest.overrides = { '@tasuki/core': core }
+manifest.devDependencies['@bingeli1379/core'] = core
+manifest.devDependencies['@bingeli1379/testkit'] = tarball('testkit')
+// testkit asks for @bingeli1379/core by version, which is not on the registry yet.
+manifest.overrides = { '@bingeli1379/core': core }
 writeFileSync(manifestPath, JSON.stringify(manifest, null, 2))
 
 run('npm', ['install', '--no-audit', '--no-fund'], app)

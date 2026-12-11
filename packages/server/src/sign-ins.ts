@@ -1,4 +1,10 @@
-import { InvalidInput, type Account, type ApiToken, type Clock, type StorePort } from '@tasuki/core'
+import {
+  InvalidInput,
+  type Account,
+  type ApiToken,
+  type Clock,
+  type StorePort,
+} from '@bingeli1379/core'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

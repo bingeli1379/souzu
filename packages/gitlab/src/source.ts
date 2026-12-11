@@ -1,4 +1,4 @@
-import type { Person, SourceComment, SourceIssue, SourcePort } from '@tasuki/core'
+import type { Person, SourceComment, SourceIssue, SourcePort } from '@bingeli1379/core'
 import { GitLabHttpError, type GitLabHttp, type GitLabResponse } from './client'
 
 export interface GitLabOptions {

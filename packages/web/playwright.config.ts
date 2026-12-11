@@ -1,5 +1,5 @@
 import { defineConfig, type PlaywrightTestConfig } from '@playwright/test'
-import { DEFAULT_WORKFLOW } from '@tasuki/core'
+import { DEFAULT_WORKFLOW } from '@bingeli1379/core'
 import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -164,7 +164,7 @@ if (
 
 // The poll interval and the agents are instance settings, saved by flow.setup.ts (D105,
 // D107). The fake runner is on no page's list, so it is saved through the API.
-const agents = { fake: { plugin: '@tasuki/fake-runner', options: { seconds: 10 } } }
+const agents = { fake: { plugin: '@bingeli1379/fake-runner', options: { seconds: 10 } } }
 
 // Rules split and execute on the fake runner (S4, S6), and an AI review station
 // whose rule sends the item one of two ways (W2). Flow settings live in the store (D91), so
@@ -265,7 +265,7 @@ const trackers = [
         config: {},
         // Saved on the Tracker page's API by flow.setup.ts, like an admin would (D105).
         tracker: {
-          plugin: '@tasuki/jira-cloud',
+          plugin: '@bingeli1379/jira-cloud',
           options: {
             baseUrl: process.env['JIRA_BASE_URL'],
             email: process.env['JIRA_EMAIL'],
@@ -302,7 +302,7 @@ const sources = [
           config: {},
           testMatch: 'issues.spec.ts',
           tracker: {
-            plugin: '@tasuki/github',
+            plugin: '@bingeli1379/github',
             options: { repo: process.env['GITHUB_TEST_REPO'], token: process.env['GITHUB_TOKEN'] },
           },
           flow: sourceFlow,
@@ -318,7 +318,7 @@ const sources = [
           config: {},
           testMatch: 'issues.spec.ts',
           tracker: {
-            plugin: '@tasuki/gitlab',
+            plugin: '@bingeli1379/gitlab',
             options: {
               baseUrl: gitlabUrl,
               project: process.env['GITLAB_TEST_PROJECT'],
@@ -334,9 +334,9 @@ const sources = [
 // Official plugins are not CLI dependencies (D146): installed next to the configs, where
 // `tasuki plugin add` would put them.
 for (const { name } of sources) {
-  const at = join(dir, 'node_modules/@tasuki', name)
+  const at = join(dir, 'node_modules/@bingeli1379', name)
   if (existsSync(at)) continue
-  mkdirSync(join(dir, 'node_modules/@tasuki'), { recursive: true })
+  mkdirSync(join(dir, 'node_modules/@bingeli1379'), { recursive: true })
   symlinkSync(join(repoRoot, 'packages', name), at)
 }
 
@@ -346,7 +346,7 @@ const signIn = {
   name: 'auth',
   api: 8790,
   web: 5182,
-  config: { auth: { plugin: '@tasuki/auth-builtin' } },
+  config: { auth: { plugin: '@bingeli1379/auth-builtin' } },
   testMatch: 'sign-in.spec.ts',
 }
 process.env['TASUKI_E2E_AUTH_DATA'] = join(dir, signIn.name)
@@ -359,7 +359,7 @@ const signInHttp = {
   web: 5183,
   config: {
     auth: {
-      plugin: '@tasuki/auth-http',
+      plugin: '@bingeli1379/auth-http',
       options: { url: `http://127.0.0.1:${SIGN_IN_SERVICE}/check` },
     },
   },

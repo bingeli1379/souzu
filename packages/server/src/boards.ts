@@ -10,7 +10,7 @@ import {
   type Account,
   type Board,
   type StorePort,
-} from '@tasuki/core'
+} from '@bingeli1379/core'
 import type { Engine } from './engine'
 import type { LiveFlow } from './flow'
 import type { LiveTracker } from './tracker-settings'

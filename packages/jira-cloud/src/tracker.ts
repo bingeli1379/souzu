@@ -17,7 +17,7 @@ import {
   type StatusPush,
   type TrackerPort,
   type WorkUnit,
-} from '@tasuki/core'
+} from '@bingeli1379/core'
 import { createHash, randomUUID } from 'node:crypto'
 import { adfToMarkdown, markdownToAdf, mediaIds, type AdfDoc, type MediaMap } from './adf'
 import { JiraHttpError, type JiraFetch, type JiraRequest } from './client'

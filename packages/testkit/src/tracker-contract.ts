@@ -5,7 +5,7 @@ import {
   StatusConflict,
   type TrackerPort,
   type WorkUnit,
-} from '@tasuki/core'
+} from '@bingeli1379/core'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 export interface TrackerFixture {

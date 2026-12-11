@@ -12,7 +12,7 @@ import {
   type PluginContext,
   type TrackerPort,
   type WorkUnit,
-} from '@tasuki/core'
+} from '@bingeli1379/core'
 import type pg from 'pg'
 
 type Row = Record<string, unknown>

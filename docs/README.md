@@ -21,6 +21,7 @@
 | 12 | plan.md | 範圍、切片、測試、風險、待釐清、待驗證 | 草稿 |
 | 13 | custom-workflow.md | 自訂 stage、角色、規則宣告的結果、流程設定進 DB、store plugin | 方向已定（D78），W1、W2、W3 已實作（D81、D84、D88），W4a 已實作（D91） |
 | 14 | plugin-development.md | 第三方 plugin 怎麼寫、怎麼跑契約測試、怎麼接上 engine | 已確認（D96） |
+| 15 | release.md | CLI、plugin 與 container image 怎麼打包、發佈與驗收 | S14（D147、D161） |
 
 ## 慣例
 

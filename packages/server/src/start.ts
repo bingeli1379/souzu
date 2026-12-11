@@ -7,7 +7,7 @@ import {
   type Board,
   type Clock,
   type TrackerPort,
-} from '@tasuki/core'
+} from '@bingeli1379/core'
 import { once } from 'node:events'
 import { mkdirSync } from 'node:fs'
 import { networkInterfaces } from 'node:os'

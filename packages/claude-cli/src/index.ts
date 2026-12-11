@@ -10,7 +10,7 @@ import {
   type RunnerPort,
   type Connection,
   type RunSpec,
-} from '@tasuki/core'
+} from '@bingeli1379/core'
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { createWriteStream, existsSync, readFileSync } from 'node:fs'
@@ -453,7 +453,7 @@ function readInit(options: ClaudeOptions, cwd: string): Promise<Init | string> {
 }
 
 const plugin: Plugin = definePlugin({
-  name: '@tasuki/claude-cli',
+  name: '@bingeli1379/claude-cli',
   apiVersion: API_VERSION,
   forms: { runner: FORM },
   // Without a source to fetch the runner is built at once, so options that do not hold

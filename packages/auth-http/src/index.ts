@@ -1,4 +1,4 @@
-import { API_VERSION, definePlugin, type AuthPort, type Plugin } from '@tasuki/core'
+import { API_VERSION, definePlugin, type AuthPort, type Plugin } from '@bingeli1379/core'
 
 export interface HttpAuthOptions {
   url: string
@@ -67,7 +67,7 @@ export function createHttpAuth(options: HttpAuthOptions): AuthPort {
 }
 
 const plugin: Plugin = definePlugin({
-  name: '@tasuki/auth-http',
+  name: '@bingeli1379/auth-http',
   apiVersion: API_VERSION,
   auth: (_ctx, options) => createHttpAuth(parseOptions(options)),
 })

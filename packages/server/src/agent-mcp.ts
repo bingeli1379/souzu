@@ -1,4 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import manifest from '../package.json' with { type: 'json' }
 import {
   addAgentComment,
   createTask,
@@ -14,7 +15,7 @@ import {
   type Run,
   type StorePort,
   type TrackerPort,
-} from '@tasuki/core'
+} from '@bingeli1379/core'
 import { z } from 'zod'
 import type { Answer } from './approvals'
 import type { LiveRepos } from './repos'
@@ -63,7 +64,7 @@ export function createAgentMcpServer({
   const targetHint = worker
     ? "Your task's ref (default), the item's, or another of its tasks"
     : "The item's ref (default) or one of its tasks"
-  const server = new McpServer({ name: 'tasuki-agent', version: '0.0.0' })
+  const server = new McpServer({ name: 'tasuki-agent', version: manifest.version })
   // A person asked this Run to stop: its writes are refused so the agent winds down
   // (agent-contract.md). run is read afresh for every request.
   const writable = (): void => {

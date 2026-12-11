@@ -1,7 +1,6 @@
 {
-  "name": "@tasuki/jira-cloud",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@bingeli1379/jira-cloud",
+  "version": "1.0.0-beta.1",
   "license": "AGPL-3.0-only",
   "files": [
     "dist"
@@ -13,6 +12,10 @@
       "default": "./dist/index.mjs"
     }
   },
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
+  },
   "scripts": {
     "build": "vp pack"
   },
@@ -20,10 +23,10 @@
     "marklassian": "1.2.1"
   },
   "devDependencies": {
-    "@tasuki/core": "workspace:*",
-    "@tasuki/testkit": "workspace:*"
+    "@bingeli1379/core": "workspace:*",
+    "@bingeli1379/testkit": "workspace:*"
   },
   "peerDependencies": {
-    "@tasuki/core": "workspace:*"
+    "@bingeli1379/core": "workspace:*"
   }
 }

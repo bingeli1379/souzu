@@ -24,7 +24,7 @@ describe('loadConfig', () => {
 
   it('defaults to the sqlite store', () => {
     const config = loadConfig(write('{ "version": 1, }'))
-    expect(config.store).toEqual({ plugin: '@tasuki/sqlite', options: {} })
+    expect(config.store).toEqual({ plugin: '@bingeli1379/sqlite', options: {} })
     expect(config.storeSource).toBe('default')
   })
 
@@ -65,7 +65,7 @@ describe('loadConfig', () => {
     process.env['TASUKI_PUBLIC_URL'] = 'https://tasuki.example.com/'
     const config = loadConfig(
       write(
-        '{ "dataDir": "./data", "server": { "port": 9000 }, "auth": { "plugin": "@tasuki/auth-builtin" } }',
+        '{ "dataDir": "./data", "server": { "port": 9000 }, "auth": { "plugin": "@bingeli1379/auth-builtin" } }',
       ),
     )
     expect(config).toMatchObject({
@@ -83,9 +83,9 @@ describe('loadConfig', () => {
 
   it('has no auth unless one is set, and a session lasts 7 days by default', () => {
     expect(loadConfig(write('{}')).auth).toBeUndefined()
-    const auth = loadConfig(write('{ "auth": { "plugin": "@tasuki/auth-builtin" } }')).auth
+    const auth = loadConfig(write('{ "auth": { "plugin": "@bingeli1379/auth-builtin" } }')).auth
     expect(auth).toEqual({
-      plugin: '@tasuki/auth-builtin',
+      plugin: '@bingeli1379/auth-builtin',
       options: {},
       ttl: '7d',
       ttlSeconds: 7 * 86400,
@@ -106,7 +106,10 @@ describe('loadConfig', () => {
     const server = (s: object, auth = true) =>
       loadConfig(
         write(
-          JSON.stringify({ server: s, ...(auth ? { auth: { plugin: '@tasuki/auth-http' } } : {}) }),
+          JSON.stringify({
+            server: s,
+            ...(auth ? { auth: { plugin: '@bingeli1379/auth-http' } } : {}),
+          }),
         ),
       )
     expect(server({}, false)).toMatchObject({ host: '127.0.0.1' })

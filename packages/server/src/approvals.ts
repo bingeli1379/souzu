@@ -1,4 +1,4 @@
-import { Forbidden, NotFound, type Account, type Clock, type Ref } from '@tasuki/core'
+import { Forbidden, NotFound, type Account, type Clock, type Ref } from '@bingeli1379/core'
 import { randomUUID } from 'node:crypto'
 
 // A tool call an agent's CLI asks a person about before running it (D107). Kept in the

@@ -22,7 +22,7 @@ RUN npm install -g --no-audit --no-fund @anthropic-ai/claude-code@2.1.323 @opena
 COPY --from=build /opt/tasuki /opt/tasuki
 RUN ln -s /opt/tasuki/node_modules/.bin/tasuki /usr/local/bin/tasuki \
   && mkdir -p /data /instance \
-  && chown node:node /data
+  && chown node:node /data /instance
 USER node
 WORKDIR /instance
 VOLUME /data

@@ -1,4 +1,4 @@
-import { configFileIn, runDoctor } from '@tasuki/server'
+import { configFileIn, runDoctor } from '@bingeli1379/server'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -79,7 +79,7 @@ describe('tasuki init', () => {
     await init()
     const text = readFileSync(configFileIn(home), 'utf8')
     expect(text).toContain('"port": 9000')
-    expect(text).toContain('"@tasuki/auth-builtin"')
+    expect(text).toContain('"@bingeli1379/auth-builtin"')
   })
 
   it('makes a folder that is not there yet', async () => {

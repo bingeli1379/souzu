@@ -4,7 +4,7 @@ import {
   type Account,
   type StorePort,
   type TrackerPort,
-} from '@tasuki/core'
+} from '@bingeli1379/core'
 import { describe, expect, it } from 'vite-plus/test'
 import { createLiveFlow, DEFAULT_FLOW, defaultFlow, parseFlow } from './flow'
 

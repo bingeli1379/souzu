@@ -1,5 +1,5 @@
-import { Forbidden, InvalidInput, type Account } from '@tasuki/core'
-import { createSqliteStore, migrate, openDatabase, STORE_MIGRATIONS } from '@tasuki/sqlite'
+import { Forbidden, InvalidInput, type Account } from '@bingeli1379/core'
+import { createSqliteStore, migrate, openDatabase, STORE_MIGRATIONS } from '@bingeli1379/sqlite'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -248,7 +248,7 @@ describe('the agents settings (D107, D110)', () => {
       }),
     ).rejects.toThrow('agent main: options.fail: cannot run')
     await expect(
-      live.save(admin, undefined, { main: { plugin: '@tasuki/nothing-here', options: {} } }),
+      live.save(admin, undefined, { main: { plugin: '@bingeli1379/nothing-here', options: {} } }),
     ).rejects.toBeInstanceOf(InvalidInput)
     await expect(
       live.save(admin, undefined, { Main: { plugin: RUNNER, options: { model: 'm' } } }),

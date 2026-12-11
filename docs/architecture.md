@@ -239,6 +239,8 @@ Jira 模式下 ticket 在 Jira，Run 在 store，兩邊靠 key 互指。tracker 
 | 登入 | 預設不登入，只綁 127.0.0.1 | 設 auth，或放在反向代理後面 |
 | 單 instance | 是 | 是，一個 tracker project 一個版子（D66、D155） |
 
+CLI 與 container image 使用同一版。看板由 CLI tarball 提供，`@bingeli1379/web` 留在工作區。beta 的打包與 registry 驗收見 [發版流程](release.md)（D147、D161）。
+
 ## 暫定技術棧
 
 最後才確認，目前傾向：

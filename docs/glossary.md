@@ -60,7 +60,7 @@
 | reviewer | 照 Review 範本跑的 agent，讀 item、task、comment 後留言並挑一個結果，例如 AI code review（D84）。不動 task 是 prompt 說的，不是程式擋的（D109）。 |
 | subagent | orchestrator 自己派的子 agent，engine 看不到。 |
 | runner | RunnerPort 的實作，spawn 某個 agent CLI。 |
-| fake runner | `@tasuki/fake-runner`，不叫 LLM 的假 agent，照 item 標題裡的 `[fake:<verdict>]` 回報結果（規則有這個結果時），沒有標記時先建兩張 task 再回報 `succeeded`，review 時留一則 note 再回報規則的第一個結果，拿來試 engine 與跑 E2E（D63、D65）。 |
+| fake runner | `@bingeli1379/fake-runner`，不叫 LLM 的假 agent，照 item 標題裡的 `[fake:<verdict>]` 回報結果（規則有這個結果時），沒有標記時先建兩張 task 再回報 `succeeded`，review 時留一則 note 再回報規則的第一個結果，拿來試 engine 與跑 E2E（D63、D65）。 |
 | MCP facade | engine 提供給 agent 的 MCP 入口，背後呼叫 use case。 |
 | Activity | 卡片詳情右邊的時間軸：Run 與 `system` 紀錄（移動、刪附件、engine 接回）合在一起，新的在上；留言區只放人跟 agent 講的話（D122）。 |
 | 使用者 MCP | engine 在 `/mcp` 提供給使用者自己的 AI client（Claude Code、Codex）的 MCP 入口，身分是使用者，能做的事跟看板一樣（D57）。 |
@@ -76,7 +76,7 @@
 |---|---|
 | port | application 層定義的介面，例如 TrackerPort。 |
 | plugin | 提供 tracker、store、runner、auth、source 其中一個以上角色的 npm 套件，與 engine 同一個 process。內建的與第三方的走同一條載入路徑。 |
-| 內建 plugin / 官方 plugin | 都是 `@tasuki/` 的 plugin。內建的是 CLI 的依賴，`init` 完就能用；官方的要用再 `tasuki plugin add` 裝進家目錄（D146）。 |
+| 內建 plugin / 官方 plugin | 都是 `@bingeli1379/` 的 plugin。內建的是 CLI 的依賴，`init` 完就能用；官方的要用再 `tasuki plugin add` 裝進家目錄（D146）。 |
 | testkit | 契約測試套件。任何 tracker、store、runner、source 實作都要通過同一組，才算遵守 port。 |
 | adapter | port 的實作。 |
 | compare-and-set / StatusConflict | status 轉移帶著呼叫端以為的目前 status（`expectedFrom`），對不上就不轉，丟 `StatusConflict` 並附上 item 現在的樣子。人在看板上看到的是舊資料時，靠它不蓋掉別人剛做的移動。 |

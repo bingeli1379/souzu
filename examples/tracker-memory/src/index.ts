@@ -1,4 +1,4 @@
-import { definePlugin, type Plugin } from '@tasuki/core'
+import { definePlugin, type Plugin } from '@bingeli1379/core'
 import { createMemoryTracker } from './tracker.js'
 
 const plugin: Plugin = definePlugin({

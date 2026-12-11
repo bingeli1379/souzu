@@ -1,5 +1,5 @@
-import { Forbidden, InvalidInput, type Account } from '@tasuki/core'
-import { createSqliteStore, migrate, openDatabase, STORE_MIGRATIONS } from '@tasuki/sqlite'
+import { Forbidden, InvalidInput, type Account } from '@bingeli1379/core'
+import { createSqliteStore, migrate, openDatabase, STORE_MIGRATIONS } from '@bingeli1379/sqlite'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

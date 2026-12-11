@@ -1,5 +1,5 @@
-import { createStatusMap } from '@tasuki/core'
-import { describeStoreContract } from '@tasuki/testkit'
+import { createStatusMap } from '@bingeli1379/core'
+import { describeStoreContract } from '@bingeli1379/testkit'
 import type mysql from 'mysql2/promise'
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
