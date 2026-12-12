@@ -12,7 +12,7 @@ import {
   type PluginContext,
   type TrackerPort,
   type WorkUnit,
-} from '@bingeli1379/core'
+} from '@souzu/core'
 import { Binary, type Document } from 'mongodb'
 import { next, transaction, type ByNumber, type ByString, type Mongo } from './database'
 

@@ -1,4 +1,4 @@
-import { defaultStationName, TASK_STATUS_DISPLAY, TASK_STATUSES } from '@bingeli1379/core'
+import { defaultStationName, TASK_STATUS_DISPLAY, TASK_STATUSES } from '@souzu/core'
 
 // One thing a save changed, as the history on the settings page lists it (W4b, D94).
 export interface SettingChange {

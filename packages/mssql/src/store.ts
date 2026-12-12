@@ -14,7 +14,7 @@ import {
   type SettingsVersion,
   type StorePort,
   type Verdict,
-} from '@bingeli1379/core'
+} from '@souzu/core'
 import type sql from 'mssql'
 import { randomUUID } from 'node:crypto'
 import { isDuplicate, run, transaction, type Row } from './database'

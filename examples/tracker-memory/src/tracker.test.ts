@@ -3,8 +3,8 @@ import {
   DEFAULT_WORKFLOW,
   TASK_STATUS_DISPLAY,
   type PluginContext,
-} from '@bingeli1379/core'
-import { describeTrackerContract } from '@bingeli1379/testkit'
+} from '@souzu/core'
+import { describeTrackerContract } from '@souzu/testkit'
 import { expect, it } from 'vitest'
 import plugin from './index.js'
 

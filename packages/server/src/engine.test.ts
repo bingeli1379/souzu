@@ -15,7 +15,7 @@ import {
   type RunSpec,
   type TaskNode,
   type WorkUnit,
-} from '@bingeli1379/core'
+} from '@souzu/core'
 import {
   createSqliteStore,
   createSqliteTracker,
@@ -23,7 +23,7 @@ import {
   openDatabase,
   STORE_MIGRATIONS,
   TRACKER_MIGRATIONS,
-} from '@bingeli1379/sqlite'
+} from '@souzu/sqlite'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -202,7 +202,7 @@ function setup(
   const store = createSqliteStore(storeDb, clock)
   // A new store starts paused (D114); these tests turn the engine on, a restart keeps its state.
   if (reopened === undefined) void store.setPaused(false)
-  const logDir = mkdtempSync(join(tmpdir(), 'tasuki-logs-'))
+  const logDir = mkdtempSync(join(tmpdir(), 'souzu-logs-'))
   const tokens = createRunTokens()
   const approvals = createApprovals(clock, async () => {})
   const app = createApp({
@@ -255,9 +255,9 @@ function setup(
   const blocked = new Set<string>()
   // Saved on the General page while the engine runs.
   const lease = { seconds: 120 }
-  // The repositories tasuki keeps, when a test sets them (D120).
+  // The repositories souzu keeps, when a test sets them (D120).
   const kept: { repos?: EngineDeps['repos'] } = {}
-  const workspaceRoot = mkdtempSync(join(tmpdir(), 'tasuki-ws-'))
+  const workspaceRoot = mkdtempSync(join(tmpdir(), 'souzu-ws-'))
   const engine = (rules: Rule[] | ReturnType<typeof liveFlow> = [split], maxConcurrentRuns = 2) =>
     createEngine({
       tracker: {
@@ -1975,7 +1975,7 @@ describe('what the engine hands a runner (S8)', () => {
     const [run] = await t.store.runsFor(item.ref)
     const prompt = t.started[0]?.prompt ?? ''
     // The contract always comes first, so a rule's own prompt cannot drop report_result.
-    expect(prompt.startsWith(`You are run by tasuki`)).toBe(true)
+    expect(prompt.startsWith(`You are run by souzu`)).toBe(true)
     expect(prompt).toContain(`Run ${run?.id}\nworks on item ${item.ref}.`)
     expect(prompt).toContain('report_result exactly once')
     expect(prompt.endsWith(`Split ${item.ref}, run ${run?.id} in ${run?.workspace}. {{x}}`)).toBe(
@@ -1984,7 +1984,7 @@ describe('what the engine hands a runner (S8)', () => {
     expect(t.started[0]?.logPath).toBe(join(t.logDir, `${run?.id}.log`))
   })
 
-  it('fetches the repositories tasuki keeps first, and tells the agent where they are (D120)', async () => {
+  it('fetches the repositories souzu keeps first, and tells the agent where they are (D120)', async () => {
     const t = setup()
     const fetched: number[] = []
     t.kept.repos = {
@@ -2021,7 +2021,7 @@ describe('what the engine hands a runner (S8)', () => {
     await again.tick()
     await again.settled()
     expect(plain.started[0]?.repos).toBeUndefined()
-    expect(plain.started[0]?.prompt).not.toContain('Repositories tasuki keeps')
+    expect(plain.started[0]?.prompt).not.toContain('Repositories souzu keeps')
   })
 
   it('removes the workspace of a finished or deleted item, keeps the rest, and releases its worktrees (D120)', async () => {

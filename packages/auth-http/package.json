@@ -1,5 +1,5 @@
 {
-  "name": "@bingeli1379/auth-http",
+  "name": "@souzu/auth-http",
   "version": "1.0.0-beta.1",
   "license": "AGPL-3.0-only",
   "files": [
@@ -20,9 +20,9 @@
     "build": "vp pack"
   },
   "devDependencies": {
-    "@bingeli1379/core": "workspace:*"
+    "@souzu/core": "workspace:*"
   },
   "peerDependencies": {
-    "@bingeli1379/core": "workspace:*"
+    "@souzu/core": "workspace:*"
   }
 }

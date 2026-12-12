@@ -1,4 +1,4 @@
-import type { Rule } from '@bingeli1379/core'
+import type { Rule } from '@souzu/core'
 import { randomBytes } from 'node:crypto'
 
 // One token per Run, held in memory only: a restart abandons every Run anyway, and its

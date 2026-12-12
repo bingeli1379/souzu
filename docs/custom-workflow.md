@@ -79,7 +79,7 @@ split、execute、rework 照舊。使用者要的站大多是「agent 看一看�
 
 | | 放哪 | 內容 |
 |---|---|---|
-| 啟動設定 | 檔案（`tasuki.config.jsonc`） | `dataDir`、`server`、`auth`、`tracker`、`store`、`agents`、`poll`、`limits`、`workspace` |
+| 啟動設定 | 檔案（`souzu.config.jsonc`） | `dataDir`、`server`、`auth`、`tracker`、`store`、`agents`、`poll`、`limits`、`workspace` |
 | 流程設定 | store（DB） | status 與角色、`taskStatuses` 對照、規則（含行動層 prompt）、`labels.hold` |
 
 - 分的方式：部署的人設、跟機器與程式行為有關的放檔案；團隊每天會想調的流程放 DB。

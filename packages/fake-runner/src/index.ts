@@ -7,7 +7,7 @@ import {
   type Plugin,
   type RunExit,
   type TaskNode,
-} from '@bingeli1379/core'
+} from '@souzu/core'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 // A stand-in agent for trying the engine without an LLM. It talks to the MCP facade over
@@ -29,7 +29,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 // alone. Reviewing ("review the item"), or with no job it knows, it leaves a note and
 // reports the rule's first outcome.
 const plugin: Plugin = definePlugin({
-  name: '@bingeli1379/fake-runner',
+  name: '@souzu/fake-runner',
   apiVersion: API_VERSION,
   runner: (_ctx, options) => {
     const seconds = (options as { seconds?: unknown }).seconds ?? 3
@@ -39,7 +39,7 @@ const plugin: Plugin = definePlugin({
       start(spec) {
         const denials: { tool: string; input: unknown }[] = []
         const run = async (): Promise<void> => {
-          const client = new Client({ name: 'tasuki-fake-runner', version: '0.0.0' })
+          const client = new Client({ name: 'souzu-fake-runner', version: '0.0.0' })
           await client.connect(
             new StreamableHTTPClientTransport(new URL(spec.mcp.url), {
               requestInit: { headers: { Authorization: `Bearer ${spec.mcp.token}` } },

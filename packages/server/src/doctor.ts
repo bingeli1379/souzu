@@ -12,7 +12,7 @@ import {
   type StorePort,
   type RunnerPort,
   type TrackerPort,
-} from '@bingeli1379/core'
+} from '@souzu/core'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { styleText } from 'node:util'
@@ -27,7 +27,7 @@ import { loadAuth, loadRunner, loadStore, NO_STATUSES } from './plugin-loader'
 import { gitAccessOf, readRepoSettings, type ReposSettings } from './repos'
 
 export interface Finding extends DoctorFinding {
-  // Who it is about: "tracker @bingeli1379/jira-cloud", "agent claude-main", "engine".
+  // Who it is about: "tracker @souzu/jira-cloud", "agent claude-main", "engine".
   where: string
 }
 

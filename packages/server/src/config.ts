@@ -42,13 +42,13 @@ const FIELDS = ['$schema', 'version', 'dataDir', 'server', 'auth', 'store']
 
 // Each wins over the file, so a deployment needs no file at all (D105).
 const ENV = {
-  dataDir: 'TASUKI_DATA_DIR',
-  host: 'TASUKI_HOST',
-  port: 'TASUKI_PORT',
-  publicUrl: 'TASUKI_PUBLIC_URL',
+  dataDir: 'SOUZU_DATA_DIR',
+  host: 'SOUZU_HOST',
+  port: 'SOUZU_PORT',
+  publicUrl: 'SOUZU_PUBLIC_URL',
 } as const
 
-const FILE = 'tasuki.config.jsonc'
+const FILE = 'souzu.config.jsonc'
 
 const isObject = (value: unknown): value is Raw =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -125,9 +125,9 @@ function expandEnv(value: unknown, path: string): unknown {
 
 // The folder an instance lives in: its config and, unless the file says otherwise, its data.
 // The same one wherever a command is typed (D112).
-export function tasukiHome(): string {
+export function souzuHome(): string {
   const v = process.env[ENV.dataDir]
-  return v === undefined || v === '' ? join(homedir(), '.tasuki') : resolve(v)
+  return v === undefined || v === '' ? join(homedir(), '.souzu') : resolve(v)
 }
 
 export const configFileIn = (home: string): string => join(home, FILE)
@@ -136,8 +136,8 @@ export const configFileIn = (home: string): string => join(home, FILE)
 export const expandHome = (path: string): string =>
   path === '~' || path.startsWith('~/') ? homedir() + path.slice(1) : path
 
-// path: the --config given, which has to exist. Without one, tasuki.config.jsonc in
-// tasukiHome() when there is one, and nothing but defaults and the environment when not.
+// path: the --config given, which has to exist. Without one, souzu.config.jsonc in
+// souzuHome() when there is one, and nothing but defaults and the environment when not.
 // What the command line says over the file: `start --host` opens to every address.
 export interface CommandLine {
   host?: boolean
@@ -148,7 +148,7 @@ export function loadConfig(
   workingDir: string = process.cwd(),
   commandLine: CommandLine = {},
 ): Config {
-  const file = path === undefined ? configFileIn(tasukiHome()) : resolve(workingDir, path)
+  const file = path === undefined ? configFileIn(souzuHome()) : resolve(workingDir, path)
   const hasFile = existsSync(file)
   if (path !== undefined && !hasFile) throw new Error(`config file not found: ${file}`)
   const configDir = dirname(file)
@@ -181,11 +181,11 @@ export function loadConfig(
     throw new Error(
       `${envPort === undefined ? 'config server.port' : ENV.port} must be a port number`,
     )
-  const store = pluginRef(raw['store'] ?? { plugin: '@bingeli1379/sqlite' }, 'store')
+  const store = pluginRef(raw['store'] ?? { plugin: '@souzu/sqlite' }, 'store')
   const dataDir =
     fromEnv(ENV.dataDir) === undefined && typeof raw['dataDir'] === 'string'
       ? resolve(configDir, raw['dataDir'])
-      : tasukiHome()
+      : souzuHome()
 
   const picked = readStorePointer(dataDir, loadSecrets(dataDir))
 

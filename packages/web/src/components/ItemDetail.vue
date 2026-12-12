@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { runReport, TASK_STATUS_DISPLAY } from '@bingeli1379/core'
+import { runReport, TASK_STATUS_DISPLAY } from '@souzu/core'
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import {
   ApiError,
@@ -66,7 +66,7 @@ const confirmingComment = ref<string>()
 const deletingComment = ref(false)
 // The comment thread can be folded away; the choice is the viewer's own and outlives the
 // dialog. Storage may be blocked, so a failed read or write just keeps the default.
-const COMMENTS_KEY = 'tasuki-comments-shown'
+const COMMENTS_KEY = 'souzu-comments-shown'
 const readShown = (): boolean => {
   try {
     return localStorage.getItem(COMMENTS_KEY) !== 'false'

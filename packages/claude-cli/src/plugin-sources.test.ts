@@ -7,12 +7,12 @@ import { callableSkills, createPluginSet, gitSource, marketplaceOf } from './plu
 
 // A repository to fetch from: a plugin under plugins/foo and a single skill under skills/bar.
 function remote() {
-  const dir = mkdtempSync(join(tmpdir(), 'tasuki-remote-'))
+  const dir = mkdtempSync(join(tmpdir(), 'souzu-remote-'))
   const run = (...args: string[]) =>
     execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim()
   run('init', '-q', '-b', 'main')
-  run('config', 'user.email', 'e2e@tasuki')
-  run('config', 'user.name', 'tasuki')
+  run('config', 'user.email', 'e2e@souzu')
+  run('config', 'user.name', 'souzu')
   mkdirSync(join(dir, 'plugins', 'foo', '.claude-plugin'), { recursive: true })
   writeFileSync(join(dir, 'plugins', 'foo', '.claude-plugin', 'plugin.json'), '{"name":"foo"}')
   mkdirSync(join(dir, 'skills', 'bar'), { recursive: true })
@@ -28,7 +28,7 @@ function remote() {
 }
 
 const context = () => {
-  const dir = mkdtempSync(join(tmpdir(), 'tasuki-data-'))
+  const dir = mkdtempSync(join(tmpdir(), 'souzu-data-'))
   let now = new Date('2026-12-01T00:00:00Z')
   return {
     ctx: { configDir: dir, dataDir: dir, clock: { now: () => now } },
@@ -108,7 +108,7 @@ describe('where an agent plugin comes from (D118)', () => {
     const repo = remote()
     const { ctx } = context()
     // An ssh that runs git on this machine: the fetch only works through the command handed over.
-    const bin = mkdtempSync(join(tmpdir(), 'tasuki-ssh-'))
+    const bin = mkdtempSync(join(tmpdir(), 'souzu-ssh-'))
     const ssh = join(bin, 'fake-ssh')
     writeFileSync(ssh, '#!/bin/sh\nfor last; do :; done\nexec sh -c "$last"\n')
     chmodSync(ssh, 0o755)
@@ -205,7 +205,7 @@ describe('where an agent plugin comes from (D118)', () => {
       { label: 'bare', value: 'market/plugins/bare' },
       { label: 'gh', value: 'https://github.com/acme/gh/tree/v1' },
       { label: 'sub', value: 'https://git.acme.io/x.git#:p/sub' },
-      { label: 'pkg', value: '', unavailable: 'comes from npm, which tasuki cannot fetch' },
+      { label: 'pkg', value: '', unavailable: 'comes from npm, which souzu cannot fetch' },
     ])
     expect(() => createPluginSet(['market'], ctx)).toThrow('market is a marketplace, not a plugin')
     // A plugin, even one with a marketplace beside it, is not opened.
@@ -237,7 +237,7 @@ describe('where an agent plugin comes from (D118)', () => {
 
 describe('the skills a prompt can name (D126)', () => {
   const plugin = (name: string, skills: Record<string, string>): string => {
-    const dir = mkdtempSync(join(tmpdir(), 'tasuki-plugin-'))
+    const dir = mkdtempSync(join(tmpdir(), 'souzu-plugin-'))
     mkdirSync(join(dir, '.claude-plugin'))
     writeFileSync(join(dir, '.claude-plugin', 'plugin.json'), JSON.stringify({ name }))
     for (const [folder, head] of Object.entries(skills)) {
@@ -255,7 +255,7 @@ describe('the skills a prompt can name (D126)', () => {
       blank: 'name: blank',
     })
     const single = plugin('skills', { notes: "name: notes\ndescription: 'Write notes.'" })
-    expect(callableSkills([sdd, single, join(tmpdir(), 'tasuki-not-there')])).toEqual([
+    expect(callableSkills([sdd, single, join(tmpdir(), 'souzu-not-there')])).toEqual([
       { name: 'sdd:apply', description: 'Use when implementing a change.' },
       { name: 'sdd:propose', description: 'Use when a change wants a spec.' },
       { name: 'skills:notes', description: 'Write notes.' },

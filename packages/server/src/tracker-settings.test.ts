@@ -1,5 +1,5 @@
-import { Forbidden, InvalidInput, type Account } from '@bingeli1379/core'
-import { createSqliteStore, migrate, openDatabase, STORE_MIGRATIONS } from '@bingeli1379/sqlite'
+import { Forbidden, InvalidInput, type Account } from '@souzu/core'
+import { createSqliteStore, migrate, openDatabase, STORE_MIGRATIONS } from '@souzu/sqlite'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -43,7 +43,7 @@ const builtWith = () => (globalThis as { builtWith?: unknown }).builtWith
 
 const setup = async (blocked?: string) => {
   let other = blocked
-  const dir = mkdtempSync(join(tmpdir(), 'tasuki-tracker-'))
+  const dir = mkdtempSync(join(tmpdir(), 'souzu-tracker-'))
   writeFileSync(join(dir, 'secret-tracker.mjs'), SECRET_TRACKER)
   const db = openDatabase(':memory:')
   migrate(db, STORE_MIGRATIONS)
@@ -59,7 +59,7 @@ const setup = async (blocked?: string) => {
       secrets,
       switched: () => instance.rebase(pollDefaultFor([live.current().plugin])),
       ctx: { clock, configDir: dir, dataDir: dir },
-      storePlugin: '@bingeli1379/sqlite',
+      storePlugin: '@souzu/sqlite',
       engineId: 'here',
       otherEngine: async () => other,
     },
@@ -91,13 +91,13 @@ describe('the tracker a store never saved one to runs on (D131)', () => {
 
 describe('the tracker settings (D105, D106)', () => {
   afterEach(() => {
-    delete process.env['TASUKI_SECRET_KEY']
+    delete process.env['SOUZU_SECRET_KEY']
   })
 
   it('starts on sqlite, never saved, with its form', async () => {
     const { live } = await setup()
     expect(await live.view()).toMatchObject({
-      plugin: '@bingeli1379/sqlite',
+      plugin: '@souzu/sqlite',
       options: {},
       secretsSet: [],
       fields: [{ key: 'refPrefix', type: 'text' }],
@@ -108,10 +108,10 @@ describe('the tracker settings (D105, D106)', () => {
 
   it('a save swaps the tracker in use at once, while nothing is on the board', async () => {
     const { live } = await setup()
-    expect(await live.save(admin, undefined, '@bingeli1379/sqlite', { refPrefix: 'LAB' })).toBe(1)
+    expect(await live.save(admin, undefined, '@souzu/sqlite', { refPrefix: 'LAB' })).toBe(1)
     const item = await live.port.createItem({ title: 'first', body: '', status: 'refining' })
     expect(item.ref).toBe('LAB-1')
-    await expect(live.save(admin, 1, '@bingeli1379/sqlite', { refPrefix: 'NEW' })).rejects.toThrow(
+    await expect(live.save(admin, 1, '@souzu/sqlite', { refPrefix: 'NEW' })).rejects.toThrow(
       'the board still has items, and these settings change only on an empty board: LAB-1',
     )
     await expect(
@@ -162,15 +162,14 @@ describe('the tracker settings (D105, D106)', () => {
     await live.save(admin, 1, './secret-tracker.mjs', { site: 'a', auth: { token: '' } })
     expect(builtWith()).toEqual({ site: 'a', auth: { token: 'secret-token-1' } })
     expect(
-      (await readTrackerSettings(store, loadSecrets(dir), dir, '@bingeli1379/sqlite')).settings
-        .options,
+      (await readTrackerSettings(store, loadSecrets(dir), dir, '@souzu/sqlite')).settings.options,
     ).toEqual({
       site: 'a',
       auth: { token: 'secret-token-1' },
     })
-    process.env['TASUKI_SECRET_KEY'] = 'another key'
+    process.env['SOUZU_SECRET_KEY'] = 'another key'
     await expect(
-      readTrackerSettings(store, loadSecrets(dir), dir, '@bingeli1379/sqlite'),
+      readTrackerSettings(store, loadSecrets(dir), dir, '@souzu/sqlite'),
     ).rejects.toThrow('a saved secret cannot be opened')
   })
 
@@ -225,11 +224,11 @@ describe('the tracker settings (D105, D106)', () => {
       live.save(admin, undefined, './secret-tracker.mjs', { site: 'a' }),
     ).rejects.toThrow('Token is required')
     await expect(
-      live.save(admin, undefined, '@bingeli1379/sqlite', { refPrefix: 'lower' }),
+      live.save(admin, undefined, '@souzu/sqlite', { refPrefix: 'lower' }),
     ).rejects.toBeInstanceOf(InvalidInput)
-    await expect(
-      live.save(admin, undefined, '@bingeli1379/nothing-here', {}),
-    ).rejects.toBeInstanceOf(InvalidInput)
+    await expect(live.save(admin, undefined, '@souzu/nothing-here', {})).rejects.toBeInstanceOf(
+      InvalidInput,
+    )
     await expect(
       live.save(admin, undefined, './secret-tracker.mjs', {
         site: 'a',
@@ -272,9 +271,9 @@ describe('the tracker settings (D105, D106)', () => {
   it('only an admin changes it', async () => {
     const { live } = await setup()
     await expect(
-      live.save(actor('maintainer'), undefined, '@bingeli1379/sqlite', {}),
+      live.save(actor('maintainer'), undefined, '@souzu/sqlite', {}),
     ).rejects.toBeInstanceOf(Forbidden)
-    await expect(live.choices(actor('member'), '@bingeli1379/sqlite', {})).rejects.toBeInstanceOf(
+    await expect(live.choices(actor('member'), '@souzu/sqlite', {})).rejects.toBeInstanceOf(
       Forbidden,
     )
   })
@@ -282,9 +281,9 @@ describe('the tracker settings (D105, D106)', () => {
   it('a new tracker brings its own poll default unless one was saved', async () => {
     const { instance, live } = await setup()
     expect(instance.current().pollSeconds).toBe(5)
-    instance.rebase(pollDefaultFor(['@bingeli1379/jira-cloud']))
+    instance.rebase(pollDefaultFor(['@souzu/jira-cloud']))
     expect(instance.current().pollSeconds).toBe(30)
-    await live.save(admin, undefined, '@bingeli1379/sqlite', { refPrefix: 'LAB' })
+    await live.save(admin, undefined, '@souzu/sqlite', { refPrefix: 'LAB' })
     expect(instance.current().pollSeconds).toBe(5)
   })
 })

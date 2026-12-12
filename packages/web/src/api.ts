@@ -1,4 +1,4 @@
-// What the server sends back. Mirrors @bingeli1379/core's types for the fields the board uses.
+// What the server sends back. Mirrors @souzu/core's types for the fields the board uses.
 export interface Item {
   ref: string
   title: string
@@ -134,7 +134,7 @@ export interface Account {
 }
 
 export interface AuthState {
-  // none: nobody signs in; builtin: tasuki keeps the accounts; external: another system does.
+  // none: nobody signs in; builtin: souzu keeps the accounts; external: another system does.
   mode: 'none' | 'builtin' | 'external'
   needsSetup: boolean
   me?: Account

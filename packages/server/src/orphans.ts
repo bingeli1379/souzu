@@ -1,4 +1,4 @@
-import type { Clock, Run, StorePort } from '@bingeli1379/core'
+import type { Clock, Run, StorePort } from '@souzu/core'
 import { execFile } from 'node:child_process'
 import { hostname } from 'node:os'
 import { promisify } from 'node:util'

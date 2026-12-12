@@ -1,4 +1,4 @@
-# Tasuki
+# Souzu
 
 設計文件，寫給作者自己在實作時查閱。程式碼照 plan.md 的切片長出來。
 內文用繁體中文，識別字、status key、config key 一律英文。

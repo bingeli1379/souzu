@@ -1,4 +1,4 @@
-import { API_VERSION, definePlugin, type Plugin } from '@bingeli1379/core'
+import { API_VERSION, definePlugin, type Plugin } from '@souzu/core'
 import { createHttp } from './client'
 import { createGitHubSource, people, type GitHubOptions } from './source'
 
@@ -21,7 +21,7 @@ export function parseOptions(options: unknown): GitHubOptions {
 }
 
 const plugin: Plugin = definePlugin({
-  name: '@bingeli1379/github',
+  name: '@souzu/github',
   apiVersion: API_VERSION,
   source: (_, options) => {
     const parsed = parseOptions(options)

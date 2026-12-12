@@ -1,4 +1,4 @@
-import { ATTACHMENT_SCHEME, EMBED_PATTERN, formatEmbed } from '@bingeli1379/core'
+import { ATTACHMENT_SCHEME, EMBED_PATTERN, formatEmbed } from '@souzu/core'
 import { markdownToAdf as parseMarkdown } from 'marklassian'
 
 export interface AdfNode {
@@ -209,7 +209,7 @@ function hardenLineBreaks(markdown: string): string {
     .join('\n')
 }
 
-const PLACEHOLDER = /TASUKIEMBED(\d+)X/g
+const PLACEHOLDER = /SOUZUEMBED(\d+)X/g
 
 function isCode(node: AdfNode): boolean {
   return node.marks?.some((m) => m.type === 'code') ?? false
@@ -268,7 +268,7 @@ export async function markdownToAdf(markdown: string, resolve: MediaResolver): P
   const embeds: string[] = []
   const withPlaceholders = markdown.replace(EMBED_PATTERN, (token) => {
     embeds.push(token)
-    return `TASUKIEMBED${embeds.length - 1}X`
+    return `SOUZUEMBED${embeds.length - 1}X`
   })
   const doc = parseMarkdown(hardenLineBreaks(withPlaceholders)) as AdfDoc
   const content = restoreEmbeds(doc.content, embeds, false)

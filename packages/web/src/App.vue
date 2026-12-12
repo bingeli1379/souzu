@@ -71,7 +71,7 @@ const assignee = ref<string>()
 // Whose cards this viewer sees (D144), kept in the browser: picked people's, and UNASSIGNED for
 // the ones nobody has. None picked: everyone's. Only the engine's own setting decides what it
 // takes. People are read on entering and after a tracker save, not with every board reload.
-const PEOPLE_KEY = 'tasuki-board-people'
+const PEOPLE_KEY = 'souzu-board-people'
 const UNASSIGNED = '_unassigned'
 const people = ref<{ id: string; name: string; avatar?: string }[]>([])
 const picked = ref<string[]>(
@@ -324,7 +324,7 @@ function put(item: Item): void {
 // Desktop notifications for this viewer when something waits on a person: an item landing in a
 // station a person handles, or a call an agent asks to make. Only while the tab is hidden; on
 // screen the board shows it. Off unless the viewer turned it on, which also asks the browser.
-const NOTIFY_KEY = 'tasuki-notify'
+const NOTIFY_KEY = 'souzu-notify'
 const canNotify = typeof Notification !== 'undefined'
 const notifying = ref(
   canNotify &&
@@ -772,7 +772,7 @@ onMounted(start)
               class="block h-6 w-2.5 -skew-x-[28deg] rounded-[3px] bg-sash"
             />
             <!-- On a phone the sash alone, so the buttons fit on one line. -->
-            <span class="sr-only sm:not-sr-only">Tasuki</span>
+            <span class="sr-only sm:not-sr-only">Souzu</span>
             <UDropdownMenu
               v-if="boards.length > 1 && shownBoard"
               :items="boardItems"

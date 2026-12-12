@@ -63,39 +63,39 @@
 | W4b | 流程設定的修改歷史、回到任一版（已完成，D91、D94） | 看得到誰在什麼時候改了什麼，能回到前一版 |
 | S10 | `doctor`，含擋第二個 engine 的心跳（已完成，D66、D95） | 啟動前列出 config、plugin、Jira workflow 的問題；同一個 project 已經有別的 engine 在跑時拒絕啟動 |
 | S11 | plugin 開發套件：`testkit` 對外發佈、範例 plugin、開發文件（已完成，D96；真的 `npm publish` 在 S14） | 照文件寫出一個第三方 tracker 並通過契約測試 |
-| S12a | `tasuki` CLI（`start`、`doctor`、`pause`、`resume`）、內建 plugin 跟著 CLI 裝、engine serve 看板、本機從 tarball 裝得起來（已完成，D98） | 只放一份 config 的資料夾裡 `tasuki start`，瀏覽器開 8787 就是看板 |
-| S12b | 互動式 `tasuki init`：選 tracker、agent、要不要登入，Jira 的 issue type 與 link type 向 Jira 查好寫進 config 並附上名稱（D50）；status 對照照舊在設定頁（已完成，D99） | 空資料夾 `tasuki init` 答完問題，直接 `tasuki start` 跑得起來 |
+| S12a | `souzu` CLI（`start`、`doctor`、`pause`、`resume`）、內建 plugin 跟著 CLI 裝、engine serve 看板、本機從 tarball 裝得起來（已完成，D98） | 只放一份 config 的資料夾裡 `souzu start`，瀏覽器開 8787 就是看板 |
+| S12b | 互動式 `souzu init`：選 tracker、agent、要不要登入，Jira 的 issue type 與 link type 向 Jira 查好寫進 config 並附上名稱（D50）；status 對照照舊在設定頁（已完成，D99） | 空資料夾 `souzu init` 答完問題，直接 `souzu start` 跑得起來 |
 | S12c | container image（本機 build，在 OrbStack 跑），claude-cli 加 `api-key` 與 `oauth-token` 認證（已完成，D100） | `docker run` 起來後用 token 真的派一次 claude |
 | S12d | Codex runner 與 testkit 的 runner 契約（已完成，D101、D160） | 設定 Codex agent 後，真的 Codex 讀卡、拆 task、人放行後接回同一個 session 執行，item 到 In Review |
 | S13 | engine 依賴圖排程 task、單張 task 的 kill（M2）：`dispatch` mode，跟 `execute` 並存（已完成，D102；Jira 2026-12-05 驗過） | 規則換成 `dispatch`，沒有互相等待的 task 一起跑，task 詳情按 Stop 只停那一張 |
 | W5 | 幾站共用同一個 tracker status，item 在哪站記在 store（已完成，D104） | 設定頁把 `refining` 與 `split-done` 都設成 To Do，卡片在兩站之間移動時 Jira 不動、重新整理後還在原站；在 Jira 把卡拖走，看板跟著 Jira |
-| W6a | 啟動設定縮到開機必要的第一半：`poll`、`limits` 進 store（實例設定，General 頁只給 admin）、config 檔選用、`dataDir` 預設 `~/.tasuki`、環境變數、齒輪改成下拉選單（已完成，D105） | 空資料夾直接 `tasuki start` 起得來；在 General 頁改 poll，不用重啟就生效 |
+| W6a | 啟動設定縮到開機必要的第一半：`poll`、`limits` 進 store（實例設定，General 頁只給 admin）、config 檔選用、`dataDir` 預設 `~/.souzu`、環境變數、齒輪改成下拉選單（已完成，D105） | 空資料夾直接 `souzu start` 起得來；在 General 頁改 poll，不用重啟就生效 |
 | W6b | tracker 進 store、Tracker 頁的表單由 plugin 描述、加密金鑰、secret 只寫不讀、`init` 不再問 tracker（已完成，D105、D106、D111；W7 把 agent 也搬走，`init` 只剩登入與 port） | 在設定頁接上 Jira，token 存完只看得到「已設定」 |
 | W7 | Agents 頁：agent 進 store、權限三段、settings JSON、認證三選一、偵測 CLI 給安裝指令、預設 claude 與 codex（已完成，D107、D108、D110） | 不碰檔案，在 Agents 頁把 claude 切成 auto，派一次 Run |
-| W8 | 被擋與核准：`--permission-prompt-tool` 接 tasuki MCP、看板的 Approve 與「以後都允許」、不會問人的被擋數到 3 次就停、`permission_denials` 掛在 Run 上、契約多一條（已完成，D107；只有 claude，codex 白名單外照舊拒絕） | 白名單外的指令讓卡片亮「等你核准」，按 Approve 後 agent 接著跑 |
+| W8 | 被擋與核准：`--permission-prompt-tool` 接 souzu MCP、看板的 Approve 與「以後都允許」、不會問人的被擋數到 3 次就停、`permission_denials` 掛在 Run 上、契約多一條（已完成，D107；只有 claude，codex 白名單外照舊拒絕） | 白名單外的指令讓卡片亮「等你核准」，按 Approve 後 agent 接著跑 |
 | W9 | 拿掉 mode：規則全部等於 `custom`、`dispatch` 變開關、預設 prompt 變範本（已完成，D109；rework 的行為變成 `needsFeedback` 開關） | 新增規則時從範本選 split，存完的規則沒有 mode 欄位，照樣跑完 |
 | T1 | 作者自測的回饋：`init` 問家目錄、指令不看工作目錄（D112）；預設流程最前面多一站 To Do（D113）；預設流程帶 split、execute、rework，`init` 選 agent，全新的 engine 先暫停（D114）；表單欄位的 `showWhen`（D111 後續）；General 頁對齊、textarea 封頂可拉、卡片換欄時飛過去而且舊位置不留殘影、新 agent 從 plugin 的 `defaults` 開始、同一欄可以拖拉排序而換欄的卡排到最下面（D115）、Tracker 與權限的選項改用大家熟的名字、plugin 可以填資料夾路徑與 `~`、換 tracker 被擋時講清楚原因、lease 續約跟著 General 頁改的值（已完成） | 新卡落在 To Do；Agents 頁只看到選中的登入方式要填的那格 |
 | T2 | 拿掉 `ready-to-rework`：打回與回答都是留言再移回去，agent 開跑前讀整張卡；dispatch 有新 note 時先起一個 Run 把它變成 task（已完成，D123） | 在 In Review 留言後按 → In Progress，agent 開一張新 task 做完，卡片回到 In Review |
 | T3 | 作者跑真的 claude 後的看板回饋：Activity 一行一筆、留言用編輯器、刪自己的留言、看得出誰在講、工具列加標題層級與 link（已完成，D125）；Needs Answers 與 Blocked 都能回覆並繼續（已完成，D124）；改到一半點外面不會關掉設定類視窗（已完成） | 在 Blocked 的卡上留言按一下就送回去，留錯的留言刪得掉 |
-| T4 | engine 丟到背景跑：`tasuki start -d`、`stop`、`status`，pid 檔與 log 放在 data dir（已完成，D127） | `tasuki start -d` 回到提示字元，看板照樣開得起來，`tasuki stop` 之後 port 放掉 |
-| P1 | postgres store：`@bingeli1379/postgres` 提供 store 角色，自己帶 migration，通過 `testkit` 的 store 契約。`init` 多問 store 用 sqlite 還是 postgres，postgres 問連線，密碼寫進 `.env`。已經有 config 時重跑 `init` 改成三選一：取消（預設）、只改設定資料留著、清掉這台的本機資料（`secret.key` 與 `.env` 留著）。契約測試讀到 `POSTGRES_URL` 才跑（已完成，D130） | `init` 選 postgres 後 `tasuki start`，帳號與設定都存在 postgres；`init` 改回 sqlite 再改回 postgres，原本的帳號與設定還在 |
+| T4 | engine 丟到背景跑：`souzu start -d`、`stop`、`status`，pid 檔與 log 放在 data dir（已完成，D127） | `souzu start -d` 回到提示字元，看板照樣開得起來，`souzu stop` 之後 port 放掉 |
+| P1 | postgres store：`@souzu/postgres` 提供 store 角色，自己帶 migration，通過 `testkit` 的 store 契約。`init` 多問 store 用 sqlite 還是 postgres，postgres 問連線，密碼寫進 `.env`。已經有 config 時重跑 `init` 改成三選一：取消（預設）、只改設定資料留著、清掉這台的本機資料（`secret.key` 與 `.env` 留著）。契約測試讀到 `POSTGRES_URL` 才跑（已完成，D130） | `init` 選 postgres 後 `souzu start`，帳號與設定都存在 postgres；`init` 改回 sqlite 再改回 postgres，原本的帳號與設定還在 |
 | P2 | postgres tracker：同一個 package 提供 tracker 角色，連線沒填時用 store 那條，通過 tracker 契約；Tracker 頁的內建選項多一個 Postgres（已完成，D130） | Tracker 頁選 Postgres，新增的卡重新整理後還在，資料在 postgres 裡 |
 | P3 | store 的表單：plugin 多一個 `forms.store`，postgres 用它描述連線；`init` 的 Store 改成通用的問答（sqlite、postgres、Another plugin 填套件名稱 → 照它的 `forms.store` 一格一格問 → 先連一次，連不上重問），secret 欄位的值寫進 `.env`；tracker 沒存過時預設用 store 的 plugin（它有 tracker 的話），Tracker 頁的選項不跟著 store 過濾（已完成，D131） | `init` 選 postgres，起來後 Tracker 頁預設就是 Postgres；寫一個帶 `forms.store` 的第三方 store，`init` 照它的欄位問完就跑得起來 |
 | P4 | 在介面上換 store：齒輪底下多一頁 Store，表單是 plugin 的 `forms.store`；存檔先連一次，指標寫進 `dataDir`，比 config 的 `store` 優先，所有 CLI 指令都認它；換過去就是那個 store 自己的世界，空的就跟剛 `init` 完一樣，要建 admin 時先在畫面上給 setup 連結；存完 engine 自己重開（已完成，D131） | 在介面上把 store 從 SQLite 換成 Postgres，照畫面給的連結建 admin，看板起來是新的；換回 SQLite，原本的帳號與設定還在 |
 | T5 | `init` 不再問 store：一開始一律是 sqlite，要換到 Store 頁換；config 的 `store` 照樣可以手寫（已完成，D132） | `init` 只問家目錄、登入、port、agent，起來後在 Store 頁換成 Postgres |
 | T6 | 只接某個人的卡：Jira 的 Tracker 頁選 assignee，engine 只認領與接回他的 item，看板列他的與沒指派的、切「Everyone's」看全部；詳情頁與使用者 MCP 改指派；跑到一半被改指派視為人接手；心跳照 assignee 分開記（已完成，D133） | Tracker 頁選自己，兩張卡都進 In Progress 只有自己的開跑；詳情頁把它改成沒人，Run 收掉，把另一張指派給自己，它開跑 |
-| T7 | 從 Jira 補站：Workflow 頁一鍵把沒對到任何一站的 Jira status 各補一站，照 Jira 看板欄位的順序；流程多一個角色 `unmapped`：沒對到的卡放哪一站，預設跟新卡一樣（已完成，D134） | Jira 有 4 個 status、tasuki 只對到 3 個，沒對到的卡出現在 To Do；按一下補成 4 站，存檔後卡跑到新的那一欄 |
-| T8 | 把站推到 Jira：team-managed 的 project 照 tasuki 的站補上 status 與轉移，先預覽要人確認，看板欄位用內部 API 排成站的順序、排完重讀確認，排不好就列出順序請人自己拖；沒有站用到的 status 只列出來，Jira 的公開 API 刪不掉（已完成，D135） | tasuki 多一站 AI Review，按一下 Jira 多一個 status，看板順序跟 tasuki 一樣，卡片拖得過去 |
+| T7 | 從 Jira 補站：Workflow 頁一鍵把沒對到任何一站的 Jira status 各補一站，照 Jira 看板欄位的順序；流程多一個角色 `unmapped`：沒對到的卡放哪一站，預設跟新卡一樣（已完成，D134） | Jira 有 4 個 status、souzu 只對到 3 個，沒對到的卡出現在 To Do；按一下補成 4 站，存檔後卡跑到新的那一欄 |
+| T8 | 把站推到 Jira：team-managed 的 project 照 souzu 的站補上 status 與轉移，先預覽要人確認，看板欄位用內部 API 排成站的順序、排完重讀確認，排不好就列出順序請人自己拖；沒有站用到的 status 只列出來，Jira 的公開 API 刪不掉（已完成，D135） | souzu 多一站 AI Review，按一下 Jira 多一個 status，看板順序跟 souzu 一樣，卡片拖得過去 |
 | T9 | 看板依人篩選：看板上方選要看誰的卡，可多選，含 Unassigned，預設全部，選擇存在瀏覽器；跟 engine 接誰的卡分開；使用者 MCP 的 `list_board` 一樣能篩（已完成，D144） | Tracker 頁設了 assignee，看板照樣列全部；只選 Unassigned 時只剩沒指派的；重新整理之後選擇還在 |
-| PL1 | 官方 plugin 要用再裝：CLI 只帶 `sqlite`、`jira-cloud`、`claude-cli`、`codex-cli`、`auth-builtin`、`auth-http`，`postgres` 與之後的官方 plugin 移出 CLI 的依賴；所有 plugin 的 `@bingeli1379/core` 改成 `peerDependencies`（D96 對第三方的同一條，class 才對得上 `instanceof`）；新指令 `tasuki plugin add <套件>`，裝進這台 instance 的家目錄（跟其他指令找 config 的規則一樣：`--config` 的資料夾，沒帶就是 `TASUKI_DATA_DIR` 或 `~/.tasuki`，D112），沒有 `package.json` 就建；Store、Tracker 頁列出沒裝的官方 plugin，選了給安裝指令，跟 Agents 頁偵測 CLI 一樣；plugins.md、architecture.md 的內建清單一起改（已完成，D146） | 乾淨安裝的 CLI 沒有 `pg`；`tasuki plugin add @bingeli1379/postgres` 之後 Store 頁換得到 Postgres；同一台機器兩個家目錄，裝在其中一個，另一個的 Store 頁顯示沒裝 |
-| PL2 | GitHub Issues 來源（官方 plugin `@bingeli1379/github`）：新的 plugin 角色 `source`，卡片放在 store 那個 plugin 的 tracker（沒有就 sqlite），core 包一層同步：open issue 拉進 `entry`、`get` 現場讀 issue 與留言當 `sections`、進 `done` 留摘要再關、issue 那邊關或重開跟著動；StorePort 多一組同步紀錄；testkit 多 source 契約（已完成，D154） | Tracker 頁選 GitHub、填 repo 與 token，指派給自己的 open issue 出現在 To Do；拖到 Ready to Split 開跑，agent 讀得到 issue 底下的留言；走到 Done 後 GitHub 上多一則摘要、issue 關掉；在 GitHub 上關掉另一張，卡片跑到 Done |
-| PL3 | GitLab Issues 來源（官方 plugin `@bingeli1379/gitlab`），同步那層與 PL2 共用（已完成，D154） | 同 PL2，對 GitLab project |
+| PL1 | 官方 plugin 要用再裝：CLI 只帶 `sqlite`、`jira-cloud`、`claude-cli`、`codex-cli`、`auth-builtin`、`auth-http`，`postgres` 與之後的官方 plugin 移出 CLI 的依賴；所有 plugin 的 `@souzu/core` 改成 `peerDependencies`（D96 對第三方的同一條，class 才對得上 `instanceof`）；新指令 `souzu plugin add <套件>`，裝進這台 instance 的家目錄（跟其他指令找 config 的規則一樣：`--config` 的資料夾，沒帶就是 `SOUZU_DATA_DIR` 或 `~/.souzu`，D112），沒有 `package.json` 就建；Store、Tracker 頁列出沒裝的官方 plugin，選了給安裝指令，跟 Agents 頁偵測 CLI 一樣；plugins.md、architecture.md 的內建清單一起改（已完成，D146） | 乾淨安裝的 CLI 沒有 `pg`；`souzu plugin add @souzu/postgres` 之後 Store 頁換得到 Postgres；同一台機器兩個家目錄，裝在其中一個，另一個的 Store 頁顯示沒裝 |
+| PL2 | GitHub Issues 來源（官方 plugin `@souzu/github`）：新的 plugin 角色 `source`，卡片放在 store 那個 plugin 的 tracker（沒有就 sqlite），core 包一層同步：open issue 拉進 `entry`、`get` 現場讀 issue 與留言當 `sections`、進 `done` 留摘要再關、issue 那邊關或重開跟著動；StorePort 多一組同步紀錄；testkit 多 source 契約（已完成，D154） | Tracker 頁選 GitHub、填 repo 與 token，指派給自己的 open issue 出現在 To Do；拖到 Ready to Split 開跑，agent 讀得到 issue 底下的留言；走到 Done 後 GitHub 上多一則摘要、issue 關掉；在 GitHub 上關掉另一張，卡片跑到 Done |
+| PL3 | GitLab Issues 來源（官方 plugin `@souzu/gitlab`），同步那層與 PL2 共用（已完成，D154） | 同 PL2，對 GitLab project |
 | PL4 | MySQL tracker 與 store（官方 plugin），跟 postgres 一樣兩個角色，通過 tracker 與 store 契約（已完成），讀到 `MYSQL_URL` 才跑契約測試（同 D130）（D146） | Store 頁換成 MySQL，帳號與設定存在 MySQL；Tracker 頁選 MySQL，新增的卡重新整理後還在 |
 | PL5 | SQL Server tracker 與 store（官方 plugin），兩個角色（已完成），讀到 `MSSQL_URL` 才跑契約測試（D146） | Store 頁換成 SQL Server，帳號與設定存在 SQL Server；Tracker 頁選 SQL Server，新增的卡重新整理後還在 |
 | PL6 | MongoDB tracker 與 store（官方 plugin），兩個角色（已完成），讀到 `MONGODB_URL` 才跑契約測試；lease 與 D104 的 compare-and-set 用單一文件的原子操作，跨文件的 transaction 要 replica set，連單機時 Store 頁存檔先連一次就要講清楚（D146） | Store 頁換成 MongoDB，帳號與設定存在 MongoDB；Tracker 頁選 MongoDB，新增的卡重新整理後還在；連到沒開 replica set 的 MongoDB 時看得到原因 |
 | PL7 | issue 來源跟 Jira 一樣分「看」跟「做」：open issue 全部上看板，`assignee` 只決定 agent 接誰的，看板可以篩人；移到 Done 時跳框，人決定 issue 上留什麼，AI 的 summary 只是草稿（已完成，D158） | 兩張 issue 一張指派給自己、一張沒指派，都進 To Do，篩自己只剩一張；移到 Done 跳出 Close #N，換成自己的字送出，GitHub 上只有那則 |
-| B1 | （已完成，D155）多版子：一台 engine 帶多個版子、header 切換、全部同時跑；tracker、流程、對照、看板文件跟著版子，帳號、Agents、Repositories、Store、poll、limits 整台共用；「從別的版子套用」先列差異再寫入；D66 改成一個 tracker project 一個版子（D155） | 一台 tasuki 同時開 Jira 與 GitHub 兩個版子，切換時各看各的卡、兩邊都在跑；從 Jira 版子把規則套到 GitHub 版子，先看到差異再存 |
-| S14 | 對外發佈：每個 AGPL 套件的 tarball 帶上 `LICENSE`、README 加授權段落（D138）、套件名稱查撞名（D23）、版本號與依賴範圍（D62、D96）、`npm publish`（core、testkit、內建與官方 plugin、CLI）、container image 推到 registry、給使用者看的 README（含訂閱帳號與 API key 的條款）（D97）。版本：所有套件從 `0.0.0` 一起改成 `1.0.0`，彼此的依賴與 peer 範圍跟著改；先發 beta（`1.0.0-beta.N`，npm 的 dist-tag `beta`，image 的 tag 也是 beta，`latest` 不動），作者用過、沒問題才發 `1.0.0` 到 `latest`（D147） | 在一台乾淨的機器上從 npm（`@beta`）與 registry 裝起來，照 README 跑得起來，`tasuki plugin add` 裝得到同一版的官方 plugin；`npm i -g` 不帶 tag 時還裝不到 beta |
+| B1 | （已完成，D155）多版子：一台 engine 帶多個版子、header 切換、全部同時跑；tracker、流程、對照、看板文件跟著版子，帳號、Agents、Repositories、Store、poll、limits 整台共用；「從別的版子套用」先列差異再寫入；D66 改成一個 tracker project 一個版子（D155） | 一台 souzu 同時開 Jira 與 GitHub 兩個版子，切換時各看各的卡、兩邊都在跑；從 Jira 版子把規則套到 GitHub 版子，先看到差異再存 |
+| S14 | 對外發佈：每個 AGPL 套件的 tarball 帶上 `LICENSE`、README 加授權段落（D138）、套件名稱查撞名（D23）、版本號與依賴範圍（D62、D96）、`npm publish`（core、testkit、內建與官方 plugin、CLI）、container image 推到 registry、給使用者看的 README（含訂閱帳號與 API key 的條款）（D97）。版本：所有套件從 `0.0.0` 一起改成 `1.0.0`，彼此的依賴與 peer 範圍跟著改；先發 beta（`1.0.0-beta.N`，npm 的 dist-tag `beta`，image 的 tag 也是 beta，`latest` 不動），作者用過、沒問題才發 `1.0.0` 到 `latest`（D147） | 在一台乾淨的機器上從 npm（`@beta`）與 registry 裝起來，照 README 跑得起來，`souzu plugin add` 裝得到同一版的官方 plugin；`npm i -g` 不帶 tag 時還裝不到 beta |
 
 S13 做完、進 S14 之前，作者自己把整個產品測過一輪並調整。調整照 S7e 的方式插成切片，全部定了才進 S14（D97）。所有對外發佈的事只放在 S14，前面的切片做到本機裝得起來為止。
 
@@ -132,8 +132,8 @@ S14 的 `1.0.0-beta.1` 已完成本機發版預演（D161）。對外發佈與�
 6. （已定，D30、D76）splitter 遇到 item 底下已經有 task 時的冪等準則：engine 不判斷，預設 prompt 叫 agent 保留現有的 task、只補缺的。
 7. （已定，D137）Run 記 agent 的 process group 與電腦名稱，engine 啟動時把上一個 engine 留下的結束掉。
 8. （已定）UI 的細節範圍：kanban 直接改 status（S2）；task 在 `split-review` 能改 title、body 與刪除，blockedBy 不能改（D70）。
-9. （已定，D138）license：主體 AGPLv3，`@bingeli1379/core` 與 `@bingeli1379/testkit` 用 Apache-2.0，外部貢獻要同意可重新授權。
-10. webhook 驅動端。webhook 只是外部系統打 tasuki 的一支 API，測試時自己送請求就能模擬，跟測假 Jira 一樣；限制在真的 Jira Cloud 打不到本機，要公開網址或 tunnel 才收得到。換到的是比 poll 快、對 Jira 的請求少，poll 照樣要留著補漏掉的事件（作者 2026-12-04）。
+9. （已定，D138）license：主體 AGPLv3，`@souzu/core` 與 `@souzu/testkit` 用 Apache-2.0，外部貢獻要同意可重新授權。
+10. webhook 驅動端。webhook 只是外部系統打 souzu 的一支 API，測試時自己送請求就能模擬，跟測假 Jira 一樣；限制在真的 Jira Cloud 打不到本機，要公開網址或 tunnel 才收得到。換到的是比 poll 快、對 Jira 的請求少，poll 照樣要留著補漏掉的事件（作者 2026-12-04）。
 11. （已定，D69）不變量 3：Run 結束（`cancelled` 除外）或被 `abandoned` 時，engine 把殘留的 `in-progress` task 送回 `to-do`，每張留一則原因。
 12. （已定，D70，D74 改）engine 與 agent 不重開 `done` 的 task。人可以改回 `to-do` 或 `manual`，但只在 item 沒有存活的 Run 時。
 13. （不做，D136）config 的 JSON Schema：config 檔只剩 `server`、`store`、`auth`、`dataDir`、`version`，其他設定都在 store、由各頁的表單描述，寫 schema 換不到什麼。
@@ -143,7 +143,7 @@ S14 的 `1.0.0-beta.1` 已完成本機發版預演（D161）。對外發佈與�
 
 16. （已定，D146）MySQL、SQL Server、MongoDB 跟 postgres 一樣，tracker 與 store 兩個角色都提供，不接 Jira 時看板的資料也能放在那裡。
 17. （已定，D154）GitHub、GitLab 不當 tracker，當 issue 來源：卡片放在本地，issue 只在拉進來與做完時進出。Projects 的 Status、sub-issue、issue dependencies 2026-12-05 查過都有 API，留給要讓團隊在 GitHub 上看站的那天。
-18. （已定，D146）container 部署帶非內建的 plugin：使用者自己 `FROM` tasuki 的 image，再 `tasuki plugin add`。
+18. （已定，D146）container 部署帶非內建的 plugin：使用者自己 `FROM` souzu 的 image，再 `souzu plugin add`。
 19. （已定，D147）beta 不算「已經上線」：beta 期間 config、DB schema、API、MCP tool 照舊直接改，不寫轉換，beta 的使用者升版自己重來。
 20. （已定，D155）多版子的 access：每個版子一份「誰看得到」，access 等級照舊整台一個。
 
@@ -153,7 +153,7 @@ S14 的 `1.0.0-beta.1` 已完成本機發版預演（D161）。對外發佈與�
 
 - `claude -p` 用 `--resume` 接回一段快滿的對話時，會不會自己壓縮（auto-compact）。`session: per-item` 的規則接了很多次之後要靠它；不會的話，要讓 runner 在 token 用量太高時改開新對話，或同一張卡接了 N 次就重開（作者 2026-11-22 提出）。
 
-- Claude Code 的 Channels（MCP server 主動推事件進正在跑的 session）能不能給 `execute` 當比較快的 soft stop（D102）：它是 stdio、要 `--channels` 指名、還在 research preview，2.1.323 的 `--help` 裡沒有這個旗標，`claude -p` 底下收不收得到沒查。tasuki 的 facade 是 stateless 的 http，現在推不了。就算推到了，停不停 subagent 還是 orchestrator 自己決定，仍然是 soft。
+- Claude Code 的 Channels（MCP server 主動推事件進正在跑的 session）能不能給 `execute` 當比較快的 soft stop（D102）：它是 stdio、要 `--channels` 指名、還在 research preview，2.1.323 的 `--help` 裡沒有這個旗標，`claude -p` 底下收不收得到沒查。souzu 的 facade 是 stateless 的 http，現在推不了。就算推到了，停不停 subagent 還是 orchestrator 自己決定，仍然是 soft。
 - 通知（D122）：Chrome 與 Safari 在背景分頁照樣發桌面通知、點了會帶回分頁並開卡；背景每 30 秒讀看板對 Jira 的 rate limit 有沒有影響。
 - Claude 照契約自己讀 repo 的說明（D121）：真的 Run 在有 CLAUDE.md 與 local skill 的 repo 上，會不會先讀、會不會在對的時候讀 skill 全文、寫出來的有沒有照著做。Codex 已用測試 repo 驗證（D160）。
 - Jira Cloud：API token 的 rate limit。transitions API 已在 S2 實際走過（D59）；ADF 轉換（marklassian 加自寫的反向）與 comment property 已在 S3 實際走過（D61）。

@@ -1,11 +1,5 @@
-import {
-  Forbidden,
-  InvalidInput,
-  scopedStore,
-  type Account,
-  type StorePort,
-} from '@bingeli1379/core'
-import { createSqliteStore, migrate, openDatabase, STORE_MIGRATIONS } from '@bingeli1379/sqlite'
+import { Forbidden, InvalidInput, scopedStore, type Account, type StorePort } from '@souzu/core'
+import { createSqliteStore, migrate, openDatabase, STORE_MIGRATIONS } from '@souzu/sqlite'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -57,7 +51,7 @@ const openedWith = () => (globalThis as { openedWith?: unknown }).openedWith
 const memFlow = () => (globalThis as { memFlow?: { value: unknown; savedBy: string } }).memFlow
 
 const setup = (opts: { running?: boolean; signsIn?: boolean } = {}) => {
-  const dir = mkdtempSync(join(tmpdir(), 'tasuki-store-'))
+  const dir = mkdtempSync(join(tmpdir(), 'souzu-store-'))
   writeFileSync(configFileIn(dir), `{ "dataDir": "." }\n`)
   writeFileSync(join(dir, 'mem-store.mjs'), MEM_STORE)
   const db = openDatabase(':memory:')
@@ -89,7 +83,7 @@ describe('the Store page (D131)', () => {
   it('shows the store in use and where it comes from, for an admin only', async () => {
     const { settings } = setup()
     expect(await settings().view(admin)).toMatchObject({
-      plugin: '@bingeli1379/sqlite',
+      plugin: '@souzu/sqlite',
       source: 'default',
       fields: [],
     })
@@ -128,7 +122,7 @@ describe('the Store page (D131)', () => {
       'flow',
       undefined,
       defaultFlow('codex'),
-      'tasuki init',
+      'souzu init',
     )
     await settings().save(admin, './mem-store.mjs', { site: 'a', auth: { token: 'right' } })
     expect(memFlow()).toEqual({

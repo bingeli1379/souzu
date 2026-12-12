@@ -1,5 +1,5 @@
-import { createStatusMap } from '@bingeli1379/core'
-import { describeStoreContract } from '@bingeli1379/testkit'
+import { createStatusMap } from '@souzu/core'
+import { describeStoreContract } from '@souzu/testkit'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vite-plus/test'
@@ -73,7 +73,7 @@ if (url !== undefined && url !== '') {
       expect(await first?.isPaused()).toBe(true)
     })
 
-    it('puts its tables in a schema of their own, tasuki unless told, made if missing (D141)', async () => {
+    it('puts its tables in a schema of their own, souzu unless told, made if missing (D141)', async () => {
       const admin = openPool(url)
       const schema = `t_${randomUUID().replaceAll('-', '')}`
       const tables = async (s: string) =>
@@ -87,7 +87,7 @@ if (url !== undefined && url !== '') {
         await plugin.store?.(ctx, { url, schema })
         expect(await tables(schema)).toEqual(expect.arrayContaining(['run', 'store_migration']))
         await plugin.store?.(ctx, { url })
-        expect(await tables('tasuki')).toEqual(expect.arrayContaining(['run', 'store_migration']))
+        expect(await tables('souzu')).toEqual(expect.arrayContaining(['run', 'store_migration']))
       } finally {
         await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`)
         await admin.end()

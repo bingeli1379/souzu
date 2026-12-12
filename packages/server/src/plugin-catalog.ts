@@ -1,48 +1,48 @@
 import manifest from '../package.json' with { type: 'json' }
-import { configFileIn, tasukiHome } from './config'
+import { configFileIn, souzuHome } from './config'
 import { pluginInstalled } from './plugin-loader'
 
-// The @bingeli1379 plugins the Store and Tracker pages offer, with what each says on that page.
-// SQLite and Jira ship with the CLI; the rest are installed with `tasuki plugin add` (D146).
+// The @souzu plugins the Store and Tracker pages offer, with what each says on that page.
+// SQLite and Jira ship with the CLI; the rest are installed with `souzu plugin add` (D146).
 const OFFICIAL: { package: string; label: string; store?: string; tracker?: string }[] = [
   {
-    package: '@bingeli1379/sqlite',
+    package: '@souzu/sqlite',
     label: 'SQLite',
     store: 'Files in the data folder',
     tracker: 'Files in this folder',
   },
   {
-    package: '@bingeli1379/postgres',
+    package: '@souzu/postgres',
     label: 'Postgres',
     store: 'A database several machines reach',
     tracker: "The store's database, or another",
   },
   {
-    package: '@bingeli1379/mysql',
+    package: '@souzu/mysql',
     label: 'MySQL',
     store: 'A MySQL database several machines reach',
     tracker: "The store's database, or another",
   },
   {
-    package: '@bingeli1379/mssql',
+    package: '@souzu/mssql',
     label: 'SQL Server',
     store: 'A SQL Server database several machines reach',
     tracker: "The store's database, or another",
   },
   {
-    package: '@bingeli1379/mongodb',
+    package: '@souzu/mongodb',
     label: 'MongoDB',
     store: 'A MongoDB replica set several machines reach',
     tracker: "The store's database, or another",
   },
-  { package: '@bingeli1379/jira-cloud', label: 'Jira', tracker: 'A Jira Cloud project' },
+  { package: '@souzu/jira-cloud', label: 'Jira', tracker: 'A Jira Cloud project' },
   {
-    package: '@bingeli1379/github',
+    package: '@souzu/github',
     label: 'GitHub Issues',
     tracker: "A repo's open issues, worked on a board kept in the store",
   },
   {
-    package: '@bingeli1379/gitlab',
+    package: '@souzu/gitlab',
     label: 'GitLab Issues',
     tracker: "A project's open issues, worked on a board kept in the store",
   },
@@ -63,7 +63,7 @@ export function officialPluginSpec(spec: string): string {
 
 export function offeredPlugins(role: 'store' | 'tracker', configDir: string): OfferedPlugin[] {
   // Without --config the command finds this instance's home by itself (D112).
-  const flag = configDir === tasukiHome() ? '' : ` --config ${configFileIn(configDir)}`
+  const flag = configDir === souzuHome() ? '' : ` --config ${configFileIn(configDir)}`
   return OFFICIAL.flatMap((p) => {
     const description = p[role]
     if (description === undefined) return []
@@ -76,7 +76,7 @@ export function offeredPlugins(role: 'store' | 'tracker', configDir: string): Of
         installed,
         ...(installed
           ? {}
-          : { install: `tasuki plugin add ${officialPluginSpec(p.package)}${flag}` }),
+          : { install: `souzu plugin add ${officialPluginSpec(p.package)}${flag}` }),
       },
     ]
   })

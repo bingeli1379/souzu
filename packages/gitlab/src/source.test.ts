@@ -1,4 +1,4 @@
-import { describeSourceContract } from '@bingeli1379/testkit'
+import { describeSourceContract } from '@souzu/testkit'
 import { describe, expect, it } from 'vite-plus/test'
 import { createHttp, type GitLabHttp } from './client'
 import { parseOptions } from './index'
@@ -65,7 +65,7 @@ function fakeGitLab(project = 'group/sub/proj') {
     if (m?.[3] !== undefined) {
       if (method === 'POST') {
         issue.notes.push({
-          author: { username: 'tasuki-bot' },
+          author: { username: 'souzu-bot' },
           created_at: new Date(++clock * 1000).toISOString(),
           body: (body as { body: string }).body,
           system: false,
@@ -175,7 +175,7 @@ describe('gitlab source', () => {
 
 // The real thing (D154): GITLAB_TOKEN with the api scope on GITLAB_TEST_PROJECT, at GITLAB_URL
 // (gitlab.com when unset). Each run opens a handful of issues there and closes them at the end.
-if (process.env['TASUKI_TEST_GITLAB'] === '1') {
+if (process.env['SOUZU_TEST_GITLAB'] === '1') {
   const baseUrl = process.env['GITLAB_URL'] ?? 'https://gitlab.com'
   const token = process.env['GITLAB_TOKEN'] ?? ''
   const project = process.env['GITLAB_TEST_PROJECT'] ?? ''

@@ -6,7 +6,7 @@ import {
   type Clock,
   type NewRun,
   type StorePort,
-} from '@bingeli1379/core'
+} from '@souzu/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 export interface StoreFixture {

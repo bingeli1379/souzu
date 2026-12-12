@@ -20,7 +20,7 @@ test('the first admin comes from the setup token, adds a member, and the member 
   request,
 }) => {
   const setupToken = readFileSync(
-    join(String(process.env['TASUKI_E2E_AUTH_DATA']), 'setup-token'),
+    join(String(process.env['SOUZU_E2E_AUTH_DATA']), 'setup-token'),
     'utf8',
   ).trim()
 

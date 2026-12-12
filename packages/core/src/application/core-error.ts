@@ -2,7 +2,7 @@
 // not the engine's, so `instanceof` by the prototype chain would miss them and a NotFound would
 // answer 500. The mark sits in the global symbol registry, which every copy shares, and each
 // class's instanceof reads it instead (D146).
-const MARK = Symbol.for('@bingeli1379/core.error')
+const MARK = Symbol.for('@souzu/core.error')
 
 export function markError(error: Error, name: string): void {
   Object.defineProperty(error, MARK, { value: name })

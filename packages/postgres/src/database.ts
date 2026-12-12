@@ -6,16 +6,16 @@ export function openPool(url: string, schema?: string): pg.Pool {
     throw new Error(`${schema} is not a plain schema name`)
   return new pg.Pool({
     connectionString: url,
-    // `tasuki pause` and the other short commands open the store and end; idle connections
+    // `souzu pause` and the other short commands open the store and end; idle connections
     // must not keep their process alive.
     allowExitOnIdle: true,
     ...(schema === undefined ? {} : { options: `-c search_path=${schema}` }),
   })
 }
 
-// tasuki's tables live in a schema of their own, so a shared database shows one more schema
+// souzu's tables live in a schema of their own, so a shared database shows one more schema
 // rather than a dozen tables among its own, and dropping that schema removes it all (D141).
-export const DEFAULT_SCHEMA = 'tasuki'
+export const DEFAULT_SCHEMA = 'souzu'
 
 export async function openSchema(url: string, schema: string): Promise<pg.Pool> {
   const pool = openPool(url, schema)

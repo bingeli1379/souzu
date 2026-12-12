@@ -1,5 +1,5 @@
-import { createStatusMap, type RunnerPort, type RunSpec } from '@bingeli1379/core'
-import { describeRunnerContract } from '@bingeli1379/testkit'
+import { createStatusMap, type RunnerPort, type RunSpec } from '@souzu/core'
+import { describeRunnerContract } from '@souzu/testkit'
 import { chmodSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -44,7 +44,7 @@ const ctx = {
 }
 
 function setup(fake = '', extra: Record<string, unknown> = {}) {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'tasuki-codex-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'souzu-codex-')))
   const command = join(dir, 'codex')
   writeFileSync(command, STAND_IN.replace('/usr/bin/env node', process.execPath))
   chmodSync(command, 0o755)
@@ -98,11 +98,11 @@ describe('codex-cli runner', () => {
     expect(args).toContain('--sandbox workspace-write')
     expect(args).toContain('--ignore-user-config --ignore-rules')
     expect(args).toContain('approval_policy="never"')
-    expect(args).toContain('mcp_servers.tasuki_run.url="http://127.0.0.1:8787/agent-mcp"')
-    expect(args).toContain('mcp_servers.tasuki_run.bearer_token_env_var="TASUKI_MCP_TOKEN"')
-    expect(args).toContain('mcp_servers.tasuki_run.default_tools_approval_mode="approve"')
+    expect(args).toContain('mcp_servers.souzu_run.url="http://127.0.0.1:8787/agent-mcp"')
+    expect(args).toContain('mcp_servers.souzu_run.bearer_token_env_var="SOUZU_MCP_TOKEN"')
+    expect(args).toContain('mcp_servers.souzu_run.default_tools_approval_mode="approve"')
     expect(args).not.toContain('secret-token')
-    expect(call?.env['TASUKI_MCP_TOKEN']).toBe('secret-token')
+    expect(call?.env['SOUZU_MCP_TOKEN']).toBe('secret-token')
   })
 
   it('reports the thread codex started as the session, and resumes the one it is given', async () => {
@@ -122,7 +122,7 @@ describe('codex-cli runner', () => {
       const t = setup('', { model: 'gpt-5', inheritSettings: true })
       await t.runner.start(t.spec()).exit
       const [call] = t.calls()
-      expect(call?.env).toMatchObject({ TASUKI_RUN_ID: 'run-1', TASUKI_TARGET: 'T-1' })
+      expect(call?.env).toMatchObject({ SOUZU_RUN_ID: 'run-1', SOUZU_TARGET: 'T-1' })
       expect(call?.env['JIRA_API_TOKEN']).toBeUndefined()
       const args = call?.args.join(' ') ?? ''
       expect(args).toContain('--model gpt-5')
@@ -132,7 +132,7 @@ describe('codex-cli runner', () => {
     }
   })
 
-  it("lets the agent write in tasuki's clones and sign in to git with this machine's ssh-agent (D120)", async () => {
+  it("lets the agent write in souzu's clones and sign in to git with this machine's ssh-agent (D120)", async () => {
     process.env['SSH_AUTH_SOCK'] = '/tmp/agent.sock'
     try {
       const t = setup('')
@@ -140,7 +140,7 @@ describe('codex-cli runner', () => {
       const [call] = t.calls()
       expect(call?.args.join(' ')).toContain('--add-dir /data/repos')
       expect(call?.env).toMatchObject({
-        TASUKI_REPOS: '/data/repos',
+        SOUZU_REPOS: '/data/repos',
         SSH_AUTH_SOCK: '/tmp/agent.sock',
       })
       await t.runner.start(t.spec()).exit

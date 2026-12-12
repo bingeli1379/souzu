@@ -1,4 +1,4 @@
-import { openDatabase, migrate, STORE_MIGRATIONS, createSqliteStore } from '@bingeli1379/sqlite'
+import { openDatabase, migrate, STORE_MIGRATIONS, createSqliteStore } from '@souzu/sqlite'
 import { describe, expect, it } from 'vite-plus/test'
 import { createBuiltinAuth } from './index'
 import { hashPassword, verifyPassword } from './password'

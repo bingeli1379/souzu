@@ -1,5 +1,5 @@
-import { createStatusMap } from '@bingeli1379/core'
-import { describeStoreContract } from '@bingeli1379/testkit'
+import { createStatusMap } from '@souzu/core'
+import { describeStoreContract } from '@souzu/testkit'
 import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,7 +18,7 @@ describeStoreContract('sqlite', async (clock) => {
 
 describe('sqlite store plugin', () => {
   it('keeps its own file under dataDir, apart from the tracker', async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), 'tasuki-store-'))
+    const dataDir = mkdtempSync(join(tmpdir(), 'souzu-store-'))
     const ctx = {
       clock: { now: () => new Date() },
       configDir: '',

@@ -4,7 +4,7 @@ import {
   saveInstance,
   type Account,
   type StorePort,
-} from '@bingeli1379/core'
+} from '@souzu/core'
 
 export interface Limits {
   maxConcurrentRuns: number
@@ -32,7 +32,7 @@ export interface InstanceContext {
 // them down: each round asks it something, and it counts the requests.
 export const pollDefaultFor = (trackerPlugins: readonly string[]): InstanceContext => ({
   pollSeconds: trackerPlugins.some((p) =>
-    ['@bingeli1379/jira-cloud', '@bingeli1379/github', '@bingeli1379/gitlab'].includes(p),
+    ['@souzu/jira-cloud', '@souzu/github', '@souzu/gitlab'].includes(p),
   )
     ? 30
     : 5,

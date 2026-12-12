@@ -1,4 +1,4 @@
-import { officialPluginSpec, tasukiHome } from '@bingeli1379/server'
+import { officialPluginSpec, souzuHome } from '@souzu/server'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path'
 // That is the instance's home, or the folder of --config, which need not exist yet: one machine
 // can hold several instances, each with plugins of its own (D112, D146). Returns the folder.
 export function pluginAdd(spec: string, config?: string): string {
-  const dir = config === undefined ? tasukiHome() : dirname(resolve(config))
+  const dir = config === undefined ? souzuHome() : dirname(resolve(config))
   mkdirSync(dir, { recursive: true })
   const manifest = join(dir, 'package.json')
   if (!existsSync(manifest))

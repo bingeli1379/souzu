@@ -97,7 +97,7 @@ export interface TrackerPort {
   // rank order, a new one last (D115).
   list(kind: Kind, statuses: readonly string[]): Promise<WorkUnit[]>
   // Throws NotFound when the tracker has no such unit, with `foreign` set when it has one that
-  // is not tasuki's (another project, a type tasuki does not take).
+  // is not souzu's (another project, a type souzu does not take).
   get(ref: Ref): Promise<WorkUnit>
   // Whether the item is among those list would show, for a tracker that shows only part of
   // what get reaches, as Jira only the sprints under way (D140). While no part is under way,

@@ -109,7 +109,7 @@ async function backUp(): Promise<void> {
   }
 }
 
-// After `tasuki plugin add`, without reopening the page.
+// After `souzu plugin add`, without reopening the page.
 async function checkAgain(): Promise<void> {
   try {
     offered.value = await call<Offered[]>('/api/store/plugins')
@@ -216,7 +216,7 @@ async function save(): Promise<void> {
         >
           <UInput
             v-model="otherPlugin"
-            placeholder="@acme/tasuki-mysql"
+            placeholder="@acme/souzu-mysql"
             class="w-full"
             @change="pickPlugin"
           />

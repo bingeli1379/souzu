@@ -1,6 +1,6 @@
 # S14 發版
 
-第一版是 `1.0.0-beta.1`。所有發佈套件用同一版，npm 用 `beta` tag。正式的 `latest` 等作者試過 beta 再發（D147）。`@bingeli1379/web` 是工作區內的私有套件，看板由 CLI 的 tarball 提供。
+第一版是 `1.0.0-beta.1`。所有發佈套件用同一版，npm 用 `beta` tag。正式的 `latest` 等作者試過 beta 再發（D147）。`@souzu/web` 是工作區內的私有套件，看板由 CLI 的 tarball 提供。
 
 ## 打包與驗證
 
@@ -27,9 +27,9 @@ pnpm verify:plugin-example
 
 ## 發佈 beta
 
-npm 帳號須能發佈到 `@bingeli1379`。第一次以可發佈的帳號確認 scope 權限，並指定已登入且可寫入的容器 registry 路徑。
+npm 帳號須能發佈到 `@souzu`。第一次以可發佈的帳號確認 scope 權限，並指定已登入且可寫入的容器 registry 路徑。
 
 - 按上面的套件順序，對該次打包的各檔執行 `npm publish <tarball> --access public --tag beta`。中斷時先用 `npm view <name>@<version> version` 查哪一份已到 registry，再從缺的那一份接著發。
 - 用 `docker build -t "$IMAGE:1.0.0-beta.1" .` 建置，`IMAGE` 是含 registry 的 image 路徑。再用 `docker push "$IMAGE:1.0.0-beta.1"` 發佈同一版。
-- 在乾淨環境用 `npm install -g @bingeli1379/cli@beta`，照使用說明啟動、開看板、建卡，再執行 `tasuki plugin add @bingeli1379/postgres`。確認裝到同版，未指定 tag 的 CLI 安裝拿不到 beta。
-- 從 registry 做一次 `docker pull "$IMAGE:1.0.0-beta.1"`，用 `docker/tasuki.config.jsonc` 起一個新的容器，確認看板能開。要在衍生 image 內安裝官方 plugin 時，用 `tasuki plugin add <name> --config /instance/tasuki.config.jsonc`，讓 engine 在設定檔旁找到它。
+- 在乾淨環境用 `npm install -g @souzu/cli@beta`，照使用說明啟動、開看板、建卡，再執行 `souzu plugin add @souzu/postgres`。確認裝到同版，未指定 tag 的 CLI 安裝拿不到 beta。
+- 從 registry 做一次 `docker pull "$IMAGE:1.0.0-beta.1"`，用 `docker/souzu.config.jsonc` 起一個新的容器，確認看板能開。要在衍生 image 內安裝官方 plugin 時，用 `souzu plugin add <name> --config /instance/souzu.config.jsonc`，讓 engine 在設定檔旁找到它。

@@ -1,5 +1,5 @@
-import { createStatusMap } from '@bingeli1379/core'
-import { describeStoreContract } from '@bingeli1379/testkit'
+import { createStatusMap } from '@souzu/core'
+import { describeStoreContract } from '@souzu/testkit'
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'

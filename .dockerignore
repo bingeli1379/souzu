@@ -4,7 +4,7 @@
 packages/cli/web
 data
 .env
-tasuki.config.jsonc
+souzu.config.jsonc
 docker
 **/test-results
 **/playwright-report

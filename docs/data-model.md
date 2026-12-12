@@ -105,11 +105,11 @@ type Outcome =
 | item | `work_unit` 一列 | Issue（type 可設定，例如 Story） |
 | task | `work_unit` 一列，帶 `parent` | Sub-task |
 | Dependency | `dependency` 表 | issue link（type 可設定，例如 Blocks，config 寫 id）。從被擋住的 task 看，`inwardIssue` 是擋住它的那張 |
-| task 的 origin | 欄位 | issue property `tasuki`（`{ origin }`），建 task 時一起寫。沒有 property 的 sub-task 是人在 Jira 上建的，當成 `human`（D65） |
+| task 的 origin | 欄位 | issue property `souzu`（`{ origin }`），建 task 時一起寫。沒有 property 的 sub-task 是人在 Jira 上建的，當成 `human`（D65） |
 | Comment | `comment` 表 | comment |
 | labels | JSON 欄位 | labels |
 | assignee | 沒有人可以指派，一律空（postgres 一樣） | assignee 的 `accountId` 與 `displayName`。改指派不動 version（D133） |
-| comment 的 author / kind | 欄位 | agent 與 engine 的 comment 帶 comment property `tasuki`（`{ author, kind }`），內文第一行是看得見的「tasuki · agent」之類的標記；人按按鈕留的 `system` 紀錄也帶 property，但沒有標記（D74）；登入的人寫的 comment 帶 property，`name` 是他的顯示名（D89）；沒有 property 的是人寫的 note（D61） |
+| comment 的 author / kind | 欄位 | agent 與 engine 的 comment 帶 comment property `souzu`（`{ author, kind }`），內文第一行是看得見的「souzu · agent」之類的標記；人按按鈕留的 `system` 紀錄也帶 property，但沒有標記（D74）；登入的人寫的 comment 帶 property，`name` 是他的顯示名（D89）；沒有 property 的是人寫的 note（D61） |
 | body | markdown | ADF，adapter 負責 markdown 與 ADF 互轉（D61） |
 | sections | 沒有 | Tracker 頁勾的 Paragraph 欄位（`paragraphFields`，欄位 id），各自轉成 markdown，名字讀 Jira 的欄位清單。唯讀，不進 version（D153） |
 | 沒對到的 status | 收任何 key，沒有這種 unit | item 讀成 `unmapped` 那站（D134）；task 的 status 是 Jira 的 id，`statusName` 帶 Jira 的名字（D153） |

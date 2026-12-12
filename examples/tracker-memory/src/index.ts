@@ -1,8 +1,8 @@
-import { definePlugin, type Plugin } from '@bingeli1379/core'
+import { definePlugin, type Plugin } from '@souzu/core'
 import { createMemoryTracker } from './tracker.js'
 
 const plugin: Plugin = definePlugin({
-  name: 'tasuki-plugin-memory',
+  name: 'souzu-plugin-memory',
   apiVersion: 1,
   tracker: (ctx, options) => {
     // The engine hands options over untouched: checking them is the plugin's job.

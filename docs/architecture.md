@@ -4,8 +4,8 @@
 
 - 一個後端 engine 定時檢查 tracker，命中規則就派 agent 做事，結果寫回。
 - tracker 可抽換：沒有 Jira 也能用 sqlite 在本機跑。選哪個就只看哪個，不同步。
-- 規則、status 對照、agent 都在一份 config 裡，使用者不用寫 API。
-- 前端只是 API 的一個 client，在 sqlite 模式下用來看進度與操作。
+- 使用者不用寫 API：啟動設定在一份 config 檔，tracker、規則、status 對照、agent 在看板上設定、存在 store（config-and-rules.md）。
+- 前端只是 API 的一個 client，用來看進度與操作，接哪種 tracker 都一樣。
 
 不做的事見 plan.md 的 non-goals。
 
@@ -80,7 +80,7 @@ tracker 設了 assignee 時（D133），engine 認領與接回 item 用的是再
 ```ts
 interface TrackerPort {
   list(kind: Kind, statuses: readonly string[]): Promise<WorkUnit[]>  // one query for all of them; items in rank order (D115)
-  get(ref: Ref): Promise<WorkUnit>            // throws NotFound; foreign when the tracker has it but it is not tasuki's (D153)
+  get(ref: Ref): Promise<WorkUnit>            // throws NotFound; foreign when the tracker has it but it is not souzu's (D153)
   inScope?(item: Ref): Promise<boolean>       // optional: still among what list shows, e.g. Jira's sprint under way (D153)
   children(item: Ref): Promise<WorkUnit[]>
   dependencies(item: Ref): Promise<Dependency[]>
@@ -239,7 +239,7 @@ Jira 模式下 ticket 在 Jira，Run 在 store，兩邊靠 key 互指。tracker 
 | 登入 | 預設不登入，只綁 127.0.0.1 | 設 auth，或放在反向代理後面 |
 | 單 instance | 是 | 是，一個 tracker project 一個版子（D66、D155） |
 
-CLI 與 container image 使用同一版。看板由 CLI tarball 提供，`@bingeli1379/web` 留在工作區。beta 的打包與 registry 驗收見 [發版流程](release.md)（D147、D161）。
+CLI 與 container image 使用同一版。看板由 CLI tarball 提供，`@souzu/web` 留在工作區。beta 的打包與 registry 驗收見 [發版流程](release.md)（D147、D161）。
 
 ## 暫定技術棧
 
@@ -250,7 +250,7 @@ CLI 與 container image 使用同一版。看板由 CLI tarball 提供，`@binge
 - 前端：Vue 3 + Vite SPA，打包成靜態檔由 engine serve。不用 Nuxt，因為是 API 後面的管理介面，不需要 SSR。元件用 Nuxt UI（在純 Vue + Vite 底下用，不需要 Nuxt），見 D56。字型是 Bricolage Grotesque，用 `@fontsource-variable` 打包進 bundle，不連 Google Fonts，公司內網也能用（D79）。
 - repo：pnpm workspace。
 - 工具鏈：Vite+（`vp`），lint、format、type check、測試、build 都走它，見 D27、D28。`.vue` 的 template 型別檢查另外用 vue-tsc（配 `web` 自己的 TS 6），見 D58；git hook 走 `vp config` 與 `vp staged`，見 D53。library 用 `vp pack`（tsdown）打包。
-- CLI：`tasuki init` 的問答用 `@clack/prompts`，只在 `cli` 套件（D99）。
+- CLI：`souzu init` 的問答用 `@clack/prompts`，只在 `cli` 套件（D99）。
 
 ```
 packages/
@@ -271,7 +271,7 @@ packages/
                 engine (Poller and Run supervision), plugin loader, config loading, doctor (D95),
                 the built board served at /
   web/          Vue 3 + Vite SPA
-  cli/          the `tasuki` bin: start [-d], stop, status, doctor, pause, resume, init, plugin add;
+  cli/          the `souzu` bin: start [-d], stop, status, doctor, pause, resume, init, plugin add;
                 depends on every built-in plugin and carries the built board (D98); the official
                 ones (postgres, mysql, mssql, mongodb) are installed with `plugin add` (D146)
 Dockerfile      the container image: the CLI from its tarballs, plus the claude and codex CLIs (D100)
@@ -281,7 +281,7 @@ examples/
 scripts/
   verify-plugin-example.ts  packs core and testkit, installs them into a copy of the example, runs its contract
   pack-cli.ts               packs the CLI with what it ships and installs it into a folder
-  verify-cli-install.ts     installs the CLI outside the workspace with pack-cli.ts, drives `tasuki`,
+  verify-cli-install.ts     installs the CLI outside the workspace with pack-cli.ts, drives `souzu`,
                             `plugin add` of postgres included
 ```
 
@@ -299,4 +299,4 @@ scripts/
 - `ports/` 放介面與 adapter 會丟的錯誤，`use-cases/` 一個檔案一個 use case。
 - 依賴只往內：`ports` 不 import `use-cases`，use case 之間不互相 import。
 
-sqlite 用 Node 內建的 `node:sqlite`，不另外裝 driver（D42）。schema 用 append-only 的 migration，版本記在 `PRAGMA user_version`。postgres 用 `pg`（node-postgres），migration 一樣 append-only，版本記在 `store_migration` 表，跑之前拿 advisory lock，兩個 engine 同時起來時不會跑兩次（D130）。MySQL 用 `mysql2`，鎖是 `GET_LOCK`；mysql2 沒有 pg 的 `allowExitOnIdle`，連線借出去時 `ref`、還回 pool 時 `unref`，`tasuki pause` 這種短指令才會結束（D146）。SQL Server 用 `mssql`（底下是 tedious），連線字串只吃 `Server=host,port;Database=...` 的寫法，鎖是 transaction 裡的 `sp_getapplock`，DDL 在 transaction 裡、失敗整支回復；pool 設 `min: 0` 加一秒的閒置逾時，短指令查完大約兩秒內結束（D146）。MongoDB 用官方的 `mongodb` driver，client 開著就放不掉 event loop，所以 CLI 的短指令（`pause`、`resume`、`stop`、`init`、`plugin add`）做完、輸出送完之後自己 `process.exit`，不靠 event loop 清空；任何會把連線開著的 store plugin 都因此不會卡住短指令（D146）。server 用 Hono，web 是 Vue 3 + Vite SPA，開發時由 Vite 把 `/api` proxy 到 server。
+sqlite 用 Node 內建的 `node:sqlite`，不另外裝 driver（D42）。schema 用 append-only 的 migration，版本記在 `PRAGMA user_version`。postgres 用 `pg`（node-postgres），migration 一樣 append-only，版本記在 `store_migration` 表，跑之前拿 advisory lock，兩個 engine 同時起來時不會跑兩次（D130）。MySQL 用 `mysql2`，鎖是 `GET_LOCK`；mysql2 沒有 pg 的 `allowExitOnIdle`，連線借出去時 `ref`、還回 pool 時 `unref`，`souzu pause` 這種短指令才會結束（D146）。SQL Server 用 `mssql`（底下是 tedious），連線字串只吃 `Server=host,port;Database=...` 的寫法，鎖是 transaction 裡的 `sp_getapplock`，DDL 在 transaction 裡、失敗整支回復；pool 設 `min: 0` 加一秒的閒置逾時，短指令查完大約兩秒內結束（D146）。MongoDB 用官方的 `mongodb` driver，client 開著就放不掉 event loop，所以 CLI 的短指令（`pause`、`resume`、`stop`、`init`、`plugin add`）做完、輸出送完之後自己 `process.exit`，不靠 event loop 清空；任何會把連線開著的 store plugin 都因此不會卡住短指令（D146）。server 用 Hono，web 是 Vue 3 + Vite SPA，開發時由 Vite 把 `/api` proxy 到 server。

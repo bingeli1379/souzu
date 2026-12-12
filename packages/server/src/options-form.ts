@@ -1,4 +1,4 @@
-import type { OptionsForm } from '@bingeli1379/core'
+import type { OptionsForm } from '@souzu/core'
 
 // Plugin options as the settings pages edit them: fields named by dot paths, secrets sealed
 // in the store and never sent back (D106, D111).

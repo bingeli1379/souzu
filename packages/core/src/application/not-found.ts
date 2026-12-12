@@ -2,8 +2,8 @@ import { isMarked, markError } from './core-error'
 
 export class NotFound extends Error {
   override name = 'NotFound'
-  // The tracker has the unit, but it is not one of tasuki's: another project, or a type
-  // tasuki does not take. Whatever is kept for it locally may still be wanted, as a type
+  // The tracker has the unit, but it is not one of souzu's: another project, or a type
+  // souzu does not take. Whatever is kept for it locally may still be wanted, as a type
   // changed by mistake gets changed back.
   readonly foreign: boolean
 

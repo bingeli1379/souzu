@@ -26,7 +26,7 @@ import {
   type Board,
   type StorePort,
   type TrackerPort,
-} from '@bingeli1379/core'
+} from '@souzu/core'
 import manifest from '../package.json' with { type: 'json' }
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
@@ -66,7 +66,7 @@ export function createMcpServer({
 }: McpDeps): McpServer {
   const { workflow, rules, holdLabel } = flow.current()
   const statuses = flow.statuses
-  const server = new McpServer({ name: 'tasuki', version: manifest.version })
+  const server = new McpServer({ name: 'souzu', version: manifest.version })
   const { entry } = workflow.roles
   const noAgent = 'while no agent works on its item (stop_run first)'
   server.registerTool(

@@ -128,7 +128,7 @@ test('an open issue comes in at To Do, its thread on the card, and leaves closed
   const asked = page.getByRole('dialog', { name: `Close #${number}` })
   const comment = asked.getByRole('textbox', { name: 'Comment' })
   await expect(comment).toHaveValue(
-    /^Done in tasuki as [A-Z]+-\d+\.\n\n\*\*split\*\*: The fake runner reported succeeded\.$/,
+    /^Done in souzu as [A-Z]+-\d+\.\n\n\*\*split\*\*: The fake runner reported succeeded\.$/,
   )
   await comment.fill('Fixed by hand, thanks.')
   // Asked from the detail, which closes so nothing sits over the question.

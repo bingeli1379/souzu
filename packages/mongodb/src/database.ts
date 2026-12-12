@@ -1,10 +1,10 @@
 import { MongoClient, type ClientSession, type Db, type Document } from 'mongodb'
 
-// tasuki's collections live in a database of their own, so a shared server shows one more
+// souzu's collections live in a database of their own, so a shared server shows one more
 // database rather than a dozen collections among its own (as D141 for postgres).
-export const DEFAULT_DATABASE = 'tasuki'
+export const DEFAULT_DATABASE = 'souzu'
 
-// Documents keyed by tasuki's own ids rather than ObjectIds.
+// Documents keyed by souzu's own ids rather than ObjectIds.
 export interface ByString extends Document {
   _id: string
 }

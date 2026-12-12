@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 
-// Stands in for a company's sign-in API that @bingeli1379/auth-http asks (security-and-auth.md).
+// Stands in for a company's sign-in API that @souzu/auth-http asks (security-and-auth.md).
 const people: Record<string, { userId: string; displayName: string; password: string }> = {
   eli: { userId: 'emp-001', displayName: 'Eli Ye', password: 'company password' },
   amy: { userId: 'emp-002', displayName: 'Amy Lin', password: 'company password' },

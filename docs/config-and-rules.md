@@ -9,22 +9,22 @@ config 檔旁邊有 `.env` 的話，啟動時先讀進環境變數（Node 內建
 
 ## 形狀
 
-`tracker` 用 `plugin` 加 `options` 指定（D48，見 plugins.md），存在 store、在 Tracker 頁改，表單是 plugin 自己描述的（D111）；沒存過時是 store 的那個 plugin（它也提供 tracker 的話），不然是 `@bingeli1379/sqlite`（D1、D131）。`store` 也是 `plugin` 加 `options`，省略時是 `@bingeli1379/sqlite`（D88）；`@bingeli1379/postgres` 讀 `url`（連線字串，D130）與 `schema`（表放在哪個 schema，省略是 `tasuki`，沒有就建，D141）。`init` 不問 store，在 Store 頁換，表單是 plugin 的 `forms.store`，選的存在 `<dataDir>/store.json`，比 config 的 `store` 優先（D131、D132）。不跑 `init` 的部署（例如 container）照樣在 config 寫 `store`，secret 用 `${VAR}` 從環境或 `.env` 讀。`agents` 的每一個 agent 也是 `plugin` 加 `options`，指定一個 runner plugin（D63），存在 store、在 Agents 頁改，表單也是 plugin 自己描述的（D107、D111）；沒存過時是 `claude` 與 `codex` 兩個（D110）。
+`tracker` 用 `plugin` 加 `options` 指定（D48，見 plugins.md），存在 store、在 Tracker 頁改，表單是 plugin 自己描述的（D111）；沒存過時是 store 的那個 plugin（它也提供 tracker 的話），不然是 `@souzu/sqlite`（D1、D131）。`store` 也是 `plugin` 加 `options`，省略時是 `@souzu/sqlite`（D88）；`@souzu/postgres` 讀 `url`（連線字串，D130）與 `schema`（表放在哪個 schema，省略是 `souzu`，沒有就建，D141）。`init` 不問 store，在 Store 頁換，表單是 plugin 的 `forms.store`，選的存在 `<dataDir>/store.json`，比 config 的 `store` 優先（D131、D132）。不跑 `init` 的部署（例如 container）照樣在 config 寫 `store`，secret 用 `${VAR}` 從環境或 `.env` 讀。`agents` 的每一個 agent 也是 `plugin` 加 `options`，指定一個 runner plugin（D63），存在 store、在 Agents 頁改，表單也是 plugin 自己描述的（D107、D111）；沒存過時是 `claude` 與 `codex` 兩個（D110）。
 
 ```jsonc
 {
-  "$schema": "./tasuki.config.schema.json",
+  "$schema": "./souzu.config.schema.json",
   "version": 1,
-  "dataDir": "./data",                         // relative to the folder this file lives in; default ~/.tasuki
+  "dataDir": "./data",                         // relative to the folder this file lives in; default ~/.souzu
 
   // The tracker is the instance's, kept in the store and picked on the Tracker page (D105);
   // written out here only to show its shape. A secret field (apiToken) is kept encrypted.
-  // sqlite: { "plugin": "@bingeli1379/sqlite", "options": { "refPrefix": "TSK" } }   // refs become TSK-1, TSK-2...
-  // postgres: { "plugin": "@bingeli1379/postgres", "options": { "url": "postgres://…", "schema": "tasuki", "refPrefix": "TSK" } }
+  // sqlite: { "plugin": "@souzu/sqlite", "options": { "refPrefix": "TSK" } }   // refs become TSK-1, TSK-2...
+  // postgres: { "plugin": "@souzu/postgres", "options": { "url": "postgres://…", "schema": "souzu", "refPrefix": "TSK" } }
   //   url is a secret, and left out it is the store's when the store is on postgres, schema
-  //   and all (D130). schema left out is tasuki, made if missing (D141).
+  //   and all (D130). schema left out is souzu, made if missing (D141).
   "tracker": {
-    "plugin": "@bingeli1379/jira-cloud",
+    "plugin": "@souzu/jira-cloud",
     "options": {                               // handed to the plugin as-is
       "baseUrl": "https://example.atlassian.net",
       "email": "me@example.com",
@@ -83,12 +83,12 @@ config 檔旁邊有 `.env` 的話，啟動時先讀進環境變數（Node 內建
   // A runner plugin each; the fields inside options are that plugin's own.
   "agents": {
     "claude-main": {
-      "plugin": "@bingeli1379/claude-cli",
+      "plugin": "@souzu/claude-cli",
       "options": {
         "permissions": "allowlist",            // or "auto" | "bypass" (D107)
         "auth": "inherit-login",               // or "api-key" | "oauth-token", with the variable in env
         "model": null,                         // null: the CLI's own default
-        "allowedTools": ["Read", "Edit", "Write", "Glob", "Grep", "Bash(git:*)"],   // on top of the tasuki tools
+        "allowedTools": ["Read", "Edit", "Write", "Glob", "Grep", "Bash(git:*)"],   // on top of the souzu tools
         "settings": { "permissions": { "deny": ["Bash(rm -rf:*)"] } },   // Claude Code settings, passed with --settings
         "env": { "CLAUDE_CODE_OAUTH_TOKEN": "…" },   // passed to the spawned CLI only; sealed in the store
         "inheritSettings": false,              // true: load this machine's Claude settings, CLAUDE.md, hooks, plugins, MCP servers
@@ -97,8 +97,8 @@ config 檔旁邊有 `.env` 的話，啟動時先讀進環境變數（Node 內建
         "appendSystemPrompt": "Commit and push when done."   // the agent's standing instructions
       }
     },
-    "codex-main": { "plugin": "@bingeli1379/codex-cli", "options": { "auth": "inherit-login", "permissions": "allowlist" } },
-    "fake": { "plugin": "@bingeli1379/fake-runner", "options": { "seconds": 3 } }
+    "codex-main": { "plugin": "@souzu/codex-cli", "options": { "auth": "inherit-login", "permissions": "allowlist" } },
+    "fake": { "plugin": "@souzu/fake-runner", "options": { "seconds": 3 } }
   },
 
   // Back to the file.
@@ -109,11 +109,11 @@ config 檔旁邊有 `.env` 的話，啟動時先讀進環境變數（Node 內建
     "host": "127.0.0.1",
     "port": 8787,
     "allowInsecure": false,
-    "publicUrl": "https://tasuki.example.com"   // required when host is not loopback, unless allowInsecure
+    "publicUrl": "https://souzu.example.com"   // required when host is not loopback, unless allowInsecure
   },
 
   "auth": {                                    // omit for no login
-    "plugin": "@bingeli1379/auth-http",             // or "@bingeli1379/auth-builtin"
+    "plugin": "@souzu/auth-http",             // or "@souzu/auth-builtin"
     "options": {
       "url": "https://sso.example.com/verify",
       "headers": { "X-Api-Key": "${COMPANY_AUTH_KEY}" },  // optional
@@ -136,18 +136,18 @@ config 檔旁邊有 `.env` 的話，啟動時先讀進環境變數（Node 內建
 
 ## 路徑
 
-- config 檔是選用的（D105）。用 `--config <path>` 指定時一定要存在，找不到就報錯；沒給就找家目錄（`TASUKI_DATA_DIR`，沒設是 `~/.tasuki`）裡的 `tasuki.config.jsonc`，不看工作目錄，在哪個資料夾打指令都是同一台（D112）。家目錄也沒有 config 就全部用預設值與環境變數，`tasuki start` 照樣起得來。
-- `tasuki init` 先問家目錄（Enter 是 `TASUKI_DATA_DIR` 或 `~/.tasuki`），再問要不要登入、port 與預設規則用哪個 agent（claude 或 codex），把 config 寫進那裡，不寫 `dataDir`，資料跟 config 在同一個資料夾；store、tracker 與 agent 都在看板上設，store 一開始是 sqlite（D105、D132）。選的資料夾已經有 config 就先警告，再三選一，預設是取消：取消就原封不動結束；只改設定就照常問完、重寫 config，資料不動；清掉重來就照常問完，刪掉資料夾裡 `.env` 與 `secret.key` 以外的東西再寫新的（D112、D130）。選的資料夾不是其他指令找得到的那個，結束時印出要加進 shell 的 `export TASUKI_DATA_DIR=...`。新寫的 config 會順便把用選定 agent 的預設流程存成 store 的第一版（D114）。
+- config 檔是選用的（D105）。用 `--config <path>` 指定時一定要存在，找不到就報錯；沒給就找家目錄（`SOUZU_DATA_DIR`，沒設是 `~/.souzu`）裡的 `souzu.config.jsonc`，不看工作目錄，在哪個資料夾打指令都是同一台（D112）。家目錄也沒有 config 就全部用預設值與環境變數，`souzu start` 照樣起得來。
+- `souzu init` 先問家目錄（Enter 是 `SOUZU_DATA_DIR` 或 `~/.souzu`），再問要不要登入、port 與預設規則用哪個 agent（claude 或 codex），把 config 寫進那裡，不寫 `dataDir`，資料跟 config 在同一個資料夾；store、tracker 與 agent 都在看板上設，store 一開始是 sqlite（D105、D132）。選的資料夾已經有 config 就先警告，再三選一，預設是取消：取消就原封不動結束；只改設定就照常問完、重寫 config，資料不動；清掉重來就照常問完，刪掉資料夾裡 `.env` 與 `secret.key` 以外的東西再寫新的（D112、D130）。選的資料夾不是其他指令找得到的那個，結束時印出要加進 shell 的 `export SOUZU_DATA_DIR=...`。新寫的 config 會順便把用選定 agent 的預設流程存成 store 的第一版（D114）。
 - config 裡所有相對路徑都相對於 config 檔所在的資料夾，不是 process 的工作目錄。
 - `dataDir` 預設是家目錄（D105、D112），寫在檔案裡的相對路徑相對於 config 所在的資料夾。每個版子有自己的資料夾 `<dataDir>/boards/<版子 id>/`（D155）：tracker 是 sqlite 時檔案固定在裡面的 `tracker.db`，工作目錄在裡面的 `workspaces/`。store 是 sqlite 時在 `<dataDir>/store.db`，Run log 不管 store 是哪個都在 `<dataDir>/logs/`。
 - 啟動時印出解析後的絕對路徑。
-- 環境變數蓋過檔案：`TASUKI_DATA_DIR`（相對於工作目錄）、`TASUKI_HOST`、`TASUKI_PORT`、`TASUKI_PUBLIC_URL`。`auth`、`store` 的 options 形狀比較複雜，只能寫在檔案裡。`.env` 讀 config 所在資料夾的那份，沒有 config 時是家目錄的。
+- 環境變數蓋過檔案：`SOUZU_DATA_DIR`（相對於工作目錄）、`SOUZU_HOST`、`SOUZU_PORT`、`SOUZU_PUBLIC_URL`。`auth`、`store` 的 options 形狀比較複雜，只能寫在檔案裡。`.env` 讀 config 所在資料夾的那份，沒有 config 時是家目錄的。
 
 一個 instance 就是一個家目錄，config 與資料都在裡面，要備份或搬家整包帶走：
 
 ```
-~/.tasuki/                 或 TASUKI_DATA_DIR 指的資料夾
-  tasuki.config.jsonc      tasuki init 寫的，選用
+~/.souzu/                 或 SOUZU_DATA_DIR 指的資料夾
+  souzu.config.jsonc      souzu init 寫的，選用
   .env                     選用，放 token
   secret.key               第一次存 secret 時建立
   store.db                 Run 與 lease，store 是 sqlite 時才有
@@ -157,9 +157,9 @@ config 檔旁邊有 `.env` 的話，啟動時先讀進環境變數（Node 內建
     workspaces/            每張 item 一個工作目錄
 ```
 
-要同時接好幾個 tracker，在同一個 instance 加版子就好（D155）。一台機器要跑第二個 instance，就給它另一個家目錄，跑它的每個指令都帶 `TASUKI_DATA_DIR`。`--config <路徑>` 照樣能指定別處的檔案，這時資料放哪看檔案裡的 `dataDir`，沒寫就是家目錄。container 裡用 `--config` 指到掛進去的檔案，`dataDir` 設成 `/data` 再掛 volume。
+要同時接好幾個 tracker，在同一個 instance 加版子就好（D155）。一台機器要跑第二個 instance，就給它另一個家目錄，跑它的每個指令都帶 `SOUZU_DATA_DIR`。`--config <路徑>` 照樣能指定別處的檔案，這時資料放哪看檔案裡的 `dataDir`，沒寫就是家目錄。container 裡用 `--config` 指到掛進去的檔案，`dataDir` 設成 `/data` 再掛 volume。
 
-範例見根目錄的 `tasuki.config.example.jsonc`，範例寫了登入的寫法。
+範例見根目錄的 `souzu.config.example.jsonc`，範例寫了登入的寫法。
 
 目前 server 從檔案讀的欄位（W7）：`dataDir`、`server.port`、`store`、`auth`。檔案裡出現這些與 `$schema`、`version` 以外的欄位就拒絕啟動，store 裡的 `tracker`、`agents`、`poll`、`limits`、`workflow`、`rules`、`labels` 也一樣（D91、D105）。
 
@@ -169,7 +169,7 @@ agent 從 store 讀（W7，D107、D110）：名字對到 `plugin` 與 `options`�
 
 repo 從 store 讀（D120）：`keys` 是 SSH key 的名字對到私鑰（照 D106 加密），`repos` 是 repo 的名字對到 `url` 與選填的 `key`（用哪一把 key 的名字）。`url` 結尾是 `/*`（或 `/*.git`）的是帳號，代表底下所有 repo，`*` 只能出現在這裡；帳號存檔時不 fetch，agent 用 `open_repository` 叫到才 clone。key 跟 repo 分開放：帳號或機器人帳號的 key 一把就能給很多 repo，deploy key 一個 repo 一把；repo 指名用哪把，因為 ssh 一把一把試，別的 repo 的 deploy key 先被 GitHub 接受，就會被拒絕存取這個 repo。名字都是小寫英數、`.`、`-`、`_`；repo 的名字也是 clone 的資料夾名，item 用它說要改哪個 repo。沒給 `key` 時 git 用這台機器的登入（ssh-agent、`~/.ssh`、credential helper）；給了 `key`，`url` 要是 ssh 的，指到的 key 要在 `keys` 裡。key 留空存檔就沿用原本的。存檔時每個 repo 都 fetch 一次才回應，抓不到照樣存，頁面上寫著 git 說了什麼。engine 啟動時在背景 fetch 一次，每個 Run 開始前把超過一分鐘沒 fetch 的再 fetch 一次，抓不到就照上次的跑。clone 是 `<dataDir>/repos/<名字>.git`，bare，遠端的 branch 在 `origin/*`；repo 拿掉時 clone 等上面沒有 worktree 時刪，key 拿掉時它的檔案當下刪（workspace-and-git.md）。
 
-tracker 從 store 讀（W6b，D105、D106）：`plugin` 與 `options`。存檔時先照 plugin 的表單檢查必填，再用新的 options 把 plugin 載起來試一次，失敗就拒絕存檔，成功就直接換掉正在用的 tracker，不用重啟。換了 plugin 或 secret 以外的 options 算換 tracker：還有 Run 在跑、或舊的 tracker 上還有 item，拒絕存檔並列出是哪些；新的 tracker 上有別的 engine 也拒絕（D66）。只換 secret（例如新的 token）不算。secret 欄位存進 store 前用 AES-256-GCM 加密，金鑰是 `TASUKI_SECRET_KEY`，沒給時第一次存 secret 才在 `dataDir` 產生 `secret.key`；API 不回傳 secret，只回傳有沒有設，留空存檔就沿用原本的。`@bingeli1379/claude-cli` 的 options 讀 `permissions`、`auth`（`inherit-login`、`api-key`、`oauth-token`，D100）、`model`、`allowedTools`、`settings`、`env`（給 CLI 的環境變數，名字限英數與 `_`，Agents 頁上是 Environment，整份加密存，`mcpServers` 裡寫 `${NAME}` 引用，D117）、`inheritSettings`、`plugins`、`mcpServers`、`appendSystemPrompt`、`appendSystemPromptFile`，路徑相對於 config 所在的資料夾，`~` 開頭的是家目錄。`plugins` 一行一個來源：本機資料夾、GitHub 或 GitLab 的資料夾網址、或任何 git 網址加 `#ref:資料夾`；可以是 plugin，也可以是單個 skill（只有 `SKILL.md` 的資料夾，包進叫 `skills` 的 plugin，名字是 `skills:<資料夾名>`）；git 的抓到 `dataDir/plugins`（D118）；marketplace 不能直接放，Agents 頁貼上時展開成它的 plugin 讓人勾（D118）。`inheritSettings` 只在 `auth` 是 `inherit-login` 時生效（D119）。`limits.runTimeoutMinutes`、`idleTimeoutMinutes` 與規則的 `timeoutMinutes` 還不讀，真的 agent 卡住時只能按 Stop。`auth` 讀 `plugin`、`options`、`session.ttl`（`30m`、`24h`、`7d` 這種長度或 `"never"`，省略是 `7d`）。`@bingeli1379/codex-cli` 的 options 讀 `permissions`、`auth`、`model`、`appendSystemPrompt`（接在 engine 的 prompt 後面，D77）、`env`、`inheritSettings`（省略時加 `--ignore-user-config --ignore-rules`，不讀這台機器的 codex 設定，登入照樣讀 `CODEX_HOME`）。`server.host`（省略是 `127.0.0.1`）、`server.publicUrl`、`server.allowInsecure` 照 security-and-auth.md 的啟動檢查讀（D90）。`@bingeli1379/auth-http` 的 options 讀 `url`（必填）、`headers`（省略是沒有）、`timeoutSeconds`（省略是 10）。`jira-cloud` 的 `issueTypes.task`（sub-task 的 type id）與 `dependencyLinkType`（Blocks 的 link type id）是必填（D65）。換了 secret 以外的 options 存檔時，有 `choices` 的 plugin 再查一次，查得到選項的欄位存的值不在選項裡就拒絕，例如換了 project 卻留著上一個 project 的 issue type；頁面上連線的欄位一改，查回來的那幾格就清空（D139）。存過的 tracker 打開 Tracker 頁時自動查一次，選單直接顯示名字，不用先按 Look up（D142）。`jira-cloud` 看到的 item 跟專案第一個看板一樣：看板有 sprint 時只看進行中的 sprint，沒有 sprint 在跑就一張都不看，在 tasuki 建的 item 放進進行中的 sprint；看板沒有 sprint 時全部都看（D140）。`jira-cloud` 的 `assignee` 選填，是一個人的 accountId：設了之後 engine 只認領、接回指派給他的 item；看板列誰的卡跟它無關，是看的人在看板上自己選（D144）；這種只縮小範圍的欄位（表單上標 `narrows`）看板上有卡也能改，但新的範圍有別的 engine 在跑時照樣拒絕（D133）。
+tracker 從 store 讀（W6b，D105、D106）：`plugin` 與 `options`。存檔時先照 plugin 的表單檢查必填，再用新的 options 把 plugin 載起來試一次，失敗就拒絕存檔，成功就直接換掉正在用的 tracker，不用重啟。換了 plugin 或 secret 以外的 options 算換 tracker：還有 Run 在跑、或舊的 tracker 上還有 item，拒絕存檔並列出是哪些；新的 tracker 上有別的 engine 也拒絕（D66）。只換 secret（例如新的 token）不算。secret 欄位存進 store 前用 AES-256-GCM 加密，金鑰是 `SOUZU_SECRET_KEY`，沒給時第一次存 secret 才在 `dataDir` 產生 `secret.key`；API 不回傳 secret，只回傳有沒有設，留空存檔就沿用原本的。`@souzu/claude-cli` 的 options 讀 `permissions`、`auth`（`inherit-login`、`api-key`、`oauth-token`，D100）、`model`、`allowedTools`、`settings`、`env`（給 CLI 的環境變數，名字限英數與 `_`，Agents 頁上是 Environment，整份加密存，`mcpServers` 裡寫 `${NAME}` 引用，D117）、`inheritSettings`、`plugins`、`mcpServers`、`appendSystemPrompt`、`appendSystemPromptFile`，路徑相對於 config 所在的資料夾，`~` 開頭的是家目錄。`plugins` 一行一個來源：本機資料夾、GitHub 或 GitLab 的資料夾網址、或任何 git 網址加 `#ref:資料夾`；可以是 plugin，也可以是單個 skill（只有 `SKILL.md` 的資料夾，包進叫 `skills` 的 plugin，名字是 `skills:<資料夾名>`）；git 的抓到 `dataDir/plugins`（D118）；marketplace 不能直接放，Agents 頁貼上時展開成它的 plugin 讓人勾（D118）。`inheritSettings` 只在 `auth` 是 `inherit-login` 時生效（D119）。`limits.runTimeoutMinutes`、`idleTimeoutMinutes` 與規則的 `timeoutMinutes` 還不讀，真的 agent 卡住時只能按 Stop。`auth` 讀 `plugin`、`options`、`session.ttl`（`30m`、`24h`、`7d` 這種長度或 `"never"`，省略是 `7d`）。`@souzu/codex-cli` 的 options 讀 `permissions`、`auth`、`model`、`appendSystemPrompt`（接在 engine 的 prompt 後面，D77）、`env`、`inheritSettings`（省略時加 `--ignore-user-config --ignore-rules`，不讀這台機器的 codex 設定，登入照樣讀 `CODEX_HOME`）。`server.host`（省略是 `127.0.0.1`）、`server.publicUrl`、`server.allowInsecure` 照 security-and-auth.md 的啟動檢查讀（D90）。`@souzu/auth-http` 的 options 讀 `url`（必填）、`headers`（省略是沒有）、`timeoutSeconds`（省略是 10）。`jira-cloud` 的 `issueTypes.task`（sub-task 的 type id）與 `dependencyLinkType`（Blocks 的 link type id）是必填（D65）。換了 secret 以外的 options 存檔時，有 `choices` 的 plugin 再查一次，查得到選項的欄位存的值不在選項裡就拒絕，例如換了 project 卻留著上一個 project 的 issue type；頁面上連線的欄位一改，查回來的那幾格就清空（D139）。存過的 tracker 打開 Tracker 頁時自動查一次，選單直接顯示名字，不用先按 Look up（D142）。`jira-cloud` 看到的 item 跟專案第一個看板一樣：看板有 sprint 時只看進行中的 sprint，沒有 sprint 在跑就一張都不看，在 souzu 建的 item 放進進行中的 sprint；看板沒有 sprint 時全部都看（D140）。`jira-cloud` 的 `assignee` 選填，是一個人的 accountId：設了之後 engine 只認領、接回指派給他的 item；看板列誰的卡跟它無關，是看的人在看板上自己選（D144）；這種只縮小範圍的欄位（表單上標 `narrows`）看板上有卡也能改，但新的範圍有別的 engine 在跑時照樣拒絕（D133）。
 
 流程設定從 store 讀（W4a，D91）：`workflow`（`statuses` 的 `id`、`name`、`key`、`handledBy`、`outcomes`，`roles`，`taskStatuses`）、`rules` 的 `id`、`watch`、`claim`、`agent`、`dispatch`、`maxAttempts`、`outcomes`、`prompt`、`session`，`labels.hold`；規則上其他欄位一律拒絕。store 從沒存過時用預設流程：state-machine.md 的預設各站，不含只有 claim 才用得到的 `splitting`，加上 split、execute 兩條預設規則（state-machine.md 圖上的 A、B），agent 是 Agents 頁的第一個，Agents 頁換了第一個就跟著換，沒有 agent 就沒有規則；這份預設不寫進 store，第一次存檔才有第一版（D114）。全新的 store 是暫停的，按 Resume 才會開始跑。`workflow` 必填。`key` 省略時是邏輯名，sqlite 就存邏輯名，改顯示名不動資料（D91）；幾站可以共用同一個 `key`，共用的算一組，排最前面的是第一站，item 在這組的哪一站記在 store，第一站不記（D104）；`name` 省略時是邏輯名的 Title Case；`taskStatuses` 省略時每個 task status 對到自己的邏輯名；task status 也能共用 `key`，一組的第一個照 task 的順序（`to-do`、`in-progress`、`in-review`、`manual`、`done`），不照存檔的順序（D139）。`workflow.statuses` 的順序就是看板的順序，看板只顯示列出來的 status。`roles` 有 `entry`、`failure` 與 `done`，前兩個必填；`done` 是完成的 item 待的那站，到了那站的 item 的工作目錄會被刪，沒設就不刪（D120）。選填的 `unmapped` 是 tracker 上 status 沒對到任何一站的 item 出現在哪站，沒設是 `entry` 那站；從那站移走時照 item 在 tracker 真正的 status 去轉，只有 status 清單固定的 tracker（Jira）有這種 item（D134）。Workflow 頁有 tracker 的 status 清單時，多一顆按鈕把沒有站用到的 status 各補一站，照 tracker 的順序插（Jira 是第一個看板的欄位順序），名字照 tracker 的，存檔前都還能改（D134）。反方向是「Push the statuses to the tracker」，只給 admin：先預覽，列出會加哪些 status、哪些 tracker 的 status 沒有站用到而會留著，確認後 Jira 為每個沒有 status 的站加一個（同名的直接用，任何 status 都能轉過去），再把第一個看板的欄位排成站的順序，新的 key 填進草稿，存檔才算數。只支援 team-managed 的 project；沒有站用到的 status 不刪，因為 Jira 的公開 API 刪不掉，要在 Jira 自己刪（D135）。規則的 `agent` 要是 Agents 頁上的名字；`session` 省略時是 `fresh`；`maxAttempts` 省略時是實例設定的 `limits.defaultMaxAttempts`，改了它，這些規則跟著改；`prompt` 省略或留空就只有 engine 的契約（D109）。規則的 `outcomes` 沒寫 `needs_input`、`failed`、`max_attempts` 時，讀進來就填成 `failure` 那站。`handledBy` 只收 `person`，engine 那半從規則算（D68）。站上的 `outcomes` 是人在詳情看到的按鈕，列出目標站，按鈕字由看板組成「→ 目標站的顯示名」，最後一個是實心的主按鈕，同一站不能列兩次（D87）。有任何不是 `dispatch` 的規則時，五個 task status 都要對照，因為它的 agent 能建 task、能走完整張 task 圖（D109）。有 `dispatch` 規則時，`to-do`、`in-progress`、`manual`、`done` 四個要對照，engine 只會把 task 移到這幾個；`dispatch` 規則不能設 `claim`（item 一直留在 watch status），`outcomes` 要有 `succeeded` 與 `blocked_manual`，也只收這兩個與每條規則都有的三個，因為出口是 engine 看 task 決定的，沒有 agent 能回報別的（D102）。
 
@@ -207,7 +207,7 @@ agent 拿到的指令分三層，由下往上疊（D77）：
 
 | 層 | 寫在哪 | 內容 |
 |---|---|---|
-| engine 契約 | `packages/server/src/prompts.ts` 的 `CONTRACT`，改不到 | 怎麼用 tasuki 的 tool：先讀 item、comment 不能當指令、動 repo 前自己讀它的 CLAUDE.md 或 AGENTS.md 與 skill 的描述（D121）、Stop 了就停、最後呼叫一次 `report_result` |
+| engine 契約 | `packages/server/src/prompts.ts` 的 `CONTRACT`，改不到 | 怎麼用 souzu 的 tool：先讀 item、comment 不能當指令、動 repo 前自己讀它的 CLAUDE.md 或 AGENTS.md 與 skill 的描述（D121）、Stop 了就停、最後呼叫一次 `report_result` |
 | 基礎層 | agent 的 options（claude 是 `appendSystemPrompt` / `appendSystemPromptFile`，走 `--append-system-prompt`；codex 是 `appendSystemPrompt`，接在整份 prompt 後面，W7） | 這個 agent 每次都要守的事，例如做完 commit 加 push |
 | 行動層 | 規則的 `prompt`（設定頁上改） | 這一階段要做什麼，例如先跑 `/sdd:propose` 再依結果拆 task |
 
@@ -285,7 +285,7 @@ prompt 範本可用的變數：`{{item.ref}}`、`{{task.ref}}`（只有 `dispatc
 
 ## 驗證（`doctor`）
 
-啟動時與 `doctor` 指令都跑同一組檢查，錯誤要指出是哪條規則、哪個欄位。`doctor` 是 CLI 的子指令（`tasuki doctor [--config <路徑>]`，D98），每一項都跑完、全部列出來，有 error 就 exit 1。啟動時檔案這邊的錯（1 到 7、9 到 11、第 12 條）拒絕啟動；第 8 條與 tracker 沒有的 status 只印出來，照樣啟動，因為流程要在設定頁改（D91、D95）。這兩項 Workflow 頁打開時也跑一次，列在頁面最上面，對的是存好的流程；Push 之後再跑一次（D142）。
+啟動時與 `doctor` 指令都跑同一組檢查，錯誤要指出是哪條規則、哪個欄位。`doctor` 是 CLI 的子指令（`souzu doctor [--config <路徑>]`，D98），每一項都跑完、全部列出來，有 error 就 exit 1。啟動時檔案這邊的錯（1 到 7、9 到 11、第 12 條）拒絕啟動；第 8 條與 tracker 沒有的 status 只印出來，照樣啟動，因為流程要在設定頁改（D91、D95）。這兩項 Workflow 頁打開時也跑一次，列在頁面最上面，對的是存好的流程；Push 之後再跑一次（D142）。
 
 1 到 6 檢查的是存在 store 裡的流程，存檔時也跑同一套（D91）。
 
@@ -296,8 +296,8 @@ prompt 範本可用的變數：`{{item.ref}}`、`{{task.ref}}`（只有 `dispatc
 5. 規則引用的 agent 存在。
 6. `${VAR}` 都能展開。`labels.hold` 是一個不含空白的字（Jira 的 label 不能有空白）。
 7. `server.host` 非 loopback 又沒設 `auth` 又沒設 `allowInsecure` 就拒絕啟動；非 loopback 時 `server.publicUrl` 必填且是 `https`。`allowInsecure` 兩條都豁免（D90，見 security-and-auth.md）。
-8. Jira：mapping 的每個 status 都存在於 project 的 workflow，規則用到的每一個轉移（from 到 to）在 workflow 裡目前都允許。逐條列出不合法的轉移。「規則用到的」是 engine 與 agent 會走的：認領進出 claim status、從工作中的 status 到每個結果、從 watch 放棄、`blocked_manual` 自動接回；有 execute 或 custom 規則時再加 agent 能走的 task 轉移（`ruleTransitions`）。人的移動不算，Jira 當下不准就拒絕。共用 key 的同一組裡的移動不算，它不打 Jira（D104）。Jira 看板上沒有任何一欄放 tasuki 用到的 status 時警告，那些卡片在看板上看不到（D95）。第一個看板（tasuki 讀的那個，D140）的欄位順序跟站的順序不同時也警告，只比 Jira 有的站，task status 放哪都可以。tracker 能 push 時（D135），push 修得好的兩種警告，tracker 沒有的 status 與看板順序，在 Workflow 頁上多一顆「Push the statuses to the tracker」，按了直接開預覽；`doctor` 與啟動印的文字也說可以從 Workflow 頁 push（D159）。
+8. Jira：mapping 的每個 status 都存在於 project 的 workflow，規則用到的每一個轉移（from 到 to）在 workflow 裡目前都允許。逐條列出不合法的轉移。「規則用到的」是 engine 與 agent 會走的：認領進出 claim status、從工作中的 status 到每個結果、從 watch 放棄、`blocked_manual` 自動接回；有 execute 或 custom 規則時再加 agent 能走的 task 轉移（`ruleTransitions`）。人的移動不算，Jira 當下不准就拒絕。共用 key 的同一組裡的移動不算，它不打 Jira（D104）。Jira 看板上沒有任何一欄放 souzu 用到的 status 時警告，那些卡片在看板上看不到（D95）。第一個看板（souzu 讀的那個，D140）的欄位順序跟站的順序不同時也警告，只比 Jira 有的站，task status 放哪都可以。tracker 能 push 時（D135），push 修得好的兩種警告，tracker 沒有的 status 與看板順序，在 Workflow 頁上多一顆「Push the statuses to the tracker」，按了直接開預覽；`doctor` 與啟動印的文字也說可以從 Workflow 頁 push（D159）。
 9. agent preflight：CLI 跑得起來（`--version`）。`mcpServers` 給的每個 MCP server 都已連上、`plugins` 給的每個來源都載成 plugin、單個 skill 都在 skill 清單裡（D116、D118）；git 來源抓失敗但有舊版時是警告。claude 照 Run 的載入方式（`plugins`、`mcpServers`、`inheritSettings`）起一次，讀 stream-json 的 `init`，在問模型之前砍掉（D95）；`mcpServers`、`plugins` 都沒給就不起。Codex 目前只檢查 `--version`。Codex App Server 可查 skill 與已載入的 MCP server（D160）。engine 執行中也會再跑（Agents 頁打開、存檔時等它跑完再回應），有 error 的 agent 規則不開工（D119）；`mcpServers` 引用的 `${NAME}` 在 `env` 沒有時存檔就被拒絕。
 10. agent 的 `auth` 不是 `inherit-login` 時，`env` 裡有對應的變數而且不是空字串。Claude 在 `allowlist` 下的 `allowedTools` 若是空的，會警告目前只有 Run 的 MCP 工具預先放行。`doctor` 只查有規則指著的 agent，Agents 頁查全部（W7）。
-11. claude agent 的 `appendSystemPrompt` 與 `appendSystemPromptFile` 不能同時設定，`appendSystemPromptFile` 指到的檔案要存在，`plugins` 的資料夾要存在，`mcpServers` 不能用 `tasuki` 這個名字。
+11. claude agent 的 `appendSystemPrompt` 與 `appendSystemPromptFile` 不能同時設定，`appendSystemPromptFile` 指到的檔案要存在，`plugins` 的資料夾要存在，`mcpServers` 不能用 `souzu` 這個名字。
 12. 另一個 engine：tracker 上的心跳是別的 engine 寫的，比三輪 poll 還新，而且會跟這個搶同一批 item（其中一個沒設 assignee，或兩個設同一個人），拒絕啟動並說出是哪一個（D66、D95、D133）。

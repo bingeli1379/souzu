@@ -5,7 +5,7 @@ import {
   type RunExit,
   type RunnerPort,
   type RunSpec,
-} from '@bingeli1379/core'
+} from '@souzu/core'
 import {
   chmodSync,
   mkdirSync,
@@ -19,7 +19,7 @@ import { execFileSync } from 'node:child_process'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { describeRunnerContract } from '@bingeli1379/testkit'
+import { describeRunnerContract } from '@souzu/testkit'
 import { describe, expect, it } from 'vite-plus/test'
 import plugin from './index'
 
@@ -84,7 +84,7 @@ if (process.env.FAKE === 'init' && !args.includes('--version')) {
 `
 
 function setup(fake = '', extra: Record<string, unknown> = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'tasuki-claude-'))
+  const dir = mkdtempSync(join(tmpdir(), 'souzu-claude-'))
   const command = join(dir, 'claude')
   writeFileSync(command, STAND_IN.replace('/usr/bin/env node', process.execPath))
   chmodSync(command, 0o755)
@@ -165,16 +165,16 @@ describe('claude-cli runner', () => {
     expect(call?.cwd).toBe(realpathSync(t.dir))
     expect(t.arg(args, '-p')).toBe('Split T-1.')
     expect(t.arg(args, '--output-format')).toBe('stream-json')
-    // Whatever allowedTools does not cover is asked of a person through tasuki, who may take a
+    // Whatever allowedTools does not cover is asked of a person through souzu, who may take a
     // while (D107).
     expect(call?.env['MCP_TOOL_TIMEOUT']).toBe('86400000')
     expect(t.arg(args, '--permission-mode')).toBe('default')
-    expect(t.arg(args, '--permission-prompt-tool')).toBe('mcp__tasuki__ask_permission')
-    expect(t.arg(args, '--allowedTools')).toBe('mcp__tasuki,Read,Bash(git:*)')
+    expect(t.arg(args, '--permission-prompt-tool')).toBe('mcp__souzu__ask_permission')
+    expect(t.arg(args, '--allowedTools')).toBe('mcp__souzu,Read,Bash(git:*)')
     expect(t.arg(args, '--model')).toBe('haiku')
     expect(JSON.parse(t.arg(args, '--mcp-config') ?? '')).toEqual({
       mcpServers: {
-        tasuki: {
+        souzu: {
           type: 'http',
           url: 'http://127.0.0.1:8787/agent-mcp',
           headers: { Authorization: 'Bearer secret-token' },
@@ -204,7 +204,7 @@ describe('claude-cli runner', () => {
     expect(t.arg(args, '--append-system-prompt')).toBe('Commit and push when done.')
     expect(Object.keys(JSON.parse(t.arg(args, '--mcp-config') ?? '').mcpServers)).toEqual([
       'docs',
-      'tasuki',
+      'souzu',
     ])
     // Still isolated: only what the config names is loaded.
     expect(args).toContain('--strict-mcp-config')
@@ -219,7 +219,7 @@ describe('claude-cli runner', () => {
     const args = t.calls()[0]?.args ?? []
     const at = args.indexOf('--permission-mode')
     expect(args.slice(at, at + flags.length)).toEqual(flags)
-    expect(t.arg(args, '--allowedTools')).toBe('mcp__tasuki,Read')
+    expect(t.arg(args, '--allowedTools')).toBe('mcp__souzu,Read')
   })
 
   it('ends an agent refused three times with nobody to ask, saying so (D107)', async () => {
@@ -287,7 +287,7 @@ describe('claude-cli runner', () => {
     )
   })
 
-  it("lets the agent write in tasuki's clones and sign in to git with this machine's ssh-agent (D120)", async () => {
+  it("lets the agent write in souzu's clones and sign in to git with this machine's ssh-agent (D120)", async () => {
     process.env['SSH_AUTH_SOCK'] = '/tmp/agent.sock'
     try {
       const t = setup()
@@ -295,7 +295,7 @@ describe('claude-cli runner', () => {
       const [call] = t.calls()
       expect(call?.args.join(' ')).toContain('--add-dir /data/repos')
       expect(call?.env).toMatchObject({
-        TASUKI_REPOS: '/data/repos',
+        SOUZU_REPOS: '/data/repos',
         SSH_AUTH_SOCK: '/tmp/agent.sock',
       })
       await t.runner.start(t.spec()).exit
@@ -312,9 +312,9 @@ describe('claude-cli runner', () => {
       await t.runner.start(t.spec()).exit
       const env = t.calls()[0]?.env ?? {}
       expect(env).toMatchObject({
-        TASUKI_RUN_ID: 'run-1',
-        TASUKI_TARGET: 'T-1',
-        TASUKI_WORKSPACE: t.dir,
+        SOUZU_RUN_ID: 'run-1',
+        SOUZU_TARGET: 'T-1',
+        SOUZU_WORKSPACE: t.dir,
         FAKE_OUT: t.out,
       })
       expect(env['PATH']).toBe(process.env['PATH'])
@@ -368,7 +368,7 @@ describe('claude-cli runner', () => {
   })
 
   it('is not built on a plugin source it cannot fetch and never fetched', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'tasuki-claude-'))
+    const dir = mkdtempSync(join(tmpdir(), 'souzu-claude-'))
     const ctx = {
       clock: { now: () => new Date() },
       configDir: dir,
@@ -381,7 +381,7 @@ describe('claude-cli runner', () => {
   })
 
   it('is built at once on a plugin source fetched before, fetching it again behind', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'tasuki-claude-'))
+    const dir = mkdtempSync(join(tmpdir(), 'souzu-claude-'))
     const remote = join(dir, 'remote')
     mkdirSync(join(remote, 'skills', 'bar'), { recursive: true })
     writeFileSync(join(remote, 'skills', 'bar', 'SKILL.md'), '---\nname: bar\n---\n')
@@ -459,7 +459,7 @@ describe('claude-cli runner', () => {
     expect(make({ env: { 'GH TOKEN': 'x' } })).toThrow('GH TOKEN is not a variable name')
     expect(make({ plugins: ['/nowhere/sdd'] })).toThrow('/nowhere/sdd does not exist')
     expect(make({ plugins: ['~/nowhere-sdd'] })).toThrow(`${homedir()}/nowhere-sdd does not exist`)
-    expect(make({ mcpServers: { tasuki: {} } })).toThrow('the name tasuki is taken')
+    expect(make({ mcpServers: { souzu: {} } })).toThrow('the name souzu is taken')
     const gh = { github: { type: 'http', url: 'u', headers: { A: 'Bearer ${GH}' } } }
     expect(make({ mcpServers: gh })).toThrow('${GH} is not set: add GH under Environment')
     expect(make({ mcpServers: gh, env: { GH: 't' } })).not.toThrow()

@@ -1,11 +1,6 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import {
-  createStatusMap,
-  type StatusMapping,
-  type WorkUnit,
-  type Workflow,
-} from '@bingeli1379/core'
+import { createStatusMap, type StatusMapping, type WorkUnit, type Workflow } from '@souzu/core'
 import {
   createSqliteStore,
   createSqliteTracker,
@@ -13,7 +8,7 @@ import {
   openDatabase,
   STORE_MIGRATIONS,
   TRACKER_MIGRATIONS,
-} from '@bingeli1379/sqlite'
+} from '@souzu/sqlite'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -879,7 +874,7 @@ describe('the flow settings (D91)', () => {
 
 describe('the built board', () => {
   it('serves the page and its assets at / next to the API', async () => {
-    const webDir = mkdtempSync(join(tmpdir(), 'tasuki-web-'))
+    const webDir = mkdtempSync(join(tmpdir(), 'souzu-web-'))
     mkdirSync(join(webDir, 'assets'))
     writeFileSync(join(webDir, 'index.html'), '<div id="app"></div>')
     writeFileSync(join(webDir, 'assets', 'app.js'), 'export {}')

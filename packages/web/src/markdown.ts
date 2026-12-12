@@ -1,4 +1,4 @@
-import { ATTACHMENT_SCHEME, EMBED_PATTERN } from '@bingeli1379/core'
+import { ATTACHMENT_SCHEME, EMBED_PATTERN } from '@souzu/core'
 import MarkdownIt from 'markdown-it'
 import { attachmentUrl } from './api'
 

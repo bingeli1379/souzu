@@ -1,8 +1,8 @@
-import type { SourcePort } from '@bingeli1379/core'
+import type { SourcePort } from '@souzu/core'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 // What a source suite needs besides the source: a way to make issues the way a person would
-// over there, and to close one behind tasuki's back. The source's own options must take every
+// over there, and to close one behind souzu's back. The source's own options must take every
 // open issue (no assignee), and the place may already hold other issues.
 export interface SourceFixture {
   source: SourcePort
@@ -71,10 +71,10 @@ export function describeSourceContract(name: string, setup: () => Promise<Source
 
     it('adds a comment that reads back last', async () => {
       const key = await open('Contract: comment', 'b', ['before'])
-      await f.source.comment(key, 'Done in tasuki.\n\n**execute**: built it.')
+      await f.source.comment(key, 'Done in souzu.\n\n**execute**: built it.')
       expect((await f.source.get(key))?.comments.map((c) => c.body)).toEqual([
         'before',
-        'Done in tasuki.\n\n**execute**: built it.',
+        'Done in souzu.\n\n**execute**: built it.',
       ])
     })
 

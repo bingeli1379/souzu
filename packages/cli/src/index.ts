@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import type { Clock } from '@bingeli1379/core'
+import type { Clock } from '@souzu/core'
 import {
   pauseCommand,
   resumeCommand,
@@ -8,7 +8,7 @@ import {
   startEngine,
   statusCommand,
   stopCommand,
-} from '@bingeli1379/server'
+} from '@souzu/server'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -21,7 +21,7 @@ const COMMANDS = ['init', 'start', 'stop', 'status', 'doctor', 'pause', 'resume'
 try {
   const { values, positionals } = parseArgs({
     options: {
-      // Left out: tasuki.config.jsonc in TASUKI_DATA_DIR or ~/.tasuki when there is one, else
+      // Left out: souzu.config.jsonc in SOUZU_DATA_DIR or ~/.souzu when there is one, else
       // defaults and the environment only (D105, D112).
       config: { type: 'string' },
       kill: { type: 'boolean', default: false },
@@ -38,7 +38,7 @@ try {
   if (command === 'plugin') {
     const [, action, spec] = positionals
     if (action !== 'add' || spec === undefined)
-      throw new Error('usage: tasuki plugin add <package> [--config <file>]')
+      throw new Error('usage: souzu plugin add <package> [--config <file>]')
     console.log(`${spec} installed in ${pluginAdd(spec, values.config)}`)
   }
   if (command === 'doctor') process.exit(await runDoctor(values.config, clock))

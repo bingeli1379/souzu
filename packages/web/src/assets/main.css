@@ -2,7 +2,7 @@
 @import '@nuxt/ui';
 @import '@fontsource-variable/bricolage-grotesque/standard.css';
 
-/* Tasuki is the sash a relay runner hands on. Ochre is kept for the sash in the wordmark;
+/* Souzu is the sash a relay runner hands on. Ochre is kept for the sash in the wordmark;
    everything else is indigo, on cool paper by day and indigo night after dark. */
 @theme {
   --font-sans: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;

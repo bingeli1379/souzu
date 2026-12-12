@@ -1,4 +1,4 @@
-import type { AgentSkill, Clock, FetchedPlugin, PluginContext, RowChoice } from '@bingeli1379/core'
+import type { AgentSkill, Clock, FetchedPlugin, PluginContext, RowChoice } from '@souzu/core'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
@@ -16,7 +16,7 @@ import { homedir } from 'node:os'
 import { basename, join, posix, resolve } from 'node:path'
 
 // Where the agent's plugins come from (D118): a folder on this machine, or a folder of a git
-// repository that tasuki fetches into its data folder. Either may be a plugin, or a single
+// repository that souzu fetches into its data folder. Either may be a plugin, or a single
 // skill (a folder with SKILL.md), which goes into one plugin named skills.
 
 export interface GitSource {
@@ -374,7 +374,7 @@ function listed(market: Marketplace, at: (folder: string) => string): RowChoice[
       {
         ...named,
         value: '',
-        unavailable: `comes from ${typeof s.source === 'string' ? s.source : 'a source'}, which tasuki cannot fetch`,
+        unavailable: `comes from ${typeof s.source === 'string' ? s.source : 'a source'}, which souzu cannot fetch`,
       },
     ]
   })

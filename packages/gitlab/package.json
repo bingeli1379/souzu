@@ -1,5 +1,5 @@
 {
-  "name": "@bingeli1379/gitlab",
+  "name": "@souzu/gitlab",
   "version": "1.0.0-beta.1",
   "license": "AGPL-3.0-only",
   "files": [
@@ -20,10 +20,10 @@
     "build": "vp pack"
   },
   "devDependencies": {
-    "@bingeli1379/core": "workspace:*",
-    "@bingeli1379/testkit": "workspace:*"
+    "@souzu/core": "workspace:*",
+    "@souzu/testkit": "workspace:*"
   },
   "peerDependencies": {
-    "@bingeli1379/core": "workspace:*"
+    "@souzu/core": "workspace:*"
   }
 }

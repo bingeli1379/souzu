@@ -1,5 +1,5 @@
-import { scopedStore } from '@bingeli1379/core'
-import { createSqliteStore, migrate, openDatabase, STORE_MIGRATIONS } from '@bingeli1379/sqlite'
+import { scopedStore } from '@souzu/core'
+import { createSqliteStore, migrate, openDatabase, STORE_MIGRATIONS } from '@souzu/sqlite'
 import { describe, expect, it } from 'vite-plus/test'
 
 // The same store seen from two boards that both have a TSK-1 (D155).

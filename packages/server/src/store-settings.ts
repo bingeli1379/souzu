@@ -8,7 +8,7 @@ import {
   type Clock,
   type OptionField,
   type StorePort,
-} from '@bingeli1379/core'
+} from '@souzu/core'
 import { readBoards } from './boards'
 import type { PluginRef } from './config'
 import { defaultFlow } from './flow'

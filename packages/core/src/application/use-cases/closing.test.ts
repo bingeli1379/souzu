@@ -66,7 +66,7 @@ describe('closingDraft (D158)', () => {
     ])
     expect(await closingDraft(w, 'TSK-1')).toEqual({
       issue: { name: '#12', url: URL },
-      draft: 'Done in tasuki as TSK-1.\n\n**split**: Two tasks.\n\n**execute**: Built it, PR #3.',
+      draft: 'Done in souzu as TSK-1.\n\n**split**: Two tasks.\n\n**execute**: Built it, PR #3.',
     })
   })
 

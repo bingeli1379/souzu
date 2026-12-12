@@ -1,4 +1,4 @@
-import type { Person, SourceComment, SourceIssue, SourcePort } from '@bingeli1379/core'
+import type { Person, SourceComment, SourceIssue, SourcePort } from '@souzu/core'
 import { GitHubHttpError, type GitHubHttp, type GitHubResponse } from './client'
 
 export interface GitHubOptions {

@@ -1,5 +1,5 @@
 {
-  "name": "@bingeli1379/fake-runner",
+  "name": "@souzu/fake-runner",
   "version": "1.0.0-beta.1",
   "license": "AGPL-3.0-only",
   "files": [
@@ -23,9 +23,9 @@
     "@modelcontextprotocol/sdk": "1.32.2"
   },
   "devDependencies": {
-    "@bingeli1379/core": "workspace:*"
+    "@souzu/core": "workspace:*"
   },
   "peerDependencies": {
-    "@bingeli1379/core": "workspace:*"
+    "@souzu/core": "workspace:*"
   }
 }

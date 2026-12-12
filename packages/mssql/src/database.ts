@@ -4,7 +4,7 @@ export type Row = Record<string, unknown>
 export type Runner = sql.ConnectionPool | sql.Transaction
 
 // SQL Server takes the connection string in its own form: Server=host,port;Database=...;
-// The pool lets its last connection go soon after its last query, so `tasuki pause` and the
+// The pool lets its last connection go soon after its last query, so `souzu pause` and the
 // other short commands, which open the store and end, are not kept waiting.
 export async function openPool(url: string): Promise<sql.ConnectionPool> {
   const config = sql.ConnectionPool.parseConnectionString(url)
@@ -13,10 +13,10 @@ export async function openPool(url: string): Promise<sql.ConnectionPool> {
   return pool
 }
 
-// tasuki's tables live in a schema of their own, so a shared database shows one more schema
+// souzu's tables live in a schema of their own, so a shared database shows one more schema
 // rather than a dozen tables among its own, as D141 for postgres. Logins mapped to dbo ignore
 // a default schema, so every statement names it.
-export const DEFAULT_SCHEMA = 'tasuki'
+export const DEFAULT_SCHEMA = 'souzu'
 
 export function checkSchema(schema: string): string {
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(schema))

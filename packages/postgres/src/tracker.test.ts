@@ -3,8 +3,8 @@ import {
   DEFAULT_WORKFLOW,
   TASK_STATUS_DISPLAY,
   type PluginContext,
-} from '@bingeli1379/core'
-import { describeTrackerContract } from '@bingeli1379/testkit'
+} from '@souzu/core'
+import { describeTrackerContract } from '@souzu/testkit'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vite-plus/test'

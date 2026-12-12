@@ -1,5 +1,5 @@
 {
-  "name": "@bingeli1379/mongodb",
+  "name": "@souzu/mongodb",
   "version": "1.0.0-beta.1",
   "license": "AGPL-3.0-only",
   "files": [
@@ -23,10 +23,10 @@
     "mongodb": "7.9.1"
   },
   "devDependencies": {
-    "@bingeli1379/core": "workspace:*",
-    "@bingeli1379/testkit": "workspace:*"
+    "@souzu/core": "workspace:*",
+    "@souzu/testkit": "workspace:*"
   },
   "peerDependencies": {
-    "@bingeli1379/core": "workspace:*"
+    "@souzu/core": "workspace:*"
   }
 }

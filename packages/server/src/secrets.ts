@@ -11,14 +11,14 @@ export interface Secrets {
   open(sealed: string): string
 }
 
-// TASUKI_SECRET_KEY wins; without it, a key made at the first start and kept in dataDir, so a
+// SOUZU_SECRET_KEY wins; without it, a key made at the first start and kept in dataDir, so a
 // leaked store alone gives nothing away, though a copy of the whole dataDir does (D106).
 export function loadSecrets(dataDir: string): Secrets {
   const file = join(dataDir, 'secret.key')
   // Read when first needed, and made only by the first seal, so an instance with no secret,
   // or doctor reading one, writes no key.
   const keyFor = (create: boolean): Buffer => {
-    const fromEnv = process.env['TASUKI_SECRET_KEY']
+    const fromEnv = process.env['SOUZU_SECRET_KEY']
     if (fromEnv !== undefined && fromEnv !== '')
       return createHash('sha256').update(fromEnv).digest()
     if (!existsSync(file)) {
@@ -53,7 +53,7 @@ export function loadSecrets(dataDir: string): Secrets {
         return Buffer.concat([decipher.update(body), decipher.final()]).toString('utf8')
       } catch {
         throw new Error(
-          'a saved secret cannot be opened: the key in secret.key or TASUKI_SECRET_KEY is not the one it was saved with. Put the key back, or enter the secret again',
+          'a saved secret cannot be opened: the key in secret.key or SOUZU_SECRET_KEY is not the one it was saved with. Put the key back, or enter the secret again',
         )
       }
     },

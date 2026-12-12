@@ -12,8 +12,8 @@ import {
 } from './engine-process'
 
 const home = (): string => {
-  const dir = mkdtempSync(join(tmpdir(), 'tasuki-process-'))
-  process.env['TASUKI_DATA_DIR'] = dir
+  const dir = mkdtempSync(join(tmpdir(), 'souzu-process-'))
+  process.env['SOUZU_DATA_DIR'] = dir
   return dir
 }
 // A pid that existed and is gone: a process that already exited.
@@ -21,7 +21,7 @@ const deadPid = (): number => spawnSync(process.execPath, ['-e', '']).pid
 
 describe('the engine pid file', () => {
   afterEach(() => {
-    delete process.env['TASUKI_DATA_DIR']
+    delete process.env['SOUZU_DATA_DIR']
   })
 
   it('finds the engine that wrote it and releases only its own', () => {
@@ -30,14 +30,14 @@ describe('the engine pid file', () => {
     expect(runningPid(dir)).toBe(process.pid)
     expect(statusCommand(undefined)).toBe(0)
 
-    writeFileSync(join(dir, 'tasuki.pid'), `${deadPid()}\n`)
+    writeFileSync(join(dir, 'souzu.pid'), `${deadPid()}\n`)
     releasePidFile(dir)
-    expect(existsSync(join(dir, 'tasuki.pid'))).toBe(true)
+    expect(existsSync(join(dir, 'souzu.pid'))).toBe(true)
   })
 
   it('takes a file left by a crashed engine as not running', () => {
     const dir = home()
-    writeFileSync(join(dir, 'tasuki.pid'), `${deadPid()}\n`)
+    writeFileSync(join(dir, 'souzu.pid'), `${deadPid()}\n`)
     expect(runningPid(dir)).toBeUndefined()
     expect(statusCommand(undefined)).toBe(3)
   })
@@ -52,10 +52,10 @@ describe('the engine pid file', () => {
 
   it('prints what the engine said when it dies while starting', async () => {
     const dir = home()
-    writeFileSync(join(dir, 'tasuki.log'), 'an earlier run\n')
+    writeFileSync(join(dir, 'souzu.log'), 'an earlier run\n')
     await expect(
       startDetached(undefined, ['-e', 'console.error("no tracker"); process.exit(1)']),
-    ).rejects.toThrow(/^tasuki exited \(1\) while starting:\nno tracker$/)
-    expect(readFileSync(join(dir, 'tasuki.log'), 'utf8')).toBe('an earlier run\nno tracker\n')
+    ).rejects.toThrow(/^souzu exited \(1\) while starting:\nno tracker$/)
+    expect(readFileSync(join(dir, 'souzu.log'), 'utf8')).toBe('an earlier run\nno tracker\n')
   })
 })

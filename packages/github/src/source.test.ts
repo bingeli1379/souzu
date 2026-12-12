@@ -1,4 +1,4 @@
-import { describeSourceContract } from '@bingeli1379/testkit'
+import { describeSourceContract } from '@souzu/testkit'
 import { describe, expect, it } from 'vite-plus/test'
 import { createHttp, type GitHubHttp } from './client'
 import { parseOptions } from './index'
@@ -64,7 +64,7 @@ function fakeGitHub(repo = 'o/r') {
     if (m?.[2] !== undefined) {
       if (method === 'POST') {
         issue.comments.push({
-          user: { login: 'tasuki-bot' },
+          user: { login: 'souzu-bot' },
           created_at: new Date(++clock * 1000).toISOString(),
           body: (body as { body: string }).body,
         })
@@ -193,7 +193,7 @@ describe('github source', () => {
 
 // The real thing (D154): GITHUB_TOKEN with write access to issues on GITHUB_TEST_REPO. Each run
 // opens a handful of issues there and closes them at the end.
-const real = process.env['TASUKI_TEST_GITHUB'] === '1'
+const real = process.env['SOUZU_TEST_GITHUB'] === '1'
 if (real) {
   const token = process.env['GITHUB_TOKEN'] ?? ''
   const repo = process.env['GITHUB_TEST_REPO'] ?? ''

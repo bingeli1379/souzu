@@ -5,7 +5,7 @@ import {
   type Plugin,
   type RunExit,
   type RunSpec,
-} from '@bingeli1379/core'
+} from '@souzu/core'
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createWriteStream } from 'node:fs'
 
@@ -47,7 +47,7 @@ const PASSED_ENV = [
 ]
 
 // The run token reaches the facade through this variable, so it is never on the command line.
-const TOKEN_ENV = 'TASUKI_MCP_TOKEN'
+const TOKEN_ENV = 'SOUZU_MCP_TOKEN'
 
 // How the CLI says a resume id is unknown (codex-cli 0.169.0, exit code 1).
 const NO_SESSION = 'no rollout found for thread id'
@@ -110,16 +110,16 @@ function codexArgs(options: CodexOptions, spec: RunSpec, resume: string | undefi
     '--skip-git-repo-check',
     '--cd',
     spec.workspace,
-    // The clones tasuki keeps, where the agent's worktrees write (D120).
+    // The clones souzu keeps, where the agent's worktrees write (D120).
     ...(spec.repos === undefined ? [] : ['--add-dir', spec.repos]),
     ...PERMISSION_ARGS[options.permissions],
     ...(options.model === undefined ? [] : ['--model', options.model]),
     ...(options.inheritSettings ? [] : ['--ignore-user-config', '--ignore-rules']),
     // The runner owns this name so it does not merge with the user's board MCP configuration.
-    ...config('mcp_servers.tasuki_run.url', spec.mcp.url),
-    ...config('mcp_servers.tasuki_run.bearer_token_env_var', TOKEN_ENV),
+    ...config('mcp_servers.souzu_run.url', spec.mcp.url),
+    ...config('mcp_servers.souzu_run.bearer_token_env_var', TOKEN_ENV),
     // The run token already scopes this server; approval_policy=never rejects its tools by default.
-    ...config('mcp_servers.tasuki_run.default_tools_approval_mode', 'approve'),
+    ...config('mcp_servers.souzu_run.default_tools_approval_mode', 'approve'),
     ...(resume === undefined ? [] : ['resume', resume]),
     // The prompt comes on stdin.
     '-',
@@ -133,7 +133,7 @@ const PERMISSION_ARGS: Record<Permissions, string[]> = {
   bypass: ['--dangerously-bypass-approvals-and-sandbox'],
 }
 
-// The official install (github.com/openai/codex), shown when the CLI is missing; tasuki never
+// The official install (github.com/openai/codex), shown when the CLI is missing; souzu never
 // runs it itself (D108).
 const INSTALL = 'npm install -g @openai/codex'
 
@@ -198,7 +198,7 @@ function agentEnv(options: CodexOptions): Record<string, string> {
 }
 
 const plugin: Plugin = definePlugin({
-  name: '@bingeli1379/codex-cli',
+  name: '@souzu/codex-cli',
   apiVersion: API_VERSION,
   forms: { runner: FORM },
   runner: (_ctx, raw) => {
@@ -223,10 +223,10 @@ const plugin: Plugin = definePlugin({
       start(spec) {
         const log = createWriteStream(spec.logPath, { flags: 'a' })
         const env = Object.assign(agentEnv(options), {
-          TASUKI_RUN_ID: spec.runId,
-          TASUKI_TARGET: spec.target,
-          TASUKI_WORKSPACE: spec.workspace,
-          ...(spec.repos === undefined ? {} : { TASUKI_REPOS: spec.repos }),
+          SOUZU_RUN_ID: spec.runId,
+          SOUZU_TARGET: spec.target,
+          SOUZU_WORKSPACE: spec.workspace,
+          ...(spec.repos === undefined ? {} : { SOUZU_REPOS: spec.repos }),
           [TOKEN_ENV]: spec.mcp.token,
         })
         let child: ChildProcess | undefined

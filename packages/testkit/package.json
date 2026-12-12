@@ -1,5 +1,5 @@
 {
-  "name": "@bingeli1379/testkit",
+  "name": "@souzu/testkit",
   "version": "1.0.0-beta.1",
   "license": "Apache-2.0",
   "files": [
@@ -20,7 +20,7 @@
     "build": "vp pack"
   },
   "dependencies": {
-    "@bingeli1379/core": "workspace:*"
+    "@souzu/core": "workspace:*"
   },
   "devDependencies": {
     "vitest": "5.1.1"
