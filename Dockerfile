@@ -13,6 +13,8 @@ RUN pnpm install --frozen-lockfile --ignore-scripts \
   && rm -rf /opt/souzu/tarballs
 
 FROM node:24.22.0-bookworm-slim
+# Links the image to its repository when it is pushed to ghcr.io.
+LABEL org.opencontainers.image.source=https://github.com/bingeli1379/souzu
 # Agents clone, branch and push in their workspaces.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends git ca-certificates openssh-client \

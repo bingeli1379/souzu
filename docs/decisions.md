@@ -1960,7 +1960,7 @@
 - 看板產生的官方 plugin 安裝指令帶確切版本。`souzu plugin add` 收到沒有版本的官方套件名時，也使用本體版本。指定版本、第三方套件或 tarball 時用原本的 spec。
 - image 仍從同一批本機 tarball 裝 CLI，打包先指定檔名，不用猜版本字首。容器的 `node` 使用者可以寫 `/instance`，衍生 image 能把 plugin 裝在 config 旁。
 - 2026-12-11 查到未加 scope 的 `tasuki` 已經被使用，17 個目標 `@tasuki/*` 名稱當時都回 404。404 只能確認查不到公開套件，發佈還要有 scope 權限，後來查到 `@tasuki` org 屬於別人（D162）。
-- 本機預演：從只有 `beta` tag 的 npm registry 裝 CLI，省略 tag 時回 `ETARGET`。瀏覽器建卡後重整仍看得到，Store 頁顯示同版 Postgres 的安裝指令，裝好按 Check again 就會更新。GitHub plugin 也裝到同版。CLI tarball 安裝測試和第三方 plugin 範例都過。本機容器 registry 推拉同一個 beta image，啟動後可開看板，`doctor` 0 錯誤、0 警告。
+- 本機預演：從只有 `beta` tag 的 npm registry 裝 CLI，省略 tag 時回 `ETARGET`。npmjs.com 的行為不同，見 D166。瀏覽器建卡後重整仍看得到，Store 頁顯示同版 Postgres 的安裝指令，裝好按 Check again 就會更新。GitHub plugin 也裝到同版。CLI tarball 安裝測試和第三方 plugin 範例都過。本機容器 registry 推拉同一個 beta image，啟動後可開看板，`doctor` 0 錯誤、0 警告。
 
 ## D162 npm scope 改用 `@bingeli1379`
 
@@ -1991,3 +1991,11 @@
 - 行為變化：以前 `dataDir` 不是字串時默默改用預設、`server`、`auth.session` 不是物件時當成空的，`version` 不檢查。現在這些都照 schema 報錯，`version` 只能是 1。
 - 實測：`config.test.ts` 17 條過，多兩條：產生的 schema 剛好列出六個欄位並拒絕其他欄位、repo 裡兩份範例 config 都讀得進來。`init.test.ts` 多一條斷言：寫出的 `$schema` 帶 CLI 的版本。
 - 重新檢視：要離線也有提示，或 unpkg 不可靠時。
+
+## D166 第一版 beta 發佈到 npm
+
+- 2026-12-12 從 main 的 `v1.0.0-beta.1`（`82a7e8c`）打包，17 個 `@souzu/*` 發到 npmjs.com，都是 public。作者的帳號發佈要在瀏覽器確認，從沒有終端機的 shell 跑會回 `EOTP`，所以由作者在自己的終端機照順序發。發完約 3 分鐘公開 registry 才查得到。
+- 事實：npmjs.com 在套件第一次發佈、還沒有 `latest` 時，會把 `latest` 一起指到那一版，`--tag beta` 也一樣，`latest` 也刪不掉。所以現在 `dist-tags` 是 `latest` 與 `beta` 都指 `1.0.0-beta.1`，不指定 tag 也會裝到 beta。D161 本機預演的 `ETARGET` 是本機 registry 的行為，不代表 npmjs.com。正式版發佈時 `latest` 會被蓋掉，之後的 beta 只動 `beta`。
+- 驗收：乾淨的資料夾 `npm install @souzu/cli@beta` 裝到 `1.0.0-beta.1`，內建 plugin 跟著裝好；`doctor` 0 錯誤 0 警告；`start -d` 後 `/api/health` 回 ok、看板回 200；`souzu plugin add @souzu/postgres` 只給裸名，裝到 `1.0.0-beta.1`（D161）；`stop` 收乾淨。`https://unpkg.com/@souzu/cli@1.0.0-beta.1/souzu.config.schema.json` 回 200（D165）。
+- image：從同一個 tag checkout 出來，`docker buildx build --platform linux/amd64,linux/arm64` 推到 `ghcr.io/bingeli1379/souzu:1.0.0-beta.1` 與 `:beta`，digest `sha256:a034f3b0…`，帶 `org.opencontainers.image.source` label。GHCR 只吃 classic token（`write:packages`），新 package 預設 private，由作者改成 public。在 Mac 上 amd64 用模擬建置，整趟約 7 分鐘。之後 Dockerfile 直接寫上這個 label。
+- image 驗收：不登入 ghcr 也拉得到。amd64 與 arm64 各跑一次 `doctor`，0 錯誤 0 警告。用 `docker/souzu.config.jsonc` 起容器，`/api/health` 回 ok、看板回 200。

@@ -29,11 +29,28 @@ souzu plugin add @souzu/postgres
 
 ## 容器
 
-從這份原始碼建置並啟動。
+image 在 `ghcr.io/bingeli1379/souzu`，amd64 與 arm64 都有。先在一個資料夾放 `souzu.config.jsonc`：
+
+```jsonc
+{
+  "version": 1,
+  "dataDir": "/data",
+  // The engine listens on every address inside the container; the port below is published on
+  // the host loopback only, which is what allowInsecure owns.
+  "server": { "host": "0.0.0.0", "port": 8787, "allowInsecure": true },
+}
+```
+
+在那個資料夾啟動：
 
 ```sh
-docker compose -f docker/compose.yaml up --build
+docker run -d --name souzu -p 127.0.0.1:8787:8787 \
+  -v "$PWD/souzu.config.jsonc:/instance/souzu.config.jsonc:ro" \
+  -v souzu-data:/data \
+  ghcr.io/bingeli1379/souzu:beta
 ```
+
+要從這份原始碼建置，改用 `docker compose -f docker/compose.yaml up --build`。
 
 預設只把看板發佈到主機的 loopback，資料存在 Docker volume。到 Agents 頁填入 API key 後再開工。Beta 的 config 與資料格式可能變動，升版前請保留你要的資料，並用新的 instance 重新開始。
 
