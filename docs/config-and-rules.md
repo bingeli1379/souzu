@@ -7,13 +7,15 @@
 `${VAR}` 會展開成環境變數，找不到就報錯。config 裡不放明文 token，所以 config 可以進 git。
 config 檔旁邊有 `.env` 的話，啟動時先讀進環境變數（Node 內建的 `process.loadEnvFile`），已經存在的環境變數不被覆蓋。`.env` 不進 git（D49）。
 
+`$schema` 讓編輯器提示欄位與標出寫錯的地方。`souzu init` 寫進去的是同版 CLI 發佈的那份 schema 網址；schema 由 engine 驗證設定檔用的同一份定義產生，欄位改了它就跟著變（D165）。
+
 ## 形狀
 
 `tracker` 用 `plugin` 加 `options` 指定（D48，見 plugins.md），存在 store、在 Tracker 頁改，表單是 plugin 自己描述的（D111）；沒存過時是 store 的那個 plugin（它也提供 tracker 的話），不然是 `@souzu/sqlite`（D1、D131）。`store` 也是 `plugin` 加 `options`，省略時是 `@souzu/sqlite`（D88）；`@souzu/postgres` 讀 `url`（連線字串，D130）與 `schema`（表放在哪個 schema，省略是 `souzu`，沒有就建，D141）。`init` 不問 store，在 Store 頁換，表單是 plugin 的 `forms.store`，選的存在 `<dataDir>/store.json`，比 config 的 `store` 優先（D131、D132）。不跑 `init` 的部署（例如 container）照樣在 config 寫 `store`，secret 用 `${VAR}` 從環境或 `.env` 讀。`agents` 的每一個 agent 也是 `plugin` 加 `options`，指定一個 runner plugin（D63），存在 store、在 Agents 頁改，表單也是 plugin 自己描述的（D107、D111）；沒存過時是 `claude` 與 `codex` 兩個（D110）。
 
 ```jsonc
 {
-  "$schema": "./souzu.config.schema.json",
+  "$schema": "https://unpkg.com/@souzu/cli@<CLI 的版本>/souzu.config.schema.json",
   "version": 1,
   "dataDir": "./data",                         // relative to the folder this file lives in; default ~/.souzu
 
@@ -161,7 +163,7 @@ config 檔旁邊有 `.env` 的話，啟動時先讀進環境變數（Node 內建
 
 範例見根目錄的 `souzu.config.example.jsonc`，範例寫了登入的寫法。
 
-目前 server 從檔案讀的欄位（W7）：`dataDir`、`server.port`、`store`、`auth`。檔案裡出現這些與 `$schema`、`version` 以外的欄位就拒絕啟動，store 裡的 `tracker`、`agents`、`poll`、`limits`、`workflow`、`rules`、`labels` 也一樣（D91、D105）。
+目前 server 從檔案讀的欄位（W7）：`dataDir`、`server`（`host`、`port`、`publicUrl`、`allowInsecure`）、`store`、`auth`。檔案裡出現這些與 `$schema`、`version` 以外的欄位就拒絕啟動，store 裡的 `tracker`、`agents`、`poll`、`limits`、`workflow`、`rules`、`labels` 也一樣（D91、D105）。
 
 agent 從 store 讀（W7，D107、D110）：名字對到 `plugin` 與 `options`。名字是小寫英數字與 `-`，規則用名字指 agent，所以建了就不能改；還有規則指著的 agent 不能拿掉。存檔時照 plugin 的表單檢查必填、每個 agent 用新的 options 載一次 plugin，失敗就拒絕存檔，成功就換掉，下一個 Run 開始用新的，跑著的照舊。secret 跟 tracker 一樣加密、不回傳、留空沿用；換了 plugin 就不沿用。store 裡的值不展開 `${VAR}`，`env` 只有表單上的兩格 secret 填得到，其他給 agent 的環境變數還沒有地方放。CLI 沒裝或跑不起來不擋啟動，啟動時印出來，Agents 頁也標出來並給官方的安裝指令（D108）。
 

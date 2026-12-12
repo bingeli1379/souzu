@@ -23,7 +23,7 @@ pnpm verify:plugin-example
 )
 ```
 
-查每份 tarball 的 `package/package.json`、`package/LICENSE` 與 `package/dist/`。CLI 另有 `package/web/`。所有同工作區的 runtime dependencies 與 peer dependencies 應指向這次的確切版本。
+查每份 tarball 的 `package/package.json`、`package/LICENSE` 與 `package/dist/`。CLI 另有 `package/web/` 與 `package/souzu.config.schema.json`。所有同工作區的 runtime dependencies 與 peer dependencies 應指向這次的確切版本。
 
 ## 發佈 beta
 

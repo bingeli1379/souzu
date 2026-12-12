@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { z } from 'zod'
 import { parseJsonc } from './jsonc'
 import { loadSecrets } from './secrets'
 import { readStorePointer } from './store-pointer'
@@ -36,9 +37,88 @@ export interface Config {
 
 type Raw = Record<string, unknown>
 
+const pluginRefShape = (path: string) => {
+  const error = `config ${path}.plugin must be a package name or a folder`
+  return {
+    plugin: z
+      .string({ error })
+      .describe('An npm package name, or the folder of a built plugin, relative to this file'),
+    options: z.unknown().optional().describe("The plugin's own options"),
+  }
+}
+
+const pluginRef = (path: string) =>
+  z.object(pluginRefShape(path), {
+    error: `config ${path}.plugin must be a package name or a folder`,
+  })
+
+const TTL = /^([1-9]\d*)([mhd])$/
+const ttlError = 'config auth.session.ttl must be a length such as 30m, 24h, 7d, or "never"'
+
 // The file holds what has to be known before the store opens or anyone signs in; the rest is
-// in the store (D91, D105).
-const FIELDS = ['$schema', 'version', 'dataDir', 'server', 'auth', 'store']
+// in the store (D91, D105). Startup validates against it and the CLI ships it as the JSON Schema
+// editors read (D165), so a field is added here and nowhere else.
+const fileShape = {
+  $schema: z.string().optional(),
+  version: z.literal(1).optional().describe('The format of this file'),
+  dataDir: z
+    .string()
+    .optional()
+    .describe('Where this instance keeps its state; left out, SOUZU_DATA_DIR or ~/.souzu'),
+  server: z
+    .object({
+      host: z
+        .string({ error: 'config server.host must be a string' })
+        .min(1, 'config server.host must be a string')
+        .optional()
+        .describe('The address to listen on; anything but loopback needs auth and publicUrl'),
+      port: z
+        .int({ error: 'config server.port must be a port number' })
+        .min(1, 'config server.port must be a port number')
+        .max(65535, 'config server.port must be a port number')
+        .optional(),
+      publicUrl: z
+        .url({ error: 'config server.publicUrl must be a URL' })
+        .optional()
+        .describe('The https address people open, behind the proxy that does TLS'),
+      allowInsecure: z
+        .boolean()
+        .optional()
+        .describe('Listen beyond loopback without sign-in or https, e.g. in a container'),
+    })
+    .optional(),
+  auth: z
+    .object(
+      {
+        ...pluginRefShape('auth'),
+        session: z
+          .object({
+            ttl: z
+              .union([z.literal('never'), z.string().regex(TTL)], { error: ttlError })
+              .optional()
+              .describe('How long a sign-in lasts, e.g. 30m, 24h, 7d, or "never"'),
+          })
+          .optional(),
+      },
+      { error: 'config auth.plugin must be a package name or a folder' },
+    )
+    .optional()
+    .describe('Left out, nobody signs in'),
+  store: pluginRef('store')
+    .optional()
+    .describe('Where the engine keeps its Runs and settings; left out, @souzu/sqlite'),
+}
+
+const configFile = z.strictObject(fileShape, {
+  error: (issue) =>
+    issue.code === 'unrecognized_keys'
+      ? `config ${issue.keys[0]}: not a field of the config file (${Object.keys(fileShape).join(', ')})`
+      : undefined,
+})
+
+export function configJsonSchema(): z.core.JSONSchema.JSONSchema {
+  return z.toJSONSchema(configFile, { io: 'input' })
+}
 
 // Each wins over the file, so a deployment needs no file at all (D105).
 const ENV = {
@@ -49,15 +129,6 @@ const ENV = {
 } as const
 
 const FILE = 'souzu.config.jsonc'
-
-const isObject = (value: unknown): value is Raw =>
-  value !== null && typeof value === 'object' && !Array.isArray(value)
-
-function pluginRef(value: unknown, path: string): PluginRef {
-  if (!isObject(value) || typeof value['plugin'] !== 'string')
-    throw new Error(`config ${path}.plugin must be a package name or a folder`)
-  return { plugin: value['plugin'], options: value['options'] ?? {} }
-}
 
 export const isLoopback = (host: string): boolean =>
   host === 'localhost' || host === '::1' || /^127\.\d+\.\d+\.\d+$/.test(host)
@@ -92,15 +163,14 @@ function checkBinding(server: Raw, hasAuth: boolean): { host: string; publicUrl?
 
 const UNIT_SECONDS = { m: 60, h: 3600, d: 86400 } as const
 
-function parseAuth(value: unknown): AuthConfig | undefined {
-  if (value === undefined) return undefined
-  const ref = pluginRef(value, 'auth')
-  const session = isObject(value) && isObject(value['session']) ? value['session'] : {}
-  const ttl = session['ttl'] ?? '7d'
+type FileFields = z.infer<typeof configFile>
+
+function parseAuth(auth: NonNullable<FileFields['auth']>): AuthConfig {
+  const ref = { plugin: auth.plugin, options: auth.options ?? {} }
+  const ttl = auth.session?.ttl ?? '7d'
   if (ttl === 'never') return { ...ref, ttl }
-  const match = typeof ttl === 'string' ? /^([1-9]\d*)([mhd])$/.exec(ttl) : null
-  if (typeof ttl !== 'string' || match === null)
-    throw new Error('config auth.session.ttl must be a length such as 30m, 24h, 7d, or "never"')
+  const match = TTL.exec(ttl)
+  if (match === null) throw new Error(ttlError)
   const unit = match[2] as keyof typeof UNIT_SECONDS
   return { ...ref, ttl, ttlSeconds: Number(match[1]) * UNIT_SECONDS[unit] }
 }
@@ -156,15 +226,19 @@ export function loadConfig(
   const envFile = join(configDir, '.env')
   if (existsSync(envFile)) process.loadEnvFile(envFile)
 
-  const raw = (hasFile ? expandEnv(parseJsonc(readFileSync(file, 'utf8')), '') : {}) as Raw
-  for (const key of Object.keys(raw))
-    if (!FIELDS.includes(key))
-      throw new Error(`config ${key}: not a field of the config file (${FIELDS.join(', ')})`)
+  const parsed = configFile.safeParse(
+    hasFile ? expandEnv(parseJsonc(readFileSync(file, 'utf8')), '') : {},
+  )
+  if (!parsed.success) {
+    const { message, path: at } = parsed.error.issues[0]!
+    throw new Error(message.startsWith('config ') ? message : `config ${at.join('.')}: ${message}`)
+  }
+  const fields = parsed.data
   const fromEnv = (name: string): string | undefined => {
     const v = process.env[name]
     return v === undefined || v === '' ? undefined : v
   }
-  const server: Raw = { ...(isObject(raw['server']) ? raw['server'] : {}) }
+  const server: Raw = { ...fields.server }
   const host = fromEnv(ENV.host)
   if (host !== undefined) server['host'] = host
   const publicUrl = fromEnv(ENV.publicUrl)
@@ -181,10 +255,13 @@ export function loadConfig(
     throw new Error(
       `${envPort === undefined ? 'config server.port' : ENV.port} must be a port number`,
     )
-  const store = pluginRef(raw['store'] ?? { plugin: '@souzu/sqlite' }, 'store')
+  const store: PluginRef = {
+    plugin: fields.store?.plugin ?? '@souzu/sqlite',
+    options: fields.store?.options ?? {},
+  }
   const dataDir =
-    fromEnv(ENV.dataDir) === undefined && typeof raw['dataDir'] === 'string'
-      ? resolve(configDir, raw['dataDir'])
+    fromEnv(ENV.dataDir) === undefined && fields.dataDir !== undefined
+      ? resolve(configDir, fields.dataDir)
       : souzuHome()
 
   const picked = readStorePointer(dataDir, loadSecrets(dataDir))
@@ -192,10 +269,10 @@ export function loadConfig(
   return {
     configDir,
     dataDir,
-    ...checkBinding(server, raw['auth'] !== undefined),
+    ...checkBinding(server, fields.auth !== undefined),
     port,
     store: picked ?? store,
-    storeSource: picked !== undefined ? 'board' : raw['store'] !== undefined ? 'config' : 'default',
-    ...(raw['auth'] === undefined ? {} : { auth: parseAuth(raw['auth']) as AuthConfig }),
+    storeSource: picked !== undefined ? 'board' : fields.store !== undefined ? 'config' : 'default',
+    ...(fields.auth === undefined ? {} : { auth: parseAuth(fields.auth) }),
   }
 }

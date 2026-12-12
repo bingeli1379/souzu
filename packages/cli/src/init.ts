@@ -2,6 +2,7 @@ import * as p from '@clack/prompts'
 import { configFileIn, expandHome, seedFlow, souzuHome } from '@souzu/server'
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import manifest from '../package.json' with { type: 'json' }
 
 class Cancelled extends Error {}
 
@@ -98,6 +99,7 @@ export async function init(): Promise<void> {
         '  // Written by souzu init. The data lives in this folder too. ${VAR} expands from the',
         '  // environment and the .env next to this file. The store, the tracker, the agents,',
         '  // the poll interval and the limits are picked on the board, under the gear.',
+        `  "$schema": "https://unpkg.com/@souzu/cli@${manifest.version}/souzu.config.schema.json",`,
         '  "version": 1,',
         `  "server": { "host": "127.0.0.1", "port": ${port} },`,
         ...(auth

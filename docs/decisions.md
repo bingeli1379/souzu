@@ -112,6 +112,7 @@
 - 理由：D23 改名之前用的是 `SDD_` 與 `sdd.config.*`。這些會變成 agent prompt 與使用者 config 的一部分，發佈之後再改就是 breaking change。
 - 注意：文件裡「SDD 流程」指的是 spec-driven development 這個方法，不是識別字，不用改。
 - 重新檢視：D23 的名字因撞名而換掉時，這一條跟著換。
+- 後續：schema 檔從 engine 的驗證定義產生，`$schema` 指向網址，不放在 config 旁邊（D165）。
 
 ## D25 TypeScript 釘在 6.0.x（已被 D27 取代）
 - 狀態：D27 換掉 typescript-eslint 之後，這個限制消失，TypeScript 改用 7.0.x。以下保留當時的理由。
@@ -1588,6 +1589,7 @@
   - config 的 JSON Schema 不做：config 檔只剩開機要的幾個欄位，其他都在 store，表單由 plugin 描述（D111）。待釐清 13 關掉。
   - 待釐清 14 的 `doctor` 提示補上：tracker 能推 status 時（D135），「不是 tracker 的 status」的警告多一句可以到 Workflow 頁推。`init` 已經不碰 tracker（D105），沒有東西要提示。
 - 重新檢視：真的 Run 出現 lease 在 agent 活著時過期；config 檔又長出要手寫的欄位。
+- 後續：config 的 JSON Schema 改成要做，從 engine 的驗證定義產生（D165）。
 
 ## D137 Run 記 agent 的 process group，下一個 engine 啟動時收掉上一個留下的
 
@@ -1979,3 +1981,13 @@
 
 - 更正：CLAUDE.md 開頭與 architecture.md 的目標寫「tracker 是 sqlite 或 Jira Cloud」「規則、status 對照、agent 都在一份 config 裡」「前端在 sqlite 模式下用來看進度」。現行是 8 個官方 tracker plugin（sqlite、postgres、mysql、mssql、mongodb、jira-cloud、github、gitlab），config 只放啟動設定，tracker、流程規則、status 對照與 agent 存在 store（D91、D105），看板在 Jira 模式也照樣用（`pnpm e2e:jira` 跑 board.spec）。
 - 理由：文件跟著 W4a、PL1–PL6 的改動走，這兩處漏改。2026-12-12 審 CLAUDE.md 時發現。
+
+## D165 config 的 JSON Schema 從 engine 的驗證產生
+
+- 推翻：D136 的「config 的 JSON Schema 不做」。D136 認為欄位少、寫 schema 換不到什麼；作者 2026-12-12 決定要做，因為反正要維護，而範例 config 已經指向一個不存在的 schema 檔。從驗證定義產生，維護成本只剩那一份定義。
+- 決定：設定檔的欄位只定義一次，是 server 的 `config.ts` 裡的 zod schema。啟動時拿它驗證，CLI build 時用 `z.toJSONSchema` 產生 `souzu.config.schema.json` 放進 `@souzu/cli` 的 tarball。`souzu init` 寫的 `$schema` 是 `https://unpkg.com/@souzu/cli@<CLI 的版本>/souzu.config.schema.json`，跟官方 plugin 一樣鎖同版（D161）。
+- 理由：D24 定了 schema 檔名，但一直沒有產生它，範例 config 指向一個不存在的檔。手寫一份 schema 會跟驗證程式分岔，從同一份定義產生就沒有第二份要同步。網址跟著版本走，CLI 升版後重新 `init` 或改版號即可；放一份在 config 旁邊會在升版後過期。
+- 取捨：離線時編輯器拿不到 schema，只是少了提示，engine 照常驗證。跨欄位的檢查（不是 loopback 時要 auth 與 https）與環境變數覆寫，JSON Schema 表達不了，仍在程式裡。plugin 的 `options` 由各 plugin 定，schema 只標它存在。
+- 行為變化：以前 `dataDir` 不是字串時默默改用預設、`server`、`auth.session` 不是物件時當成空的，`version` 不檢查。現在這些都照 schema 報錯，`version` 只能是 1。
+- 實測：`config.test.ts` 17 條過，多兩條：產生的 schema 剛好列出六個欄位並拒絕其他欄位、repo 裡兩份範例 config 都讀得進來。`init.test.ts` 多一條斷言：寫出的 `$schema` 帶 CLI 的版本。
+- 重新檢視：要離線也有提示，或 unpkg 不可靠時。

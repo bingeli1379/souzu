@@ -136,7 +136,7 @@ S14 的 `1.0.0-beta.1` 已完成本機發版預演（D161）。對外發佈與�
 10. webhook 驅動端。webhook 只是外部系統打 souzu 的一支 API，測試時自己送請求就能模擬，跟測假 Jira 一樣；限制在真的 Jira Cloud 打不到本機，要公開網址或 tunnel 才收得到。換到的是比 poll 快、對 Jira 的請求少，poll 照樣要留著補漏掉的事件（作者 2026-12-04）。
 11. （已定，D69）不變量 3：Run 結束（`cancelled` 除外）或被 `abandoned` 時，engine 把殘留的 `in-progress` task 送回 `to-do`，每張留一則原因。
 12. （已定，D70，D74 改）engine 與 agent 不重開 `done` 的 task。人可以改回 `to-do` 或 `manual`，但只在 item 沒有存活的 Run 時。
-13. （不做，D136）config 的 JSON Schema：config 檔只剩 `server`、`store`、`auth`、`dataDir`、`version`，其他設定都在 store、由各頁的表單描述，寫 schema 換不到什麼。
+13. （已做，D165，推翻 D136）config 的 JSON Schema：從 engine 驗證設定檔的同一份定義產生，跟 CLI 一起發，`souzu init` 寫的 `$schema` 指向同版的那份。
 14. （已定，D135、D136、D159）config 與 Jira 的 workflow 不同步。補 status、加轉移、排看板從 Workflow 頁 push（D135）；刪 status 公開 API 做不到，請人在 Jira 刪。`doctor` 與啟動列出 tracker 沒有的 status、workflow 不允許的轉移、看板沒有欄位放的 status（D95），以及第一個看板的欄位順序跟站不同（D159）；push 修得好的那幾條在 Workflow 頁上帶 Push 按鈕。`init` 不碰 tracker（D105），沒有東西要提示。看板順序靠 Jira 的內部 API `PUT /rest/greenhopper/1.0/rapidviewconfig/columns`，沒有文件、隨時會變，排完重讀，排不好就列出順序請人自己拖。
 
 15. （已定，D150）看板大量 item 的效能：Done 欄有一顆清空，清掉的卡記在 store 的 `board` 文件，看板不列，按 Show 全部回來。不限張數，也不做虛擬滾動：慢的是每次重讀把 Done 的卡從 tracker 撈回來，不是畫卡片；一欄真的有幾百張、拖拉跟著卡時再看。Jira 看板有 sprint 時，sprint 結束的卡本來就不會出現（D140）。

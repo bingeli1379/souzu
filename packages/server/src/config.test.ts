@@ -1,8 +1,8 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
-import { loadConfig } from './config'
+import { configJsonSchema, loadConfig } from './config'
 
 const write = (config: string, env?: string): string => {
   const dir = mkdtempSync(join(tmpdir(), 'souzu-config-'))
@@ -175,5 +175,29 @@ describe('loadConfig', () => {
       expect(() => loadConfig(write(JSON.stringify({ [field]: {} })))).toThrow(
         `config ${field}: not a field of the config file`,
       )
+  })
+})
+
+describe('the schema editors read the config file with (D165)', () => {
+  const root = resolve(import.meta.dirname, '../../..')
+
+  it('names exactly the fields the file holds and refuses any other', () => {
+    const schema = configJsonSchema()
+    expect(Object.keys(schema.properties ?? {}).sort()).toEqual([
+      '$schema',
+      'auth',
+      'dataDir',
+      'server',
+      'store',
+      'version',
+    ])
+    expect(schema.additionalProperties).toBe(false)
+  })
+
+  it('takes the example configs in the repo', () => {
+    process.env['SOUZU_DATA_DIR'] = mkdtempSync(join(tmpdir(), 'souzu-data-'))
+    for (const file of ['souzu.config.example.jsonc', 'docker/souzu.config.jsonc'])
+      expect(() => loadConfig(write(readFileSync(join(root, file), 'utf8')))).not.toThrow()
+    delete process.env['SOUZU_DATA_DIR']
   })
 })

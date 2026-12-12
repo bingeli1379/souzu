@@ -1,4 +1,4 @@
-export { configFileIn, expandHome, souzuHome } from './config'
+export { configFileIn, configJsonSchema, expandHome, souzuHome } from './config'
 export { loadStore, loadStoreForm } from './plugin-loader'
 export { officialPluginSpec } from './plugin-catalog'
 export { runDoctor } from './doctor'

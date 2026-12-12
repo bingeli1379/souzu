@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import manifest from '../package.json' with { type: 'json' }
 import { init } from './init'
 
 // Each question takes the next answer, in the order init asks them. A select answer is the
@@ -65,6 +66,10 @@ describe('souzu init', () => {
     expect(text).not.toContain('"tracker"')
     expect(text).not.toContain('"agents"')
     expect(text).not.toContain('"dataDir"')
+    // Editors read the schema shipped with this very CLI (D165).
+    expect(text).toContain(
+      `"$schema": "https://unpkg.com/@souzu/cli@${manifest.version}/souzu.config.schema.json"`,
+    )
     // The agent picked is the claude CLI, which doctor runs: CI has none installed.
     const bin = folder()
     writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho 2.1.0\n')
