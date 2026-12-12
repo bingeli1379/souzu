@@ -9,7 +9,7 @@ git 策略算實作，會因人而異，所以 engine 不管 git 策略：branch
 | | engine | agent / skill |
 |---|---|---|
 | 建立 `<workspace.root>/<ITEM-KEY>/` | ✓ | |
-| 當成 Run 的 cwd，並用 `TASUKI_WORKSPACE` 傳給 agent | ✓ | |
+| 當成 Run 的 cwd，並用 `SOUZU_WORKSPACE` 傳給 agent | ✓ | |
 | 記錄在 `Run.workspace` | ✓ | |
 | item 到了 `done` 角色那站或已經不在 tracker，刪掉工作目錄與它的 worktree、本地 branch | ✓ | |
 | Repositories 頁上的 repo：留一份 clone、Run 前 fetch、在 prompt 列出來 | ✓ | |
@@ -21,7 +21,7 @@ git 策略算實作，會因人而異，所以 engine 不管 git 策略：branch
 ## Repositories（D120）
 
 - 每個 repo 一份 bare clone：`<dataDir>/repos/<名字>.git`，遠端的 branch 抓成 `origin/*`。存檔時與 engine 啟動時 fetch，每個 Run 開始前，超過一分鐘沒 fetch 的再 fetch 一次。同一個 repo 一次只有一個 fetch，平行的 Run 不會搶 git 的 lock。
-- Run 的 prompt 在 engine 契約後面列出每個 repo 的名字、網址、clone 的路徑與預設 branch，叫 agent 在工作目錄裡開 worktree，例如 `git -C <clone> worktree add <工作目錄>/web -b feature/PROJ-123 origin/main`。worktree 共用 clone 的 objects，第二張 item 起不用再下載整個 repo。worktree 的紀錄寫在 clone 裡，所以 runner 用 `--add-dir` 讓 agent 能寫 `<dataDir>/repos`，env 是 `TASUKI_REPOS`。
+- Run 的 prompt 在 engine 契約後面列出每個 repo 的名字、網址、clone 的路徑與預設 branch，叫 agent 在工作目錄裡開 worktree，例如 `git -C <clone> worktree add <工作目錄>/web -b feature/PROJ-123 origin/main`。worktree 共用 clone 的 objects，第二張 item 起不用再下載整個 repo。worktree 的紀錄寫在 clone 裡，所以 runner 用 `--add-dir` 讓 agent 能寫 `<dataDir>/repos`，env 是 `SOUZU_REPOS`。實測 Codex 在預設沙盒設定下能在 Run 工作目錄建 worktree，並推到本機 `file://` remote。走 TCP 的 Git push 被沙盒擋下（D160）。
 - agent 的 cwd 一律是工作目錄，不進 worktree，單一 repo 跟跨 repo 一樣。repo 給 agent 的 CLAUDE.md、AGENTS.md、`.claude/skills` 因此不會自動載入，engine 契約叫 agent 動 repo 前自己讀，skill 先看描述、用到才讀全文（D121）。sdd 這類 plugin 也就一律走多 repo 模式，它的文件放在工作目錄、不進 repo。
 - 不用使用者自己的 clone（例如 `~/Project/web`）：從那裡開 worktree，`feature/*` 會長在他的 repo 裡，被 worktree 佔住的 branch 他自己也 checkout 不了。
 - 登入兩種，每個 repo 各選：這台機器的，或一把 SSH key。

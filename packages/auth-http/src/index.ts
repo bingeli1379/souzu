@@ -1,4 +1,4 @@
-import { API_VERSION, definePlugin, type AuthPort, type Plugin } from '@tasuki/core'
+import { API_VERSION, definePlugin, type AuthPort, type Plugin } from '@souzu/core'
 
 export interface HttpAuthOptions {
   url: string
@@ -27,7 +27,7 @@ export function parseOptions(raw: unknown): HttpAuthOptions {
 }
 
 // The login page's username and password go to the outside system, which answers who that is
-// (security-and-auth.md). The password passes through tasuki, so nothing here logs a request.
+// (security-and-auth.md). The password passes through souzu, so nothing here logs a request.
 export function createHttpAuth(options: HttpAuthOptions): AuthPort {
   return {
     async login(credentials) {
@@ -67,7 +67,7 @@ export function createHttpAuth(options: HttpAuthOptions): AuthPort {
 }
 
 const plugin: Plugin = definePlugin({
-  name: '@tasuki/auth-http',
+  name: '@souzu/auth-http',
   apiVersion: API_VERSION,
   auth: (_ctx, options) => createHttpAuth(parseOptions(options)),
 })

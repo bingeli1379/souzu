@@ -1,4 +1,4 @@
-import { Forbidden, type Account, type StorePort } from '@tasuki/core'
+import { Forbidden, type Account, type StorePort } from '@souzu/core'
 import { describe, expect, it } from 'vite-plus/test'
 import { createLiveInstance, parseInstance } from './instance'
 

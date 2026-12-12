@@ -1,4 +1,4 @@
-import type { OptionChoice, OptionsForm } from '@tasuki/core'
+import type { OptionChoice, OptionsForm } from '@souzu/core'
 import { createFetch } from './client'
 
 interface JiraType {

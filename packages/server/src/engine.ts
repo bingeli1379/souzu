@@ -18,7 +18,7 @@ import {
   type RunnerPort,
   type StorePort,
   type TrackerPort,
-} from '@tasuki/core'
+} from '@souzu/core'
 import { mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
@@ -47,7 +47,7 @@ export interface EngineDeps {
   // Read again at each use: an admin's save on the General page applies at once (D105).
   limits: () => Limits
   workspaceRoot: string
-  // The repositories tasuki keeps a clone of (D120): fetched before a Run, listed in its prompt.
+  // The repositories souzu keeps a clone of (D120): fetched before a Run, listed in its prompt.
   repos?: {
     dir: string
     list(): RepoEntry[]

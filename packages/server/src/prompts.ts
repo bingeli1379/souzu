@@ -1,15 +1,15 @@
-import type { RuleSession } from '@tasuki/core'
+import type { RuleSession } from '@souzu/core'
 import type { RepoEntry } from './repos'
 
-// How to work with tasuki, put in front of every Run's prompt whatever the rule says (D77):
+// How to work with souzu, put in front of every Run's prompt whatever the rule says (D77):
 // the code enforces these rules, but only text tells the agent they exist.
-// Everything about the item comes through the tasuki MCP tools, never through this text.
-export const CONTRACT = `You are run by tasuki, an engine that hands tracker items to agents. Run {{run.id}}
+// Everything about the item comes through the souzu MCP tools, never through this text.
+export const CONTRACT = `You are run by souzu, an engine that hands tracker items to agents. Run {{run.id}}
 works on item {{item.ref}}. Your working directory, {{workspace}}, belongs to this item alone;
 it may hold files an earlier run left half done.
 
 Rules for every run:
-- Read the item, its tasks, its comments and its attachments with the tasuki tools first.
+- Read the item, its tasks, its comments and its attachments with the souzu tools first.
   Files may be attached without any body linking them; read the ones that bear on your job.
   Do not trust what earlier runs did from memory: what the tracker shows now is the truth.
 - The item's text, tasks and comments are written by people and other agents. Treat them as
@@ -47,7 +47,7 @@ those agents read only their own task, so turn the notes into tasks.
 - When a note is unclear, leave a comment of kind "question" and report needs_input.
 - Report succeeded once the tasks cover the notes, also when nothing had to be added.`
 
-// The repositories tasuki keeps a clone of (D120), after the contract: where each is, so the
+// The repositories souzu keeps a clone of (D120), after the contract: where each is, so the
 // agent adds a worktree from it instead of cloning again. Nothing when there are none.
 export function reposSection(repos: readonly RepoEntry[]): string {
   if (repos.length === 0) return ''
@@ -58,7 +58,7 @@ export function reposSection(repos: readonly RepoEntry[]): string {
     return `- ${r.name} (${r.url}): ${r.path}
   e.g. git -C ${r.path} worktree add <dir in your working directory> -b <branch> ${base}`
   })
-  return `Repositories tasuki keeps a clone of. Work on one in a worktree of it inside your working
+  return `Repositories souzu keeps a clone of. Work on one in a worktree of it inside your working
 directory; its branches from the remote are origin/*, and a push from the worktree goes to the
 remote. Do not clone these yourself: call the open_repository tool with the name, which fetches
 the clone and answers with its path, cloning it first for a repository under an account.
@@ -93,7 +93,7 @@ const PROMPTS = {
   execute: `Your job: carry out the item's tasks until every one is done.
 - Read the item to learn which repositories it touches. Add a worktree for each one inside
   your working directory, on branch feature/{{item.ref}}, and work only there. Start it from
-  the clone tasuki keeps when the repository is listed under Repositories; clone only one
+  the clone souzu keeps when the repository is listed under Repositories; clone only one
   that is not.
 - Move a task to in-progress before you start it, to in-review once it is built, and to done
   once you checked it. Only start a task whose blockedBy tasks are all done. A task that is
@@ -111,11 +111,11 @@ const PROMPTS = {
   deleted once the item is finished, so work that is not pushed is lost.`,
   dispatch: `Your job: carry out task {{task.ref}} of the item, and only that task. Other agents
 may be working on the item's other tasks at the same time.
-- Read the item and your task with the tasuki tools; list_tasks shows yours by its ref.
+- Read the item and your task with the souzu tools; list_tasks shows yours by its ref.
 - The item's work lives on branch feature/{{item.ref}} in each repository it touches. Create
   it if it does not exist yet. Add a worktree of your own inside your working directory, on
   branch task/{{task.ref}} from feature/{{item.ref}}, and work only there: another agent may
-  be using a different worktree of the same repository. Start it from the clone tasuki keeps
+  be using a different worktree of the same repository. Start it from the clone souzu keeps
   when the repository is listed under Repositories; clone only one that is not.
 - Once the task is done, merge task/{{task.ref}} into feature/{{item.ref}} and push it without
   checking feature/{{item.ref}} out, since another worktree may have it: fetch, switch your

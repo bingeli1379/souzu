@@ -12,7 +12,7 @@ export interface OverrideDeps {
 // The soft signals (stop-and-recovery.md): a live Run whose item got the hold label, was
 // moved out of the status the Run works in, out of what the tracker shows (D140), or was
 // assigned to someone other than the person whose items this engine takes (D133), is asked to
-// wind down. An item or task the tracker no longer has as tasuki's is stopped hard: every
+// wind down. An item or task the tracker no longer has as souzu's is stopped hard: every
 // write the agent makes would fail, and its lease never runs out while it is alive (D153).
 // Set in Jira by hand, they only show up here. Reads the tracker once per live Run, twice for
 // a dispatched task, and not at all with none. Returns the ids of the Runs it asked.

@@ -5,7 +5,7 @@ export function openPool(url: string, database?: string): mysql.Pool {
   if (database !== undefined && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(database))
     throw new Error(`${database} is not a plain database name`)
   const pool = mysql.createPool({ uri: url, ...(database === undefined ? {} : { database }) })
-  // `tasuki pause` and the other short commands open the store and end; idle connections must
+  // `souzu pause` and the other short commands open the store and end; idle connections must
   // not keep their process alive. mysql2 has no allowExitOnIdle like pg, so a connection holds
   // the process only while it is out of the pool. The events hand over mysql2's own connection.
   type Socket = { stream?: { ref(): void; unref(): void } }
@@ -14,9 +14,9 @@ export function openPool(url: string, database?: string): mysql.Pool {
   return pool
 }
 
-// tasuki's tables live in a database of their own, so a shared server shows one more database
+// souzu's tables live in a database of their own, so a shared server shows one more database
 // rather than a dozen tables among its own, and dropping it removes it all (as D141 for postgres).
-export const DEFAULT_DATABASE = 'tasuki'
+export const DEFAULT_DATABASE = 'souzu'
 
 export async function openDatabase(url: string, database: string): Promise<mysql.Pool> {
   const pool = openPool(url)

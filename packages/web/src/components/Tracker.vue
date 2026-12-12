@@ -158,7 +158,7 @@ async function lookUp(): Promise<void> {
   }
 }
 
-// After `tasuki plugin add`, without reopening the page.
+// After `souzu plugin add`, without reopening the page.
 async function checkAgain(): Promise<void> {
   try {
     offered.value = await call<Offered[]>('/api/tracker/plugins')
@@ -259,7 +259,7 @@ async function save(): Promise<void> {
         >
           <UInput
             v-model="otherPlugin"
-            placeholder="@acme/tasuki-linear"
+            placeholder="@acme/souzu-linear"
             class="w-full"
             @change="pickPlugin"
           />

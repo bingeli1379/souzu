@@ -6,7 +6,7 @@ import {
   REQUIRED_OUTCOMES,
   TASK_STATUS_DISPLAY,
   TASK_STATUSES,
-} from '@tasuki/core'
+} from '@souzu/core'
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { ApiError, call, currentBoard, messageOf, sendJson, type Board } from '../api'
 import PromptInput from './PromptInput.vue'
@@ -102,7 +102,7 @@ interface RuleTemplate {
   session: 'fresh' | 'per-item'
   dispatch: boolean
 }
-// The outcomes tasuki knows, as a person reads them. One a rule adds shows its own name.
+// The outcomes souzu knows, as a person reads them. One a rule adds shows its own name.
 const OUTCOME_TEXT: Record<string, { label: string; hint: string }> = {
   succeeded: { label: 'Done', hint: 'The agent finished the job' },
   blocked_manual: { label: 'Only manual tasks left', hint: 'Waiting for a person to do them' },
@@ -912,7 +912,7 @@ function dropOutcome(rule: RuleDraft, name: string): void {
               <p v-else>Every status is in the tracker already.</p>
               <p>Puts the board's columns in this order.</p>
               <p v-if="pushing.left.length > 0">
-                Stays, since no status here has it and the tracker does not let tasuki remove it:
+                Stays, since no status here has it and the tracker does not let souzu remove it:
                 {{ pushing.left.map((l) => l.name).join(', ') }}. Remove it in the tracker's own
                 workflow editor.
               </p>

@@ -12,7 +12,7 @@ import {
   type PluginContext,
   type TrackerPort,
   type WorkUnit,
-} from '@tasuki/core'
+} from '@souzu/core'
 import type mysql from 'mysql2/promise'
 
 type Row = Record<string, unknown>

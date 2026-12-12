@@ -2,7 +2,7 @@
 
 狀態：草稿。方向已確認（D44），匯出形狀、config 寫法、載入失敗的行為已確認（D48），options 驗證、`apiVersion`、命名、依賴寫法已確認（D96），其餘列在「待定」。怎麼寫一個 plugin 見 plugin-development.md。
 
-tracker、store、runner、auth、source 五個角色都可以由第三方寫成 npm 套件。內建的 sqlite、Jira Cloud、claude-cli、codex-cli，官方的 postgres、MySQL、SQL Server、MongoDB、GitHub、GitLab，都與第三方走同一條路，沒有任何第三方拿不到的東西。內建的是 CLI 的依賴；官方的是 `@tasuki/` 底下要用再裝的那些，用 `tasuki plugin add` 裝（D146）。
+tracker、store、runner、auth、source 五個角色都可以由第三方寫成 npm 套件。內建的 sqlite、Jira Cloud、claude-cli、codex-cli，官方的 postgres、MySQL、SQL Server、MongoDB、GitHub、GitLab，都與第三方走同一條路，沒有任何第三方拿不到的東西。內建的是 CLI 的依賴；官方的是 `@souzu/` 底下要用再裝的那些，用 `souzu plugin add` 裝（D146）。
 
 ## 確認的方向
 
@@ -12,7 +12,7 @@ tracker、store、runner、auth、source 五個角色都可以由第三方寫成
 - 一個技術一個套件：`sqlite`、`jira-cloud`、`claude-cli`、`codex-cli`。不按角色切，因為同一個技術可能同時提供多個角色。
 - `core` 是公開契約。plugin 只相依 `core`，不 import `server` 或其他 plugin。ports 與它們引用的型別都是公開 API，改簽名是 breaking change。
 - `testkit` 提供契約測試（tracker、store、runner、source）。source 的契約要 fixture 會像人一樣開 issue、在背後關 issue，`list` 斷言會等它追上（最多 20 秒）。內建與第三方的實作都要通過同一組。runner 的契約對著一支假的 CLI 跑，假 CLI 由 runner 自己提供，演 `succeed`、`hang`、`no-session` 三種行為（D101）。它跟 `core` 一起發佈到 npm，依賴同一個確切版本的 `core`，測試框架是 peer 的 `vitest`（D96）。
-- 第三方 plugin 把 `@tasuki/core` 寫成 `peerDependencies`，用 engine 那一份。engine 用 `instanceof` 認 port 丟的錯誤，plugin 自己帶一份的話 class 對不上（D96）。
+- 第三方 plugin 把 `@souzu/core` 寫成 `peerDependencies`，用 engine 那一份。engine 用 `instanceof` 認 port 丟的錯誤，plugin 自己帶一份的話 class 對不上（D96）。
 - plugin 宣告 `apiVersion`，engine 載入時檢查。
 - plugin 是受信任的程式碼，沒有沙箱，見 security-and-auth.md。
 
@@ -43,7 +43,7 @@ flowchart LR
 ```ts
 // packages/sqlite/src/index.ts
 export default definePlugin({
-  name: '@tasuki/sqlite',
+  name: '@souzu/sqlite',
   apiVersion: 1,
   tracker: (ctx, options) => createSqliteTracker(ctx, options),
   store: (ctx) => createSqliteStore(ctx),
@@ -51,8 +51,8 @@ export default definePlugin({
 ```
 
 - 有提供的角色才寫那個 key（`tracker`、`store`、`runner`、`auth`），一個套件可以寫多個。
-- `store` 工廠回傳 `StorePort`，engine 啟動時呼叫一次。資料放哪裡、migration 怎麼跑都是 plugin 的事；內建的 sqlite 開 `<dataDir>/store.db`，跟 tracker 的 `tracker.db` 分開；postgres 連 `options.url`，表建在連線落到的那個 schema（D130）。Run 的 log 不歸 store 管，engine 自己寫在 `<dataDir>/logs/`。StorePort 沒有 `close()`：store 可以把連線一直開著，`tasuki pause` 這類短指令做完會自己結束，不等 event loop 清空（D146）。
-- `runner` 工廠回傳 `RunnerPort`。engine 對 Agents 頁上的每個 agent 呼叫一次工廠，存檔時重新呼叫，`options` 是那個 agent 的 `options`（D107）。內建的 `@tasuki/fake-runner` 是最小的例子：它跟真的 agent 一樣用 HTTP 打 MCP facade（D63）。`@tasuki/claude-cli` 是第一個真的 runner（S8，D76）：spawn `claude -p`，自己一個 process group，`terminate` 對整個 group 送訊號。
+- `store` 工廠回傳 `StorePort`，engine 啟動時呼叫一次。資料放哪裡、migration 怎麼跑都是 plugin 的事；內建的 sqlite 開 `<dataDir>/store.db`，跟 tracker 的 `tracker.db` 分開；postgres 連 `options.url`，表建在連線落到的那個 schema（D130）。Run 的 log 不歸 store 管，engine 自己寫在 `<dataDir>/logs/`。StorePort 沒有 `close()`：store 可以把連線一直開著，`souzu pause` 這類短指令做完會自己結束，不等 event loop 清空（D146）。
+- `runner` 工廠回傳 `RunnerPort`。engine 對 Agents 頁上的每個 agent 呼叫一次工廠，存檔時重新呼叫，`options` 是那個 agent 的 `options`（D107）。內建的 `@souzu/fake-runner` 是最小的例子：它跟真的 agent 一樣用 HTTP 打 MCP facade（D63）。`@souzu/claude-cli` 是第一個真的 runner（S8，D76）：spawn `claude -p`，自己一個 process group，`terminate` 對整個 group 送訊號。
 - `ctx` 是 engine 注入的東西：`Clock`、config 所在的資料夾 `configDir`（options 裡的相對路徑對它解析）、解析成絕對路徑的 `dataDir`（tracker 與 source 拿到的是它服務的那個版子的資料夾 `<dataDir>/boards/<id>`）、選填的 `board`（版子 id；自己存卡片的 tracker 要讓每個版子各存各的，借 store 資料庫的 postgres、MySQL、SQL Server、MongoDB 把 schema 或 database 加上 `_<版子 id>`，D155）、`statuses`（邏輯名與 tracker 端 status key 的雙向對照）、選填的 `gitAccess(url)`（網址落在 Repositories 頁上有 SSH key 的一列底下時，回那一列的網址與只帶那把 key 的 ssh 指令，plugin 從 git 拉東西時放進 `GIT_SSH_COMMAND`；沒有就照這台機器的登入，D120）。plugin 不自己取時間，也不自己決定資料放哪裡。port 進出的 status 一律是邏輯名，翻成 tracker 的 key 是 plugin 的事。logger 等第一個需要它的切片再加。
 - `options` 是 config 裡該 plugin 的 `options`，`${VAR}` 已經展開；tracker 與 runner 的 `options` 從 store 來，不展開，secret 已經解開。
 - 工廠用函式而不是 class，因為注入點就是參數，第三方不用繼承 `core` 的任何東西。
@@ -60,13 +60,13 @@ export default definePlugin({
 
 ## config 怎麼指定
 
-tracker 在 Tracker 頁、其他角色在 config 用 npm 套件名指定 plugin，engine 從 config 所在的資料夾解析套件（跟那個資料夾的專案解析自己的相依一樣），找不到再從 engine 自己安裝的位置解析，再用 `import()` 載入。也可以填 build 好的 plugin 資料夾路徑，不用發佈到 npm；開頭的 `~` 會換成使用者的家目錄，相對路徑從 config 所在的資料夾算，沒有 config 時是家目錄（D112）。內建的 plugin 是 CLI 的依賴，全域裝 CLI 就一起裝好；官方與第三方的裝在 config 旁邊，同名時 config 旁邊的優先（D98）。`tasuki plugin add <套件>` 用 npm 裝進那個資料夾：`--config` 的資料夾，沒帶就是家目錄（D112），沒有 `package.json` 就建一份。Store 頁與 Tracker 頁列出官方 plugin 與這台有沒有裝，沒裝的給安裝指令（D146）。
+tracker 在 Tracker 頁、其他角色在 config 用 npm 套件名指定 plugin，engine 從 config 所在的資料夾解析套件（跟那個資料夾的專案解析自己的相依一樣），找不到再從 engine 自己安裝的位置解析，再用 `import()` 載入。也可以填 build 好的 plugin 資料夾路徑，不用發佈到 npm；開頭的 `~` 會換成使用者的家目錄，相對路徑從 config 所在的資料夾算，沒有 config 時是家目錄（D112）。內建的 plugin 是 CLI 的依賴，全域裝 CLI 就一起裝好；官方與第三方的裝在 config 旁邊，同名時 config 旁邊的優先（D98）。`souzu plugin add <套件>` 用 npm 裝進那個資料夾：`--config` 的資料夾，沒帶就是家目錄（D112），沒有 `package.json` 就建一份。Store 頁與 Tracker 頁列出官方 plugin 與這台有沒有裝，沒裝的給安裝指令（D146）。
 
-每個 plugin，內建的也一樣，把 `@tasuki/core` 寫成 `peerDependencies`。npm 會把 peer 一起裝進 config 旁邊，plugin 因此拿到自己的一份 core；core 的錯誤 class（`NotFound`、`StatusConflict` 這些）用 `Symbol.for` 的記號認身分，不靠原型鏈，所以 engine 那份的 `instanceof` 照樣認得（D146）。plugin 自己的設定放在同一層的 `options`，engine 不看內容，原封不動交給工廠。
+每個 plugin，內建的也一樣，把 `@souzu/core` 寫成 `peerDependencies`。npm 會把 peer 一起裝進 config 旁邊，plugin 因此拿到自己的一份 core；core 的錯誤 class（`NotFound`、`StatusConflict` 這些）用 `Symbol.for` 的記號認身分，不靠原型鏈，所以 engine 那份的 `instanceof` 照樣認得（D146）。plugin 自己的設定放在同一層的 `options`，engine 不看內容，原封不動交給工廠。
 
 ```jsonc
 "tracker": {
-  "plugin": "@tasuki/jira-cloud",
+  "plugin": "@souzu/jira-cloud",
   "options": { "baseUrl": "https://example.atlassian.net", "apiToken": "${JIRA_API_TOKEN}" }
 }
 ```
@@ -81,9 +81,9 @@ tracker 在 Tracker 頁、其他角色在 config 用 npm 套件名指定 plugin�
 
 這些文件裡完全沒有，也沒有被確認過，實作前要先問作者。
 
-1. （已定，D96）plugin 的 options 由 plugin 在工廠裡自己驗，不對就丟錯，走「載入失敗」。給編輯器補全的 JSON Schema 跟 config 的一起決定（plan.md 待釐清 13）。
+1. （已定，D96）plugin 的 options 由 plugin 在工廠裡自己驗，不對就丟錯，走「載入失敗」。config 的 JSON Schema 只涵蓋 config 檔本身（D165），plugin 的 `options` 在裡面只標出有這一格，內容由 plugin 自己驗。
 2. （已定，D95）`doctor` 怎麼把檢查委派給 plugin：`TrackerPort` 與 `RunnerPort` 各有選用的 `doctor`，回傳 `{ level, message, fix?, pushFixes? }[]`，`fix` 是讓人自己複製去跑的指令，例如 CLI 的安裝指令（D108）；`pushFixes` 是 tracker 說這條 push 修得好，engine 在 tracker 有 `pushStatuses` 時補上去哪裡 push，Workflow 頁在那條上放 Push 按鈕，沒有 `pushStatuses` 就拿掉（D159）。tracker 拿到規則會走的轉移（邏輯名），自己判斷 workflow 允不允許；runner 自己檢查 CLI 與 `requires`。前綴（哪個 plugin、哪個 agent）由 engine 加。沒實作就是沒東西要檢查。心跳也是 tracker 的選用方法（`readHeartbeats`、`writeHeartbeat`），sqlite 不實作；每顆心跳帶它接誰的 item，判斷撞不撞在 core（D133）。
 3. （已定，D96）`apiVersion` 要求完全相等。
-4. （已定，D96）第三方套件取 `tasuki-plugin-<名字>` 或 `@<scope>/tasuki-plugin-<名字>`，`@tasuki/` 留給內建的。
-5. （已定，D89）`auth` 的內建實作是 `@tasuki/auth-builtin` 與 `@tasuki/auth-http` 兩個套件；不登入是省略 `auth`，不是一個套件。builtin 讀寫 store 裡的帳號與密碼 hash，所以 `auth` 工廠拿到的 `ctx` 多一個 `store`（`AuthContext`）。
+4. （已定，D96）第三方套件取 `souzu-plugin-<名字>` 或 `@<scope>/souzu-plugin-<名字>`，`@souzu/` 留給內建的。
+5. （已定，D89）`auth` 的內建實作是 `@souzu/auth-builtin` 與 `@souzu/auth-http` 兩個套件；不登入是省略 `auth`，不是一個套件。builtin 讀寫 store 裡的帳號與密碼 hash，所以 `auth` 工廠拿到的 `ctx` 多一個 `store`（`AuthContext`）。
 6. plugin 的錯誤怎麼回報成 `system` comment 或 log，哪些資訊不能外洩（secret）。

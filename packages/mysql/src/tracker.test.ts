@@ -3,8 +3,8 @@ import {
   DEFAULT_WORKFLOW,
   TASK_STATUS_DISPLAY,
   type PluginContext,
-} from '@tasuki/core'
-import { describeTrackerContract } from '@tasuki/testkit'
+} from '@souzu/core'
+import { describeTrackerContract } from '@souzu/testkit'
 import type mysql from 'mysql2/promise'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'

@@ -5,13 +5,13 @@ import {
   type Account,
   type Clock,
   type StorePort,
-} from '@tasuki/core'
+} from '@souzu/core'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, sep } from 'node:path'
 import type { Secrets } from './secrets'
 
-// The repositories agents work in (D120). tasuki keeps a bare clone of each under
+// The repositories agents work in (D120). souzu keeps a bare clone of each under
 // <dataDir>/repos and fetches it before Runs; an agent adds a worktree from it inside its
 // workspace. Branches, merges and pull requests stay the agent's (workspace-and-git.md).
 
@@ -68,7 +68,7 @@ export interface LiveRepos {
   // <account>/<repository>. Cloned the first time, fetched when older than maxAgeMs. Throws
   // with git's own words when it cannot.
   open(name: string, maxAgeMs: number): Promise<RepoEntry & { path: string }>
-  // A url some other part of tasuki fetches, e.g. a plugin: the key of the entry it falls
+  // A url some other part of souzu fetches, e.g. a plugin: the key of the entry it falls
   // under. Undefined when none with a key covers it, and git signs in as this machine does.
   access(url: string): GitAccess | undefined
   // Saves, then fetches every repository before answering, so the page shows at once
@@ -103,7 +103,7 @@ function where(url: string): string {
 const sshCommandFor = (keyFile: string): string =>
   `ssh -i '${keyFile}' -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new`
 
-// The entry with a key a url falls under, from the settings alone: `tasuki doctor` uses it on
+// The entry with a key a url falls under, from the settings alone: `souzu doctor` uses it on
 // the key files the engine wrote.
 export function gitAccessOf(
   settings: ReposSettings,

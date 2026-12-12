@@ -16,7 +16,7 @@ import {
   type StorePort,
   type UnitStation,
   type Verdict,
-} from '@tasuki/core'
+} from '@souzu/core'
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 

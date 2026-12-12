@@ -1,6 +1,6 @@
-# Tasuki
+# Souzu
 
-後端 engine 定時檢查 tracker（sqlite 或 Jira Cloud），命中規則就派 agent（claude / codex CLI）做事，結果寫回。規則、status 對照、agent 都在一份 config 裡。目前設計文件描述整個產品，不分版本。功能依 `docs/plan.md` 的切片清單，一次一個從畫面做到 DB，做到哪看 plan.md，套件怎麼分看 `docs/architecture.md`。
+後端 engine 定時檢查 tracker（sqlite、Jira Cloud、GitHub Issues、GitLab Issues 等 tracker plugin），命中規則就派 agent（claude / codex CLI）做事，結果寫回。啟動要的設定在 config 檔，tracker、流程規則、status 對照與 agent 存在 store、在看板上改，怎麼分看 `docs/config-and-rules.md`。目前設計文件描述整個產品，不分版本。功能依 `docs/plan.md` 的切片清單，一次一個從畫面做到 DB，做到哪看 plan.md，套件怎麼分看 `docs/architecture.md`。
 
 ## 開發之前
 
@@ -32,14 +32,14 @@
 - 每個切片的人操作，看板與使用者 MCP（`packages/server/src/mcp.ts`）都要有，兩邊呼叫同一個 use case（D57）。
 - 切片開始前先講清楚這個功能的場景（誰做什麼、畫面看到什麼、資料怎麼變），再往下實作。
 - core 只長出該切片需要的型別與規則。DB 的表在用到的切片才寫成 migration。
-- 本機跑：根目錄 `pnpm dev`，先整包 build，再同時起 server（`vp pack --watch`，改了自動重 build 重啟）與 web。要分開起：`pnpm build`，然後 `node packages/cli/dist/index.mjs start --config tasuki.config.jsonc`（加 `--host` 讓同一個 wifi 的機器打 IP 進來（D157），也有 `doctor`、`pause [--kill]`、`resume`；不帶 `--config` 讀的是 `~/.tasuki` 的那份，不是根目錄的（D112）；8787，資料在 config 的 `dataDir`，build 過的看板也在 8787 的 `/`）與在 `packages/web` 跑 `pnpm exec vp dev`（5173，要用 `localhost`）。
+- 本機跑：根目錄 `pnpm dev`，先整包 build，再同時起 server（`vp pack --watch`，改了自動重 build 重啟）與 web。要分開起：`pnpm build`，然後 `node packages/cli/dist/index.mjs start --config souzu.config.jsonc`（加 `--host` 讓同一個 wifi 的機器打 IP 進來（D157），也有 `doctor`、`pause [--kill]`、`resume`；不帶 `--config` 讀的是 `~/.souzu` 的那份，不是根目錄的（D112）；8787，資料在 config 的 `dataDir`，build 過的看板也在 8787 的 `/`）與在 `packages/web` 跑 `pnpm exec vp dev`（5173，要用 `localhost`）。
 - Jira：`pnpm test` 與 `pnpm e2e` 不碰真的 Jira，Jira 的邏輯用假的 Jira 測（D145）。要驗 Jira 本身的行為才跑 `pnpm test:jira`（`jira-cloud` 的契約測試）與 `pnpm e2e:jira`（E2E 的 `jira` project），兩者都讀根目錄 `.env` 的 `JIRA_*`，打 KAN 測試 project。`pnpm e2e:jira` 的流程有幾站共用一個 Jira status（D104），`pnpm e2e:jira-direct` 每站各有自己的 status，只跑 board.spec；兩個都接 KAN，一次只能跑一個（D156）。五個核心情境（sqlite、Jira 兩種、GitHub、GitLab）的 E2E 用 `pnpm e2e:core` 依序全跑。跑之前先關掉接著 KAN 的 engine，兩個 engine 會搶同一張 item（D66）。這兩個也分開跑，同時打 KAN 時契約測試曾經等超過 10 秒還搜不到剛建的 item。`pnpm e2e:jira` 開跑前會刪光 KAN 上所有的 item（D83），手動放在 KAN 上的卡跑一次就沒了。
-- GitHub：`pnpm test:github`（`github` 的 source 契約）與 `pnpm e2e:github`（E2E 的 `github` project）讀 `GITHUB_TOKEN` 與 `GITHUB_TEST_REPO`（`owner/name`，要有 issues 的寫入權限），打真的 repo。`pnpm test` 只跑假的 GitHub。`e2e:github` 開跑前會把那個 repo 所有 open issue 關掉，契約測試跑完也會關掉自己開的；測試 repo 是 `bingeli1379/test-tasuki-sdd`，token 用 `gh auth token --user bingeli1379` 拿得到（D154）。
-- GitLab：`pnpm test:gitlab` 與 `pnpm e2e:gitlab` 一樣，讀 `GITLAB_TOKEN`（api scope）、`GITLAB_TEST_PROJECT`（路徑）與選填的 `GITLAB_URL`（空著是 gitlab.com）。測試 project 是 `bingeli1379/test-tasuki-sdd`（private），token 可以從 `glab auth status --show-token` 拿（D154）。
-- postgres：根目錄 `.env` 放 `POSTGRES_URL`，`postgres` 的契約測試與 `init` 的 postgres 測試讀到就跑，讀不到就 skip（CI 不跑，D130）。契約測試每條開自己的 schema、跑完 drop 掉；經過 plugin 載入的那條在 `POSTGRES_URL` 那顆資料庫的 `tasuki` schema 建表、切暫停旗標（D141），所以指向一顆專門測試用的資料庫。本機用的是 `tasuki-postgres` container（55432）。
-- MySQL：根目錄 `.env` 放 `MYSQL_URL`（帳號要能建 database），`mysql` 的契約測試讀到就跑，讀不到就 skip（CI 不跑，D146）。每條開自己的 database、跑完 drop 掉。本機用的是 `tasuki-mysql` container（53306）。
-- SQL Server：根目錄 `.env` 放 `MSSQL_URL`，寫法是 `Server=host,port;Database=...;User Id=...;Password=...;Encrypt=false`，要加引號，不然 shell 讀 `.env` 會在分號斷掉。`mssql` 的契約測試讀到就跑，讀不到就 skip（CI 不跑，D146）。每條開自己的 schema、跑完 drop 掉。本機用的是 `tasuki-mssql` container（51433，裡面建好 `tasuki` database）。
-- MongoDB：根目錄 `.env` 放 `MONGODB_URL`（要加引號，網址裡有 `&`），要是 replica set，單節點就行。`mongodb` 的契約測試讀到就跑，讀不到就 skip（CI 不跑，D146）。每條開自己的 database、跑完 drop 掉。本機用的是 `tasuki-mongo` container（57017，`--replSet rs0`，連線帶 `directConnection=true`）。
+- GitHub：`pnpm test:github`（`github` 的 source 契約）與 `pnpm e2e:github`（E2E 的 `github` project）讀 `GITHUB_TOKEN` 與 `GITHUB_TEST_REPO`（`owner/name`，要有 issues 的寫入權限），打真的 repo。`pnpm test` 只跑假的 GitHub。`e2e:github` 開跑前會把那個 repo 所有 open issue 關掉，契約測試跑完也會關掉自己開的；測試 repo 是 `bingeli1379/test-souzu-sdd`，token 用 `gh auth token --user bingeli1379` 拿得到（D154）。
+- GitLab：`pnpm test:gitlab` 與 `pnpm e2e:gitlab` 一樣，讀 `GITLAB_TOKEN`（api scope）、`GITLAB_TEST_PROJECT`（路徑）與選填的 `GITLAB_URL`（空著是 gitlab.com）。測試 project 是 `bingeli1379/test-souzu-sdd`（private），token 可以從 `glab auth status --show-token` 拿（D154）。
+- postgres：根目錄 `.env` 放 `POSTGRES_URL`，`postgres` 的契約測試與 `init` 的 postgres 測試讀到就跑，讀不到就 skip（CI 不跑，D130）。契約測試每條開自己的 schema、跑完 drop 掉；經過 plugin 載入的那條在 `POSTGRES_URL` 那顆資料庫的 `souzu` schema 建表、切暫停旗標（D141），所以指向一顆專門測試用的資料庫。本機用的是 `souzu-postgres` container（55432）。
+- MySQL：根目錄 `.env` 放 `MYSQL_URL`（帳號要能建 database），`mysql` 的契約測試讀到就跑，讀不到就 skip（CI 不跑，D146）。每條開自己的 database、跑完 drop 掉。本機用的是 `souzu-mysql` container（53306）。
+- SQL Server：根目錄 `.env` 放 `MSSQL_URL`，寫法是 `Server=host,port;Database=...;User Id=...;Password=...;Encrypt=false`，要加引號，不然 shell 讀 `.env` 會在分號斷掉。`mssql` 的契約測試讀到就跑，讀不到就 skip（CI 不跑，D146）。每條開自己的 schema、跑完 drop 掉。本機用的是 `souzu-mssql` container（51433，裡面建好 `souzu` database）。
+- MongoDB：根目錄 `.env` 放 `MONGODB_URL`（要加引號，網址裡有 `&`），要是 replica set，單節點就行。`mongodb` 的契約測試讀到就跑，讀不到就 skip（CI 不跑，D146）。每條開自己的 database、跑完 drop 掉。本機用的是 `souzu-mongo` container（57017，`--replSet rs0`，連線帶 `directConnection=true`）。
 - 測試分三層（D55），寫能擋住功能壞掉的，不為了覆蓋率寫：單元測 domain 與 use case，整合測 plugin 契約（`testkit`）與 server（`app.request`、plugin 載入），E2E 每個切片一條主路徑。`pnpm test` 跑前兩層，`pnpm e2e` 要先 `pnpm build`，會自己起 server 與 web（8788/5180，Jira 是 8789/5181）。
 - `pnpm check` 包含 `.vue` template 的型別檢查（D53）。`pnpm install` 會裝 pre-commit hook，對 staged 檔案跑 `vp check --fix`。
 
@@ -63,7 +63,7 @@
 
 規則：
 
-- 功能做完後，順手把根目錄的 `tasuki.config.jsonc`（作者本機用、不進 git）改成符合最新的格式：拿掉不再讀的欄位、補上新的必填欄位。存在 store 裡的流程設定要作者登入才能改，給他能直接貼的指令。
+- 功能做完後，順手把根目錄的 `souzu.config.jsonc`（作者本機用、不進 git）改成符合最新的格式：拿掉不再讀的欄位、補上新的必填欄位。存在 store 裡的流程設定要作者登入才能改，給他能直接貼的指令。
 - 程式碼與文件不一致時，不要默默讓它們分岔。如果是文件寫錯，改文件並在 `decisions.md` 留紀錄。如果是程式碼偏離了設計，先確認設計是否要改。
 - 程式碼出現之後，config 的 JSON Schema 與 TS 型別是唯一來源。文件只描述意圖與理由，不複製欄位清單，衝突時回頭修文件。
 - 狀態機的每一列轉移與六條不變量都要有對應的測試。改了其中一個，兩邊一起改。

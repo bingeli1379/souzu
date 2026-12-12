@@ -9,8 +9,8 @@ COPY . .
 # The workspace's prepare script installs git hooks, which a build context has no repo for.
 RUN pnpm install --frozen-lockfile --ignore-scripts \
   && pnpm build \
-  && node scripts/pack-cli.ts /opt/tasuki \
-  && rm -rf /opt/tasuki/tarballs
+  && node scripts/pack-cli.ts /opt/souzu \
+  && rm -rf /opt/souzu/tarballs
 
 FROM node:24.22.0-bookworm-slim
 # Agents clone, branch and push in their workspaces.
@@ -19,12 +19,12 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 RUN npm install -g --no-audit --no-fund @anthropic-ai/claude-code@2.1.323 @openai/codex@0.169.0 \
   && npm cache clean --force
-COPY --from=build /opt/tasuki /opt/tasuki
-RUN ln -s /opt/tasuki/node_modules/.bin/tasuki /usr/local/bin/tasuki \
+COPY --from=build /opt/souzu /opt/souzu
+RUN ln -s /opt/souzu/node_modules/.bin/souzu /usr/local/bin/souzu \
   && mkdir -p /data /instance \
-  && chown node:node /data
+  && chown node:node /data /instance
 USER node
 WORKDIR /instance
 VOLUME /data
 EXPOSE 8787
-CMD ["tasuki", "start", "--config", "/instance/tasuki.config.jsonc"]
+CMD ["souzu", "start", "--config", "/instance/souzu.config.jsonc"]

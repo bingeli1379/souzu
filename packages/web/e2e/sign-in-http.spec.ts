@@ -17,7 +17,7 @@ test('the setup link makes the first admin, who adds people by pasting usernames
   page,
 }) => {
   const setupToken = readFileSync(
-    join(String(process.env['TASUKI_E2E_AUTH_HTTP_DATA']), 'setup-token'),
+    join(String(process.env['SOUZU_E2E_AUTH_HTTP_DATA']), 'setup-token'),
     'utf8',
   ).trim()
 

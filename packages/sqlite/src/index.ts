@@ -1,4 +1,4 @@
-import { API_VERSION, definePlugin, type Plugin } from '@tasuki/core'
+import { API_VERSION, definePlugin, type Plugin } from '@souzu/core'
 import { join } from 'node:path'
 import { openDatabase } from './database'
 import { migrate } from './migrate'
@@ -15,7 +15,7 @@ export * from './tracker'
 export * from './tracker-migrations'
 
 const plugin: Plugin = definePlugin({
-  name: '@tasuki/sqlite',
+  name: '@souzu/sqlite',
   apiVersion: API_VERSION,
   tracker: (ctx, options) => {
     const refPrefix = (options as { refPrefix?: unknown }).refPrefix ?? 'TSK'

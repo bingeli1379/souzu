@@ -17,17 +17,17 @@
 - 這只是一個啟動檢查，成本很低，理由是上面的威脅模型。作者問過是否太嚴。若要放寬，退一步是改成啟動時大聲警告，仍建議保留拒絕啟動。
 - Docker：容器內本來就要綁 `0.0.0.0`，所以 compose 範例要明寫 `allowInsecure` 或設 auth，並且 host 端的 port 只開在 `127.0.0.1`。
 - engine 自己不做 TLS。綁在非 loopback 的部署一律放在負責 HTTPS 的 reverse proxy 或 ingress 後面，engine 只聽 proxy 轉進來的 HTTP。理由：公司環境本來就有一層 proxy，憑證在那裡管理與更新；engine 自己做 TLS 只會多一份要輪替的憑證（D60）。
-- `server.publicUrl`：使用者從瀏覽器打開的網址，例如 `https://tasuki.example.com`。`host` 不是 loopback 時必填，而且必須是 `https`，否則拒絕啟動。`Host` header 與 `Origin` 的檢查都拿它來比對。
+- `server.publicUrl`：使用者從瀏覽器打開的網址，例如 `https://souzu.example.com`。`host` 不是 loopback 時必填，而且必須是 `https`，否則拒絕啟動。`Host` header 與 `Origin` 的檢查都拿它來比對。
 - `allowInsecure: true` 同時豁免上面兩條：沒有 auth 也能綁非 loopback，`publicUrl` 也可以不填或不是 https。這是給上面 Docker 那種「container 綁 `0.0.0.0`、host 端只開在 `127.0.0.1`、從 `http://localhost` 打開」用的，那時候根本沒有 https 可填（D90）。
 - engine 派出的 agent 在同一台機器上連 `/agent-mcp`。綁 `0.0.0.0`、`::` 或 loopback 時走 `127.0.0.1`；綁某一個非 loopback 的位址時走那個位址（D90）。
-- `tasuki start --host`：跟 Vite 的 `--host` 一樣，讓同一個網路的其他機器打 IP 進來。等於 `server.host` 設 `0.0.0.0` 加上 `allowInsecure: true`，蓋過 config 與 `TASUKI_HOST`。打這個參數就是明講要對外，有沒有開登入由使用者自己決定、自己承擔；沒開登入時同網路的人都能叫 agent 做事，有開登入時密碼走 http 明文。啟動時像 Vite 一樣列出每張網卡的 IPv4 網址（D157）。
+- `souzu start --host`：跟 Vite 的 `--host` 一樣，讓同一個網路的其他機器打 IP 進來。等於 `server.host` 設 `0.0.0.0` 加上 `allowInsecure: true`，蓋過 config 與 `SOUZU_HOST`。打這個參數就是明講要對外，有沒有開登入由使用者自己決定、自己承擔；沒開登入時同網路的人都能叫 agent 做事，有開登入時密碼走 http 明文。啟動時像 Vite 一樣列出每張網卡的 IPv4 網址（D157）。
 
 ## 身分與權限
 
 「你是誰」與「你能做什麼」分開管（D89）：
 
 - 身分交給 auth plugin。它只回答這組帳密是不是某個人，回傳 `userId` 與 `displayName`。
-- 權限一律放在 tasuki 的 store，用 `userId` 對到一個 access。不管帳號是 tasuki 自己管還是外部管，指派都在看板上做。
+- 權限一律放在 souzu 的 store，用 `userId` 對到一個 access。不管帳號是 souzu 自己管還是外部管，指派都在看板上做。
 
 ```ts
 // draft; the code is the source once it exists
@@ -41,10 +41,10 @@ auth 是 plugin 的一個角色，config 寫法跟其他角色一樣（`plugin` 
 | plugin | 帳號在哪 | 行為 |
 |---|---|---|
 | 省略 | 沒有帳號 | 不登入，本機用。每個請求都當成 `admin`，看板不顯示管理帳號的頁面。 |
-| `@tasuki/auth-builtin` | tasuki 的 store | tasuki 自己管帳號：`admin` 在看板上建帳號、重設密碼。不提供預設帳號或預設密碼。帳號沒有另外的顯示名，大家看到的就是帳號名。 |
-| `@tasuki/auth-http` | 外部系統 | 登入頁收到的帳密轉給使用者提供的 API：`POST <url>` 帶 JSON `{ username, password }`，成功回 `200 { userId, displayName }`，帳密不對回 4xx。`displayName` 沒給就用 username。5xx、逾時、連不上算驗證服務壞了，登入回 500，不當成密碼錯。options 可以加 `headers`（例如公司 API 要的 key，用 `${VAR}` 放 `.env`）與 `timeoutSeconds`（預設 10），一般不用設（D90）。外部改了名字，下次登入就更新。 |
+| `@souzu/auth-builtin` | souzu 的 store | souzu 自己管帳號：`admin` 在看板上建帳號、重設密碼。不提供預設帳號或預設密碼。帳號沒有另外的顯示名，大家看到的就是帳號名。 |
+| `@souzu/auth-http` | 外部系統 | 登入頁收到的帳密轉給使用者提供的 API：`POST <url>` 帶 JSON `{ username, password }`，成功回 `200 { userId, displayName }`，帳密不對回 4xx。`displayName` 沒給就用 username。5xx、逾時、連不上算驗證服務壞了，登入回 500，不當成密碼錯。options 可以加 `headers`（例如公司 API 要的 key，用 `${VAR}` 放 `.env`）與 `timeoutSeconds`（預設 10），一般不用設（D90）。外部改了名字，下次登入就更新。 |
 
-`auth-http` 不是 SSO：使用者每次都在 tasuki 的登入頁打帳密，密碼會經過 tasuki，所以非 loopback 時一定要在 HTTPS proxy 後面，engine 也不把它寫進 log。公司只開 OIDC 或 SAML 時，另做一個 `auth-oidc` 之類的 plugin，權限那一半不用動。
+`auth-http` 不是 SSO：使用者每次都在 souzu 的登入頁打帳密，密碼會經過 souzu，所以非 loopback 時一定要在 HTTPS proxy 後面，engine 也不把它寫進 log。公司只開 OIDC 或 SAML 時，另做一個 `auth-oidc` 之類的 plugin，權限那一半不用動。
 
 ### access
 
@@ -61,7 +61,7 @@ auth 是 plugin 的一個角色，config 寫法跟其他角色一樣（`plugin` 
 - 停用的帳號不能登入，它的 session 與個人 API token 立刻失效。
 - 刪除帳號連同它的 session 與個人 API token 一起刪。外部帳號刪掉就是從名單拿掉，要再加一次才進得來。它寫過的 comment 與紀錄照樣顯示當時的名字，因為名字是寫入當下複製過去的。自己不能刪自己。
 - 最後一個啟用中的 `admin` 不能被降級、停用或刪除，不然就沒有人能管帳號了。還有別的 `admin` 時可以。
-- 身分用來記錄操作者：人寫的 comment 與按鈕留的 `system` 紀錄帶登入者的顯示名（`authorName`）。Jira 上 tasuki 寫的 comment 都顯示 engine 的帳號，所以名字放在 comment property `tasuki` 的 `name`，看板讀它；Jira 網頁照樣顯示 engine 的帳號。
+- 身分用來記錄操作者：人寫的 comment 與按鈕留的 `system` 紀錄帶登入者的顯示名（`authorName`）。Jira 上 souzu 寫的 comment 都顯示 engine 的帳號，所以名字放在 comment property `souzu` 的 `name`，看板讀它；Jira 網頁照樣顯示 engine 的帳號。
 - 管帳號（建帳號、加人、重設密碼、改 access、停用、刪除）與個人 API token 只在看板上做，不進使用者 MCP，是 D57 的例外：重設密碼走 MCP，密碼就會留在 AI 的對話紀錄裡；加人與改 access 走 MCP，讀到夾帶指令的 item 的 AI 就能替攻擊者開帳號（D90）。大量加人用帳號頁的貼上。
 
 ### 第一個 admin
@@ -124,6 +124,16 @@ Claude Code 與 Codex 不會填登入表單，也不適合放一個幾天就過�
 - `/mcp` 只收 `Authorization: Bearer <token>`，不吃看板的 cookie。惡意網頁就算讓瀏覽器對 `/mcp` 發請求，也帶不到使用者的身分。
 - 沒設 `auth` 時不需要 token，跟看板一樣。
 
+Codex CLI 可以在使用者的 `config.toml` 設定這個 server。從啟動 Codex 的環境提供 `SOUZU_USER_MCP_TOKEN`，值是在看板上產生的個人 API token。沒開登入時省略 `bearer_token_env_var`。
+
+```toml
+[mcp_servers.souzu]
+url = "http://127.0.0.1:8787/mcp?board=main"
+bearer_token_env_var = "SOUZU_USER_MCP_TOKEN"
+```
+
+`souzu_run` 是 Souzu runner 留給 `/agent-mcp` 的名字。使用者的 `/mcp` 用上例的 `souzu`，就能跟 Run 的設定分開（D160）。
+
 已知風險：只綁 loopback 擋不住 DNS rebinding，惡意網頁可以讓瀏覽器把請求送到 `127.0.0.1:8787`。REST 與 `/mcp` 都受影響，所以每個請求都檢查 `Host` header：只接受 loopback 的名稱（`localhost`、`127.0.0.1`、`[::1]`）、`server.publicUrl` 的 host（S9c），以及任何 IP 位址，對不上回 403。不登入時也檢查。IP 位址放行是因為 DNS rebinding 要靠一個名稱被改指過去，`Host` 是 IP 代表使用者自己打了那個位址，跟 Vite 的 `server.allowedHosts` 預設一樣（D157）。
 
 ## 附件與內容
@@ -133,7 +143,7 @@ Claude Code 與 Codex 不會填登入表單，也不適合放一個幾天就過�
 - 附件最大 10 MB，server 在讀完 body 之前就擋。
 - 只有 png、jpeg、gif、webp 在瀏覽器裡直接顯示；其他一律 `application/octet-stream` 加 `Content-Disposition: attachment` 強制下載。SVG 也算其他，因為它可以帶 script。
 - 每個附件回應都帶 `X-Content-Type-Options: nosniff` 與 `Content-Security-Policy: default-src 'none'; sandbox`。
-- 讀附件時檢查它屬於網址上那張 item，不能拿 A 的網址讀 B 的附件；Jira 模式下 tasuki 也只讀自己 project 的 item。
+- 讀附件時檢查它屬於網址上那張 item，不能拿 A 的網址讀 B 的附件；Jira 模式下 souzu 也只讀自己 project 的 item。
 - markdown 用 markdown-it 畫，關掉 HTML，`javascript:` 這類連結它本來就不產生。連結開新分頁並帶 `rel="noopener noreferrer"`。
 
 ## Plugin 的信任範圍
@@ -147,14 +157,14 @@ Claude Code 與 Codex 不會填登入表單，也不適合放一個幾天就過�
 - config 不放明文，使用 `${ENV_VAR}`。本機開發可以放在 config 旁邊的 `.env`，它不進 git（D49）。
 - `agents.<name>.env` 只傳給被 spawn 的那個 CLI，engine 自己不用。
 - 反過來，engine 自己的環境不傳給 agent。`.env` 會載入 engine 的 process，裡面有 tracker 的 token，所以 runner 只放行找得到 CLI、登入與 shell 需要的幾個變數，其他要給 agent 的寫進 `options.env`（D76）。
-- tracker 的 secret（Jira token）在 Tracker 頁輸入，agent 的 secret（Anthropic、OpenAI 的 API key、claude 的 OAuth token）在 Agents 頁輸入，一樣處理（W7）。兩邊都在存進 store 前用 AES-256-GCM 加密，API 只回傳有沒有設、不回傳值（D106）。金鑰是 `TASUKI_SECRET_KEY`，沒給時第一次存 secret 才在 `dataDir` 產生 `secret.key`（權限 600）。只拿到 store 解不開；拿到整個 `dataDir` 就解得開，正式環境用環境變數給金鑰。金鑰換了，存過的 secret 解不開，啟動時說明，重填就好。
+- tracker 的 secret（Jira token）在 Tracker 頁輸入，agent 的 secret（Anthropic、OpenAI 的 API key、claude 的 OAuth token）在 Agents 頁輸入，一樣處理（W7）。兩邊都在存進 store 前用 AES-256-GCM 加密，API 只回傳有沒有設、不回傳值（D106）。金鑰是 `SOUZU_SECRET_KEY`，沒給時第一次存 secret 才在 `dataDir` 產生 `secret.key`（權限 600）。只拿到 store 解不開；拿到整個 `dataDir` 就解得開，正式環境用環境變數給金鑰。金鑰換了，存過的 secret 解不開，啟動時說明，重填就好。
 - SSH key 在 Repositories 頁輸入，有名字，跟 repo 分開存，一樣加密存進 store、API 只回傳名字（D120）。輸入框跟 token 一樣是密碼框，key 不會出現在畫面上；密碼框貼上會吃掉換行（Chrome 刪掉、Firefox 換成空白），server 存之前把 `-----BEGIN … PRIVATE KEY-----` 中間的內容去掉空白、每 64 字換一行排回去，OpenSSH 格式與 PEM 都讀得到。git 要讀得到檔案，所以 engine 另外把每把解開寫成 `<dataDir>/repos/keys/<名字>`（資料夾 700、檔案 600），用它的 repo 在 clone 自己的 `core.sshCommand` 指到它，加 `IdentitiesOnly=yes`，git 只用這把，不會拿 `~/.ssh` 裡的；第一次連的主機照 `StrictHostKeyChecking=accept-new` 信任。這份明文跟 `secret.key` 一樣，拿到整個 `dataDir` 就拿得到。key 拿掉時檔案跟著刪。agent 跑在同一個使用者底下，讀得到這些檔案，所以給 agent 用的 key 權限越小越好：deploy key 只開那個 repo，帳號 key 用專門的機器人帳號。沒給 key 的 repo 用這台機器的 git 登入，runner 因此多放行 `SSH_AUTH_SOCK`。Agents 頁的 plugin 從 git 拉的網址落在有 key 的那一列底下，也用同一把 key 拉（`GIT_SSH_COMMAND`），key 只交給 git，不進 plugin 的 options。
 - engine 不把 secret 寫進 log、`system` comment 或 API 回應。
 - 流程設定（store 裡、設定頁上改的那份）沒有 secret 也沒有機器上的路徑，agent 的 `env`、`plugins`、`allowedTools` 都在檔案裡（D91）。流程設定不進使用者 MCP：使用者的 AI 會讀 item，被 item 帶偏時不能拿它改規則的 prompt（D57 的例外，跟帳號一樣）。
 
 ## Agent 的權限
 
-- 每個 agent 設 `allowedTools` 白名單。headless 執行需要預先授權，沒有人可以現場按同意。
+- headless 的授權由各 runner 的 [權限設定](config-and-rules.md) 決定。Claude 在 `allowlist` 模式會把需要許可的呼叫送到 [看板等人核准](agent-contract.md#等人核准)。
 - 不建議用跳過所有權限檢查的模式，除非整個 runner 在沙箱或容器裡。
 - 雲端部署的 runner 放在容器裡。
 - 人工把關有兩處：`split-review`（檢查 AI 開的 task）與 `in-review`（檢查成果）。
@@ -175,15 +185,19 @@ Claude Code 與 Codex 不會填登入表單，也不適合放一個幾天就過�
 - 「Anthropic does not permit third-party developers to offer Claude.ai login into their own applications, or to route requests through Free, Pro, Max, or Ultra plan credentials on behalf of their users.」以及「developers may not collect, store, or intermediate Claude.ai credentials or session tokens」。
 - 同頁也寫「Nor does it prevent an end user from signing in to the unmodified Claude Code binary with their own Claude subscription」，但「Advertised usage limits for Pro, Max, and Ultra plans assume ordinary, individual usage」，而且可以不先通知就執行限制。
 
-對 tasuki 的意思（README 照這個寫，是不是違規由使用者自己判斷，文件不下定論）：
+對 souzu 的意思（README 照這個寫，是不是違規由使用者自己判斷，文件不下定論）：
 
-- 一個人在自己的機器上用 `inherit-login`：tasuki 跑的是沒改過的 `claude`，登入是本人自己做的，最接近原文允許的那句；但大量自動跑會碰到「ordinary, individual usage」的前提。
+- 一個人在自己的機器上用 `inherit-login`：souzu 跑的是沒改過的 `claude`，登入是本人自己做的，最接近原文允許的那句；但大量自動跑會碰到「ordinary, individual usage」的前提。
 - 團隊共用一台 engine、用某個人的訂閱替其他人跑：就是原文禁止的「on behalf of their users」，要用 `api-key`。
-- `oauth-token` 是使用者自己貼的 token，tasuki 把它存起來給 CLI 用；這在共用部署下碰到「collect, store, or intermediate」那句。README 要講明它只適合本人自用。
-
-Codex 的 [authentication](https://developers.openai.com/codex/auth) 頁（現在轉到 learn.chatgpt.com，只拿到摘要、沒拿到逐字原文）：自動化、CI、程式化的用法建議用 API key；用 ChatGPT 登入是互動式的訂閱用法；管理者發的 access token 給受信任的 script 與私有 CI runner。頁面沒有連到服務條款。OpenAI Terms of Use 對自動化的條文還沒對。
+- `oauth-token` 是使用者自己貼的 token，souzu 把它存起來給 CLI 用；這在共用部署下碰到「collect, store, or intermediate」那句。README 要講明它只適合本人自用。
 
 `claude setup-token` 這類繞法不寫進官方文件。
+
+## Codex 的認證方式
+
+- `inherit-login` 沿用本機 Codex CLI 的登入。OpenAI 的 [Authentication](https://learn.chatgpt.com/docs/auth) 說明，本機 CLI 支援 ChatGPT 訂閱或 OpenAI Platform API key。ChatGPT 登入受該帳號與 workspace 的控制。
+- `api-key` 把 Agents 頁填的 OpenAI Platform key 以 `CODEX_API_KEY` 傳給該次 `codex exec`。[Non-interactive mode](https://learn.chatgpt.com/docs/non-interactive-mode) 建議自動化預設用 API key，並說明受信任且私有的 CI 才適用其 ChatGPT-managed auth 流程。團隊或共用部署的 README 照這個預設寫。
+- 2026-12-11 對過 OpenAI 的 [Terms of Use](https://openai.com/policies/terms-of-use/)。個人條款限制共享帳號或憑證、以自動或程式化方式擷取資料或輸出，以及規避用量限制。API 使用適用 [Business Terms](https://openai.com/policies/business-terms/)。本機能以 ChatGPT 登入跑完 `codex exec` 是實測結果（D160），部署時仍要依帳號與使用方式適用的條款。
 
 ## Jira 的身分
 

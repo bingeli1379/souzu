@@ -69,7 +69,7 @@ const detect = async (
 }
 
 describe('detectOverrides on what was done in the tracker by hand', () => {
-  it('stops hard a Run whose item was deleted or is no longer tasuki’s (D153)', async () => {
+  it('stops hard a Run whose item was deleted or is no longer souzu’s (D153)', async () => {
     expect(await detect([run('X-1'), run('X-2')], { 'X-1': 'gone', 'X-2': 'foreign' })).toEqual([
       ['X-1', 'hard', 'moved'],
       ['X-2', 'hard', 'moved'],

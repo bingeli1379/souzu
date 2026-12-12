@@ -1,7 +1,8 @@
 import * as p from '@clack/prompts'
-import { configFileIn, expandHome, seedFlow, tasukiHome } from '@tasuki/server'
+import { configFileIn, expandHome, seedFlow, souzuHome } from '@souzu/server'
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import manifest from '../package.json' with { type: 'json' }
 
 class Cancelled extends Error {}
 
@@ -15,19 +16,19 @@ function answered<T>(value: T): Exclude<T, symbol> {
 // secret.key decrypts the secrets a store elsewhere still holds when it is picked again (D130).
 const KEPT = new Set(['.env', 'secret.key'])
 
-// `tasuki init`: asks the folder the instance lives in and what has to be known before the
+// `souzu init`: asks the folder the instance lives in and what has to be known before the
 // board opens, and writes the config there; the store, the tracker and the agents are picked on
 // the board (D105, D132). Run again on a folder with a config, it changes nothing, rewrites the
 // config keeping the data, or clears this folder's data to start over (D112, D130).
 export async function init(): Promise<void> {
-  p.intro('tasuki init')
+  p.intro('souzu init')
   try {
     const home = resolve(
       expandHome(
         answered(
           await p.text({
             message: 'Folder for the config and the data',
-            initialValue: tasukiHome(),
+            initialValue: souzuHome(),
             validate: (v) => (v?.trim() ? undefined : 'a folder'),
           }),
         ).trim(),
@@ -37,7 +38,7 @@ export async function init(): Promise<void> {
     const existing = taken
       ? answered(
           await p.select({
-            message: `${home} already has a tasuki config. Stop a tasuki start running on it first.`,
+            message: `${home} already has a souzu config. Stop a souzu start running on it first.`,
             initialValue: 'cancel',
             options: [
               { value: 'cancel', label: 'Cancel', hint: 'change nothing' },
@@ -56,8 +57,8 @@ export async function init(): Promise<void> {
         )
       : undefined
     const reuse = existing === 'cancel'
-    // Before the seed below points TASUKI_DATA_DIR at it.
-    const found = tasukiHome() === home
+    // Before the seed below points SOUZU_DATA_DIR at it.
+    const found = souzuHome() === home
     if (!reuse) {
       const auth = answered(
         await p.select({
@@ -67,7 +68,7 @@ export async function init(): Promise<void> {
             {
               value: true,
               label: 'auth-builtin',
-              hint: 'accounts kept in tasuki, the first admin from the setup token',
+              hint: 'accounts kept in souzu, the first admin from the setup token',
             },
           ],
         }),
@@ -95,13 +96,14 @@ export async function init(): Promise<void> {
       )
       const lines = [
         '{',
-        '  // Written by tasuki init. The data lives in this folder too. ${VAR} expands from the',
+        '  // Written by souzu init. The data lives in this folder too. ${VAR} expands from the',
         '  // environment and the .env next to this file. The store, the tracker, the agents,',
         '  // the poll interval and the limits are picked on the board, under the gear.',
+        `  "$schema": "https://unpkg.com/@souzu/cli@${manifest.version}/souzu.config.schema.json",`,
         '  "version": 1,',
         `  "server": { "host": "127.0.0.1", "port": ${port} },`,
         ...(auth
-          ? ['  "auth": { "plugin": "@tasuki/auth-builtin", "session": { "ttl": "7d" } },']
+          ? ['  "auth": { "plugin": "@souzu/auth-builtin", "session": { "ttl": "7d" } },']
           : []),
         '}',
       ]
@@ -114,18 +116,17 @@ export async function init(): Promise<void> {
       p.note(configFileIn(home), 'Written')
       // The config has no dataDir, so the store is the sqlite one in the home folder, or the one
       // picked on the Store page when the data was kept. A store that already has a flow keeps it.
-      process.env['TASUKI_DATA_DIR'] = home
+      process.env['SOUZU_DATA_DIR'] = home
       await seedFlow(undefined, { now: () => new Date() }, agent)
       p.note(
         `split and execute on ${agent}. The engine starts paused: Resume on the board when the rules fit.`,
         'Default rules',
       )
     }
-    // The other commands look in TASUKI_DATA_DIR, else ~/.tasuki; a folder they would not find
+    // The other commands look in SOUZU_DATA_DIR, else ~/.souzu; a folder they would not find
     // has to be named in the shell that runs them.
-    if (!found)
-      p.note(`export TASUKI_DATA_DIR=${JSON.stringify(home)}`, 'Add to your shell profile')
-    p.outro('next: tasuki doctor, then tasuki start')
+    if (!found) p.note(`export SOUZU_DATA_DIR=${JSON.stringify(home)}`, 'Add to your shell profile')
+    p.outro('next: souzu doctor, then souzu start')
   } catch (e) {
     if (!(e instanceof Cancelled)) throw e
     p.cancel(e.message)

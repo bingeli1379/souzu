@@ -4,7 +4,7 @@ import {
   type Account,
   type StorePort,
   type TrackerPort,
-} from '@tasuki/core'
+} from '@souzu/core'
 import { describe, expect, it } from 'vite-plus/test'
 import { createLiveFlow, DEFAULT_FLOW, defaultFlow, parseFlow } from './flow'
 
@@ -224,10 +224,10 @@ describe('parseFlow', () => {
   it('takes the prompt as written, and the hold label from labels.hold', () => {
     const flow = parse({
       ...withRules([{ ...split, prompt: 'Split {{item.ref}}.', session: 'per-item' }]),
-      labels: { hold: 'tasuki-hold' },
+      labels: { hold: 'souzu-hold' },
     })
     expect(flow.rules[0]).toMatchObject({ prompt: 'Split {{item.ref}}.', session: 'per-item' })
-    expect(flow.holdLabel).toBe('tasuki-hold')
+    expect(flow.holdLabel).toBe('souzu-hold')
   })
 
   it('reads its own outcomes as declared, then the ones every rule has', () => {

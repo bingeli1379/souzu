@@ -1,4 +1,4 @@
-// Who someone is comes from the auth plugin; what they may do is tasuki's own (D89).
+// Who someone is comes from the auth plugin; what they may do is souzu's own (D89).
 export type Access = 'admin' | 'maintainer' | 'member'
 
 export const ACCESS_LEVELS: readonly Access[] = ['admin', 'maintainer', 'member']
@@ -15,7 +15,7 @@ export interface Account extends Identity {
   disabled: boolean
   createdAt: string
   // Who the outside system says this is, bound at the first sign in (auth-http, D90). Unset
-  // for an account tasuki keeps, and for one an admin added that has not signed in yet.
+  // for an account souzu keeps, and for one an admin added that has not signed in yet.
   externalId?: string
 }
 

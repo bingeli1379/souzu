@@ -2,7 +2,7 @@ node_modules/
 dist/
 .DS_Store
 data/
-/tasuki.config.jsonc
+/souzu.config.jsonc
 .env
 test-results/
 playwright-report/
@@ -12,3 +12,4 @@ packages/web/auto-imports.d.ts
 .playwright-mcp/
 packages/cli/web/
 docker/.env
+packages/cli/souzu.config.schema.json

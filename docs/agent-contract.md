@@ -8,14 +8,14 @@
 | 項目 | 內容 |
 |---|---|
 | cwd | `<workspace.root>/<ITEM-KEY>/` |
-| prompt | engine 契約加上 rule 的範本，展開後的文字（三層見 config-and-rules.md）。Repositories 頁有 repo 時，契約後面多一段，列出每個 repo 的名字、網址、tasuki 那份 clone 的路徑與預設 branch，叫 agent 從那裡開 worktree、不要自己 clone；帳號只列 `<名字>/<repo>` 的寫法，用 `open_repository` 拿路徑（D120） |
-| env `TASUKI_RUN_ID` | Run id |
-| env `TASUKI_TARGET` | item 的 ref。`dispatch` 是被派的那張 task 的 ref |
-| env `TASUKI_WORKSPACE` | 同 cwd |
-| env `TASUKI_REPOS` | tasuki 放 clone 的資料夾（`<dataDir>/repos`），只在有 repo 時給。runner 也用 `--add-dir` 讓 agent 能寫進去，worktree 的紀錄寫在那裡（D120） |
-| MCP | 指向 engine 的 MCP facade（`/agent-mcp`），帶 run token（`Authorization: Bearer <token>`）。runner 從 `RunSpec.mcp` 拿到網址與 token，在 spawn 時注入，做法依 CLI 而定。claude 是 `--mcp-config` 給一個 `type: "http"` 的 server，名字是 `tasuki`，tool 在 CLI 裡叫 `mcp__tasuki__<tool>`。連不上時 claude 不會失敗，只是沒有 tool 可用，最後因為沒有 verdict 而 `failed` |
-| env | 只有 runner 放行的少數變數（claude-cli 是 `PATH`、`HOME`、`USER`、`LOGNAME`、`SHELL`、`TMPDIR`、`LANG`、`TERM`、`SSH_AUTH_SOCK`，最後一個讓 git 用這台機器的 ssh-agent，D120）、上面的 `TASUKI_*`，以及 agent 的 `options.env`。engine 自己的環境（含 `.env` 載入的 tracker token）不傳下去（D76） |
-| session | rule 的 `session` 是 `per-item` 且找得到舊 session 時，runner 用 resume。找不到或 resume 失敗就開新的。runner 透過 `onSession` 回報這次用的 session，記在 Run 上 |
+| prompt | engine 契約加上 rule 的範本，展開後的文字（三層見 config-and-rules.md）。Repositories 頁有 repo 時，契約後面多一段，列出每個 repo 的名字、網址、souzu 那份 clone 的路徑與預設 branch，叫 agent 從那裡開 worktree、不要自己 clone；帳號只列 `<名字>/<repo>` 的寫法，用 `open_repository` 拿路徑（D120） |
+| env `SOUZU_RUN_ID` | Run id |
+| env `SOUZU_TARGET` | item 的 ref。`dispatch` 是被派的那張 task 的 ref |
+| env `SOUZU_WORKSPACE` | 同 cwd |
+| env `SOUZU_REPOS` | souzu 放 clone 的資料夾（`<dataDir>/repos`），只在有 repo 時給。runner 也用 `--add-dir` 讓 agent 能寫進去，worktree 的紀錄寫在那裡（D120） |
+| MCP | 指向 engine 的 MCP facade（`/agent-mcp`），帶 run token（`Authorization: Bearer <token>`）。runner 從 `RunSpec.mcp` 拿到網址與 token，在 spawn 時注入，做法依 CLI 而定。claude 是 `--mcp-config` 給一個 `type: "http"` 的 server，名字是 `souzu`，tool 在 CLI 裡叫 `mcp__souzu__<tool>`。連不上時 claude 不會失敗，只是沒有 tool 可用，最後因為沒有 verdict 而 `failed`。Codex 注入的 server 叫 `souzu_run`，只對這個 server 設 `default_tools_approval_mode = "approve"`，每次呼叫仍由 engine 驗 Run token（D160） |
+| env | 只有 runner 放行的少數變數（claude-cli 是 `PATH`、`HOME`、`USER`、`LOGNAME`、`SHELL`、`TMPDIR`、`LANG`、`TERM`、`SSH_AUTH_SOCK`，最後一個讓 git 用這台機器的 ssh-agent，D120）、上面的 `SOUZU_*`，以及 agent 的 `options.env`。engine 自己的環境（含 `.env` 載入的 tracker token）不傳下去（D76） |
+| session | rule 的 `session` 是 `per-item` 且有舊 session ID 時，runner 用 resume。沒有 ID，或 CLI 明確回報找不到該 session 時，才開新的。runner 透過 `onSession` 回報這次用的 session，記在 Run 上（D76、D101、D160） |
 | log | runner 把 agent 的輸出寫到 `RunSpec.logPath`（`<dataDir>/logs/<runId>.log`），每有輸出就呼叫 `onActivity`，engine 一秒最多寫一次 `lastActivityAt` |
 
 ## MCP tools
@@ -34,14 +34,14 @@
 | `update_task` | 改 task 的 title、body、blockedBy | ✓ | ✗ |
 | `set_task_status` | 改 task 的 status，必須符合 task 狀態機 | ✓ | ✗ |
 | `report_result` | 回報 verdict，每次 Run 最後呼叫一次 | ✓ | ✓ |
-| `open_repository` | Repositories 頁有 repo 時才有。用名字拿 tasuki 那份 clone：頁上的 repo 給名字，帳號底下的給 `<帳號>/<repo>`，第一次會先 clone。一分鐘內沒 fetch 過就先 fetch，回 `name`、`url`、`path`、`defaultBranch`；不在頁上或 clone 不到回錯誤，附 git 說的話（D120） | ✓ | ✓ |
+| `open_repository` | Repositories 頁有 repo 時才有。用名字拿 souzu 那份 clone：頁上的 repo 給名字，帳號底下的給 `<帳號>/<repo>`，第一次會先 clone。一分鐘內沒 fetch 過就先 fetch，回 `name`、`url`、`path`、`defaultBranch`；不在頁上或 clone 不到回錯誤，附 git 說的話（D120） | ✓ | ✓ |
 | `ask_permission` | 給 CLI 的 `--permission-prompt-tool` 用，不是給模型：白名單外的呼叫掛到看板上等人，回 `{"behavior":"allow","updatedInput":…}` 或 `{"behavior":"deny","message":…}`（D107） | ✓ | ✓ |
 
 刻意沒有的：任何改 item status 的 tool、刪除、跨 item 存取。這只管 engine 給的 tool：Agents 頁勾了用這台機器的設定（`inheritSettings`）時，agent 也拿到機器上的 MCP server，例如 Atlassian 的那個能直接轉 Jira 的 status，engine 擋不到，勾選框的說明寫著（D139）。
 
 目前做到的：`get_item`（不帶參數，讀被派的那張 item）、`list_tasks`、`list_attachments`、`read_attachment`（D103）、`list_comments`、`create_task`、`add_comment`、`set_task_status`、`report_result`（S4 D63、S5 D65、S6 D69、S7b D71）。規則沒有 mode（D109）：每條規則的 agent 都拿到全部的 tool，只有 `dispatch` 規則的 worker 照表少幾個（D102），打 ✗ 的不會出現在 `tools/list`；`dispatch` 規則在 item 上讀 note 的那個 agent 有 `create_task`、沒有 `set_task_status`（D123）。要 agent 不做的事（例如審查時不要動 task）寫在 prompt 裡，engine 不擋。`create_task` 建的 task 一律是 `origin=splitter`，`blockedBy` 只能指同一張 item 的 task。`add_comment` 的 `target` 省略時是 item。`list_comments` 的 `target` 一樣省略時是 item，只能讀被派的 item 與它的 task。人留的 comment 裡，`note` 是人寫的話（上次 Run 之後的就是人現在要改的，D123），`system` 是人按按鈕留下的紀錄，不是要 agent 做的事（D74）。`update_task` 隨用到的切片長出來。
 
-worker 只做 `TASUKI_TARGET` 那一張 task，自己的 task 從 `list_tasks` 裡用 ref 找。它的 `add_comment` 與 `list_comments` 的 `target` 省略時是那張 task，不是 item。worker 沒有 `set_task_status`：task 的 status 由 engine 照 verdict 移（state-machine.md 的 Dispatch）。
+worker 只做 `SOUZU_TARGET` 那一張 task，自己的 task 從 `list_tasks` 裡用 ref 找。它的 `add_comment` 與 `list_comments` 的 `target` 省略時是那張 task，不是 item。worker 沒有 `set_task_status`：task 的 status 由 engine 照 verdict 移（state-machine.md 的 Dispatch）。
 
 執行 task 的 agent 也能建 task（D109）。task 圖是人在 `split-review` 檢查過才放行的，放行後再加 task 等於繞過關卡，所以 Execute 範本的 prompt 叫它把新工作寫成 comment，不要加 task；要不要守在 prompt，不在程式。
 
@@ -71,7 +71,7 @@ engine 照 verdict 搬，不驗（D109）。以前會驗的（split 回 `succeed
 
 runner 自己把 agent 停掉時（沒有人可以問、被擋到第 3 次，D107），outcome 是 `needs_input`，`Why:` 寫被擋的是哪幾個 tool，不看 agent 回報什麼。Run 結束時 CLI 列出的被擋紀錄（claude 的 `permission_denials`）存在 Run 上，system comment 也列出來。
 
-runner 自己繞過去、但人該去修的事，放在 `RunExit.notes`，system comment 每則一行 `Note:`。例如 claude 不認得 agent 設定的 model 名稱（像打錯字的 `hiku`），runner 拿掉 `--model` 用 CLI 的預設模型重跑一次，留言寫出是哪個名稱沒被接受、去 Agents 頁改；模型名稱由 CLI 自己維護，tasuki 不收一份清單。
+runner 自己繞過去、但人該去修的事，放在 `RunExit.notes`，system comment 每則一行 `Note:`。例如 claude 不認得 agent 設定的 model 名稱（像打錯字的 `hiku`），runner 拿掉 `--model` 用 CLI 的預設模型重跑一次，留言寫出是哪個名稱沒被接受、去 Agents 頁改；模型名稱由 CLI 自己維護，souzu 不收一份清單。
 
 沒呼叫 `report_result` 就結束，一律 `failed`，原因記為「沒有 verdict」。非零 exit code 也是 `failed`。逾時被 hard stop 也是 `failed`。這些情況 engine 都會寫一則 `system` comment，附上 exit code 與 log 尾端。
 
@@ -90,14 +90,14 @@ Run 被取消之後，所有寫入類 tool（`create_task`、`add_comment`、`se
 
 ## 等人核准
 
-agent 的權限是白名單（`allowlist`）時，白名單外的呼叫不直接拒絕：claude 透過 `--permission-prompt-tool` 呼叫 `ask_permission`，engine 把請求掛在 Run 上，卡片標「Waiting for you」，詳情列出要跑什麼（D107）。
+Claude 在 `allowlist` 模式下透過 `--permission-prompt-tool` 呼叫 `ask_permission`。engine 把請求掛在 Run 上，卡片標「Waiting for you」，詳情列出要跑什麼（D107）。各 runner 的 `allowlist` 行為見 [權限設定](config-and-rules.md)。
 
 - Approve：這一次放行，agent 從原地繼續。能移動 item 的人都能按。
 - Always allow：放行，再把它寫進這個 agent 的白名單（claude 的 `allowedTools`，指令照原樣寫成 `Bash(<指令>)`，其他 tool 整個允許），之後不再問。只有 `admin` 能按，因為它改的是 agent。
 - Deny：告訴 agent 有人拒絕了，叫它不要繞路、改成在 item 上提問並回報 `needs_input`。
 - 等人時 lease 照常續約，Stop 照樣打斷；Run 結束時還掛著的請求一律回 deny。請求只放在 engine 的記憶體裡，engine 重啟時等它的 agent 也一起沒了。
 - 使用者 MCP 有同樣的三個操作：`list_approvals`、`approve_permission`（`always` 給 admin）、`deny_permission`（D57）。
-- 等多久都不會 timeout：2026-11-24 用 claude 2.1.323 經過 tasuki 的 HTTP MCP 等了 2 分鐘以上再按，agent 照樣接著跑（D107 的實測）。
+- Claude runner 預設把 MCP 等候時限設為 24 小時。CLI 若先逾時並斷開，engine 會把請求從看板拿掉（D107）。
 - 自動審查（`auto`）與 hook 擋下的沒有人可以問：runner 邊讀 stream 邊數，被擋到第 3 次就停掉 Run（見上）。claude 擋人的文字是 `Permission to use … has been denied`，hook 是 `PreToolUse:… hook error`；auto 的 classifier 擋下時怎麼寫還沒看過。codex 還沒有對應 `--permission-prompt-tool` 的東西，白名單外照舊拒絕。
 
 ## 互動式 agent（refine 階段）

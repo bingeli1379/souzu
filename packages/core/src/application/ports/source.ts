@@ -1,7 +1,7 @@
 import type { Person } from './tracker'
 
-// Where items come from when the board itself lives in tasuki, as GitHub or GitLab issues
-// (D154). An issue goes in when it is open and leaves when tasuki is done with it; everything
+// Where items come from when the board itself lives in souzu, as GitHub or GitLab issues
+// (D154). An issue goes in when it is open and leaves when souzu is done with it; everything
 // in between stays on the local tracker.
 export interface SourceIssue {
   // Unique across every repo or project the source could ever point at, e.g. its web URL, so

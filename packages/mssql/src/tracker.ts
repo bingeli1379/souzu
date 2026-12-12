@@ -12,7 +12,7 @@ import {
   type PluginContext,
   type TrackerPort,
   type WorkUnit,
-} from '@tasuki/core'
+} from '@souzu/core'
 import type sql from 'mssql'
 import { run, transaction, type Row } from './database'
 

@@ -10,7 +10,7 @@ import {
   type RunnerPort,
   type Connection,
   type RunSpec,
-} from '@tasuki/core'
+} from '@souzu/core'
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { createWriteStream, existsSync, readFileSync } from 'node:fs'
@@ -29,7 +29,7 @@ interface ClaudeOptions {
   command: string
   model?: string
   permissions: Permissions
-  // Tools allowed on top of the tasuki MCP tools, in Claude Code's own syntax, e.g.
+  // Tools allowed on top of the souzu MCP tools, in Claude Code's own syntax, e.g.
   // "Read", "Bash(git:*)". Under allowlist anything else waits for a person on the board.
   allowedTools: string[]
   // Claude Code settings passed with --settings, e.g. hooks and permissions.deny (D107).
@@ -132,7 +132,7 @@ function parseOptions(raw: unknown, configDir: string): ClaudeOptions {
   const mcpServers = o['mcpServers'] ?? {}
   if (typeof mcpServers !== 'object' || mcpServers === null || Array.isArray(mcpServers))
     throw new Error('options.mcpServers must map names to servers')
-  if ('tasuki' in mcpServers) throw new Error('options.mcpServers: the name tasuki is taken')
+  if ('souzu' in mcpServers) throw new Error('options.mcpServers: the name souzu is taken')
   // The CLI puts an unset ${NAME} in as nothing, and the server then fails with no word why.
   for (const [, name, fallback] of JSON.stringify(mcpServers).matchAll(
     /\$\{([A-Za-z_][A-Za-z0-9_]*)(:-[^}]*)?\}/g,
@@ -188,7 +188,7 @@ function claudeArgs(
   const mcp = {
     mcpServers: {
       ...options.mcpServers,
-      tasuki: {
+      souzu: {
         type: 'http',
         url: spec.mcp.url,
         headers: { Authorization: `Bearer ${spec.mcp.token}` },
@@ -206,13 +206,13 @@ function claudeArgs(
     '--verbose',
     ...PERMISSION_ARGS[options.permissions],
     '--allowedTools',
-    ['mcp__tasuki', ...options.allowedTools].join(','),
+    ['mcp__souzu', ...options.allowedTools].join(','),
     ...(options.settings === undefined ? [] : ['--settings', JSON.stringify(options.settings)]),
     '--mcp-config',
     JSON.stringify(mcp),
     ...('resume' in session ? ['--resume', session.resume] : ['--session-id', session.id]),
     ...(model === undefined ? [] : ['--model', model]),
-    // The clones tasuki keeps, where the agent's worktrees write (D120).
+    // The clones souzu keeps, where the agent's worktrees write (D120).
     ...(spec.repos === undefined ? [] : ['--add-dir', spec.repos]),
     ...loading(options),
     ...(options.appendSystemPrompt === undefined
@@ -221,8 +221,8 @@ function claudeArgs(
   ]
 }
 
-// The tasuki MCP tool the CLI asks before a call allowedTools does not cover (D107).
-const ASK_TOOL = 'mcp__tasuki__ask_permission'
+// The souzu MCP tool the CLI asks before a call allowedTools does not cover (D107).
+const ASK_TOOL = 'mcp__souzu__ask_permission'
 
 // Each way of permitting in claude's own flags (D107). Under allowlist the CLI asks the
 // engine, which asks a person; auto has nobody to ask, so its classifier's doubts are denied.
@@ -240,7 +240,7 @@ const REFUSED = /^(Permission to use .* has been denied|PreToolUse:.* hook error
 // asks a person instead of the agent burning its budget on other ways round (D107).
 const REFUSALS_TO_STOP = 3
 
-// The official installer (code.claude.com/docs/en/setup), shown when the CLI is missing; tasuki
+// The official installer (code.claude.com/docs/en/setup), shown when the CLI is missing; souzu
 // never runs it itself (D108).
 const INSTALL = 'curl -fsSL https://claude.ai/install.sh | bash'
 
@@ -270,7 +270,7 @@ const FORM: OptionsForm = {
       type: 'list',
       placeholder: 'Read\nEdit\nBash(git:*)',
       description:
-        'One per line, in Claude Code syntax. The tasuki tools are always allowed; Allow always on the board adds here.',
+        'One per line, in Claude Code syntax. The souzu tools are always allowed; Allow always on the board adds here.',
     },
     {
       key: 'auth',
@@ -378,7 +378,7 @@ const loading = (options: ClaudeOptions): string[] => [
 // How long claude waits on an MCP tool: over HTTP it gives up after 60 seconds otherwise,
 // and ask_permission waits for a person (claude 2.1.323, D107). Past this the agent is told
 // the call timed out, and the contract has it ask on the item. Set both as MCP_TOOL_TIMEOUT
-// and as the tasuki server's timeout: 2.1.332 cuts a silent call at 1800 seconds without
+// and as the souzu server's timeout: 2.1.332 cuts a silent call at 1800 seconds without
 // the latter.
 const TOOL_TIMEOUT_MS = String(24 * 60 * 60 * 1000)
 
@@ -398,7 +398,7 @@ interface Init {
   plugin_errors?: { path?: string; message: string }[]
 }
 
-// Starts the CLI the way a Run would, without the tasuki server, reads the init line it prints
+// Starts the CLI the way a Run would, without the souzu server, reads the init line it prints
 // before the model is asked anything, and ends it there.
 function readInit(options: ClaudeOptions, cwd: string): Promise<Init | string> {
   return new Promise((resolve) => {
@@ -453,7 +453,7 @@ function readInit(options: ClaudeOptions, cwd: string): Promise<Init | string> {
 }
 
 const plugin: Plugin = definePlugin({
-  name: '@tasuki/claude-cli',
+  name: '@souzu/claude-cli',
   apiVersion: API_VERSION,
   forms: { runner: FORM },
   // Without a source to fetch the runner is built at once, so options that do not hold
@@ -491,7 +491,7 @@ const plugin: Plugin = definePlugin({
           findings.push({
             level: 'warning',
             message:
-              'allowedTools is empty: the agent can call the tasuki tools and nothing else, so it cannot change a file',
+              'allowedTools is empty: the agent can call the souzu tools and nothing else, so it cannot change a file',
           })
         // An MCP server given here is there to be used, so one that does not connect stops the
         // start; the machine's own (inheritSettings) are not checked.
@@ -554,10 +554,10 @@ const plugin: Plugin = definePlugin({
         options.plugins = sources.dirs()
         const log = createWriteStream(spec.logPath, { flags: 'a' })
         const env = Object.assign(agentEnv(options), {
-          TASUKI_RUN_ID: spec.runId,
-          TASUKI_TARGET: spec.target,
-          TASUKI_WORKSPACE: spec.workspace,
-          ...(spec.repos === undefined ? {} : { TASUKI_REPOS: spec.repos }),
+          SOUZU_RUN_ID: spec.runId,
+          SOUZU_TARGET: spec.target,
+          SOUZU_WORKSPACE: spec.workspace,
+          ...(spec.repos === undefined ? {} : { SOUZU_REPOS: spec.repos }),
         })
         let child: ChildProcess | undefined
         let stopped = false
@@ -659,7 +659,7 @@ const plugin: Plugin = definePlugin({
           if (!stopped && spec.resume !== undefined && result.stderr.includes(NO_SESSION))
             result = await once({ id: randomUUID() }, options.model)
           // A model name the CLI does not know runs on its default instead of failing the Run:
-          // the names are the CLI's to keep, not tasuki's. The log says so.
+          // the names are the CLI's to keep, not souzu's. The log says so.
           let notes: string[] | undefined
           if (!stopped && badModel && options.model !== undefined) {
             log.write(`model ${options.model} was not accepted; running on the CLI default\n`)

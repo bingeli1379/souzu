@@ -1,4 +1,4 @@
-import { API_VERSION, definePlugin, type Plugin } from '@tasuki/core'
+import { API_VERSION, definePlugin, type Plugin } from '@souzu/core'
 import { DEFAULT_DATABASE, openDatabase } from './database'
 import { createMongoStore, storeIndexes } from './store'
 import { createMongoTracker, trackerIndexes } from './tracker'
@@ -22,7 +22,7 @@ const borrowed = (name: string | undefined, board: string | undefined): string |
   name === undefined || board === undefined ? name : `${name}_${board.replace(/-/g, '_')}`
 
 const plugin: Plugin = definePlugin({
-  name: '@tasuki/mongodb',
+  name: '@souzu/mongodb',
   apiVersion: API_VERSION,
   store: async (ctx, options) => {
     const url = given(options, 'url')
@@ -66,9 +66,9 @@ const plugin: Plugin = definePlugin({
           key: 'database',
           label: 'Database',
           type: 'text',
-          placeholder: 'tasuki',
+          placeholder: 'souzu',
           description:
-            'Optional: tasuki when left blank, made if missing. Its collections go here, not in a database the connection string names, so give each engine that shares this server a database of its own.',
+            'Optional: souzu when left blank, made if missing. Its collections go here, not in a database the connection string names, so give each engine that shares this server a database of its own.',
         },
       ],
     },
@@ -85,9 +85,9 @@ const plugin: Plugin = definePlugin({
           key: 'database',
           label: 'Database',
           type: 'text',
-          placeholder: 'tasuki',
+          placeholder: 'souzu',
           description:
-            "Where its tables go, made if missing. Left blank with the connection, the store's with the board's name after it, e.g. tasuki_main.",
+            "Where its tables go, made if missing. Left blank with the connection, the store's with the board's name after it, e.g. souzu_main.",
         },
         {
           key: 'refPrefix',

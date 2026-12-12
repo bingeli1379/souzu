@@ -7,7 +7,7 @@ import {
   type Board,
   type Clock,
   type TrackerPort,
-} from '@tasuki/core'
+} from '@souzu/core'
 import { once } from 'node:events'
 import { mkdirSync } from 'node:fs'
 import { networkInterfaces } from 'node:os'
@@ -38,7 +38,7 @@ export interface StartOptions {
   host?: boolean
 }
 
-// `tasuki start`: loads everything the config names, refuses on what the file gets wrong, then
+// `souzu start`: loads everything the config names, refuses on what the file gets wrong, then
 // serves and polls until the process is stopped. A store picked on the Store page brings the
 // whole engine back up on it, in this same process (D131).
 export async function startEngine(
@@ -274,7 +274,7 @@ async function boot(
     throw new Error(
       pid === undefined
         ? `${listening} is taken by another program: free it, or set server.port`
-        : `tasuki is already running on ${config.dataDir} (pid ${pid}): open ${listening}, or tasuki stop first`,
+        : `souzu is already running on ${config.dataDir} (pid ${pid}): open ${listening}, or souzu stop first`,
     )
   }
   // A clean stop frees each board's project at once instead of three poll rounds later.
@@ -335,7 +335,7 @@ async function boot(
     if (boardUrl !== undefined)
       console.log(`or open ${boardUrl}/?setup=${encodeURIComponent(setupToken)}`)
   }
-  console.log(`tasuki listening on ${listening}`)
+  console.log(`souzu listening on ${listening}`)
   // Bound to every address, the ones others on the network open, as Vite lists them.
   if (wildcard)
     for (const nic of Object.values(networkInterfaces()).flat())

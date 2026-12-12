@@ -17,14 +17,14 @@ import {
   type StatusPush,
   type TrackerPort,
   type WorkUnit,
-} from '@tasuki/core'
+} from '@souzu/core'
 import { createHash, randomUUID } from 'node:crypto'
 import { adfToMarkdown, markdownToAdf, mediaIds, type AdfDoc, type MediaMap } from './adf'
 import { JiraHttpError, type JiraFetch, type JiraRequest } from './client'
 import type { JiraOptions } from './options'
 
 // A project property: Jira keeps it with the project, outside any issue (D66).
-const HEARTBEAT = 'tasuki.heartbeat'
+const HEARTBEAT = 'souzu.heartbeat'
 const KINDS: readonly Kind[] = ['item', 'task']
 
 interface JiraWorkflow {
@@ -125,16 +125,16 @@ function versionOf(issue: Issue): string {
 }
 
 // Agent and engine comments carry this property; a comment without it was written by a
-// person, in tasuki or straight in Jira (D61).
-const PROPERTY = 'tasuki'
+// person, in souzu or straight in Jira (D61).
+const PROPERTY = 'souzu'
 
-const authorNameOf = (tasuki?: string, jira?: string): { authorName?: string } =>
-  tasuki ? { authorName: tasuki } : jira ? { authorName: jira } : {}
+const authorNameOf = (souzu?: string, jira?: string): { authorName?: string } =>
+  souzu ? { authorName: souzu } : jira ? { authorName: jira } : {}
 
 // Jira shows every comment as the token's owner, so agent and engine comments also start
 // with a visible line saying who wrote them. Reading strips it back off.
 const prefixOf = (author: CommentAuthor, kind: CommentKind): string =>
-  `tasuki · ${author}${kind === 'note' ? '' : ` · ${kind}`}`
+  `souzu · ${author}${kind === 'note' ? '' : ` · ${kind}`}`
 
 // The rendered HTML is the only place Jira pairs an image's media id with its attachment id.
 function mediaMapFrom(html: string | null | undefined, attachments: JiraAttachment[]): MediaMap {
@@ -212,7 +212,7 @@ export function createJiraTracker(
   const typesOf = (kind: Kind): readonly string[] =>
     kind === 'item' ? options.issueTypes.items : [options.issueTypes.task]
 
-  // An issue outside the project or of a type tasuki does not use is not ours.
+  // An issue outside the project or of a type souzu does not use is not ours.
   async function getUnit(key: string): Promise<Issue> {
     let issue: Issue
     try {
@@ -223,7 +223,7 @@ export function createJiraTracker(
       throw e
     }
     if (issue.fields.project.key !== options.project || kindOf(issue) === undefined)
-      throw new NotFound(`${key} is not a tasuki item or task in ${options.project}`, {
+      throw new NotFound(`${key} is not a souzu item or task in ${options.project}`, {
         foreign: true,
       })
     return issue
@@ -289,7 +289,7 @@ export function createJiraTracker(
     return {
       ref: issue.key,
       kind,
-      // An item's parent is its epic, which tasuki does not track.
+      // An item's parent is its epic, which souzu does not track.
       ...(kind === 'task' && issue.fields.parent ? { parent: issue.fields.parent.key } : {}),
       title: issue.fields.summary,
       body: adfToMarkdown(description, mediaMap),
@@ -459,7 +459,7 @@ export function createJiraTracker(
     return read
   }
 
-  // The items tasuki sees are the ones the project's first board shows (D140): on a board with
+  // The items souzu sees are the ones the project's first board shows (D140): on a board with
   // sprints, those of the sprints under way; on one without, all of them. A sprint starts or
   // ends rarely, so the answer is kept a minute rather than asked on every list.
   let sprints: { readAt: number; ids: number[] | undefined } | undefined
@@ -709,7 +709,7 @@ export function createJiraTracker(
       const human = comment.author === 'human'
       // A person's own note written before sign-in existed is the only comment without the
       // property: one written straight in Jira has none either. A person's system line (D74)
-      // carries it, with no visible prefix. Every comment tasuki writes shows the engine's
+      // carries it, with no visible prefix. Every comment souzu writes shows the engine's
       // Jira account, so the signed-in person's name rides in the property (D89).
       const tagged = !human || comment.kind !== 'note' || comment.authorName !== undefined
       if (!human)
@@ -1030,7 +1030,7 @@ export function createJiraTracker(
               })
           }
       }
-      // The board push orders is the first, the one tasuki reads (D140). mapped() lists the
+      // The board push orders is the first, the one souzu reads (D140). mapped() lists the
       // stations in their order; two sharing a status count once, where the first sits.
       const first = boards[0]
       const stations = ctx.statuses

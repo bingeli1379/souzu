@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { ApiError, call, messageOf, sendJson } from '../api'
 
-// The repositories agents work in, for an admin (D120). tasuki keeps a clone of each and
+// The repositories agents work in, for an admin (D120). souzu keeps a clone of each and
 // fetches it before Runs. SSH keys are kept apart, each repository naming the one it uses; a
 // key is never sent back, only its name.
 const open = defineModel<boolean>('open', { required: true })
@@ -170,7 +170,7 @@ function removeKey(i: number): void {
     v-model:open="open"
     title="Repositories"
     :dismissible="false"
-    description="What agents work in. tasuki keeps a clone of each and fetches it before a Run; an agent adds a worktree from it, and an item names it by its name. An account stands for all its repositories, each cloned the first time an agent needs it."
+    description="What agents work in. souzu keeps a clone of each and fetches it before a Run; an agent adds a worktree from it, and an item names it by its name. An account stands for all its repositories, each cloned the first time an agent needs it."
     :ui="{ content: 'sm:max-w-3xl', description: 'pe-8' }"
   >
     <template #body>

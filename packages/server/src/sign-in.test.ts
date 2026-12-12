@@ -1,13 +1,13 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { createBuiltinAuth } from '@tasuki/auth-builtin'
+import { createBuiltinAuth } from '@souzu/auth-builtin'
 import {
   createStatusMap,
   type AuthPort,
   type Comment,
   type StorePort,
   type Workflow,
-} from '@tasuki/core'
+} from '@souzu/core'
 import {
   createSqliteStore,
   createSqliteTracker,
@@ -15,7 +15,7 @@ import {
   openDatabase,
   STORE_MIGRATIONS,
   TRACKER_MIGRATIONS,
-} from '@tasuki/sqlite'
+} from '@souzu/sqlite'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -74,7 +74,7 @@ function engine(
     migrate(db, STORE_MIGRATIONS)
     store = createSqliteStore(db, clock)
   }
-  const dir = shared?.dir ?? mkdtempSync(join(tmpdir(), 'tasuki-auth-'))
+  const dir = shared?.dir ?? mkdtempSync(join(tmpdir(), 'souzu-auth-'))
   const setup = createSetupToken(dir, shared === undefined)
   const app = createApp({
     boards: oneBoard({
@@ -460,7 +460,7 @@ describe('accounts from an outside system', () => {
     const amy = await login(e, 'amy')
     expect(amy.status).toBe(200)
     expect((await amy.json()).me).toMatchObject({ displayName: 'Amy', access: 'member' })
-    // One at a time with a password is for accounts tasuki keeps.
+    // One at a time with a password is for accounts souzu keeps.
     const made = await e.app.request(
       '/api/accounts',
       json('POST', { username: 'cat', password: 'long enough' }, admin),
@@ -504,26 +504,26 @@ describe('accounts from an outside system', () => {
 
 describe('behind a proxy at publicUrl', () => {
   it('takes its Host and Origin, still refuses other sites, and sets the cookie Secure', async () => {
-    const e = engine(undefined, undefined, { publicUrl: 'https://tasuki.example' })
-    expect((await e.app.request('https://tasuki.example/api/health')).status).toBe(200)
+    const e = engine(undefined, undefined, { publicUrl: 'https://souzu.example' })
+    expect((await e.app.request('https://souzu.example/api/health')).status).toBe(200)
     expect((await e.app.request('https://evil.example/api/health')).status).toBe(403)
-    const res = await e.app.request('https://tasuki.example/api/auth/setup', {
+    const res = await e.app.request('https://souzu.example/api/auth/setup', {
       ...json('POST', { token: e.setupToken, username: 'eli', password: 'admin pass' }),
-      headers: { 'Content-Type': 'application/json', Origin: 'https://tasuki.example' },
+      headers: { 'Content-Type': 'application/json', Origin: 'https://souzu.example' },
     })
     expect(res.status).toBe(200)
     expect(res.headers.get('Set-Cookie')).toContain('Secure')
     const cookie = cookieOf(res)
     const write = (origin: string) =>
-      e.app.request('https://tasuki.example/api/boards/main/items', {
+      e.app.request('https://souzu.example/api/boards/main/items', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Cookie: cookie, Origin: origin },
         body: JSON.stringify({ title: 'x' }),
       })
-    expect((await write('https://tasuki.example')).status).toBe(201)
+    expect((await write('https://souzu.example')).status).toBe(201)
     expect((await write('https://evil.example')).status).toBe(403)
     // Same host, other scheme: not the origin people open.
-    expect((await write('http://tasuki.example')).status).toBe(403)
+    expect((await write('http://souzu.example')).status).toBe(403)
   })
 
   it('keeps the cookie plain on loopback, and lets agents in at the bound address', async () => {
@@ -539,7 +539,7 @@ describe('behind a proxy at publicUrl', () => {
   })
 })
 
-// `tasuki start --host` (D157): opened by address on the same network, as Vite's --host. An
+// `souzu start --host` (D157): opened by address on the same network, as Vite's --host. An
 // address in the Host header is what the person typed, so no DNS rebinding hides behind it.
 describe('on the local network by address', () => {
   it('takes any address as Host, but not a name', async () => {
@@ -547,7 +547,7 @@ describe('on the local network by address', () => {
     expect((await e.app.request('http://192.168.1.102:8787/api/health')).status).toBe(200)
     expect((await e.app.request('http://10.0.0.5/api/health')).status).toBe(200)
     expect((await e.app.request('http://[fd00::5]:8787/api/health')).status).toBe(200)
-    expect((await e.app.request('http://tasuki.lan:8787/api/health')).status).toBe(403)
+    expect((await e.app.request('http://souzu.lan:8787/api/health')).status).toBe(403)
   })
 
   it('takes a write from the page at that same address only', async () => {

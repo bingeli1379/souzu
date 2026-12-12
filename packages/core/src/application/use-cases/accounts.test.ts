@@ -143,7 +143,7 @@ describe('managing accounts', () => {
       password: 'long enough',
       access: 'member' as const,
     }
-    await expect(createAccount(outside('x'), admin, input)).rejects.toThrow('outside tasuki')
+    await expect(createAccount(outside('x'), admin, input)).rejects.toThrow('outside souzu')
   })
 
   it('adds outside accounts by username, skipping blanks, repeats and ones already there', async () => {

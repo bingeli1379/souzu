@@ -45,6 +45,8 @@ item 或 task 在 tracker 上不見了（刪掉、改成不收的類型、搬到
 
 取消與升級不靠 Poller：engine 每秒看一次本機的 store（不碰 tracker），hard 的送 SIGTERM，soft 超過寬限就升級成 hard，SIGTERM 之後超過寬限送 SIGKILL。按下 Stop 到 agent 收到訊號最多一秒。
 
+Codex App Server 提供 `turn/steer`（把指示加到進行中的 turn）與 `turn/interrupt`（中斷 turn），都已用 0.175.0 試過。目前 Codex runner 走 `exec`，依上面的 Run 取消流程（D160）。
+
 取消後 Run 的 outcome 是 `cancelled`，item 的 status 不動，task 也不送回（不變量 6）。item 停在哪就在哪，由人決定下一步。engine 留一則 system comment，寫是誰停的（Stop、hold、被移走）與 agent 的 summary。
 
 `hold` 被拿掉之後：
@@ -72,13 +74,13 @@ item 或 task 在 tracker 上不見了（刪掉、改成不收的類型、搬到
 - `pause`（預設）：讓執行中的 Run 自然跑完。
 - `pause --kill`：對所有存活的 Run 送 hard cancel（`by = 'pause'`）。不貼 `hold`，恢復之後自己接著跑：停在 watch status 的直接被撿起，停在 claim status 的由 `resumeReleased` 送回 watch status（暫停中就先送回去等著）。
 
-暫停只擋認領。lease 復原、偵測 hold 與移走、自動接回、取消與寬限都照跑，它們不會開新的 Run，停掉反而讓 item 卡在半路。旗標存在 store，server 重開還是暫停的。全新的 store 一開始就是暫停的，人看過規則按 Resume 才開始跑，所以連上一個已經有卡的 Jira project 時不會馬上動到它們（D114）。看板上方有 Pause（含 Pause and stop all agents）與 Resume，暫停中顯示一條提示；使用者 MCP 是 `pause_engine`（`kill` 可選）與 `resume_engine`。CLI 是 `tasuki pause [--kill]` 與 `tasuki resume`，直接開 store 呼叫同一個 use case，不用連到 engine（D73、D98）。
+暫停只擋認領。lease 復原、偵測 hold 與移走、自動接回、取消與寬限都照跑，它們不會開新的 Run，停掉反而讓 item 卡在半路。旗標存在 store，server 重開還是暫停的。全新的 store 一開始就是暫停的，人看過規則按 Resume 才開始跑，所以連上一個已經有卡的 Jira project 時不會馬上動到它們（D114）。看板上方有 Pause（含 Pause and stop all agents）與 Resume，暫停中顯示一條提示；使用者 MCP 是 `pause_engine`（`kill` 可選）與 `resume_engine`。CLI 是 `souzu pause [--kill]` 與 `souzu resume`，直接開 store 呼叫同一個 use case，不用連到 engine（D73、D98）。
 
 ### 關掉 engine
 
-`tasuki stop` 讀 `<dataDir>/tasuki.pid`，送 SIGTERM 給 engine，跟在終端機按 Ctrl+C 一樣：清掉 tracker 上的心跳、刪掉 pid 檔後結束。10 秒內沒結束就送 SIGKILL，心跳留著，三輪 poll 後過期（D95）。不管哪一種，跑到一半的 Run 都沒有收尾，下次啟動時由下面的 lease 復原接手。只想停 agent、不關 engine 用 `pause --kill`。
+`souzu stop` 讀 `<dataDir>/souzu.pid`，送 SIGTERM 給 engine，跟在終端機按 Ctrl+C 一樣：清掉 tracker 上的心跳、刪掉 pid 檔後結束。10 秒內沒結束就送 SIGKILL，心跳留著，三輪 poll 後過期（D95）。不管哪一種，跑到一半的 Run 都沒有收尾，下次啟動時由下面的 lease 復原接手。只想停 agent、不關 engine 用 `pause --kill`。
 
-`tasuki start -d` 把同一個 `start` 丟進背景，輸出寫到 `<dataDir>/tasuki.log`，engine 起好（pid 檔出現）才回到提示字元；啟動中掛了就印出這次寫進 log 的內容並 exit 1。pid 檔裡的 engine 還活著時拒絕再起一個。`tasuki status` 在跑時 exit 0，沒在跑時 exit 3（D127）。
+`souzu start -d` 把同一個 `start` 丟進背景，輸出寫到 `<dataDir>/souzu.log`，engine 起好（pid 檔出現）才回到提示字元；啟動中掛了就印出這次寫進 log 的內容並 exit 1。pid 檔裡的 engine 還活著時拒絕再起一個。`souzu status` 在跑時 exit 0，沒在跑時 exit 3（D127）。
 
 ## Lease 與當機復原
 

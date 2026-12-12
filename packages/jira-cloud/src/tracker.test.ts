@@ -1,5 +1,5 @@
-import { createStatusMap, NotFound, type TrackerPort } from '@tasuki/core'
-import { describeTrackerContract } from '@tasuki/testkit'
+import { createStatusMap, NotFound, type TrackerPort } from '@souzu/core'
+import { describeTrackerContract } from '@souzu/testkit'
 import { existsSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import {
@@ -183,7 +183,7 @@ describe('jira-cloud doctor on the board order (D159)', () => {
     ])
   })
 
-  it('says nothing when it does; the other boards are not the one tasuki reads', async () => {
+  it('says nothing when it does; the other boards are not the one souzu reads', async () => {
     expect(
       await doctorWith([
         { name: 'To Do', statuses: [{ id: '1' }] },
@@ -401,7 +401,7 @@ describe('jira-cloud after people changed things in Jira (D153)', () => {
     expect(asked.some((a) => a.includes('/rest/agile/1.0/issue/'))).toBe(false)
   })
 
-  it('tells an issue that is gone from one that is no longer tasuki’s', async () => {
+  it('tells an issue that is gone from one that is no longer souzu’s', async () => {
     const { tracker } = fake([], null)
     const gone = await tracker.get('S-9').catch((e: unknown) => e)
     expect(gone).toBeInstanceOf(NotFound)
@@ -434,7 +434,7 @@ describe('jira-cloud after people changed things in Jira (D153)', () => {
   })
 })
 
-// Runs against a real Jira test project only from `pnpm test:jira`, which sets TASUKI_TEST_JIRA,
+// Runs against a real Jira test project only from `pnpm test:jira`, which sets SOUZU_TEST_JIRA,
 // and with the JIRA_* settings in the repo-root .env (D145). `pnpm test` never touches it.
 const envFile = new URL('../../../.env', import.meta.url)
 if (existsSync(envFile)) process.loadEnvFile(envFile)
@@ -451,7 +451,7 @@ const configured = [
   'JIRA_TEST_LINK_TYPE',
 ].every((k) => env[k])
 
-if (configured && env['TASUKI_TEST_JIRA'] === '1') {
+if (configured && env['SOUZU_TEST_JIRA'] === '1') {
   // Each test is a few round trips to Jira; several take 5 to 15 seconds.
   vi.setConfig({ testTimeout: 60_000 })
   const options = parseOptions({

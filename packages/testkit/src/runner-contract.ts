@@ -1,4 +1,4 @@
-import type { RunExit, RunnerPort, RunSpec } from '@tasuki/core'
+import type { RunExit, RunnerPort, RunSpec } from '@souzu/core'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -27,7 +27,7 @@ interface Started {
 }
 
 function start(runner: RunnerPort, resume?: string): Started {
-  const dir = mkdtempSync(join(tmpdir(), 'tasuki-runner-'))
+  const dir = mkdtempSync(join(tmpdir(), 'souzu-runner-'))
   const sessions: string[] = []
   let activity = 0
   const spec: RunSpec = {

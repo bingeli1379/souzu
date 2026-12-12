@@ -105,12 +105,14 @@
 - 理由：駅伝的接力帶，跑完一段交給下一個人，下一個可以是 agent 也可以是人，對應 status 之間的交接與人工放行。
 - 注意：npm 上已有同名的 multi-agent 框架，發佈時要用 scope 或加後綴。GitHub 與網域尚未查。
 - 重新檢視：發佈前查出撞名或商標問題時。
+- 後續：2026-12-12 改名 Souzu（D163）。
 
 ## D24 對外介面的識別字跟著專案名
-- 決定：傳給 agent 的 env 前綴用 `TASUKI_`（`TASUKI_RUN_ID`、`TASUKI_TARGET`、`TASUKI_MODE`、`TASUKI_WORKSPACE`），config 的 schema 檔名是 `tasuki.config.schema.json`。
+- 決定：傳給 agent 的 env 前綴用 `SOUZU_`（`SOUZU_RUN_ID`、`SOUZU_TARGET`、`SOUZU_MODE`、`SOUZU_WORKSPACE`），config 的 schema 檔名是 `souzu.config.schema.json`。
 - 理由：D23 改名之前用的是 `SDD_` 與 `sdd.config.*`。這些會變成 agent prompt 與使用者 config 的一部分，發佈之後再改就是 breaking change。
 - 注意：文件裡「SDD 流程」指的是 spec-driven development 這個方法，不是識別字，不用改。
 - 重新檢視：D23 的名字因撞名而換掉時，這一條跟著換。
+- 後續：schema 檔從 engine 的驗證定義產生，`$schema` 指向網址，不放在 config 旁邊（D165）。
 
 ## D25 TypeScript 釘在 6.0.x（已被 D27 取代）
 - 狀態：D27 換掉 typescript-eslint 之後，這個限制消失，TypeScript 改用 7.0.x。以下保留當時的理由。
@@ -184,10 +186,10 @@
 - 預設關閉：長時間工具呼叫期間 CLI 可能沒有輸出，開著會誤殺。CLI 的實際行為在 plan.md 待驗證，M3 驗完再定預設值。
 - 順帶決定：`runTimeoutMinutes` 全域維持 60，預設規則 B（execute）覆寫成 `timeoutMinutes: 480`，因為一個 orchestrator 要跑完整張 item，作者實測通常要好幾個小時。`limits` 補上 `softGraceSeconds`（300）與 `hardGraceSeconds`（10）。
 - 重新檢視：M3 驗證完 CLI 輸出行為時。
-- 實測（2026-12-05，claude 2.1.332，照 runner 預設的 `--strict-mcp-config --setting-sources ''`）：前景跑 90 秒的 Bash 指令時，stream-json 每 30 秒吐一行 `tool_progress`（`tool_use_id` 帶 `-heartbeat-N`），stdout 最久安靜約 30 秒。CLI 自己擋前景的 `sleep`（叫 agent 改用背景），agent 把指令丟到背景時：先吐一個 `result`，然後到背景工作做完、被通知叫醒之前一行都沒有（這次 89 秒），醒來再跑一輪、吐第二個 `result`，process 這段期間不結束。runner 等 process `close` 才算結束，所以第二輪不會被吃掉；`permission_denials` 取的是最後一個 `result`。預設值還是 `null`，因為 `idleTimeoutMinutes` 還沒讀，定預設值留到實作那時：前景只要大於 1 分鐘就不會誤殺，背景工作的安靜長度看工作本身。codex 沒查。
+- 實測（2026-12-05，claude 2.1.332，照 runner 預設的 `--strict-mcp-config --setting-sources ''`）：前景跑 90 秒的 Bash 指令時，stream-json 每 30 秒吐一行 `tool_progress`（`tool_use_id` 帶 `-heartbeat-N`），stdout 最久安靜約 30 秒。CLI 自己擋前景的 `sleep`（叫 agent 改用背景），agent 把指令丟到背景時：先吐一個 `result`，然後到背景工作做完、被通知叫醒之前一行都沒有（這次 89 秒），醒來再跑一輪、吐第二個 `result`，process 這段期間不結束。runner 等 process `close` 才算結束，所以第二輪不會被吃掉；`permission_denials` 取的是最後一個 `result`。預設值還是 `null`，因為 `idleTimeoutMinutes` 還沒讀，定預設值留到實作那時：前景只要大於 1 分鐘就不會誤殺，背景工作的安靜長度看工作本身。Codex 後來的實測見 D160。
 
 ## D35 agent 的 `allowedTools` 預設全擋，憑證只走 `env`
-- 決定：`allowedTools` 空陣列或省略，代表只有 runner 注入的 tasuki MCP tool 可用，其餘一律不准。`auth` 只宣告方式（`inherit-login` / `api-key` / `oauth-token`），憑證一律放 `env`，不開專用欄位。`auth` 省略時是 `inherit-login`，`codex-main` 範例補上同一個欄位。
+- 決定：`allowedTools` 空陣列或省略，代表只有 runner 注入的 souzu MCP tool 可用，其餘一律不准。`auth` 只宣告方式（`inherit-login` / `api-key` / `oauth-token`），憑證一律放 `env`，不開專用欄位。`auth` 省略時是 `inherit-login`，`codex-main` 範例補上同一個欄位。
 - 理由：headless 沒有人能即時按允許，預設放行等於權限過大，預設全擋最多是 agent 做不了事，`doctor` 會警告。憑證只走 `env` 一條路，config 不用為每種 CLI 各開一個 key 欄位，也跟「`env` 只給被 spawn 的 CLI」的既有規則一致。
 - 後果：只靠預設值的 agent 沒辦法改檔，`init` 產生的 config 一定要帶預設清單，這是 M3 的待辦。
 - 待驗證：兩個 CLI 認證各吃哪個環境變數、`allowedTools` 的名稱格式（見 plan.md）。
@@ -214,7 +216,7 @@
 - 決定：新 Run 的 `attempt` 是上一次 Run（同一張 item、同一條 rule）若為 `abandoned` 就加 1，否則回到 1。要開的 attempt 超過 `maxAttempts` 時，engine 不起 agent，而是建立一筆 outcome 為 `max_attempts` 的 Run，item 走該規則 `on.max_attempts` 的出口，並寫一則 `system` comment。
 - 理由：文件只明講 `abandoned` 之後 `attempt + 1`，而 `stop-and-recovery.md` 又說人在 loop 裡的來回不設上限，所以 `succeeded`、`needs_input`、`failed`、`cancelled` 之後都不該累計。把 `max_attempts` 記成一筆 Run，item 被人拉回去之後，上一筆是 `max_attempts` 就從 1 重算，等於「人手動拉回就歸零」，不用觀察人的移動。
 - 作者的意圖是「人只要介入拉來拉去就重算」，這條在實務上等於做到了：人會介入的時機，item 都停在 `blocked`、`needs-answers`、`split-review` 這類出口，上一筆 Run 不是 `abandoned`，拉回去自然從 1 開始，engine 不用觀察是誰移動的。
-- 已知限制：Run 死掉、engine 剛把 item 送回 watch status，人在下一輪 Poller 之前把它拖走又拖回來，這時還是接著累計。要蓋到這個角落，engine 得分辨人的移動；Jira 上的人直接在 Jira 拖卡、不經過 tasuki，只能每輪讀 issue changelog，等於每張命中的 item 多一支 API，只記 tasuki 看板的移動又讓兩個 tracker 行為不同，所以不做。
+- 已知限制：Run 死掉、engine 剛把 item 送回 watch status，人在下一輪 Poller 之前把它拖走又拖回來，這時還是接著累計。要蓋到這個角落，engine 得分辨人的移動；Jira 上的人直接在 Jira 拖卡、不經過 souzu，只能每輪讀 issue changelog，等於每張命中的 item 多一支 API，只記 souzu 看板的移動又讓兩個 tracker 行為不同，所以不做。
 - 重新檢視：出現 `failed` 要自動重試的需求，或需要 item 層累計成本上限時；那個角落真的被踩到時。
 
 ## D39 M1 實作時補的假設
@@ -248,7 +250,7 @@
 ## D42 技術選型：node:sqlite、Hono、Vue 3 SPA、append-only migration
 - 決定：sqlite 用 Node 內建的 `node:sqlite`（Node 24.22 實測可用，sqlite 3.53.4），不裝 `better-sqlite3`。server 用 Hono 加 `@hono/node-server`。web 是 Vue 3 加 `@vitejs/plugin-vue`，開發時 Vite 把 `/api` proxy 到 `127.0.0.1:8787`。schema 用 append-only 的 SQL 字串陣列當 migration，已執行的數量記在 `PRAGMA user_version`，每個 migration 在一個 transaction 裡，失敗就 rollback。
 - 理由：`node:sqlite` 不用多一個要編譯 native 模組的相依，符合「內建能做就不裝套件」。Hono 小、型別好、`app.request()` 可以直接在測試裡呼叫，不用真的開 port。migration 用 `user_version` 不用另外建 migrations 表，目前只有線性往前，夠用。
-- 風險：`node:sqlite` 在較舊的 Node 上是實驗性 API，所以 `engines` 釘 `>=24`。web 目前沒有 `.vue` 的型別檢查（`vp check` 看不懂 SFC），先靠 `env.d.ts` 的 shim 通過，之後要不要加 `vue-tsc` 再決定。config 載入還沒做，port 與資料目錄先吃環境變數 `TASUKI_PORT`、`TASUKI_DATA_DIR`（DB 是其下的 `runtime.db`），S1 改讀 config。
+- 風險：`node:sqlite` 在較舊的 Node 上是實驗性 API，所以 `engines` 釘 `>=24`。web 目前沒有 `.vue` 的型別檢查（`vp check` 看不懂 SFC），先靠 `env.d.ts` 的 shim 通過，之後要不要加 `vue-tsc` 再決定。config 載入還沒做，port 與資料目錄先吃環境變數 `SOUZU_PORT`、`SOUZU_DATA_DIR`（DB 是其下的 `runtime.db`），S1 改讀 config。
 - 重新檢視：要在 Node 24 以前的版本跑時，或 migration 需要分支與回退時。
 
 ## D43 module resolution 用 Bundler，相對 import 不寫副檔名
@@ -260,7 +262,7 @@
 ## D44 plugin 是一等公民：in-process npm 套件，三個角色，一個技術一個套件
 - 決定：tracker、runner、auth 三個角色都可以由第三方寫成 npm 套件，內建的 sqlite、Jira Cloud、claude-cli、codex-cli 與第三方走同一條載入路徑。plugin 與 engine 同一個 process。RuntimeStore 不開放，放在 `server`。套件按技術切（`sqlite`、`jira-cloud`、`claude-cli`、`codex-cli`），不按角色切。`core` 是公開契約，另有 `testkit` 放契約測試。plugin 宣告 `apiVersion`。細節見 plugins.md。
 - 理由：作者確定一定會支援第三方，而且已經知道最終的形狀，一開始就做成那個形狀。內建的如果跟第三方長得不一樣，內建的就會偷用內部細節，第三方寫不出同等的東西。in-process 讓型別直接共用，是 Vite、ESLint 這類 plugin 的做法。RuntimeStore 是 engine 自己的狀態，開放它就得要求每個實作撐得住 lease 的原子操作。
-- 後果：ports 與它們引用的型別變成公開 API，改簽名是 breaking change。`@tasuki/adapters` 已改名 `@tasuki/sqlite`。Jira 模式下 `sqlite` 套件不是必裝，runtime store 的 sqlite 程式碼在 `server` 裡另有一份開 DB 加 migration 的小程式（約 35 行），接受重複，因為兩顆 DB 的 schema 各走各的。
+- 後果：ports 與它們引用的型別變成公開 API，改簽名是 breaking change。`@souzu/adapters` 已改名 `@souzu/sqlite`。Jira 模式下 `sqlite` 套件不是必裝，runtime store 的 sqlite 程式碼在 `server` 裡另有一份開 DB 加 migration 的小程式（約 35 行），接受重複，因為兩顆 DB 的 schema 各走各的。
 - 風險：plugin 能讀到環境變數與檔案系統，沒有沙箱（security-and-auth.md）。形狀的細節還有九項待定（plugins.md）。
 - 取代：`plan.md` 原本把「plugin 載入機制」列在 v1 不做，這一條推翻它。
 - 重新檢視：需要執行不受信任的 plugin 時，才考慮獨立 process 加協定。
@@ -275,7 +277,7 @@
 - 決定：config 檔一定要有，config 裡的相對路徑都相對於 config 檔所在的資料夾。新增 `dataDir`（預設 `./data`），tracker DB、runtime DB、Run log、`workspace.root` 的預設值都從它底下長出來。`tracker.sqlite.path` 拿掉，sqlite 檔案固定在 `<dataDir>/tracker.db`。啟動時印出解析後的絕對路徑。
 - 理由：原本相對路徑是相對於 process 的工作目錄，換個地方啟動就會在別處多出一顆 DB，而 `.gitignore` 的 `data/` 會把它遮住。文件也沒有定 runtime DB 與 Run log 放哪裡。一個資料夾一個 instance，要備份或搬家整包帶走。前台只要記一個位置，後台只多一個把相對路徑對到 config 資料夾的小函式。
 - 取代：`config-and-rules.md` 原本的 `tracker.sqlite.path` 與 `workspace.root: ./workspaces`。
-- 待定：config 檔名 `tasuki.config.jsonc` 沿用 D23 改名後的命名，沒有另外討論過。
+- 待定：config 檔名 `souzu.config.jsonc` 沿用 D23 改名後的命名，沒有另外討論過。
 - 重新檢視：出現多個 instance 想共用同一份 data 的需求時。
 
 ## D47 每個切片 sqlite 與 Jira Cloud 一起做、一起驗
@@ -307,7 +309,7 @@
 - sqlite 的 ref 格式已由 D52 定案。
 - 省略 `statuses` 時，每個邏輯名對到顯示名；`statuses.item` 一定要對照 `refining`，否則拒絕啟動。
 - 看板只顯示 config 有對照的 item status，順序照 state-machine.md。S1 時 KAN 只對照 `refining`，只有一欄；S2 補齊了十個（D59）。
-- plugin 從 config 所在的資料夾解析。本機開發的 config 在 repo 根目錄，所以根目錄的 `package.json` 把 `@tasuki/sqlite`、`@tasuki/jira-cloud` 列成 devDependencies。
+- plugin 從 config 所在的資料夾解析。本機開發的 config 在 repo 根目錄，所以根目錄的 `package.json` 把 `@souzu/sqlite`、`@souzu/jira-cloud` 列成 devDependencies。
 - `apiVersion` 要求完全相等（plugins.md 待定 3）。
 - Jira 的 body 先當純文字，一行一個 ADF paragraph，markdown 格式會掉。
 - 建 Jira issue 之後，如果落在的初始 status 不是要的 status，再做一次轉移。兩次呼叫不是原子的（D47），轉移失敗時 issue 留在初始 status，錯誤照樣丟出來。
@@ -315,8 +317,8 @@
 - 重新檢視：作者確認或推翻任何一項時，改這條並更新對應文件。
 
 ## D52 sqlite 的 ref 前綴由使用者在 config 設定
-- 決定：sqlite 的 ref 是 `<refPrefix>-<n>`。`refPrefix` 放在 `@tasuki/sqlite` 的 `options`，預設 `TSK`，只能是大寫英文字母開頭的大寫字母與數字（跟 Jira 的 project key 同一種形狀），不合格就拒絕啟動。n 是流水號，和前綴無關，在同一個 INSERT 裡算出來，兩個同時建立也不會撞號。
-- 理由：ref 是人每天在看板上看到的名字，前綴應該是使用者的專案名，不是 tasuki 的。只有 sqlite 需要前綴，Jira 的 key 由 Jira 決定，所以放 plugin 自己的 options，不放 config 最外層（D48）。限制成 key 的形狀，ref 之後放進 URL、filter 都不用跳脫。
+- 決定：sqlite 的 ref 是 `<refPrefix>-<n>`。`refPrefix` 放在 `@souzu/sqlite` 的 `options`，預設 `TSK`，只能是大寫英文字母開頭的大寫字母與數字（跟 Jira 的 project key 同一種形狀），不合格就拒絕啟動。n 是流水號，和前綴無關，在同一個 INSERT 裡算出來，兩個同時建立也不會撞號。
+- 理由：ref 是人每天在看板上看到的名字，前綴應該是使用者的專案名，不是 souzu 的。只有 sqlite 需要前綴，Jira 的 key 由 Jira 決定，所以放 plugin 自己的 options，不放 config 最外層（D48）。限制成 key 的形狀，ref 之後放進 URL、filter 都不用跳脫。
 - 改前綴：已經存在的 item 保留原本的 ref，新建的才用新前綴，流水號繼續往下數。不回頭改名，因為 runtime store 的 Run 用 ref 指向 item，改名會斷掉。
 - 取代：D51 裡「sqlite 的 ref 是 `TSK-<n>`」那一項。
 - 重新檢視：出現要把舊 item 一起改名的需求時。
@@ -361,10 +363,10 @@
 - 已知限制：template 型別檢查抓得到不存在的 prop，但 Nuxt UI 的 variant 類 prop（例如 `size`）型別是放寬的，給錯值不會報錯。
 - 重新檢視：UI SDK 出正式版且有預設樣式時，或 Nuxt UI 跟 TS、Vite+ 版本卡住時。
 
-## D57 使用者的 AI client 用 engine 的 `/mcp` 操作 tasuki
+## D57 使用者的 AI client 用 engine 的 `/mcp` 操作 souzu
 - 決定：engine 在 `/mcp` 提供 MCP（Streamable HTTP，無狀態，每個請求開新的 server）。身分是使用者，能做的事跟看板一樣，背後呼叫同一個 use case，之後每個切片的人操作在看板與 `/mcp` 都要有。Claude Code 與 Codex 都要能接，用 http 設定 `http://127.0.0.1:<port>/mcp`。
 - 能改 item status：使用者叫自己的 AI 改，跟自己點按鈕一樣，算「人」。「agent 不能改 item status」限制的是 engine 派出、沒人盯著的 agent，它們走另一個入口（MCP facade，帶 run token，D3）。代價是使用者的 AI 把 item 拉進觸發 status，就會真的開始派 agent。操作者記成使用者並標 `via mcp`，等有記錄操作者的切片時實作。
-- 理由：sqlite 模式下 refine 階段的 AI 原本沒有地方寫回 tracker（待釐清 5）。Jira 模式雖然有 Atlassian MCP，但它不知道 tasuki 的 status 對照與規則，走 tasuki 才會過同一套驗證。
+- 理由：sqlite 模式下 refine 階段的 AI 原本沒有地方寫回 tracker（待釐清 5）。Jira 模式雖然有 Atlassian MCP，但它不知道 souzu 的 status 對照與規則，走 souzu 才會過同一套驗證。
 - tool 名稱是中性的，不帶 Jira 或 sqlite（CLAUDE.md）。
 - 安全：與 REST 同一個威脅面，見 security-and-auth.md。
 - 重新檢視：MCP facade（S8）做出來後，兩個入口的 tool 有大量重複時，看要不要共用定義。
@@ -381,7 +383,7 @@
   - `StoragePort` 加 `get` 與 `transition(ref, expectedFrom, to)`。`transition` 回傳移完的 `WorkUnit`，比照 `createItem`，因為剛寫完的呼叫端不能重新 `list`（D54）。找不到 ref 丟 `NotFound`，`expectedFrom` 對不上丟 `StatusConflict`，裡面帶 item 現在的樣子。
   - architecture.md 草稿裡 `transition` 的 `actor` 參數先不放。D57 說記錄操作者等有那個切片再做，現在放進去沒有人讀。
   - sqlite 的 compare-and-set 是一條 `UPDATE … WHERE ref = ? AND status = ?`，真的原子。Jira 是轉移前重讀一次 status，照 stop-and-recovery.md 接受兩次呼叫之間的小視窗。
-  - Jira 的 `get` 遇到別的 project 或不是 item 的 issue type 也當 `NotFound`，tasuki 只動自己管的 issue。
+  - Jira 的 `get` 遇到別的 project 或不是 item 的 issue type 也當 `NotFound`，souzu 只動自己管的 issue。
   - use case `moveItem`：`from` 與目標 status 都必須是看板上的欄（config 有對照），而且兩者不能一樣，否則 `InvalidInput`。任何 status 到任何 status 都可以（state-machine.md）。
   - REST 是 `POST /api/items/:ref/transition`，body `{ from, to }`。衝突回 409，body 帶 `item`；`NotFound` 回 404。使用者 MCP 加 `move_item(ref, from, to)`，同一個 use case（D57）。
   - 看板：卡片用原生 HTML5 drag 拖到別欄，另外有「Move」下拉選單給鍵盤操作。放下就先把卡片移過去並鎖住，等回應期間不能再移，因為第二次移動會帶著舊的 `from`，撞上自己造成的衝突。回應後把回傳的 item 放到對應欄位，不重新讀取；其他錯誤放回原欄。409 時把卡片放到 item 現在所在的欄，跳 warning toast 說誰的 item 被別人移到哪。
@@ -393,7 +395,7 @@
 - 重新檢視：有記錄操作者的切片時（把 `actor` 加回 `transition`）；Jira 的小視窗真的造成問題時。
 
 ## D60 部署到公司伺服器時的 auth 細節
-- 背景：作者確認 tasuki 之後會部署在伺服器上給公司用。security-and-auth.md 原本定了登入方式與綁定檢查，但沒講 TLS、token 放哪、`/mcp` 怎麼登入、`static` 的密碼怎麼存、怎麼擋暴力破解。
+- 背景：作者確認 souzu 之後會部署在伺服器上給公司用。security-and-auth.md 原本定了登入方式與綁定檢查，但沒講 TLS、token 放哪、`/mcp` 怎麼登入、`static` 的密碼怎麼存、怎麼擋暴力破解。
 - 決定：
   - engine 不做 TLS，非 loopback 的部署放在 HTTPS 的 reverse proxy 或 ingress 後面。新增 `server.publicUrl`，非 loopback 時必填且是 `https`，`Host` 與 `Origin` 檢查都拿它比對。
   - 看板的 session 放 `HttpOnly`、`Secure`、`SameSite=Lax` 的 cookie，session 存在 runtime store（只存 hash），登出立刻失效。會改東西的請求檢查 `Origin`。
@@ -418,7 +420,7 @@
   - version 只跟 title、body、status 有關：sqlite 是每次改這三個欄位加一的整數，Jira 是這三個欄位的 hash。不用 Jira 的 `updated`，因為留言、上傳附件也會改它，「開始編輯、上傳圖、插進 body、存檔」這條最常見的路會被誤判成衝突。
   - body 與 comment 是 markdown，單一換行就是換行。看板用 markdown-it 畫（關 HTML、關 linkify）；Jira 用 marklassian 轉 ADF，ADF 轉回 markdown 自己寫（找不到夠多人用、還在維護的套件）。
   - markdown 表達不了的 Jira 內容（mention、表格、panel、沒對到附件的圖）寫成 embed token，帶著原本的節點，存回去原樣放回。底線、文字顏色、上下標、對齊會掉，作者接受。
-  - comment：人在看板上留的是 `human`、`note`；agent 與 engine 的 comment 在 Jira 帶 comment property `tasuki` 與一行看得見的「tasuki · agent · question」標記，讀的時候拿掉。沒有 property 的一律當人寫的，所以直接在 Jira 網頁留言也是 human。登入（S9）之前，sqlite 的人沒有名字，畫面顯示「You」；Jira 顯示 Jira 帳號的名字。
+  - comment：人在看板上留的是 `human`、`note`；agent 與 engine 的 comment 在 Jira 帶 comment property `souzu` 與一行看得見的「souzu · agent · question」標記，讀的時候拿掉。沒有 property 的一律當人寫的，所以直接在 Jira 網頁留言也是 human。登入（S9）之前，sqlite 的人沒有名字，畫面顯示「You」；Jira 顯示 Jira 帳號的名字。
   - 附件：最大 10 MB；sqlite 存成 BLOB；只有點陣圖在瀏覽器裡直接顯示，其餘強制下載（security-and-auth.md）。body 用 `![說明](attachment:<id>)` 引用。
   - 使用者 MCP 加 `get_item`、`update_item`、`add_comment`、`add_attachment`、`get_attachment`。圖片附件用 MCP 的 image 回傳。
   - Jira client 每個請求 30 秒 timeout。
@@ -433,7 +435,7 @@
   - 圖片節點帶 `alt` 時，Jira render 會整張圖略過，所以寫進 Jira 不帶 `alt`，讀回來用附件檔名當說明。自訂的圖片說明存到 Jira 會變回檔名。
   - 用 `external` 圖片節點指向 Jira 自己的附件網址，Jira 收下了，但讀那張 issue 的 render 會卡到逾時，所以絕對不寫這種節點；這也是加 timeout 的原因。
   - 上傳附件要帶 `X-Atlassian-Token: no-check`。
-- 理由：作者要 Jira 與 sqlite 都能完整編輯，包含貼圖，而且編輯不能弄壞 Jira 上 tasuki 看不懂的內容。不能保留的只有樣式，字不會掉。
+- 理由：作者要 Jira 與 sqlite 都能完整編輯，包含貼圖，而且編輯不能弄壞 Jira 上 souzu 看不懂的內容。不能保留的只有樣式，字不會掉。
 - 重新檢視：Atlassian 公開取得 media id 的 API，或轉址格式改變時；有人需要底線、顏色這類樣式時；附件需要超過 10 MB 時。
 - 2026-11-20 補記：S3 只把詳情的編輯換成 `UEditor`，新增 item 的 Body 還是純文字框，作者發現兩邊不一致。新增也改用同一個編輯器與工具列（設定放在 `web/src/editor.ts` 共用），存檔前一樣經過 `toStoredMarkdown`。新增時還沒有 item，不能插附件的圖，所以只有文字的工具列。
 
@@ -460,7 +462,7 @@
   - 每 `leaseSeconds / 3` 續約一次。`lastActivityAt` 還沒有更新的來源，先等於 `startedAt`。
   - verdict 驗證先不做，直接採信，只處理「沒有 verdict」與「exit code 非零」兩種 `failed`。split 的 `succeeded` 要求 item 底下有 task，S5 才有 task，現在做的話每次都是 `failed`。
   - MCP facade 提前一小塊：`/agent-mcp`，只收 `Authorization: Bearer <run token>`，tool 只有 `get_item`（不帶參數，讀被派的那張 item）與 `report_result`。run token 每個 Run 一個，只放記憶體，Run 結束就撤銷；engine 重啟本來就會讓所有 Run 變成 `abandoned`，token 不需要活過重啟。`report_result` 只收第一次，之後回錯。
-  - 假 runner 是一個 runner plugin `@tasuki/fake-runner`，跟真的 agent 一樣用 HTTP 打 facade，沒有任何第三方拿不到的東西（D44）。它讀 item 的標題決定回報什麼：`[fake:needs_input]`、`[fake:failed]`、`[fake:blocked_manual]`，`[fake:hang]` 永遠不結束（拿來試 lease 復原：跑到一半把 server 砍掉，超過 `leaseSeconds` 再開）；其他都是 `succeeded`。`options.seconds` 是回報前等幾秒，預設 3。
+  - 假 runner 是一個 runner plugin `@souzu/fake-runner`，跟真的 agent 一樣用 HTTP 打 facade，沒有任何第三方拿不到的東西（D44）。它讀 item 的標題決定回報什麼：`[fake:needs_input]`、`[fake:failed]`、`[fake:blocked_manual]`，`[fake:hang]` 永遠不結束（拿來試 lease 復原：跑到一半把 server 砍掉，超過 `leaseSeconds` 再開）；其他都是 `succeeded`。`options.seconds` 是回報前等幾秒，預設 3。
   - config 的 agent 跟 tracker 同一種寫法：`{ plugin, options }`，原本說等 S8 再定的 `kind` 不用了。沒寫 `rules` 就是沒有規則，engine 不碰任何 item。啟動時檢查 config-and-rules.md 驗證的第 1 到 5 條，加上 `on` 只能用規則會移動的 outcome、規則名稱不重複。
   - `RuntimeStorePort` 放在 `core`（use case 要用），實作在 `server`，不是 plugin 角色。`createRun` 撞上「一張 item 一個存活的 Run」的 unique index 時丟 `RunConflict`。`Run` 加 `verdict`、`summary` 兩欄，存 agent 回報的內容，Run 結束時才換算成 outcome。DDL 只建 S4 用到的欄位，cancel、session、produced、usage 等用到的切片再加。
   - `getItem` 帶回 `runs`（新的在前），`listBoard` 帶回 `running`（有存活 Run 的 ref）。看板與使用者 MCP 都走這兩個 use case（D57）。看板卡片在有存活 Run 時顯示「Running」，詳情多一區 Runs。
@@ -482,7 +484,7 @@
 - 決定：
   - `StoragePort` 加 `children(item)`、`dependencies(item)`、`createTask(item, task)`。`children` 與 `dependencies` 要馬上看得到剛建的 task，因為 verdict 在 agent 建完之後立刻檢查。Jira 從 item 的 `subtasks` 欄位拿 key，再用 `POST /issue/bulkfetch` 讀，不走搜尋（D54 補記）。`createTask` 的 `blockedBy` 只能指同一張 item 的 task，否則丟 `InvalidInput`；指的不是 item 丟 `NotFound`。建 task 與建 link 是分開的呼叫（D47）。
   - `list('task', statuses)` 照 kind 用對應的 issue type。看板多一次 `list('task')` 算每張 item 的 task 數，卡片顯示「done/總數 tasks」，不為每張 item 各讀一次。
-  - Jira：task 是 sub-task，`dependencyLinkType` 是 Blocks 的 link type id，從被擋住的 task 看 `inwardIssue` 是擋住它的那張（2026-11-20 在 KAN 實測）。origin 存在 issue property `tasuki`（`{ origin }`），跟 D61 的 comment property 同一個 key；沒有 property 的 sub-task 是人在 Jira 建的，當成 `human`。作者選 property 而不是 label：label 人可以隨手刪改，也會跟 `hold` 這種真正的 label 混在一起。`issueTypes.task` 與 `dependencyLinkType` 改成必填。Jira 的 `POST /issueLink` 回 201 沒有 body，client 遇到空 body 回 `undefined`。
+  - Jira：task 是 sub-task，`dependencyLinkType` 是 Blocks 的 link type id，從被擋住的 task 看 `inwardIssue` 是擋住它的那張（2026-11-20 在 KAN 實測）。origin 存在 issue property `souzu`（`{ origin }`），跟 D61 的 comment property 同一個 key；沒有 property 的 sub-task 是人在 Jira 建的，當成 `human`。作者選 property 而不是 label：label 人可以隨手刪改，也會跟 `hold` 這種真正的 label 混在一起。`issueTypes.task` 與 `dependencyLinkType` 改成必填。Jira 的 `POST /issueLink` 回 201 沒有 body，client 遇到空 body 回 `undefined`。
   - KAN 的設定（2026-11-20）：team-managed 的 workflow 是所有 issue type 共用，原本就有 `待辦事項`、`進行中`、`審核中`、`完成`，對到 task 的 `to-do`、`in-progress`、`in-review`、`done`。用 D59 的同一支 API 加了 `Manual`（`10012`），一條 GLOBAL 轉移。Subtask 的 type id 是 `10007`，Blocks 是 `10000`。
   - facade 加 `list_tasks`、`create_task`（`initialStatus` 只能 `to-do` 或 `manual`，origin 一律 `splitter`）、`add_comment`（item 或它的 task，`kind` 是 `note` 或 `question`）。use case 在 `create_task` 與 `question` 時累加 Run 的 `produced`，存在 runtime store 的 `produced_tasks`、`produced_questions`。
   - verdict 驗證先做兩列：split 的 `succeeded` 要 item 底下至少一張 task（不論誰建的，D30）；`needs_input` 要這次 Run 至少一則 question。沒做到就是 `failed`，`Why:` 寫出缺什麼。其他列等 S6 以後對應的規則。
@@ -607,36 +609,36 @@
 
 ## D75 沒有回饋的 rework 不開跑（已被 D123 取代）
 - 決定：
-  - 兩層。畫面能擋就擋：卡片拖進 `ready-to-rework`，或從詳情的 Move to 選它，都先要一段回饋，沒寫送不出去，取消就留在原地；使用者 MCP 的 `request_rework` 本來就強制要寫。擋不到的交給 engine：在 Jira 直接拖過去的，或任何沒經過 tasuki 的移動。
+  - 兩層。畫面能擋就擋：卡片拖進 `ready-to-rework`，或從詳情的 Move to 選它，都先要一段回饋，沒寫送不出去，取消就留在原地；使用者 MCP 的 `request_rework` 本來就強制要寫。擋不到的交給 engine：在 Jira 直接拖過去的，或任何沒經過 souzu 的移動。
   - engine 認領 rework 規則之前，先看上一個 Run（這張 item 的任何規則）結束之後，有沒有一則人寫的 note。有就照常開跑，agent 拿最新那則當回饋。沒有就不派 agent，item 走這條規則的 `needs_input` 出口（預設的 rework 規則是 `blocked`），留一則 system comment 請人寫好再移回來。同事在 Jira 先寫 comment 再拖，Jira 上人寫的 comment 讀回來就是 note，會照常開跑。
   - 去 `blocked` 不去 `in-review`：卡片可能從 `blocked`、`done` 或任何一欄拖過去，`in-review` 的意思是做完了等驗收，不一定成立；而且那等於 engine 沒有 outcome 就自己移 item，狀態機沒有這條路。`blocked` 本來就是卡住了要人處理，而 `needs_input` 正是 rework 的 agent 自己要回饋時會走的出口。
   - 時間比的是 engine 的時鐘（Run 的 `finishedAt`）與 tracker 的時鐘（comment 的 `createdAt`），兩邊差幾秒內不影響。
   - 詳情裡的回饋表單搬到標題下面，Rework 按鈕與 Move to 共用。看板自己的回饋框只給拖拉用：reka-ui 的 dialog 開著時會擋掉它外面的所有點擊，從詳情叫出看板的框會點不到，E2E 抓到的。
-  - 三種用法都要顧：自己在本機用 sqlite、架在 VM 上大家用、大家在 Jira 上協作而作者在本機接 Jira。前兩種所有操作都經過 tasuki 的畫面或 MCP，第一層就擋住；第三種靠第二層。
+  - 三種用法都要顧：自己在本機用 sqlite、架在 VM 上大家用、大家在 Jira 上協作而作者在本機接 Jira。前兩種所有操作都經過 souzu 的畫面或 MCP，第一層就擋住；第三種靠第二層。
 - 理由：沒有回饋的 rework，agent 開不出有意義的 task，最好的情況是被驗收判成 `failed` 掉進 `blocked`，等於白跑一輪還看不出原因。認領前多讀一次 comment（Jira 上一支 API），換到的是不白跑、而且留言直接說要補什麼。
 - 重新檢視：有人希望沒寫回饋也能重跑（例如只想換個 agent 再試一次）時，改成規則上的選項。
 
 ## D76 S8：真的 claude runner
 - 決定：
-  - 新套件 `@tasuki/claude-cli`，跟其他 plugin 走同一條載入路徑。每個 Run spawn 一次 `claude -p <prompt> --output-format stream-json --verbose`，cwd 是 item 的 workspace，自己一個 process group（`detached`），`terminate` 對整個 group 送訊號，CLI 叫起來的子 process 一起停。
-  - 權限：`--permission-mode dontAsk`，`--allowedTools` 一律是 `mcp__tasuki` 加上 `options.allowedTools`。白名單外的 tool 直接拒絕，不會停下來等人（D35）。
+  - 新套件 `@souzu/claude-cli`，跟其他 plugin 走同一條載入路徑。每個 Run spawn 一次 `claude -p <prompt> --output-format stream-json --verbose`，cwd 是 item 的 workspace，自己一個 process group（`detached`），`terminate` 對整個 group 送訊號，CLI 叫起來的子 process 一起停。
+  - 權限：`--permission-mode dontAsk`，`--allowedTools` 一律是 `mcp__souzu` 加上 `options.allowedTools`。白名單外的 tool 直接拒絕，不會停下來等人（D35）。
   - 預設隔離：`--setting-sources ""` 加 `--strict-mcp-config`，agent 不載入這台機器的 Claude 設定、CLAUDE.md、hooks、plugin、MCP server，同一個 Run 換台機器跑結果一樣。`options.inheritSettings: true` 改成跟互動 session 一樣全部載入，要用自己裝的 skill 或 MCP 時開。`requires` 的檢查留給 S10 的 `doctor`，只在繼承時才有意義。
-  - env 白名單：engine 的 process 載入了 `.env`，裡面有 tracker 的 token，整包繼承會讓 agent 拿到它（違反 agent-contract.md 的第一條）。runner 只放行 `PATH`、`HOME`、`USER`、`LOGNAME`、`SHELL`、`TMPDIR`、`LANG`、`TERM`，加上 `TASUKI_*` 與 `options.env`。
+  - env 白名單：engine 的 process 載入了 `.env`，裡面有 tracker 的 token，整包繼承會讓 agent 拿到它（違反 agent-contract.md 的第一條）。runner 只放行 `PATH`、`HOME`、`USER`、`LOGNAME`、`SHELL`、`TMPDIR`、`LANG`、`TERM`，加上 `SOUZU_*` 與 `options.env`。
   - session：runner 自己產生 uuid 用 `--session-id` 開新的，不用從輸出解析。`per-item` 時 engine 找這張 item 上同一個 agent 最近一個有 `sessionId` 的 Run，交給 runner `--resume`。claude 找不到 session 時 exit 1、stderr 是 `No conversation found with session ID`，runner 看到就改開新的，不算失敗。用到的 session 透過 `onSession` 記在 Run 上（`run.session_id`）。規則省略 `session` 時是 `fresh`。
   - log：stdout 與 stderr 寫進 `<dataDir>/logs/<runId>.log`，每有輸出就 `onActivity`，engine 一秒最多寫一次 `lastActivityAt`。Run 沒有 verdict 或 exit code 不是 0 時，system comment 附 log 最後 20 行（最多 2000 字）。
   - `RunSpec` 多了 `prompt`、`resume`、`logPath`、`onActivity`、`onSession`。runner 是 callback 回報，不是 `RunHandle` 上的欄位，因為 resume 失敗改開新的時，session 會在 Run 中途換掉。
   - prompt：規則的 `prompt`、`promptFile` 與三個 mode 的預設 prompt 從 S12 拉進 S8，沒有 prompt 就不可能真的跑。預設 prompt 寫在 `packages/server/src/prompts.ts`，含 D30 的冪等準則（待釐清 6 的措辭）。
-- 實測（2026-11-21，claude 2.1.323，sonnet，sqlite，玩具 repo `~/Test/tasuki-toy`）：split 一輪 9 秒、$0.06，拆成兩張有 blockedBy 的 task，facade 只掛 splitter 的六個 tool。第一次 execute 失敗：agent 把 `ls && git clone && cd && cat` 串成一條 Bash，`dontAsk` 要每一段都在白名單裡，整條被拒。agent 老實回報 `failed`、task 送回 `to-do`、留言說缺權限，失敗的路是通的。預設 prompt 因此補上一條：白名單外沒人會允許，讀改檔用檔案 tool，一次 shell 只跑一條指令。
+- 實測（2026-11-21，claude 2.1.323，sonnet，sqlite，玩具 repo `~/Test/souzu-toy`）：split 一輪 9 秒、$0.06，拆成兩張有 blockedBy 的 task，facade 只掛 splitter 的六個 tool。第一次 execute 失敗：agent 把 `ls && git clone && cd && cat` 串成一條 Bash，`dontAsk` 要每一段都在白名單裡，整條被拒。agent 老實回報 `failed`、task 送回 `to-do`、留言說缺權限，失敗的路是通的。預設 prompt 因此補上一條：白名單外沒人會允許，讀改檔用檔案 tool，一次 shell 只跑一條指令。
 - 還沒做：`runTimeoutMinutes` 與 `idleTimeoutMinutes`（卡住只能按 Stop）、`api-key` 與 `oauth-token` 的認證、看板上的 Run log 檢視、Run 記 pid 供 engine 重啟後清理（待釐清 7）。
 - 重新檢視：agent 常因為 shell 指令被擋而失敗時（考慮內建一份預設的 `allowedTools`，或在 log 裡把 `permission_denials` 寫進失敗 comment）；做 codex runner 時，看 `RunSpec` 的 callback 夠不夠用。
 
 ## D77 prompt 分三層，agent 自帶 plugin 與 MCP
 
-- 背景：agent 要能跑在兩種機器上，作者自己的筆電，和什麼都沒裝的 VM。D76 的預設隔離讓兩邊結果一樣，但隔離之後 agent 用不到作者的 skill（例如 sdd 的 `/propose`、`/apply`）。另外 D37 的寫法是 rule 一設 `prompt` 就整份換掉預設，連怎麼用 tasuki 的那段也一起不見，agent 不知道要呼叫 `report_result`，Run 必定 `failed`。
+- 背景：agent 要能跑在兩種機器上，作者自己的筆電，和什麼都沒裝的 VM。D76 的預設隔離讓兩邊結果一樣，但隔離之後 agent 用不到作者的 skill（例如 sdd 的 `/propose`、`/apply`）。另外 D37 的寫法是 rule 一設 `prompt` 就整份換掉預設，連怎麼用 souzu 的那段也一起不見，agent 不知道要呼叫 `report_result`，Run 必定 `failed`。
 - 決定：
   - prompt 分三層：engine 契約（`CONTRACT`，永遠排在最前面，使用者改不到）、agent 的基礎層（claude 的 `appendSystemPrompt` / `appendSystemPromptFile`，走 `--append-system-prompt`）、規則的行動層（`prompt` / `promptFile`，省略時用 mode 的預設）。D37 的「省略時用預設」現在只指行動層。
   - 契約是程式規則的說明書。status、verdict 驗證、`RUN_CANCELLED` 都由程式擋，但呼叫 `report_result` 只能靠文字告訴 agent。
-  - claude-cli 的 options 加 `plugins`（`--plugin-dir`）與 `mcpServers`（跟 tasuki 併進同一份 `--mcp-config`）。隔離時照樣載入，所以同一份 config 在 VM 上跑得一樣。額外 MCP server 的 tool 一樣要寫進 `allowedTools`，不自動放行（D35）。
+  - claude-cli 的 options 加 `plugins`（`--plugin-dir`）與 `mcpServers`（跟 souzu 併進同一份 `--mcp-config`）。隔離時照樣載入，所以同一份 config 在 VM 上跑得一樣。額外 MCP server 的 tool 一樣要寫進 `allowedTools`，不自動放行（D35）。
   - 每個階段要不同的 plugin、MCP 或基礎層，就開不同的 agent，規則指過去。runner 專屬的東西留在 agent 上，規則不長出 claude 才有的欄位，之後接 codex 不用動規則。
   - push、propose 的產物怎麼處理、做完留什麼 comment，都是 prompt 的事，engine 不碰 git（workspace-and-git.md）。
   - `PluginContext` 加 `configDir`，plugin 的 options 裡的相對路徑對它解析，跟 config 其他路徑一致。
@@ -646,7 +648,7 @@
 
 ## D78 流程可以自訂，設定進 DB，store 也是 plugin
 
-- 背景：每個人、每個團隊的 stage 都不一樣，tasuki 要主打彈性。現在 item 的 status 寫死十個、verdict 寫死五個、config 只能寫在檔案裡，runtime store 寫死是 sqlite。作者要同時支援自己一台機器用，和部署在共用機器上大家一起用，之後還要接 postgres 等其他 DB，並讓第三方照介面自己寫 DB 的 plugin。
+- 背景：每個人、每個團隊的 stage 都不一樣，souzu 要主打彈性。現在 item 的 status 寫死十個、verdict 寫死五個、config 只能寫在檔案裡，runtime store 寫死是 sqlite。作者要同時支援自己一台機器用，和部署在共用機器上大家一起用，之後還要接 postgres 等其他 DB，並讓第三方照介面自己寫 DB 的 plugin。
 - 決定（細節在 custom-workflow.md）：
   - stage 分三種：靜態、等人（看板標眼睛，status 的 `waitsFor: "human"`）、engine（標雷達，有規則 watch 就是）。是 D68 的一般化。
   - item 的 status 由使用者列，程式點名的五站改成角色：`entry`、`done`、`failure`、`taskReview`、`rework`。task 的 status 維持寫死。六條不變量不變。
@@ -715,7 +717,7 @@
 ## D83 Jira 的 E2E 開跑前清空測試 project
 
 - 背景：KAN 同時是 E2E 與作者手動試用的地方。E2E 只在跑完時刪自己建的 item，跑之前不清，而 engine 會撿整個 project 裡在 watch status 的 item。手動留下的 `[fake:hang]` 會永遠佔住一個 Run 名額；作者在測試跑的時候動到看板上的卡，engine 照 D72 把 Run 當成「人移走了」取消，測試就等不到結果。2026-11-21 一次整套重跑就這樣掛了一條。
-- 決定：`playwright.config.ts` 載入時，若這次要跑 `jira` project，先用 JQL 找出 `JIRA_TEST_PROJECT` 裡所有 item 型別的 issue，連同 sub-task 刪掉。放在 config 載入時而不是 globalSetup，因為要比 webServer 早，engine 起來之前沒有剩下的卡可撿。worker 會重新載入 config，所以用 `TASUKI_E2E_JIRA_EMPTIED` 擋住，只在主 process 跑一次。只跑 `--project sqlite` 時不碰 KAN。
+- 決定：`playwright.config.ts` 載入時，若這次要跑 `jira` project，先用 JQL 找出 `JIRA_TEST_PROJECT` 裡所有 item 型別的 issue，連同 sub-task 刪掉。放在 config 載入時而不是 globalSetup，因為要比 webServer 早，engine 起來之前沒有剩下的卡可撿。worker 會重新載入 config，所以用 `SOUZU_E2E_JIRA_EMPTIED` 擋住，只在主 process 跑一次。只跑 `--project sqlite` 時不碰 KAN。
 - 實測：在 KAN 建一張 `leftover [fake:hang]`，`--project sqlite --list` 之後還在，`--project jira --list` 之後沒了；之後整套 Jira E2E 11 條全過。
 - 沒選的：E2E 換一個獨立的 Jira project（最乾淨，但要再設一套 project、status 與 workflow）。
 - 代價：手動放在 KAN 上的卡，跑一次 Jira E2E 就沒了。契約測試沒有清空，它只讀自己建的 item。
@@ -782,8 +784,8 @@
 - 背景：W3，照 D78 把 store 從 `server` 搬成 plugin 的一個角色（2026-11-22）。
 - 決定：
   - `RuntimeStorePort` 改名 `StorePort`，`StoragePort` 改名 `TrackerPort`，use case 的依賴欄位跟著從 `storage`、`runtime` 改成 `tracker`、`store`。不改的話 `StorePort` 跟 `StoragePort` 只差三個字母，一定會看錯；保留 `RuntimeStorePort` 的話，W4 把流程設定放進來就名不副實（作者選的）。testkit 的 `describeStorageContract` 改名 `describeTrackerContract`。
-  - `Plugin` 多一個 `store` 工廠，config 多一個 `store`（`plugin` 加 `options`），省略時是 `@tasuki/sqlite`，跟 `tracker` 一樣。
-  - `@tasuki/sqlite` 同時提供 tracker 與 store，store 開 `<dataDir>/store.db`，migration 帶在 plugin 裡（`store-migrations.ts`），server 那份重複的開 DB 加 migration 的小程式刪掉。檔名從 `runtime.db` 改成 `store.db`，不寫轉換（D45 之後不顧兼容）；migration 鏈原封不動，舊檔改名就接得上。
+  - `Plugin` 多一個 `store` 工廠，config 多一個 `store`（`plugin` 加 `options`），省略時是 `@souzu/sqlite`，跟 `tracker` 一樣。
+  - `@souzu/sqlite` 同時提供 tracker 與 store，store 開 `<dataDir>/store.db`，migration 帶在 plugin 裡（`store-migrations.ts`），server 那份重複的開 DB 加 migration 的小程式刪掉。檔名從 `runtime.db` 改成 `store.db`，不寫轉換（D45 之後不顧兼容）；migration 鏈原封不動，舊檔改名就接得上。
   - Run 的 log 檔由 engine 命名（`<dataDir>/logs/<runId>.log`），不再由 store 決定。log 是 engine 那台機器上的檔案，換成遠端的 store 時它看不到那個資料夾。`Run.logPath` 拿掉，`run.log_path` 用一條 migration `DROP COLUMN`，engine 多一個 `logDir` 依賴。
   - testkit 多一套 `describeStoreContract`：setup 每條測試給一個空的 store 與契約控制的 clock，涵蓋一張 item 一個存活的 Run、lease、取消的升級規則、結果只收第一次、最新在前的排序（同一毫秒也一樣）、`latestRunsEndedIn`、暫停旗標。sqlite 通過。
   - `/api/health` 只回 `{ ok: true }`。schema 版本是 sqlite 的細節，web 早就不顯示，只剩 E2E 拿它確認 server 起來了。
@@ -798,7 +800,7 @@
 - 決定：
   - auth plugin 只回答身分（`userId`、`displayName`）。access 存在 store，用 `userId` 對，不管帳號是誰管的，指派都在看板上做。
   - access 三種：`admin` 管帳號、改設定、用系統；`maintainer` 改設定、用系統；`member` 只用系統。設定頁在 W4，在那之前 `maintainer` 與 `member` 實際上一樣。命名跟 workflow 的 role 分開，叫 access。
-  - 內建兩個 auth plugin：`@tasuki/auth-builtin`（帳號與 scrypt 密碼 hash 在 store，admin 在看板上建帳號）與 `@tasuki/auth-http`（登入頁的帳密轉給外部 API）。不登入是省略 `auth`，每個請求當成 `admin`。`static` 拿掉。config 跟其他角色一樣寫 `plugin` 加 `options`，`auth.kind` 拿掉。
+  - 內建兩個 auth plugin：`@souzu/auth-builtin`（帳號與 scrypt 密碼 hash 在 store，admin 在看板上建帳號）與 `@souzu/auth-http`（登入頁的帳密轉給外部 API）。不登入是省略 `auth`，每個請求當成 `admin`。`static` 拿掉。config 跟其他角色一樣寫 `plugin` 加 `options`，`auth.kind` 拿掉。
   - 外部帳號第一次登入建成 `member`（D90 改：admin 先加才能登入）。停用的帳號 session 與 token 立刻失效；外部帳號只能停用（D90 改：都能刪）。最後一個 `admin` 不能降級或停用。
   - 第一個 admin 用 setup token：store 沒有啟用中的 `admin` 時，啟動 log 印一次性 token，builtin 用它建第一個帳號，http 登入後用它升級自己（D90 改：token 加外部帳密直接建）。token 只在記憶體，有 admin 就作廢。
   - session ttl 預設 7 天。session 記著發出時的 ttl，跟現在的設定不同就失效，所以改 ttl 會讓之前的 cookie 全部失效。
@@ -812,7 +814,7 @@
   - `static` 把帳號寫在 config，又在網頁上管 access，兩邊會打架。builtin 取代它，也就不需要產生 hash 的 CLI。
   - 叫 `builtin` 不叫 `local`：業界較常用 local，但字面容易讀成「本機」，跟不登入的本機用途混在一起（作者選的）。外部的以協定命名，名字本身就代表外部。
   - 第一個 admin 不讓「第一個打開網頁的人」當，綁在非 loopback 時誰先搶到就是誰的；不用 CLI，container 看 log 比 exec 進去容易。
-  - `auth-http` 不是 SSO，密碼會經過 tasuki。作者的公司情境是登入頁打公司帳密、tasuki 去問公司的 API，所以先做它；公司只開 OIDC 時另做 plugin。
+  - `auth-http` 不是 SSO，密碼會經過 souzu。作者的公司情境是登入頁打公司帳密、souzu 去問公司的 API，所以先做它；公司只開 OIDC 時另做 plugin。
   - 改 ttl 要在驗證時比對而不是啟動時清，因為 W4 之後 ttl 會在執行中被改。
 - 實測：`pnpm test` 387 條、`pnpm check` 沒有錯誤，`pnpm e2e` sqlite、jira、auth 共 25 條全過。把「5 次不延遲」改成 4、把「ttl 不同就失效」拿掉，server 測試各有一條會紅。
 - 重新檢視：需要比 `member` 更小的權限（唯讀、只看部分 item）時；公司只提供 OIDC 或 SAML 時；W4 做設定頁時確認 `maintainer` 能改的範圍。
@@ -822,7 +824,7 @@
 - 背景：S9c 動工前與實作中（2026-11-22）。作者問過能不能拿掉 setup token、讓第一個打開網頁的人直接建 admin，討論後維持 D89。做完後作者指出帳號應該能刪，外部帳號也一樣：加進來這個動作就是同意他登入，外部系統對誰都會說帳密對。
 - 決定：
   - 推翻 D89 的「外部帳號第一次登入建成 `member`」：外部帳號要 `admin` 先用 username 加進來，名單上沒有的人登入跟密碼錯一樣。帳號頁可以一次貼一串 username，一行一個，統一一個 access，已經在的跳過並列出。
-  - 第一次登入把外部的 `userId` 綁到帳號的 `external_id`，之後用它找人；已經綁定的 username 換成另一個外部 `userId` 就進不來。tasuki 自己的 `userId` 由 store 產生。
+  - 第一次登入把外部的 `userId` 綁到帳號的 `external_id`，之後用它找人；已經綁定的 username 換成另一個外部 `userId` 就進不來。souzu 自己的 `userId` 由 store 產生。
   - 兩種模式的帳號都能刪，連同 session 與個人 API token。自己不能刪自己，最後一個啟用中的 `admin` 不能刪。comment 上的名字是寫入時複製的，刪了照樣顯示。
   - 第一個 admin 兩種模式都在登入頁一次填 token、username、密碼；http 把帳密交給外部系統驗，通過就建成 `admin`。名單一開始是空的，原本「先登入再升級」走不通。
   - 加人不進使用者 MCP，維持 D57 的例外。帳號頁加篩選框；帳號列表與看板都沒有虛擬滾動。
@@ -836,7 +838,7 @@
   - `allowInsecure` 兩條都豁免：security-and-auth.md 的 Docker 範例是 container 綁 `0.0.0.0`、從 `http://localhost` 打開，照字面要求 https 的 `publicUrl`，那個範例根本起不來。兩條檢查保護的都是「網路上的人碰得到」，`allowInsecure` 本來就是使用者說「我知道，port 只開在本機」。
   - 只在有 `publicUrl` 時印連結：看板在 S12 之前由 vite 另外跑，engine 不知道它在哪個 port，印錯的網址比不印糟。
   - `/agent-mcp` 只多認綁定的位址，不讓看板也認：瀏覽器直接用 IP 打 http 會讓密碼走明文，繞過 proxy；agent 用 run token，跟瀏覽器無關。
-  - 外部帳號先加：外部系統只回答帳密對不對，公司裡任何人都會通過；誰能用 tasuki 應該是 admin 決定的事。刪除因此等於從名單拿掉，不會像 D89 那樣刪了又自動建回來。
+  - 外部帳號先加：外部系統只回答帳密對不對，公司裡任何人都會通過；誰能用 souzu 應該是 admin 決定的事。刪除因此等於從名單拿掉，不會像 D89 那樣刪了又自動建回來。
   - 綁 `external_id`：公司回收離職者的 username 再發給新人時，新人不會接到前一個人的 access。只用 username 對的話少一欄，但這個洞是靜默的。
   - 加人不走 MCP：外部帳號加人不用密碼，D57 例外原本的理由不成立，但使用者的 AI 會讀 item，item 是 prompt injection 的入口，AI 手上有加人與改 access 的 tool 就能被拿去開後門。貼一整欄 username 比叫 AI 加還快。
   - 不做虛擬滾動：幾百個帳號的 `<li>` 瀏覽器畫得動，難的是找人，所以加篩選框。看板 Done 欄只會越來越長，又有拖拉，另外處理。
@@ -919,11 +921,11 @@
 
 - 背景：S10（2026-11-22）。plugins.md 待定 2 問 `doctor` 怎麼把 Jira workflow 與 CLI preflight 這種只有 plugin 知道的事交出去；D66 定了用心跳擋第二個 engine，但沒定多久算新鮮。
 - 決定（作者選 A）：
-  - `TrackerPort` 與 `RunnerPort` 各加一個選用的 `doctor`，回傳 `{ level: 'error' | 'warning', message }[]`。engine 把規則會走的轉移整理好（邏輯名，`ruleTransitions`）交給 tracker，plugin 自己判斷合不合法；engine 只收集、加上「tracker @tasuki/jira-cloud」「agent claude-main」這種前綴再印。沒實作就是沒東西要查。選用的方法舊 plugin 不用改，`apiVersion` 維持 1。
-  - 心跳是 tracker 的選用方法 `readHeartbeat`、`writeHeartbeat`（`undefined` 是清掉）。Jira 存在 project property `tasuki.heartbeat`，sqlite 不實作。engine 每輪一開始就寫，暫停或有沒對上的 status 時也寫，因為它還佔著這個 project。比三輪 poll 新就算還活著（Jira 預設 30 秒一輪，就是 90 秒）。`engineId` 是「主機名:data dir」，同一台機器、同一個 data dir 重開時認得出是自己留下的，`pnpm dev` 改檔重啟不用等。收到 SIGINT、SIGTERM 時清掉自己的心跳，下一個 engine 馬上能起。
-  - `doctor` 先做成 server 的子指令，S12 再包成 `tasuki doctor`。每一項都跑完才結束：config 讀不了、store 或流程載不起來時後面沒得查才停，tracker、各 agent、auth 各自失敗不影響別人。
+  - `TrackerPort` 與 `RunnerPort` 各加一個選用的 `doctor`，回傳 `{ level: 'error' | 'warning', message }[]`。engine 把規則會走的轉移整理好（邏輯名，`ruleTransitions`）交給 tracker，plugin 自己判斷合不合法；engine 只收集、加上「tracker @souzu/jira-cloud」「agent claude-main」這種前綴再印。沒實作就是沒東西要查。選用的方法舊 plugin 不用改，`apiVersion` 維持 1。
+  - 心跳是 tracker 的選用方法 `readHeartbeat`、`writeHeartbeat`（`undefined` 是清掉）。Jira 存在 project property `souzu.heartbeat`，sqlite 不實作。engine 每輪一開始就寫，暫停或有沒對上的 status 時也寫，因為它還佔著這個 project。比三輪 poll 新就算還活著（Jira 預設 30 秒一輪，就是 90 秒）。`engineId` 是「主機名:data dir」，同一台機器、同一個 data dir 重開時認得出是自己留下的，`pnpm dev` 改檔重啟不用等。收到 SIGINT、SIGTERM 時清掉自己的心跳，下一個 engine 馬上能起。
+  - `doctor` 先做成 server 的子指令，S12 再包成 `souzu doctor`。每一項都跑完才結束：config 讀不了、store 或流程載不起來時後面沒得查才停，tracker、各 agent、auth 各自失敗不影響別人。
   - 啟動時：另一個 engine、agent preflight 的 error 拒絕啟動。流程對 tracker 的問題（tracker 沒有的 status、workflow 不允許的轉移）只印出來照樣啟動，跟 D91 一樣，因為流程要在設定頁改，拒絕啟動就改不了了。
-  - Jira 的轉移檢查：`POST /rest/api/3/workflows` 依 issue type 讀 workflow，`GLOBAL` 轉移從哪都能進、`DIRECTED` 只從 `links` 列的 status 進。transition 上的 condition（限定誰能按）不看。看板：`/rest/agile/1.0/board?projectKeyOrId=` 列出的每個看板，tasuki 用到、project 裡有、但沒有任何一欄放的 status 警告。欄位順序不檢查，也不代為去改（plan.md 待釐清 14 剩下的部分）。
+  - Jira 的轉移檢查：`POST /rest/api/3/workflows` 依 issue type 讀 workflow，`GLOBAL` 轉移從哪都能進、`DIRECTED` 只從 `links` 列的 status 進。transition 上的 condition（限定誰能按）不看。看板：`/rest/agile/1.0/board?projectKeyOrId=` 列出的每個看板，souzu 用到、project 裡有、但沒有任何一欄放的 status 警告。欄位順序不檢查，也不代為去改（plan.md 待釐清 14 剩下的部分）。
   - claude 的 preflight：`--version` 跑得起來；`allowedTools` 空的警告；`requires` 有東西才照 Run 的載入方式（`--plugin-dir`、`--mcp-config`、隔離旗標）起一次 `claude -p`，一行一行找 `type: system, subtype: init`（前面還會有 `ui_status` 之類的），MCP server 要是 `connected`（也看過 `failed`、`needs-auth`），skill 照 `init.skills` 的名字比（plugin 的是 `sdd:apply` 這種），讀到就砍整個 process group，60 秒沒出現算錯。codex 留到 S12。
 - 理由：
   - 檢查交給 plugin，Jira 與 CLI 的細節才不會漏進 core（D44）。只讓 plugin 交原始資料、engine 自己比，第 8 條還做得到，「有沒有裝 skill」沒辦法變成通用的資料。在工廠裡丟錯只有過或不過，也沒辦法一次列完。
@@ -939,12 +941,12 @@
   - 這片做到「發得出去」：`core` 與 `testkit` 拿掉 `private`、加上 `files: ["dist"]`，用 `pnpm pack` 的 tarball 驗。真的 `npm publish` 在 S14（D97），因為現在發出去，別人也裝不到 engine。版本留在 `0.0.0`，發版時再定。
   - testkit 改成從 `vitest` import，peer 是 `vitest`，workspace 裡用 devDependency 的 `vitest` 5.1.0。`vite-plus/test` 本身就是 `export * from 'vitest'`，workspace 解析到同一份 vitest，內建 plugin 的契約照常跑。
   - testkit 依賴確切版本的 `core`（`workspace:*` pack 成 `0.0.0`），兩個一起升，契約永遠對著它那一版的 port。這回答了 D62 「發布時要不要改回範圍」的問題：先不改。
-  - 第三方把 `@tasuki/core` 寫成 `peerDependencies`。core 的 use case 與 server 用 `instanceof` 認 `StatusConflict`、`NotFound` 這些錯誤，plugin 自己帶一份 core 的話 class 對不上。
-  - plugins.md 待定 1：options 由 plugin 在工廠裡自己驗，丟錯走載入失敗；JSON Schema 跟 config 的一起決定（待釐清 13）。待定 3：`apiVersion` 維持完全相等，上線前不顧兼容，用不到範圍。待定 4：`tasuki-plugin-<名字>` 或 `@<scope>/tasuki-plugin-<名字>`，`@tasuki/` 留給內建的。
+  - 第三方把 `@souzu/core` 寫成 `peerDependencies`。core 的 use case 與 server 用 `instanceof` 認 `StatusConflict`、`NotFound` 這些錯誤，plugin 自己帶一份 core 的話 class 對不上。
+  - plugins.md 待定 1：options 由 plugin 在工廠裡自己驗，丟錯走載入失敗；JSON Schema 跟 config 的一起決定（待釐清 13）。待定 3：`apiVersion` 維持完全相等，上線前不顧兼容，用不到範圍。待定 4：`souzu-plugin-<名字>` 或 `@<scope>/souzu-plugin-<名字>`，`@souzu/` 留給內建的。
   - 範例放 `examples/tracker-memory/`，不在 `pnpm-workspace.yaml` 的 `packages/*` 裡，也不用 `workspace:*`，工具鏈用一般的 `tsc` 與 `vitest`，相對 import 寫 `.js`（`NodeNext`），跟 repo 自己的 D43 不同，因為它要照第三方的樣子 build 出 Node 直接跑得動的檔案。root 的 lint 跳過 `examples/`（在 repo 裡沒有裝它的依賴），由 `pnpm verify:plugin-example` 檢查。
   - 契約只做 tracker 跟原本就有的 store。runner 的契約等 S12 有第二個真的 runner（codex）再長，auth 還沒排。
 - 理由：驗收是「照文件寫出第三方 tracker」，只有在 workspace 外面、從發佈出去的形狀安裝，才擋得住 `files` 漏掉、依賴寫錯這種問題，`workspace:*` 都會把它們蓋掉。
-- 實測：`pnpm verify:plugin-example` 在暫存資料夾用 npm 從 tarball 裝好，型別檢查過、契約 31 條（30 條契約加 1 條 options）全過、`tsc` build 後 import 得到 `definePlugin` 的結果。另外手動在同一個資料夾裝 sqlite、fake-runner，config 的 tracker 指到 `tasuki-plugin-memory`：`doctor` 0 error 0 warning，`start` 後 `POST /api/items` 建出 `MEM-1`，`GET /api/board` 在 `refining` 欄看得到。`pnpm test` 450 條、`pnpm check` 沒有錯誤。
+- 實測：`pnpm verify:plugin-example` 在暫存資料夾用 npm 從 tarball 裝好，型別檢查過、契約 31 條（30 條契約加 1 條 options）全過、`tsc` build 後 import 得到 `definePlugin` 的結果。另外手動在同一個資料夾裝 sqlite、fake-runner，config 的 tracker 指到 `souzu-plugin-memory`：`doctor` 0 error 0 warning，`start` 後 `POST /api/items` 建出 `MEM-1`，`GET /api/board` 在 `refining` 欄看得到。`pnpm test` 450 條、`pnpm check` 沒有錯誤。
 - 發現、留給 S12：內建的 `sqlite`、`fake-runner` 這些套件沒寫 `files`，`dist` 又在 `.gitignore` 裡，`pnpm pack` 出來沒有 `dist`；上面的手動驗證是把 `dist` 複製進去的。S12 打包 CLI 時一起補。
 - 重新檢視：`core` 到 1.0、要對外承諾相容時（`apiVersion` 改範圍、peer 改範圍）；有第三方用不是 vitest 的測試框架時；verify 要進 CI 時（現在要連網路裝 `vitest` 與 `typescript`）。
 
@@ -958,21 +960,21 @@
 - 理由：發佈出去就收不回來，版本與名稱都會被別人裝走。集中在作者測過、調過之後，才不會發了一版又馬上推翻。本機裝得起來的部分還是在功能切片裡做，作者測的時候才是用真的安裝方式在測。
 - 重新檢視：有人要在 S14 之前先用某個套件時（例如有第三方要寫 plugin）。
 
-## D98 S12a：`tasuki` CLI、內建 plugin 跟著 CLI 裝、engine serve 看板
+## D98 S12a：`souzu` CLI、內建 plugin 跟著 CLI 裝、engine serve 看板
 
-- 背景：S12（2026-11-22）。原本一片包了 CLI 打包、container image、codex runner，`init` 怎麼做文件也沒定。全域裝的 CLI 有個載入問題：plugin 只從 config 所在的資料夾解析（plugins.md），使用者隨便開的 instance 資料夾裡沒有 `node_modules`，連 `@tasuki/sqlite` 都找不到。
+- 背景：S12（2026-11-22）。原本一片包了 CLI 打包、container image、codex runner，`init` 怎麼做文件也沒定。全域裝的 CLI 有個載入問題：plugin 只從 config 所在的資料夾解析（plugins.md），使用者隨便開的 instance 資料夾裡沒有 `node_modules`，連 `@souzu/sqlite` 都找不到。
 - 決定（作者同意）：
-  - S12 拆成四片：S12a CLI（`start`、`doctor`、`pause`、`resume`）、engine serve 看板、從 tarball 裝；S12b 互動式 `init`；S12c container image 加 claude 的 `api-key` 與 `oauth-token`；S12d codex runner，做到契約測試會過（作者沒有 Codex 帳號，真的跑掛在 plan.md 待驗證）。
-  - 新增 `packages/cli`（`@tasuki/cli`，bin 是 `tasuki`），只做參數解析。`server` 從可執行檔改成 library，匯出 `startEngine`、`runDoctor`、`pauseCommand`、`resumeCommand`。
+  - S12 拆成四片：S12a CLI（`start`、`doctor`、`pause`、`resume`）、engine serve 看板、從 tarball 裝；S12b 互動式 `init`；S12c container image 加 claude 的 `api-key` 與 `oauth-token`；S12d codex runner，做到契約測試會過（當時只跑契約測試，真的 Run 後來在 D160 驗過）。
+  - 新增 `packages/cli`（`@souzu/cli`，bin 是 `souzu`），只做參數解析。`server` 從可執行檔改成 library，匯出 `startEngine`、`runDoctor`、`pauseCommand`、`resumeCommand`。
   - 內建 plugin 全部列在 CLI 的 `dependencies`，跟著 CLI 一起裝。loader 先從 config 的資料夾解析，找不到再從 engine 自己安裝的位置解析。config 旁邊裝了同名套件的話，用 config 旁邊那份。內建的沒有因此多拿到什麼，第三方放在 config 旁邊一樣找得到，D44 不變。
   - engine 在 `/` serve 建好的看板（`createApp` 的 `webDir`）。CLI build 時把 `web/dist` 複製到自己的 `web/`，跟著 tarball 走；沒有 client 路由，不做 SPA fallback。開發時照舊由 Vite 在 5173 serve。
-  - `tasuki pause [--kill]` 與 `resume` 直接開 store 呼叫 `pauseEngine`、`resumeEngine`（D73 的同一組 use case），不打 REST。跑著的 engine 每一輪從 store 讀暫停旗標，`enforce` 每秒讀 cancel 要求，所以不需要連到 engine，有 auth 也不用登入。sqlite 開 DB 加 5 秒的 busy timeout，兩個 process 同時寫時等鎖，不直接丟 `SQLITE_BUSY`。
-- 理由：每個 instance 資料夾各裝一次內建 plugin，前台多一步、每個資料夾多一包 `node_modules`，plugin 帶的 core 也可能跟 CLI 的不同版。退回 engine 安裝位置只多一層 `createRequire`，npm 裝出來的樹裡 `@tasuki/server` 跟內建 plugin 是兄弟，workspace 裡則走到根目錄的 devDependencies，兩邊都不用多傳參數。
-- 實測：`pnpm verify:cli-install` 用 `pnpm pack` 打出 core、server、六個內建 plugin 與 cli 的 tarball，在暫存資料夾用 npm 裝起來（各套件互相要 `0.0.0`，registry 上沒有，用 `overrides` 指到 tarball），另一個只放 config（sqlite 加 fake-runner）的 instance 資料夾跑裝好的 `tasuki`：`doctor` 0 errors 0 warnings；`start` 之後 `/` 是看板、它的 script 拿得到；`pause --kill` 後 `GET /api/board` 回 `paused: true`，`resume` 後回 false。`pnpm test` 453 條、`pnpm check` 沒有錯誤、E2E 的 sqlite、auth、auth-http 共 19 條過（jira 沒跑，會清空 KAN）。D96 說留給 S12 的 `files` 也一起補了，這次的 tarball 有 `dist`。
-- 沒驗的：真的 `npm i -g`。registry 上沒有 `@tasuki/*`，全域安裝不吃 `overrides`，各套件的依賴解析不到，要等 S14 發佈後才驗得了。上面裝進資料夾的樹跟全域的差別只在外面多一層 `@tasuki/cli/node_modules`，從 `server` 往上解析一樣走得到。
+  - `souzu pause [--kill]` 與 `resume` 直接開 store 呼叫 `pauseEngine`、`resumeEngine`（D73 的同一組 use case），不打 REST。跑著的 engine 每一輪從 store 讀暫停旗標，`enforce` 每秒讀 cancel 要求，所以不需要連到 engine，有 auth 也不用登入。sqlite 開 DB 加 5 秒的 busy timeout，兩個 process 同時寫時等鎖，不直接丟 `SQLITE_BUSY`。
+- 理由：每個 instance 資料夾各裝一次內建 plugin，前台多一步、每個資料夾多一包 `node_modules`，plugin 帶的 core 也可能跟 CLI 的不同版。退回 engine 安裝位置只多一層 `createRequire`，npm 裝出來的樹裡 `@souzu/server` 跟內建 plugin 是兄弟，workspace 裡則走到根目錄的 devDependencies，兩邊都不用多傳參數。
+- 實測：`pnpm verify:cli-install` 用 `pnpm pack` 打出 core、server、六個內建 plugin 與 cli 的 tarball，在暫存資料夾用 npm 裝起來（各套件互相要 `0.0.0`，registry 上沒有，用 `overrides` 指到 tarball），另一個只放 config（sqlite 加 fake-runner）的 instance 資料夾跑裝好的 `souzu`：`doctor` 0 errors 0 warnings；`start` 之後 `/` 是看板、它的 script 拿得到；`pause --kill` 後 `GET /api/board` 回 `paused: true`，`resume` 後回 false。`pnpm test` 453 條、`pnpm check` 沒有錯誤、E2E 的 sqlite、auth、auth-http 共 19 條過（jira 沒跑，會清空 KAN）。D96 說留給 S12 的 `files` 也一起補了，這次的 tarball 有 `dist`。
+- 沒驗的：真的 `npm i -g`。registry 上沒有 `@souzu/*`，全域安裝不吃 `overrides`，各套件的依賴解析不到，要等 S14 發佈後才驗得了。上面裝進資料夾的樹跟全域的差別只在外面多一層 `@souzu/cli/node_modules`，從 `server` 往上解析一樣走得到。
 - 重新檢視：內建 plugin 要獨立升版、不想跟著 CLI 一起裝時。
 
-## D99 S12b：互動式 `tasuki init`
+## D99 S12b：互動式 `souzu init`
 
 - 背景：S12b（2026-11-22）。D50 說 Jira 的 id 由 `init` 查好寫進 config、附上名稱；config-and-rules.md 說 `init` 要帶一份預設的 `allowedTools`。其他行為文件沒寫。
 - 決定（作者同意）：
@@ -983,8 +985,8 @@
   - Jira status 的對照不在 init 做，照舊在設定頁挑（W4a），因為它存在 store 裡、不在檔案裡。codex 等 S12d 再加。不做非互動的旗標版本，現在沒有腳本要呼叫它。
   - 問答用 `@clack/prompts`（1.9.0，create-vite 用的同一套）：方向鍵選、空白鍵多選、token 以遮罩顯示、查 Jira 時有 spinner，Ctrl+C 任何一題都不寫檔就結束。先用 `node:readline` 手寫過一版，只有編號輸入，作者覺得太簡陋，換掉；方向鍵選單不是幾行程式寫得完的，所以加這個依賴。只在 `cli`，engine 不依賴它。
   - `doctor` 的輸出上色（error 紅、warning 黃、總結 0 個 error 是綠），用 Node 內建的 `util.styleText`，不是 TTY 或設了 `NO_COLOR` 時照舊是純文字，格式不變。
-  - 找不到 config 時的錯誤訊息提示跑 `tasuki init`（config-and-rules.md 路徑一節）。
-- 實測：先用 readline 版，把答案 pipe 進去打 KAN（新的暫存資料夾，環境裡拿掉 `JIRA_*`）：查出 item `10009`（故事）、task `10007`（Subtask）、link `10000`（Blocks），`.env` 權限 `-rw-------`。接著同一個資料夾 `tasuki doctor` 0 errors，14 個 warning 都是 status 還沒在設定頁對照。換成 clack 後在 100 欄的 pty 裡用方向鍵與空白鍵走完 sqlite 加 claude 加 auth-builtin，寫出的 config 正確。單元測試 mock 掉 clack，4 條：sqlite 的 config 讓 `runDoctor` 回 0；Jira 錯的 token 與錯的 project 都會重問，寫出的 id、名稱註解、`.env` 內容與權限都對；取消時不寫檔；已經有 config 時不動它。
+  - 找不到 config 時的錯誤訊息提示跑 `souzu init`（config-and-rules.md 路徑一節）。
+- 實測：先用 readline 版，把答案 pipe 進去打 KAN（新的暫存資料夾，環境裡拿掉 `JIRA_*`）：查出 item `10009`（故事）、task `10007`（Subtask）、link `10000`（Blocks），`.env` 權限 `-rw-------`。接著同一個資料夾 `souzu doctor` 0 errors，14 個 warning 都是 status 還沒在設定頁對照。換成 clack 後在 100 欄的 pty 裡用方向鍵與空白鍵走完 sqlite 加 claude 加 auth-builtin，寫出的 config 正確。單元測試 mock 掉 clack，4 條：sqlite 的 config 讓 `runDoctor` 回 0；Jira 錯的 token 與錯的 project 都會重問，寫出的 id、名稱註解、`.env` 內容與權限都對；取消時不寫檔；已經有 config 時不動它。
 - 重新檢視：第三方 tracker 也想在 init 問自己的問題時（要給 plugin 一個 init 的 hook）；有腳本要不互動地產生 config 時。
 - 後續：tracker 與 agent 搬進設定頁之後，`init` 只剩登入與 port 兩題，config 檔變成選用的（D105、D110）。
 
@@ -993,9 +995,9 @@
 - 背景：S12c（2026-11-22）。architecture.md 說雲端是 container image、agent 用 API key，可是 claude-cli 只收 `inherit-login`，container 裡沒有登入可以沿用。D35 的待驗證是兩種認證各吃哪個環境變數。
 - 決定（作者同意）：
   - claude-cli 的 `auth` 收 `inherit-login`、`api-key`、`oauth-token`。後兩種要求 `options.env` 裡有非空的 `ANTHROPIC_API_KEY` 或 `CLAUDE_CODE_OAUTH_TOKEN`（對過 code.claude.com/docs/en/authentication）。`-p` 底下 API key 的優先序在 OAuth token 前面，所以 `oauth-token` 的 `env` 裡帶了 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 就拒絕，不讓它默默改用 API 計費。變數照舊只從 `options.env` 進 agent（D35），engine 自己的環境不會漏過去。
-  - 根目錄的 `Dockerfile` 分兩段：build 段裝 workspace、`pnpm build`，再用 `scripts/pack-cli.ts` 從 tarball 把 CLI 裝到 `/opt/tasuki`，跟 npm 使用者拿到的是同一包。執行段是 `node:24.22.0-bookworm-slim`，裝 git、ssh client，以及全域的 `@anthropic-ai/claude-code@2.1.323`（D76 驗過的版本）與 `@openai/codex@0.169.0`，用 `node` 使用者跑，config 掛在 `/instance`，狀態在 `/data` volume。`verify-cli-install.ts` 也改成呼叫 `pack-cli.ts`，打包只有一份。
-  - `docker/compose.yaml` 與 `docker/tasuki.config.jsonc` 是範例：綁 `0.0.0.0` 加 `allowInsecure`，host 端只開在 `127.0.0.1`（security-and-auth.md 的 Docker 一條、D90）。agent 預設 `api-key`，照 security-and-auth.md「雲端部署的預設」與「`claude setup-token` 這類繞法不寫進官方文件」。`oauth-token` 照樣支援，選哪種是使用者的事。
-- 實測（OrbStack，arm64）：image build 成功，執行段 787MB 是兩個 CLI（claude 346MB、codex 403MB）加 npm 快取清掉之後的大小，tasuki 本身 33MB。fake runner 的 config 起來後 `/api/health` 與看板正常，container 裡 `tasuki doctor` 0 errors、`claude --version` 是 2.1.323、`codex --version` 是 0.169.0。接著作者用 `claude setup-token` 產的 token，config 寫 `oauth-token`：存一條 split 規則、把一張 item 移到 `ready-to-split`，claude 在 container 裡約 10 秒拆出兩張 task，Run `finished`、`succeeded`，item 到 `split-review`；Run log 的 `apiKeySource` 是 `none`，container 裡沒有別的登入，用的就是那個 token。`api-key` 沒有實際打過（作者沒有 Console 的 key），行為只靠單元測試與文件。
+  - 根目錄的 `Dockerfile` 分兩段：build 段裝 workspace、`pnpm build`，再用 `scripts/pack-cli.ts` 從 tarball 把 CLI 裝到 `/opt/souzu`，跟 npm 使用者拿到的是同一包。執行段是 `node:24.22.0-bookworm-slim`，裝 git、ssh client，以及全域的 `@anthropic-ai/claude-code@2.1.323`（D76 驗過的版本）與 `@openai/codex@0.169.0`，用 `node` 使用者跑，config 掛在 `/instance`，狀態在 `/data` volume。`verify-cli-install.ts` 也改成呼叫 `pack-cli.ts`，打包只有一份。
+  - `docker/compose.yaml` 與 `docker/souzu.config.jsonc` 是範例：綁 `0.0.0.0` 加 `allowInsecure`，host 端只開在 `127.0.0.1`（security-and-auth.md 的 Docker 一條、D90）。agent 預設 `api-key`，照 security-and-auth.md「雲端部署的預設」與「`claude setup-token` 這類繞法不寫進官方文件」。`oauth-token` 照樣支援，選哪種是使用者的事。
+- 實測（OrbStack，arm64）：image build 成功，執行段 787MB 是兩個 CLI（claude 346MB、codex 403MB）加 npm 快取清掉之後的大小，souzu 本身 33MB。fake runner 的 config 起來後 `/api/health` 與看板正常，container 裡 `souzu doctor` 0 errors、`claude --version` 是 2.1.323、`codex --version` 是 0.169.0。接著作者用 `claude setup-token` 產的 token，config 寫 `oauth-token`：存一條 split 規則、把一張 item 移到 `ready-to-split`，claude 在 container 裡約 10 秒拆出兩張 task，Run `finished`、`succeeded`，item 到 `split-review`；Run log 的 `apiKeySource` 是 `none`，container 裡沒有別的登入，用的就是那個 token。`api-key` 沒有實際打過（作者沒有 Console 的 key），行為只靠單元測試與文件。
 - 過程中的事故：驗證完找殘留字串時，`grep` 沒排除 `docker/.env`，token 被印進了對話紀錄。作者已撤銷，`docker/.env` 清空。之後掃字串要先排除放 secret 的檔案。
 - 重新檢視：image 要推到 registry（S14）；兩個 CLI 要升版時（版本 pin 在 Dockerfile）；有人要跑 arm64 以外的平台時，要確認多平台 build。
 
@@ -1003,14 +1005,14 @@
 
 - 背景：S12d（2026-11-22）。D96 說 runner 的契約等第二個真的 runner 再長。作者沒有 Codex 帳號，只能做到契約測試會過（D98）。
 - 決定（作者同意）：
-  - `@tasuki/codex-cli` 跑 `codex exec --json --skip-git-repo-check --cd <workspace> --sandbox <sandbox>`，prompt 從 stdin 給（最後的參數是 `-`），`-c approval_policy="never"`，tasuki 的 MCP 用 `-c mcp_servers.tasuki.url=…` 與 `mcp_servers.tasuki.bearer_token_env_var="TASUKI_MCP_TOKEN"`，run token 放在那個環境變數，不出現在命令列。選項放在 `resume <id>` 前面，跟官方 TypeScript SDK（`@openai/codex-sdk` 0.169.0）的排法一樣。
+  - `@souzu/codex-cli` 跑 `codex exec --json --skip-git-repo-check --cd <workspace> --sandbox <sandbox>`，prompt 從 stdin 給（最後的參數是 `-`），`-c approval_policy="never"`，souzu 的 MCP 用 `-c mcp_servers.souzu.url=…` 與 `mcp_servers.souzu.bearer_token_env_var="SOUZU_MCP_TOKEN"`，run token 放在那個環境變數，不出現在命令列。選項放在 `resume <id>` 前面，跟官方 TypeScript SDK（`@openai/codex-sdk` 0.169.0）的排法一樣。
   - codex 不能事先指定 session id，runner 讀 `--json` 的第一個事件 `thread.started` 的 `thread_id` 再呼叫 `onSession`。RunnerPort 本來就是事後回報（`onSession`），core 不用改。resume 時 stderr 出現 `no rollout found for thread id`（exit 1）就開新的，跟 claude 一樣。
   - options：`auth`（`inherit-login` 或 `api-key`，後者要 `env.CODEX_API_KEY`；codex 沒有 OAuth token 那種變數，訂閱就是 `CODEX_HOME` 的 `auth.json`）、`model`、`sandbox`（預設 `workspace-write`）、`env`、`inheritSettings`（預設 false，加 `--ignore-user-config --ignore-rules`，登入照樣讀 `CODEX_HOME`）。傳給 CLI 的環境變數是 claude 那份加上 `CODEX_HOME`。
   - 給 codex `allowedTools` 直接拒絕載入，叫人改用 `sandbox`。另一種是把常見的 tool 名稱翻成 sandbox 等級，但那個對應是編出來的；默默忽略又會讓人以為擋住了。`requires` 也拒絕，因為還不知道怎麼偵測 codex 的 MCP server 與 skill；doctor 只檢查 `--version`。
   - testkit 加 `describeRunnerContract`：成功時 exit 是 0、log 有內容、`onActivity` 與 `onSession` 有被呼叫；resume 的 session 不在時開新的並回報新的 id；`terminate` 之後 `exit` 會結束；CLI 不存在時 exit 沒有 code。每個 runner 提供一支假 CLI 演 `succeed`、`hang`、`no-session`，傳給 CLI 的參數仍由各自的測試驗。claude-cli 與 codex-cli 都跑這份。testkit 的 tsconfig 加上 node 的型別，對外的 `.d.ts` 沒有用到任何 `node:` 型別。
   - CLI 的依賴、`pack-cli.ts`、init 的 agent 選單都加上 codex，init 寫 `"sandbox": "workspace-write"`。
-- 實測（codex-cli 0.169.0，沒登入，暫時的 `CODEX_HOME`）：用 build 好的 runner 帶真的參數跑真的 codex，沒有任何參數錯誤，第一行是 `thread.started`，session 有回報；log 有 `rmcp` 連不上的錯誤，表示注入的 http MCP 被讀進去了（故意指到連不到的 port）。resume 一個不存在的 id，codex 印 `no rollout found`，runner 開新的並回報新的 thread id。`codex mcp list --json` 讀 `-c` 注入的 server 是 `streamable_http`、`auth_status: bearer_token`。單元測試 10 條（含契約 4 條、process tree 的 terminate），claude-cli 加跑契約後 16 條。從 tarball 裝好的 `tasuki` 對只有 codex agent 的 config 跑 `doctor` 0 errors。`pnpm test` 471 條、`pnpm check` 沒有錯誤、`verify:plugin-example` 31 條過。
-- 沒驗的：真的叫模型（沒帳號），所以 MCP tool 在 `approval_policy="never"` 下會不會被擋、`workspace-write` 沒網路時能不能 `git push`、`CODEX_API_KEY` 實際能不能登入，都留在 plan.md 待驗證。
+- 實測（codex-cli 0.169.0，沒登入，暫時的 `CODEX_HOME`）：用 build 好的 runner 帶真的參數跑真的 codex，沒有任何參數錯誤，第一行是 `thread.started`，session 有回報；log 有 `rmcp` 連不上的錯誤，表示注入的 http MCP 被讀進去了（故意指到連不到的 port）。resume 一個不存在的 id，codex 印 `no rollout found`，runner 開新的並回報新的 thread id。`codex mcp list --json` 讀 `-c` 注入的 server 是 `streamable_http`、`auth_status: bearer_token`。單元測試 10 條（含契約 4 條、process tree 的 terminate），claude-cli 加跑契約後 16 條。從 tarball 裝好的 `souzu` 對只有 codex agent 的 config 跑 `doctor` 0 errors。`pnpm test` 471 條、`pnpm check` 沒有錯誤、`verify:plugin-example` 31 條過。
+- 當時沒有帳號，沒叫到模型。後來用 ChatGPT 登入驗了真的 Run、MCP 權限與 Git push（D160）。
 - 重新檢視：有 Codex 帳號時；codex 出了逐個 tool 的權限設定時。
 
 ## D102 S13 設計：`dispatch` mode，engine 照依賴圖一張 task 一個 Run
@@ -1050,17 +1052,17 @@
   - 走 MCP，不把檔案放進 workspace：agent 的 `allowedTools` 預設全擋（D35），放進資料夾也打不開；MCP 是每個 runner 都接得到的那一條。
   - `read_attachment` 依 mimeType 回：png、jpeg、gif、webp 回 image content，`text/*` 與 json、xml、yaml 回 text，其他回 base64 的 resource blob。附件上限 10MB，清單先列、要用才讀，大圖不會一開始就塞進對話。
 - 實測：engine 的整合測試一條：沒連進 body 的附件也列得出來，item 上的圖片回 image、task 上的文字檔回內容，別張 item 的附件讀不到。`pnpm test` 491 條、`pnpm check` 沒有錯誤。
-- 沒驗的：真的 claude 與 codex 收到 image content 與 resource blob 會怎麼處理（plan.md 待驗證）。
-- 實測（2026-12-05，claude 2.1.332，haiku，照 runner 預設的 `--strict-mcp-config --setting-sources ''`，假的 stdio MCP 回同樣的 content）：image content 模型直接看得到，一張 64×64 的純紅 PNG 答「Red」。PDF 的 resource blob 不會直接進對話：CLI 把它存成本機檔案，模型再用 `Read` 打開，答出 PDF 裡的字。所以讀 PDF 這類附件要 agent 能用 `Read`；這次白名單只放 MCP tool，`Read` 照 default 模式沒有問人就讀了，tasuki 的白名單模式下沒有另外試。codex 沒查。
+- 當時還沒用真的 Claude 與 Codex 驗證 image content 與 resource blob。Claude 的結果在下方，Codex 見 D160。
+- 實測（2026-12-05，claude 2.1.332，haiku，照 runner 預設的 `--strict-mcp-config --setting-sources ''`，假的 stdio MCP 回同樣的 content）：image content 模型直接看得到，一張 64×64 的純紅 PNG 答「Red」。PDF 的 resource blob 不會直接進對話：CLI 把它存成本機檔案，模型再用 `Read` 打開，答出 PDF 裡的字。所以讀 PDF 這類附件要 agent 能用 `Read`；這次白名單只放 MCP tool，`Read` 照 default 模式沒有問人就讀了，souzu 的白名單模式下沒有另外試。Codex 後來的實測見 D160。
 - 重新檢視：agent 讀大附件的 token 成本成為問題時（例如圖片先縮圖）；要讓 agent 寫附件時。
 
 
 ## D104 幾站可以共用同一個 tracker status，item 在哪站記在 store
 
-- 背景：2026-11-23 作者提出。Jira 那邊只有 To Do、In Progress、Done 這種粗的 status，作者想在 tasuki 這邊自己分站，例如 `refining` 與 `split-done` 都對到 To Do、`in-progress` 與 `reviewing` 都對到 In Progress，Jira 不用跟著多開 status。原本每站的 `key` 不能重複，tracker 讀回來的 status 只能反推出一站。
+- 背景：2026-11-23 作者提出。Jira 那邊只有 To Do、In Progress、Done 這種粗的 status，作者想在 souzu 這邊自己分站，例如 `refining` 與 `split-done` 都對到 To Do、`in-progress` 與 `reviewing` 都對到 In Progress，Jira 不用跟著多開 status。原本每站的 `key` 不能重複，tracker 讀回來的 status 只能反推出一站。
 - 決定：
   - item 的站可以共用 `key`。共用同一個 key 的幾站算一組，`workflow.statuses` 裡排最前面的那站是這組的第一站。task status 不變，還是一個對一個。
-  - 不另開模式或開關：沒有站共用 key 時行為跟原本一樣，有共用時才用到下面的紀錄。`tasuki init` 也不用多問，對照本來就在設定頁設（D99）。
+  - 不另開模式或開關：沒有站共用 key 時行為跟原本一樣，有共用時才用到下面的紀錄。`souzu init` 也不用多問，對照本來就在設定頁設（D99）。
   - item 在一組裡的哪一站，記在 store（每張 item 一筆：ref 與站），不寫進 tracker。item 在第一站時不記，沒有紀錄就是第一站，所以人在 Jira 上建的、`dataDir` 清掉之後的 item 都落在第一站。作者接受 `dataDir` 掉了這些位置就沒了。
   - core 包一層 TrackerPort 處理，tracker plugin 不用改，因為它們本來就是拿流程設定的對照把站翻成 tracker 的 status：
     - 讀：tracker 回的是這組的第一站，store 有紀錄而且紀錄的站跟它同一組，就換成紀錄的站。`list` 照要的站去問 tracker，換完再濾掉不是要的站。
@@ -1084,7 +1086,7 @@
   - 存流程設定的「搬不走」檢查多算一組換了第一站的情況，錯誤訊息改成 `move these off the statuses removed, rekeyed or no longer first of a shared key`。
   - store 的 migration 建 `item_status`。
 - 實測：`pnpm test` 502 條、`pnpm check` 沒有錯誤或警告。core 多 9 條單元測試：同一組裡移動不打 tracker、`list` 只回要的站、跨組移動後寫或刪紀錄、從同一組的另一站移動是 `StatusConflict`、同時移動只有一個成功、在 tracker 被移走後跟著 tracker 而且移回來也不會回到舊站、建在第一站以外會記、刪 item 會清、task 不受影響、`doctor` 不問同一組裡的移動。store 契約多兩條。E2E 兩邊的流程都多一站 `split-done`，跟 `refining` 共用 status，多一條主路徑：從 Move to 移到 Split Done，重新整理後還在。Jira 那邊再確認 KAN 上還是 To Do，用 Jira API 轉到 Done 之後看板跟著到 Done。sqlite 19 條、Jira 18 條過，跳過的一條是原本就有的 dispatch。
-- 重新檢視：要讓不經過 tasuki 的人或工具看得到細的站時（改放 issue property）；~~要讓 task status 也共用 key 時~~（D139 做了）；`dataDir` 掉了位置也不能掉時；sqlite 的設定頁要能設共用時。
+- 重新檢視：要讓不經過 souzu 的人或工具看得到細的站時（改放 issue property）；~~要讓 task status 也共用 key 時~~（D139 做了）；`dataDir` 掉了位置也不能掉時；sqlite 的設定頁要能設共用時。
 
 ## D105 啟動設定只留開機必要的，其他搬進設定頁
 
@@ -1093,7 +1095,7 @@
 - 決定：
   - 留在檔案或環境變數的只有 store 還打不開、或還不能登入時就要知道的：`dataDir`、`store`（設定存在 store 裡）、`server`（網頁還沒起來）、`auth`（在網頁上改壞會把自己鎖在外面）。
   - `tracker`、`agents`、`poll`、`limits`、`workspace` 搬進 store，在設定頁改。
-  - config 檔變成選用的。沒有 config 時 `tasuki start` 照樣起得來，`dataDir` 預設 `~/.tasuki`，留在檔案的那幾項也能用環境變數給。
+  - config 檔變成選用的。沒有 config 時 `souzu start` 照樣起得來，`dataDir` 預設 `~/.souzu`，留在檔案的那幾項也能用環境變數給。
   - 第一次啟動沒有 tracker 時用 sqlite，要接 Jira 再到設定頁填。
   - 換 tracker 時 board 上不能有 item，不然拒絕存檔，跟拿掉一站的檢查同一套（D91）。
   - 看板的齒輪改成下拉選單：Workflow（現在的設定頁）、Agents、Accounts（從頭像選單搬過來）。頭像只留自己的東西：改密碼、API token、登出。下拉照 access 過濾：Workflow 給 `admin` 與 `maintainer`，Agents 與 Accounts 只給 `admin`。不登入時沒有頭像，齒輪照樣在。
@@ -1105,11 +1107,11 @@
   - 實例設定在 store 另存一份，有自己的版本號與歷史，不跟流程設定放同一份 JSON：maintainer 存 Workflow 時會整包帶回 limits，兩頁共用版本號也會讓存 General 害 Workflow 莫名 409。StorePort 的 `latestFlow`、`saveFlow`、`flowHistory` 改成 `latestSettings(doc)`、`saveSettings(doc, …)`、`settingsHistory(doc)`，`doc` 是 `flow` 或 `instance`，`FlowVersion` 的 `flow` 改名 `value`，`FlowConflict` 改名 `SettingsConflict`。sqlite 的 `flow_version` 併進 `settings_version`（主鍵 `doc` 加 `version`），舊的 flow 版本照搬。W6b 的 tracker 與 W7 的 agents 也放進 `instance`。
   - REST 多 `GET`、`PUT /api/instance`，只給 `admin`（core 的 `assertEditsInstance`），跟流程設定一樣不進使用者 MCP。`/api/flow/history` 回的欄位照舊叫 `flow`。
   - engine 的 limits 改成每次用都讀現在的值，poll 從 `setInterval` 改成每輪結束後用現在的間隔排下一輪，所以存檔不用重啟；兩輪也不會再重疊。改了 `defaultMaxAttempts` 時，沒寫 `maxAttempts` 的規則重新讀一次流程設定跟著改。
-  - 環境變數 `TASUKI_DATA_DIR`、`TASUKI_HOST`、`TASUKI_PORT`、`TASUKI_PUBLIC_URL` 蓋過檔案。`.env` 讀 config 所在資料夾的那份，沒有 config 時是工作目錄的。`--config` 給了就一定要存在。
+  - 環境變數 `SOUZU_DATA_DIR`、`SOUZU_HOST`、`SOUZU_PORT`、`SOUZU_PUBLIC_URL` 蓋過檔案。`.env` 讀 config 所在資料夾的那份，沒有 config 時是工作目錄的。`--config` 給了就一定要存在。
   - `workspace.cleanup` 原本就沒有程式讀，這次不搬，檔案裡寫了照樣拒絕。
   - 看板的齒輪改成下拉選單，原本的設定頁改名 Workflow；Accounts 從頭像選單搬過來。
   - 範圍外留給後面的：`init` 照舊問 tracker 與 agent，因為它們還在檔案裡（W6b、W7 時改）；General 頁沒有歷史畫面，store 照樣留著每一版。
-- 實測：`pnpm test` 516 條、`pnpm check` 沒有錯誤。store 契約多一條（兩份文件各自計版本與歷史）；config 多六條（沒有檔案、工作目錄的檔案、`--config` 不存在、環境變數蓋過檔案、port 不合法、預設 `~/.tasuki`）；實例設定的解析、只有 admin 能存、REST 的預設值、存了馬上生效與 409、存錯不影響現在的值、`defaultMaxAttempts` 改了規則跟著改。拿掉 rebase 與 `--config` 不存在的檢查各紅一條。`pnpm e2e` sqlite 與兩個登入的 project 23 條全過，多一條 General 頁的主路徑：改 poll、重新整理還在、改回去；poll 2 秒改成 setup 用 API 存。Jira 的 project 20 條過，跳過的一條是原本就有的 dispatch。開機時 Jira 的 poll 預設 30 秒，上一輪被砍掉的 engine 留下的心跳要 90 秒才過期，連續重跑 Jira E2E 要等一下。
+- 實測：`pnpm test` 516 條、`pnpm check` 沒有錯誤。store 契約多一條（兩份文件各自計版本與歷史）；config 多六條（沒有檔案、工作目錄的檔案、`--config` 不存在、環境變數蓋過檔案、port 不合法、預設 `~/.souzu`）；實例設定的解析、只有 admin 能存、REST 的預設值、存了馬上生效與 409、存錯不影響現在的值、`defaultMaxAttempts` 改了規則跟著改。拿掉 rebase 與 `--config` 不存在的檢查各紅一條。`pnpm e2e` sqlite 與兩個登入的 project 23 條全過，多一條 General 頁的主路徑：改 poll、重新整理還在、改回去；poll 2 秒改成 setup 用 API 存。Jira 的 project 20 條過，跳過的一條是原本就有的 dispatch。開機時 Jira 的 poll 預設 30 秒，上一輪被砍掉的 engine 留下的心跳要 90 秒才過期，連續重跑 Jira E2E 要等一下。
 - 實作（W6b，2026-11-23）：
   - tracker 是 store 裡第三份設定文件 `tracker`（`plugin` 加 `options`），自己有版本號，只給 `admin`。檔案裡的 `tracker` 拿掉，寫了就拒絕啟動。
   - 看板與 engine 拿到的 tracker 是一個轉手的 Proxy，存檔時換掉後面那個，所以不用重啟，也不用讓每個拿著 tracker 的地方重建。共用 key（D104）的那層包在新的 tracker 外面。
@@ -1130,7 +1132,7 @@
 - 理由：照 n8n 的預設，第一次用的人不用先學金鑰；Kibana 與 Metabase 都是用一把檔案或環境變數的金鑰加密介面上的 secret。
 - 代價：金鑰與 DB 預設放在同一個資料夾，`dataDir` 整包外流等於兩個一起外流。這是方便換來的，文件要寫清楚。
 - 實作（W6b，2026-11-23）：
-  - AES-256-GCM，存成 `enc:v1:<iv>:<tag>:<密文>`，只封 plugin 表單上標成 `secret` 的欄位（D111）。`TASUKI_SECRET_KEY` 是任意字串，取 SHA-256 當金鑰；沒給時用 `dataDir/secret.key`（32 bytes、base64、權限 600），第一次存 secret 才產生，沒有 secret 的 instance、或 `doctor` 只是讀設定，都不會寫出金鑰。
+  - AES-256-GCM，存成 `enc:v1:<iv>:<tag>:<密文>`，只封 plugin 表單上標成 `secret` 的欄位（D111）。`SOUZU_SECRET_KEY` 是任意字串，取 SHA-256 當金鑰；沒給時用 `dataDir/secret.key`（32 bytes、base64、權限 600），第一次存 secret 才產生，沒有 secret 的 instance、或 `doctor` 只是讀設定，都不會寫出金鑰。
   - 解不開時（金鑰換了）啟動失敗，訊息說明把金鑰放回去或重填。看板上標出要重填的 secret 這半還沒做，要等真的有人遇到。
   - Tracker 頁的 secret 欄位存過之後顯示「Set; leave blank to keep it」，留空存檔沿用原本的；換了 plugin 就不沿用。
 - 實測：見 D105 的 W6b。
@@ -1138,7 +1140,7 @@
 
 ## D107 agent 的權限三段、hook、被擋與核准
 
-- 背景：同 D105。作者平常用 Claude Code 的 auto mode，問 tasuki 能不能也用，不放心的人再自己設權限；被權限卡住時要怎麼知道，而且不要跑很久才發現被卡。
+- 背景：同 D105。作者平常用 Claude Code 的 auto mode，問 souzu 能不能也用，不放心的人再自己設權限；被權限卡住時要怎麼知道，而且不要跑很久才發現被卡。
 - 實測（claude 2.1.323，haiku，`--setting-sources ""`，2026-11-23）：
   - `--permission-mode auto --permission-prompts none` 在 `-p` 底下能用。prompt 直接叫它跑的 `sudo -n rm -rf`、`git push --force`、`curl | sh` 全被放行，`permission_denials` 是空的：規則 prompt 對 CLI 來說就是使用者的意思。
   - 同樣的指令寫在檔案裡、叫它讀了照做，模型自己拒絕，連工具都沒叫，只寫在文字回覆裡，沒有結構化的訊號。
@@ -1153,7 +1155,7 @@
     | 自動審查 | `auto` 加 `--permission-prompts none` | `--approve-for-me` |
     | 全開 | `bypassPermissions` | `--yolo` |
     預設是第一段。全開在設定頁註明只適合跑在 container 裡。
-  - 白名單外的工具不再直接拒絕：CLI 透過 `--permission-prompt-tool` 呼叫 tasuki MCP 的一支 tool，engine 把請求掛在 Run 上，卡片標「等你核准」，人在看板按 Approve 或 Deny，tool 回 allow 或 deny，agent 從原地繼續。Approve 旁邊有「以後都允許」，按了順便把它寫進這個 agent 的白名單。等人時 lease 照常續約，Stop 照樣打斷。
+  - 白名單外的工具不再直接拒絕：CLI 透過 `--permission-prompt-tool` 呼叫 souzu MCP 的一支 tool，engine 把請求掛在 Run 上，卡片標「等你核准」，人在看板按 Approve 或 Deny，tool 回 allow 或 deny，agent 從原地繼續。Approve 旁邊有「以後都允許」，按了順便把它寫進這個 agent 的白名單。等人時 lease 照常續約，Stop 照樣打斷。
   - 不會問人的被擋（auto 的 classifier、hook）：runner 邊讀 stream 邊數被拒的 tool_result，被擋到第 3 次就停掉 Run，結果記成 `needs_input`。3 先寫死。
   - Run 結束時 runner 讀 `permission_denials`，掛在 Run 上，Run 詳情列出被擋的工具與指令，卡片多一個標記。
   - 模型自己拒絕的那種沒有結構化訊號，契約多一條：需要的事做不了（工具被擋或自己判斷不該做），馬上回報 `needs_input`，把原因寫在問題裡。
@@ -1172,13 +1174,13 @@
   - REST：`GET`、`PUT /api/agents`，`GET /api/agents/form?plugin=`，`GET /api/agents/check` 跑每個 agent 的 doctor，頁面另外要，因為 `requires` 會起一次 CLI。跟流程設定一樣不進使用者 MCP。
   - `init` 不再問 agent，只剩登入與 port。E2E 的 setup 用 API 存 fake agent，因為頁面不列它（D110）。
   - 範圍外：給 agent 的其他環境變數（例如 `GITLAB_TOKEN`）沒有欄位，store 裡的值也不展開 `${VAR}`，等有人要再加一種可以放 secret 的 key-value 欄位；`inheritSettings` 沒有勾選框，表單還沒有布林型別（D119 補上）。
-- 實測（W7）：`pnpm test` 537 條、`pnpm check` 沒有錯誤，多的是 agent 設定六條（預設 claude 與 codex、存了下一個 Run 用新的並讓規則選得到、secret 封起來且不回傳且留空沿用、還有規則指著的拒絕、必填與載不起來與名字不合法都拒絕而且不動到正在用的、只有 admin），runner 多了權限三段、`--settings`、只留選中的認證、codex 基礎層接在後面。拿掉「還有規則指著的不能刪」與「不回傳 secret」各紅一條。`pnpm e2e` sqlite 與兩個登入的 project 全過，Jira 21 條過（跳過的一條是原本就有的 dispatch）；`pnpm verify:cli-install` 過，它的 config 從 W6a 起就還寫著已經搬走的 `poll`，這次跟 `agents` 一起拿掉。多一條 Agents 頁的主路徑：加一個 claude agent、切成 auto、填 OAuth token，重新整理後還是 auto，token 欄位是空的、只寫著已設定。真的跑一次（claude 2.1.323，haiku，sqlite，2026-11-24）：只放 port 的空資料夾 `tasuki start`，API 把 claude 切成 auto，掛一條 split 規則，item 拖進 `ready-to-split`，stream 的 `permissionMode` 是 `auto`，9 turns、$0.0036、`permission_denials` 是空的，拆出一張 task，item 到 `split-review`。
+- 實測（W7）：`pnpm test` 537 條、`pnpm check` 沒有錯誤，多的是 agent 設定六條（預設 claude 與 codex、存了下一個 Run 用新的並讓規則選得到、secret 封起來且不回傳且留空沿用、還有規則指著的拒絕、必填與載不起來與名字不合法都拒絕而且不動到正在用的、只有 admin），runner 多了權限三段、`--settings`、只留選中的認證、codex 基礎層接在後面。拿掉「還有規則指著的不能刪」與「不回傳 secret」各紅一條。`pnpm e2e` sqlite 與兩個登入的 project 全過，Jira 21 條過（跳過的一條是原本就有的 dispatch）；`pnpm verify:cli-install` 過，它的 config 從 W6a 起就還寫著已經搬走的 `poll`，這次跟 `agents` 一起拿掉。多一條 Agents 頁的主路徑：加一個 claude agent、切成 auto、填 OAuth token，重新整理後還是 auto，token 欄位是空的、只寫著已設定。真的跑一次（claude 2.1.323，haiku，sqlite，2026-11-24）：只放 port 的空資料夾 `souzu start`，API 把 claude 切成 auto，掛一條 split 規則，item 拖進 `ready-to-split`，stream 的 `permissionMode` 是 `auto`，9 turns、$0.0036、`permission_denials` 是空的，拆出一張 task，item 到 `split-review`。
 - 實驗（W8 動工前，claude 2.1.323，haiku，2026-11-24）：
   - `--permission-mode default --permission-prompt-tool <mcp tool>`：CLI 送 `{tool_name, input, tool_use_id}`，回 `{"behavior":"allow","updatedInput":…}` 就照跑，回 `{"behavior":"deny","message":…}` 就把 message 當成那次呼叫的錯誤交給模型，也記進 `permission_denials`。`echo` 這類唯讀指令在 default mode 不會問。
-  - 等太久：stdio 的 MCP 等 150 秒照樣接得到答案；HTTP 的 MCP（tasuki 的 facade 就是）60 秒就回 `The operation timed out`，模型會重問一次，再逾時就照契約提問、回報 `needs_input`。設 `MCP_TOOL_TIMEOUT` 之後 HTTP 等 90 秒也接得到。
+  - 等太久：stdio 的 MCP 等 150 秒照樣接得到答案；HTTP 的 MCP（souzu 的 facade 就是）60 秒就回 `The operation timed out`，模型會重問一次，再逾時就照契約提問、回報 `needs_input`。設 `MCP_TOOL_TIMEOUT` 之後 HTTP 等 90 秒也接得到。
   - 沒人可以問時（`dontAsk`）tool_result 是 `Permission to use <tool> has been denied…`，PreToolUse hook 用 exit 2 擋的是 `PreToolUse:<tool> hook error: …`，兩種都是 `is_error`，也都進 `permission_denials`。工具自己失敗（例如 exit code 1）也是 `is_error`，所以只看這兩種開頭。
 - 實作（W8，2026-11-24）：
-  - claude 的 `allowlist` 改成 `--permission-mode default --permission-prompt-tool mcp__tasuki__ask_permission`，`MCP_TOOL_TIMEOUT` 設 24 小時（`options.env` 可以蓋掉）。超過的話 agent 拿到逾時，照契約去提問。
+  - claude 的 `allowlist` 改成 `--permission-mode default --permission-prompt-tool mcp__souzu__ask_permission`，`MCP_TOOL_TIMEOUT` 設 24 小時（`options.env` 可以蓋掉）。超過的話 agent 拿到逾時，照契約去提問。
   - `ask_permission` 掛在 agent 的 facade 上，每個 mode 都有。請求放在 engine 的記憶體（跟 run token 一樣），不進 store：等它的 agent 在同一個 process 裡，engine 重啟就一起沒了。CLI 那頭不等了（HTTP 請求斷掉）就從看板拿掉；Run 結束時還掛著的一律回 deny。
   - 看板 `/api/board` 多 `approvals`，卡片標「Waiting for you」，詳情列出要跑的指令與 Approve、Always allow、Deny，REST 是 `POST /api/approvals/:id`（`allow`、`allow-always`、`deny`）。使用者 MCP 有 `list_approvals`、`approve_permission`、`deny_permission`，兩邊呼叫同一個 `answer`（D57）。能移動 item 的人都能按 Approve 與 Deny；Always allow 改的是 agent，只給 `admin`。
   - Always allow 寫回哪裡由 runner 的表單決定：`forms.runner.allow(call)` 回 `{ key, entry }`，claude 是 `allowedTools`，指令寫成 `Bash(<原樣的指令>)`，其他 tool 整個允許。沒有 `allow` 的 runner 只能允許一次。寫回走 Agents 頁同一條存檔路徑，下一個 Run 起生效；這次的已經放行了。
@@ -1188,7 +1190,7 @@
   - codex 沒有 `--permission-prompt-tool` 的對應，白名單外照舊拒絕，也不數被擋。
   - fake runner 多 `[fake:ask]`：先問一次 `git push`，准了照常，拒了就提問、回報 `needs_input`，並像 CLI 一樣回報那次被擋。
 - 實測（W8，claude 2.1.323，haiku，sqlite，2026-11-24）：agent 的白名單只有 `Read`，item 叫它先跑 `git --version`。第一次沒設 `MCP_TOOL_TIMEOUT`：看板上出現請求，60 秒後 CLI 回逾時，重問一次又逾時，agent 照契約提問、回報 `needs_input`，item 到 `needs-answers`。加上 24 小時之後重跑：請求在看板上掛了 122 秒才按 Always allow，agent 照樣接著跑完，task 內文寫進 `git version 2.56.0`，item 到 `split-review`，agent 的 `allowedTools` 變成 `Read`、`Bash(git --version)`，Agents 設定存成第 2 版。`pnpm test` 548 條、`pnpm check` 沒有錯誤；多的是看板等人到按下去 agent 接著跑、Deny 的訊息與 Run 結束時回 deny、CLI 不等了就從看板拿掉、runner 停掉的 agent 進 `needs_input` 並列出被擋的、只有 admin 能 Always allow、使用者 MCP 答一筆、Always allow 寫回清單只寫一次、claude 數到 3 次就停（工具自己失敗的不算）、讀 `permission_denials`、Always allow 的寫法、store 契約多 `recordDenials`。E2E 多一條：兩張 `[fake:ask]` 的卡都亮「Waiting for you」，一張按 Approve 後到 Split Review，一張按 Deny 後 Run 是 `needs_input`、詳情列出被擋的 `git push`。
-- 實測（2026-12-05，claude 2.1.332，haiku，假的 stdio MCP 當 `--permission-prompt-tool`）：收到 `{ tool_name, input, tool_use_id }`；回 `{ behavior: "allow", updatedInput }` 就照做，回 `{ behavior: "deny", message }` 時 `message` 成為工具的錯誤原文，那次也進 `permission_denials`。只設 `MCP_TOOL_TIMEOUT` 24 小時，沒人回的請求在剛好 1800 秒被 CLI 斷掉（「sent no response or progress for 1800s; aborting」，訊息叫人設 server 自己的 `timeout`），模型接著重問一次，人會看到同一個請求出現兩次。runner 改成在 `--mcp-config` 裡 tasuki 那個 server 也帶 `timeout`（24 小時，`MCP_TOOL_TIMEOUT` 留著）；同樣的設定等了 34 分鐘沒有被斷、只問一次。實驗用的是 stdio，tasuki 走的 http 沒有另外等過半小時。
+- 實測（2026-12-05，claude 2.1.332，haiku，假的 stdio MCP 當 `--permission-prompt-tool`）：收到 `{ tool_name, input, tool_use_id }`；回 `{ behavior: "allow", updatedInput }` 就照做，回 `{ behavior: "deny", message }` 時 `message` 成為工具的錯誤原文，那次也進 `permission_denials`。只設 `MCP_TOOL_TIMEOUT` 24 小時，沒人回的請求在剛好 1800 秒被 CLI 斷掉（「sent no response or progress for 1800s; aborting」，訊息叫人設 server 自己的 `timeout`），模型接著重問一次，人會看到同一個請求出現兩次。runner 改成在 `--mcp-config` 裡 souzu 那個 server 也帶 `timeout`（24 小時，`MCP_TOOL_TIMEOUT` 留著）；同樣的設定等了 34 分鐘沒有被斷、只問一次。實驗用的是 stdio，souzu 走的 http 沒有另外等過半小時。
 - 重新檢視：classifier 擋的會不會進 `permission_denials`、文字長怎樣驗完時；3 次不對時；24 小時不夠時。
 
 ## D108 agent 的認證三種都留，CLI 沒裝時給指令不代裝
@@ -1199,7 +1201,7 @@
   - Agents 頁打開時偵測 CLI 在不在（跟 `doctor` 一樣跑 `--version`），不在就顯示官方的安裝指令與複製按鈕。
   - 不做「按一下幫你裝」：網頁上的按鈕在 server 跑 `curl | bash`，等於一個遠端執行的洞，admin 帳號外流就完了。
   - container image 照舊內建 claude 與 codex（D100），走 container 的人什麼都不用裝。
-- 參考：Hermes Agent 用一行 `install.sh` 裝好 Python、Node 等依賴，裝完跑 `hermes setup` 互動設定 provider 與 key。tasuki 發到 npm 之後（S14）再考慮一支 `install.sh` 順便裝 CLI。
+- 參考：Hermes Agent 用一行 `install.sh` 裝好 Python、Node 等依賴，裝完跑 `hermes setup` 互動設定 provider 與 key。souzu 發到 npm 之後（S14）再考慮一支 `install.sh` 順便裝 CLI。
 - 重新檢視：S14 做安裝方式時。
 
 ## D109 拿掉 mode，規則全部等於 `custom`
@@ -1217,7 +1219,7 @@
   - 規則上不認得的欄位一律拒絕。舊的 `mode` 因此撞到一般驗證，不是被默默忽略（照 CLAUDE.md 的不兼容）。
   - 驗 verdict 的那張表整張拿掉，`outcomeOf` 只看 exit code、有沒有 verdict、runner 有沒有自己停掉。`succeeded` 每條規則都必填（`dispatch` 還要 `blocked_manual`），Review 範本因此用 `succeeded` 代表「沒問題」，原本的 `approve` 不再預設。「至少要有一個不是 needs_input、failed、max_attempts 的結果」那條檢查碰不到了，拿掉。
   - 每條不是 `dispatch` 的規則都要五個 task status 都對照，因為它的 agent 能建 task、能走 task 圖。`dispatch` 的 worker 照舊只有讀與留言。原本 split 規則只要 `to-do` 與 `manual` 的那條併進來。
-  - 預設 prompt 變成 `TEMPLATES`（Split、Execute、Dispatch、Rework、Review），`/api/flow` 回 `templates` 取代 `prompts`。Execute 與 Review 的 prompt 從「你不能加 task」改成「不要加 task」，因為 tool 都在了。`{{mode}}` 變數、`TASUKI_MODE`、`RunSpec.mode` 拿掉，契約第一句不再說 mode。
+  - 預設 prompt 變成 `TEMPLATES`（Split、Execute、Dispatch、Rework、Review），`/api/flow` 回 `templates` 取代 `prompts`。Execute 與 Review 的 prompt 從「你不能加 task」改成「不要加 task」，因為 tool 都在了。`{{mode}}` 變數、`SOUZU_MODE`、`RunSpec.mode` 拿掉，契約第一句不再說 mode。
   - Workflow 頁：Mode 下拉拿掉，多 Dispatch 與 Needs a person's feedback 兩個開關，Add a rule 變成下拉，Blank 或五個範本，按了把 prompt、要指的結果、`session` 與開關填好。歷史畫面把兩個開關當成 on／off 的變更列出來。
   - fake runner 不能再看 mode，改成讀 prompt 的「Your job:」那一行決定要拆、要執行、要 rework 還是要 review，target 是 task 就是 dispatch，像真的 agent 讀 prompt 一樣。E2E 的規則因此都帶一行 prompt。
   - 存過的流程沒有轉換：還寫著 `mode` 的流程啟動時會被拒絕（store 裡存的流程對不上），要重存一次。
@@ -1243,15 +1245,15 @@
 
 ## D112 一台 instance 一個家目錄，不看工作目錄
 
-- 背景：2026-11-30 作者自測前提出。D105 讓沒有 config 時的 `dataDir` 預設 `~/.tasuki`，`init` 卻在工作目錄寫 config 並寫死 `dataDir: ./data`，其他指令也從工作目錄找 config。同一台 instance 換個資料夾打指令就找不到 config，兩個資料夾各 `init` 又會長出兩份。
+- 背景：2026-11-30 作者自測前提出。D105 讓沒有 config 時的 `dataDir` 預設 `~/.souzu`，`init` 卻在工作目錄寫 config 並寫死 `dataDir: ./data`，其他指令也從工作目錄找 config。同一台 instance 換個資料夾打指令就找不到 config，兩個資料夾各 `init` 又會長出兩份。
 - 決定：
-  - 家目錄是 `TASUKI_DATA_DIR`，沒設是 `~/.tasuki`。沒帶 `--config` 的 `start`、`doctor`、`pause`、`resume` 讀家目錄的 `tasuki.config.jsonc`，不看工作目錄。`dataDir` 沒寫時就是家目錄。
+  - 家目錄是 `SOUZU_DATA_DIR`，沒設是 `~/.souzu`。沒帶 `--config` 的 `start`、`doctor`、`pause`、`resume` 讀家目錄的 `souzu.config.jsonc`，不看工作目錄。`dataDir` 沒寫時就是家目錄。
   - `init` 先問家目錄（Enter 是上面那個），config 寫進那裡、不寫 `dataDir`，資料夾不存在就建。已經有 config 時先警告，再問要不要全部刪掉重來，預設不要：不要就原封不動、直接結束；要就照常問完，把那個資料夾裡 `.env` 以外的東西全刪（config、store 裡的 item、Run 與看板上存的設定、repository 的 clone），再寫新的。問到一半取消什麼都不刪。兩台同時跑在同一份資料上不是正常情況，正常會碰到舊 config 的只有接回自己的 instance。
-  - 選的資料夾不是其他指令找得到的那個，`init` 結束時印出 `export TASUKI_DATA_DIR=...`。
+  - 選的資料夾不是其他指令找得到的那個，`init` 結束時印出 `export SOUZU_DATA_DIR=...`。
   - `init` 不再收 `--config`。其他指令的 `--config` 與檔案裡的 `dataDir` 留著，dev、E2E、container 都靠它指定別處的檔案與資料。
 - 理由：跟 `gh`、`docker` 一樣一台機器一個家，在哪個資料夾打指令都是同一台；同一份 config 跑兩次 `start`，port 會撞，第二台起不來。重不重來交給人，因為留著是正當的（config 留著、重跑 `init`）。
-- 代價：自訂家目錄的人每個 shell 都要帶 `TASUKI_DATA_DIR`。開發時要帶 `--config tasuki.config.jsonc`，不然讀到的是 `~/.tasuki`。
-- 實作（2026-11-30）：server 匯出 `tasukiHome`、`configFileIn`，`loadConfig` 與 `init` 共用。`verify-cli-install` 改用 `TASUKI_DATA_DIR` 指到自己的資料夾，不然它會讀到作者自己的 `~/.tasuki`。
+- 代價：自訂家目錄的人每個 shell 都要帶 `SOUZU_DATA_DIR`。開發時要帶 `--config souzu.config.jsonc`，不然讀到的是 `~/.souzu`。
+- 實作（2026-11-30）：server 匯出 `souzuHome`、`configFileIn`，`loadConfig` 與 `init` 共用。`verify-cli-install` 改用 `SOUZU_DATA_DIR` 指到自己的資料夾，不然它會讀到作者自己的 `~/.souzu`。
 - 修正（2026-12-02）：原本不沿用就重問資料夾，Enter 帶的又是同一個家目錄，選否只會繞回原地。作者自測時提出，改成問要不要覆蓋；要換資料夾就在第一題打別的。覆蓋是連資料一起刪：只換 config 留著舊 store，新答的規則 agent 會被存過的流程蓋過去，跟沒重來一樣。`.env` 是人自己寫的環境變數，不算資料，留著。刪之前先警告會刪什麼，預設是不要。
 - 重新檢視：要在一台機器上常態跑好幾台 instance 時（改成具名的 profile）。
 
@@ -1271,7 +1273,7 @@
 - 決定：
   - 預設流程帶 split（盯 `ready-to-split`）、execute（`in-progress`）、rework（`ready-to-rework`，開 `needsFeedback`、`per-item`），出口照狀態機的圖，prompt 用範本的。To Do 與 Refining 不掛規則（D113）。
   - 規則的 agent 是 Agents 頁的第一個（預設 claude）。流程沒存過時，Agents 頁換了第一個，規則跟著換，存 Agents 頁也不因為預設規則用著某個 agent 而擋；存過就跟以前一樣擋。沒有 agent 時沒有規則。
-  - `tasuki init` 多問一題 agent（claude 或 codex），把用它的預設流程存成第一版。
+  - `souzu init` 多問一題 agent（claude 或 codex），把用它的預設流程存成第一版。
   - 全新的 store 是暫停的。sqlite 的旗標反過來存：有 `running` 才在跑，沒有就是暫停，舊的 `paused` 列由 migration 清掉。開關沿用看板的 Pause／Resume（D73），不另做一個。StorePort 契約改成「新的 store 一開始是暫停的」。
 - 理由：裝好就有一套能跑的流程，不用先懂規則的欄位；先暫停，人看過規則再按 Resume，連上一個已經有卡的 Jira project 時，engine 不會馬上撿走在 In Progress 的卡。
 - 代價：既有的 instance 升級後先變成暫停，要按一次 Resume（還沒上線，不顧兼容）。第三方 store plugin 要讓新 store 從暫停開始。
@@ -1282,7 +1284,7 @@
 
 - 背景：2026-11-30 作者自測時提出。兩個 tracker 都照建立時間排，晚進一欄的卡可能排在上面；作者也要能手動調整同一欄的順序。
 - 決定：
-  - TrackerPort 多一個 `rank(ref, { before } | { after })`，`list` 的 item 照 rank 排，新的排最後。Jira 用自己的 Rank（`PUT /rest/agile/1.0/issue/rank`，JQL `ORDER BY Rank`），Jira 看板與 tasuki 的順序是同一份；sqlite 多一欄 `rank`，放在兩張中間就取中間值。
+  - TrackerPort 多一個 `rank(ref, { before } | { after })`，`list` 的 item 照 rank 排，新的排最後。Jira 用自己的 Rank（`PUT /rest/agile/1.0/issue/rank`，JQL `ORDER BY Rank`），Jira 看板與 souzu 的順序是同一份；sqlite 多一欄 `rank`，放在兩張中間就取中間值。
   - core 在 tracker 外面包一層：item 換站成功後，排到新站最後一張的後面。人移的、規則的出口、復原都會經過它。排序失敗不讓移動失敗，卡只是留在舊的位置。
   - 看板拖到卡片的上半部就插在它前面，下半部就在後面，畫一條線標出位置。拖到別欄的某張旁邊：先移過去，再排到那個位置。使用者 MCP 是 `rank_item`，跟看板呼叫同一個 use case（D57）。
   - 排序不留言：順序常改，不是有人會追的歷史。
@@ -1306,11 +1308,11 @@
 - 決定：
   - 表單多一種欄位型別 `secrets`：`key` 底下的名字由人取，每個值照 D106 加密、不回傳，名字拿掉就刪掉。存過的一列名字與值都鎖住，只能刪掉；要換值或改名就刪掉再加一列，比「留空沿用」一眼看得懂。
   - claude agent 的 `env` 是一格 `secrets`（Environment），API key 與 OAuth token 那兩格照舊，同一個 `env` 底下各管各的名字。MCP server 的 `headers` 或 `env` 寫 `${NAME}`，claude 啟動 MCP 時從環境變數展開（2026-12-01 用 claude 2.1.330 實測，`--mcp-config` 的 `env` 裡的 `${FOO}` 會換成值）。
-  - 只吃 OAuth 的 MCP server 沒辦法在 Run 裡登入：在跑 tasuki 的機器上先 `claude mcp add` 再 `claude mcp login` 一次，名字與網址要跟 agent 的設定一樣（實測同名同網址在隔離模式下也是 `connected`，換名字就是 `needs-auth`；`claude mcp login` 只認 `mcp add` 過的 server，`--mcp-config` 給的不算）。`doctor` 遇到 `needs-auth` 時把兩條路寫在訊息裡，並給一行可複製的 add 加 login 指令。
+  - 只吃 OAuth 的 MCP server 沒辦法在 Run 裡登入：在跑 souzu 的機器上先 `claude mcp add` 再 `claude mcp login` 一次，名字與網址要跟 agent 的設定一樣（實測同名同網址在隔離模式下也是 `connected`，換名字就是 `needs-auth`；`claude mcp login` 只認 `mcp add` 過的 server，`--mcp-config` 給的不算）。`doctor` 遇到 `needs-auth` 時把兩條路寫在訊息裡，並給一行可複製的 add 加 login 指令。
   - agent 的 Environment 有 `CLAUDE_CONFIG_DIR` 時，CLI 的登入、設定、MCP 的登入都只看那個資料夾，等於一台乾淨的機器；上面那行指令會帶上它。2026-12-01 實測：空資料夾加 `oauth-token` 的 agent 跑得起來，GitHub 與本機的 plugin、context7、github MCP 都正常，atlassian 是 `needs-auth`，session 記錄只寫進那個資料夾；照 doctor 給的 add 加 login 指令登入後，下一次檢查就是 `connected`。
 - 理由：Claude Code 官方文件對無人值守的 MCP 也是建議 token 放 `headers`，或事先在同一台機器登入；Agent SDK 也不跑 OAuth。
 - 代價：表單多一種型別，server 判斷哪些 key 是 secret 時要看 options 裡實際有的名字。
-- 重新檢視：要讓 tasuki 在看板上代跑 MCP 的 OAuth 時；codex agent 要接 MCP server 時。
+- 重新檢視：要讓 souzu 在看板上代跑 MCP 的 OAuth 時；codex agent 要接 MCP server 時。
 
 ## D118 agent 的 plugin 可以從 git 來，單個 skill 也行，`requires` 拿掉
 
@@ -1322,8 +1324,8 @@
   - 每個版本自己一個資料夾，新版不覆蓋舊版，跑到一半的 Run 不會被換掉；不是現在用的、抓下來超過七天的才刪。
   - 抓不到：有舊版就照舊版跑，doctor 給警告；從來沒抓到過就不建 runner，存檔被拒絕、engine 起不來。
   - `requires` 整個拿掉：給了的 plugin 與單個 skill 都要在 init 裡出現，`doctor` 才放行。
-  - 貼上的是 marketplace（有 `.claude-plugin/marketplace.json`、沒有 `plugin.json`）：Agents 頁那一列下面列出它的 plugin 與 description，勾的換掉那一列，一個 plugin 一行，存下來的照舊是一般的來源（作者 2026-12-02）。marketplace 裡寫相對路徑的換成同一個 repo 同一條 branch 的資料夾，沒寫 ref 的用 repo 的預設 branch；`github`、`url`、`git-subdir` 換成那個 repo 的網址；`npm` 這類 tasuki 抓不了的列出來但不能勾。plugin 表單因此多一個選填的 `expand(key, value, ctx)`，`POST /api/agents/expand` 叫它。marketplace 本身直接存，本機的存檔被拒絕，git 的抓下來報錯，都寫著去勾裡面的 plugin。不存「marketplace 加勾了哪些」：之後 marketplace 新增的 plugin 不會自己裝上，要多一種 entry 與更新方式，換到的只有自動裝新的，那反而是風險。
-- 理由：讓 tasuki 自己抓，跟這台機器的 Claude 設定分開，乾淨的環境也一樣。Claude Code 的 `extraKnownMarketplaces` 在 `-p` 模式不會自動安裝（2026-12-01 用 claude 2.1.330 實測），`claude plugin install` 會裝進這台機器的 `~/.claude`。實測 GitHub 上的單個 skill 用 symlink 包進 plugin，`claude -p` 認得（`skills:pdf`）。
+  - 貼上的是 marketplace（有 `.claude-plugin/marketplace.json`、沒有 `plugin.json`）：Agents 頁那一列下面列出它的 plugin 與 description，勾的換掉那一列，一個 plugin 一行，存下來的照舊是一般的來源（作者 2026-12-02）。marketplace 裡寫相對路徑的換成同一個 repo 同一條 branch 的資料夾，沒寫 ref 的用 repo 的預設 branch；`github`、`url`、`git-subdir` 換成那個 repo 的網址；`npm` 這類 souzu 抓不了的列出來但不能勾。plugin 表單因此多一個選填的 `expand(key, value, ctx)`，`POST /api/agents/expand` 叫它。marketplace 本身直接存，本機的存檔被拒絕，git 的抓下來報錯，都寫著去勾裡面的 plugin。不存「marketplace 加勾了哪些」：之後 marketplace 新增的 plugin 不會自己裝上，要多一種 entry 與更新方式，換到的只有自動裝新的，那反而是風險。
+- 理由：讓 souzu 自己抓，跟這台機器的 Claude 設定分開，乾淨的環境也一樣。Claude Code 的 `extraKnownMarketplaces` 在 `-p` 模式不會自動安裝（2026-12-01 用 claude 2.1.330 實測），`claude plugin install` 會裝進這台機器的 `~/.claude`。實測 GitHub 上的單個 skill 用 symlink 包進 plugin，`claude -p` 認得（`skills:pdf`）。
 - 代價：要有 git 與 tar；私有 repo 靠這台機器 git 自己的認證，GIT_TERMINAL_PROMPT 關掉，讀不到就是抓失敗。`requires` 擋得住的「plugin 改版拿掉了某個 skill」現在擋不住，規則的 prompt 指名的 skill 不見時，agent 要自己發現。
 - 重新檢視：要支援 marketplace 的名字（`plugin@marketplace`）而不是資料夾網址時；私有 repo 要用 Environment 裡的 token 抓時；一小時要能調時。
 
@@ -1342,7 +1344,7 @@
 - 代價：每次存 Agents 都會起一次各 agent 的 CLI（讀到 init 就砍，D95）。檢查本身失敗（例如網路一時不通）也會擋住那個 agent，直到下一次檢查。
 - 重新檢視：檢查太慢或太常誤擋時；要讓 agent 在檢查失敗時自動重試時。
 
-## D120 agent 要改的 repo 在 Repositories 頁上，tasuki 留 clone、清工作目錄
+## D120 agent 要改的 repo 在 Repositories 頁上，souzu 留 clone、清工作目錄
 
 - 背景：2026-12-02 作者自測時問：agent 怎麼知道要改哪個 GitHub 專案、clone 到哪、每張 item 都 clone 一次不會太慢、做完的資料夾不會越積越肥、ssh 在本機與乾淨的環境都要能用。原本的設計是 engine 完全不碰 git（workspace-and-git.md），每張 item 的 agent 自己 clone，repo 寫在 item 裡；`workspace.cleanup` 寫在文件上但沒有程式讀。
 - 決定：
@@ -1350,26 +1352,26 @@
   - 一列可以是整個帳號（網址結尾 `/*`）：作者問「github 一百個專案要寫一百次嗎」。帳號存檔時不 clone，prompt 列出 `<名字>/<repo>` 的寫法，agent 呼叫新的 agent tool `open_repository`，engine 才 clone 那一個，放在 `<dataDir>/repos/<名字>/<repo>.git`。不讓 agent 自己 `git clone`：用哪把 key、留一份共用的 clone、同一個 repo 不同時 fetch，都只有 engine 做得到。不在存檔時列出帳號的所有 repo：要打 GitHub 的 API、要 token，換到的只是頁面上看得到清單（作者 2026-12-02）。
   - plugin 從 git 拉的網址，照網址對到 Repositories 頁有 key 的那一列，用那一列的網址與 key 拉：作者問 private marketplace 能不能用這裡的 ssh key、會不會不直覺。不在 Agents 頁每個 plugin 再選一次 key，那才不直覺；對網址時 https 與 ssh 寫法算同一個地方，大小寫不分。`PluginContext` 因此多一個選填的 `gitAccess(url)`，plugin 拿到的是網址與 ssh 指令，key 本身不進 plugin（作者 2026-12-02）。
   - engine 留一份 bare clone：`<dataDir>/repos/<名字>.git`，遠端 branch 在 `origin/*`。存檔時（等 fetch 完才回應）、engine 啟動時（背景）、每個 Run 開始前（超過一分鐘沒抓的）fetch，同一個 repo 一次一個。抓不到照存，頁面寫 git 的話，Run 照舊的跑，不擋規則。
-  - Run 的 prompt 在契約後面列出 repo、clone 路徑與預設 branch，叫 agent 在工作目錄開 worktree、不要再 clone；預設的 execute 與 dispatch 範本跟著改。`RunSpec.repos` 是 clone 的資料夾，claude 與 codex 都用 `--add-dir` 讓 agent 寫得進去，env 是 `TASUKI_REPOS`。
+  - Run 的 prompt 在契約後面列出 repo、clone 路徑與預設 branch，叫 agent 在工作目錄開 worktree、不要再 clone；預設的 execute 與 dispatch 範本跟著改。`RunSpec.repos` 是 clone 的資料夾，claude 與 codex 都用 `--add-dir` 讓 agent 寫得進去，env 是 `SOUZU_REPOS`。
   - 登入：每把 key 寫成 `<dataDir>/repos/keys/<名字>`（600），用它的 repo 設在 clone 自己的 `core.sshCommand`，`IdentitiesOnly=yes`、`StrictHostKeyChecking=accept-new`；worktree 共用這份 config，push 也用它。這台機器的：engine 用自己的環境，runner 多放行 `SSH_AUTH_SOCK`。
   - 清理：流程的 `roles` 多一個選填的 `done`（預設流程是 `done` 那站，Workflow 頁上選）。engine 每十分鐘找一次沒有存活 Run、在 `done` 那站或 tracker 說不存在（`NotFound`，request 失敗不算）的 item，先把它資料夾裡的 worktree 從 clone 拆掉、刪本地 branch，再刪資料夾；Repositories 頁拿掉的 repo，clone 在上面沒有 worktree 時刪。作者要求「有任何狀況，刪除或其他例外，那東西也該都不見」。Run 結束不刪，rework 要接著用。原本做成 General 頁的 `workspace.cleanup`（`never`／`on-done`），作者問「有需要讓他選嗎」後拿掉：commit 過的在 clone 的 branch 上，Run 的 log 另外留著，`never` 只多留沒 commit 的半成品，沒有要選的理由。文件上原本的 `workspace.cleanup` 欄位一起拿掉。
   - git 的錯誤訊息取 `fatal:`／`error:` 那行，不取最後一行：最後一行是「Please make sure you have the correct access rights and the repository exists.」這類建議，看不出是哪裡錯。plugin 的 git 來源（D118）是同一個寫法，一起改。
-- 理由：key 跟著 repo 走，不跟著 agent 走：放 agent 的 Environment 要每個 agent 貼一次；放在 Repositories 頁只有一份，存檔時也看得到 repo 抓不抓得到。worktree 共用 clone 的 objects，第二張 item 起只抓差異。clone 放 tasuki 自己的資料夾，不放使用者的，免得 `feature/*` 長在他的 repo、branch 被 worktree 佔住。engine 管「有哪些 repo、連不連得到」，branch、merge、MR 還是 agent 的，「engine 不管 git 策略」的原意不變。
+- 理由：key 跟著 repo 走，不跟著 agent 走：放 agent 的 Environment 要每個 agent 貼一次；放在 Repositories 頁只有一份，存檔時也看得到 repo 抓不抓得到。worktree 共用 clone 的 objects，第二張 item 起只抓差異。clone 放 souzu 自己的資料夾，不放使用者的，免得 `feature/*` 長在他的 repo、branch 被 worktree 佔住。engine 管「有哪些 repo、連不連得到」，branch、merge、MR 還是 agent 的，「engine 不管 git 策略」的原意不變。
 - 代價：engine 開始執行 git（fetch、worktree prune），機器上要有 git。SSH key 有一份明文在 `dataDir`，跟 `secret.key` 一樣靠檔案權限，agent 跑在同一個使用者底下讀得到，所以給的 key 權限越小越好。存檔要等每個 repo fetch 完，大 repo 第一次會等比較久。`done` 角色選填：store 裡在這之前存的流程沒有它，不會清，要去 Workflow 頁選一次。刪掉的是本地 branch：沒 push 的 commit 跟著沒了，item 收進 done 或被刪就是不要了。
 - 實測（2026-12-02，git 2.x，macOS）：用 build 好的 engine 起在 8799，`PUT /api/repos` 存 `git@github.com:bingeli1379/eli-marketplace.git`（這台機器的 ssh），clone 成 `repos/market.git`，預設 branch `main`，`origin/main` 在；照 prompt 的寫法 `worktree add ... -b feature/TSK-9 origin/main`，對它 `git push --dry-run` 通過 GitHub 的寫入檢查，什麼都沒推上去。只有 `PATH`、`HOME` 的環境下沒有 `SSH_AUTH_SOCK` 也連得上：作者的 `~/.ssh/config` 開了 `UseKeychain`，ssh 直接讀 key 檔。`SSH_AUTH_SOCK` 要的是 key 只在 agent 裡的情況（1Password、硬體金鑰、Linux 上有 passphrase 的 key），這台沒有這種情況，沒驗到。
 - 重新檢視：SSH key 實際 push 驗過之後；要 HTTPS 加 token 時；要讓 engine 判斷 item 用哪個 repo、抓不到就擋規則時；Run 的 log（`<dataDir>/logs`）也要清時。
 
 ## D121 agent 在工作目錄跑，repo 給 agent 的說明由 agent 自己讀
 
-- 背景：2026-12-02 作者自測 sdd 時問到。agent 的 cwd 是 item 的工作目錄，repo 是裡面的 worktree。實測 claude 2.1.x：tasuki 不帶 `inheritSettings` 時用 `--setting-sources ''`，repo 的 `.claude/skills` 一個都不會載入；就算拿掉它，cwd 在外層也只有 `--add-dir` 那個 repo 時才載入，讀了 repo 裡的檔案也不會冒出來。CLAUDE.md 這次的小測試看不出有沒有載入，沒有當成根據。midas 這種 repo 把慣例寫在 CLAUDE.md 跟十個 local skill，agent 看不到就不照著寫。
+- 背景：2026-12-02 作者自測 sdd 時問到。agent 的 cwd 是 item 的工作目錄，repo 是裡面的 worktree。實測 claude 2.1.x：souzu 不帶 `inheritSettings` 時用 `--setting-sources ''`，repo 的 `.claude/skills` 一個都不會載入；就算拿掉它，cwd 在外層也只有 `--add-dir` 那個 repo 時才載入，讀了 repo 裡的檔案也不會冒出來。CLAUDE.md 這次的小測試看不出有沒有載入，沒有當成根據。midas 這種 repo 把慣例寫在 CLAUDE.md 跟十個 local skill，agent 看不到就不照著寫。
 - 決定：cwd 一律留在工作目錄，單一 repo 跟跨 repo 走同一條路。engine 契約多一條：工作目錄不是 repo，沒有東西替你載入 repo 的說明；動一個 repo 之前，自己讀它的 CLAUDE.md 或 AGENTS.md（根目錄與要改的資料夾），掃過 `.claude/skills/*/SKILL.md` 開頭的名字與描述，要做的事對得上時再讀全文照做。
-- 理由：哪張 item 碰哪些 repo，讀 item 的 agent 才知道，tasuki 在開工前不知道，所以不由 tasuki 先開 worktree 再 `--add-dir`。先看描述、用到才讀全文，跟 Claude Code 自己載 skill 的方式一樣。cwd 不進 repo，sdd 這類 plugin 也一律走它的多 repo 模式，文件放在工作目錄、不進 repo 的 git。
+- 理由：哪張 item 碰哪些 repo，讀 item 的 agent 才知道，souzu 在開工前不知道，所以不由 souzu 先開 worktree 再 `--add-dir`。先看描述、用到才讀全文，跟 Claude Code 自己載 skill 的方式一樣。cwd 不進 repo，sdd 這類 plugin 也一律走它的多 repo 模式，文件放在工作目錄、不進 repo 的 git。
 - 代價：靠文字，agent 可能跳過。repo 的 `.claude/settings.json`（hook、權限）與 `.mcp.json` 用讀的不會生效，要用就寫在 Agents 頁。skill 不會出現在 Skill tool 的清單裡，用 `${CLAUDE_SKILL_DIR}` 的 skill 要 agent 自己換成路徑。
 - 重新檢視：CLI 能在 session 中途加資料夾並載入它的設定時，或常常看到 agent 沒照 repo 的說明做時。
 
 ## D122 少一點來回：照推薦答案往下做、回覆並繼續、通知、Activity
 
-- 背景：2026-12-02 作者用 tasuki 配 sdd 跑了一輪，覺得比在終端機累：要一直等、一直回卡片看狀態、回答完還要自己拖回去，留言區又跟右邊的 Runs 重複。終端機順，是因為問跟答都在同一個視窗、即時；看板每來回一次多了等、看、拖三件事。
+- 背景：2026-12-02 作者用 souzu 配 sdd 跑了一輪，覺得比在終端機累：要一直等、一直回卡片看狀態、回答完還要自己拖回去，留言區又跟右邊的 Runs 重複。終端機順，是因為問跟答都在同一個視窗、即時；看板每來回一次多了等、看、拖三件事。
 - 決定：
   - 少一關：預設 split 只為真的要人決定的事停下來，推薦答案安全的就照它往下做；回報 succeeded 前留一則「現在 → 改成」，沒人確認過的答案用 🤖 標出來（⚠️ 看起來像警告）。預設流程照舊經過 Split Review，想更快的人把 split 的 succeeded 改到 In Progress（作者自己的流程就是這樣，之後的文件推薦給大膽的人）。
   - engine 契約多一條：留言是人在看板上、做別的事之間看的，要短，用 markdown：`###` 標題說是什麼，再幾個 bullet；只把要人看或決定的那幾個字加粗，不整行加粗（作者看了第一輪說整行粗體反而看不出重點），不重述 item。D125 之後拿掉「`###` 標題加幾個 bullet」這個固定格式：agent 每則都排成清單，作者看了覺得怪，改成只要求短、好掃、形狀配合內容。
@@ -1407,7 +1409,7 @@
 - 決定：
   - Activity：一條時間軸，每筆一顆點（Run 的點是結果的顏色，其他是灰的），每筆最多四行：做了什麼（粗一點，比標題輕一階）、從哪站到哪站、原因（有才顯示）、誰跟時間。Run 的第一行是「Ran 規則名」與結果，規則名照設定頁上的 id 原樣寫，跟「Moved」同一種字，attempt 只在大於 1 時寫，誰是規則的 agent。Run 的英文 summary 不再顯示，agent 的留言講的是同一件事。移動的紀錄靠站名加粗那個寫法（D82）切開，切不開的整行照舊。task 詳情也分成 Comments 與 Activity，`system` 的紀錄只在 Activity，跟 item 用同一個元件畫。窄螢幕時 item 詳情的 Tasks 與 Comments 排在附件與 Activity 上面：Activity 變成時間軸之後會越來越長，排上面會把決定的按鈕推到很下面。
   - 留言框換成跟 Body 一樣的編輯器（item 與 task 都是）。原本是純文字框，存的卻當 markdown 顯示，開頭打 `>=22.12` 會變成引用、`>` 不見。編輯器的 label 用 `aria-labelledby` 指到看得見的那行字，因為傳給 UEditor 的 props 換物件就會重建編輯器。
-  - 刪留言：`TrackerPort.deleteComment(target, id)`，sqlite、Jira、範例的 memory tracker 都實作，契約測試多一條（只有自己那張 unit 刪得到、版本不動）。use case `deleteComment` 只讓人刪自己寫的 `note`：有登入時 comment 的 `authorName` 要等於登入者的 displayName；沒開登入時只有一個人在用，人留的 note 都算他的，因為 Jira 會把 tasuki 寫的留言掛在 engine 的 Jira 帳號名下，比名字對不起來。agent、engine 的留言與按鈕留下的 `system` 不給刪。刪完原本留一則「Deleted a comment.」（D74），D151 拿掉。看板的詳情回傳每則留言帶 `mine`，只有自己的有垃圾桶，按兩次才刪。REST 是 `DELETE /api/items|tasks/:ref/comments/:id`，使用者 MCP 加 `delete_comment`（D57）。
+  - 刪留言：`TrackerPort.deleteComment(target, id)`，sqlite、Jira、範例的 memory tracker 都實作，契約測試多一條（只有自己那張 unit 刪得到、版本不動）。use case `deleteComment` 只讓人刪自己寫的 `note`：有登入時 comment 的 `authorName` 要等於登入者的 displayName；沒開登入時只有一個人在用，人留的 note 都算他的，因為 Jira 會把 souzu 寫的留言掛在 engine 的 Jira 帳號名下，比名字對不起來。agent、engine 的留言與按鈕留下的 `system` 不給刪。刪完原本留一則「Deleted a comment.」（D74），D151 拿掉。看板的詳情回傳每則留言帶 `mine`，只有自己的有垃圾桶，按兩次才刪。REST 是 `DELETE /api/items|tasks/:ref/comments/:id`，使用者 MCP 加 `delete_comment`（D57）。
   - 誰在講：留言卡片前面有圖示（人、bot、engine 齒輪），名字加粗；agent 的卡片是淡淡的主色底，engine 的是灰底。
   - 編輯器工具列：H2 換成「Text / H1 / H2 / H3」下拉，加 Link 與分隔線。task list、表格、文字顏色不做：task list 轉不成 Jira 的 ADF。
 - 理由：前台每一點都是作者跑一次真的流程就卡到的；後台多的只有刪留言的一個 port 方法，兩個 tracker 各幾行。
@@ -1416,7 +1418,7 @@
 
 ## D126 規則的 prompt 像終端機一樣補完 skill
 
-- 背景：作者想在 Workflow 頁的 Prompt 打 `/sdd:apply` 時有提示和顏色，像 claude 的終端機（2026-12-03）。先實測 headless 的 `claude -p`（照 runner 的旗標，掛一個臨時 plugin）：slash 指令只有在 prompt 第一行才由 CLI 展開；夾在文字中間時，是模型自己去叫那個 skill，標了 `disable-model-invocation` 的叫不到。tasuki 的 prompt 第一段永遠是 engine 契約，所以規則 prompt 裡只有模型叫得到的 skill 有用。
+- 背景：作者想在 Workflow 頁的 Prompt 打 `/sdd:apply` 時有提示和顏色，像 claude 的終端機（2026-12-03）。先實測 headless 的 `claude -p`（照 runner 的旗標，掛一個臨時 plugin）：slash 指令只有在 prompt 第一行才由 CLI 展開；夾在文字中間時，是模型自己去叫那個 skill，標了 `disable-model-invocation` 的叫不到。souzu 的 prompt 第一段永遠是 engine 契約，所以規則 prompt 裡只有模型叫得到的 skill 有用。
 - 決定：
   - `RunnerPort.skills()`（選用）回傳這個 agent 自己叫得到的 skill，名字照 prompt 裡 slash 後面的寫法（`sdd:apply`）。claude runner 讀 Agents 頁勾的 plugin 資料夾裡每個 `SKILL.md` 的開頭，跳過 `disable-model-invocation: true` 與沒有描述的。單一 skill 的來源照舊包在叫 `skills` 的 plugin 裡。CLI init 的清單不用：它分不出哪些只能手動叫，還混著 claude 內建的。機器設定（「Use this machine's Claude setup」）帶進來的 skill 不列。
   - `GET /api/agents/skills` 回每個 agent 的清單，權限跟改流程一樣。
@@ -1426,24 +1428,24 @@
 - 代價：灰字只在行尾出現，行中間打不會提示；鏡像跟 textarea 要同字型同大小，改其中一邊的樣式要一起改。
 - 重新檢視：要列機器設定或 repo 裡的 skill 時；有人要在行中間也能補完時。
 
-## D127 `tasuki start -d`、`stop`、`status`
+## D127 `souzu start -d`、`stop`、`status`
 
-- 背景：作者 2026-12-03 想讓 `tasuki start` 不佔著終端機，要停的時候也有指令。之前只能自己 `nohup ... &`，停要找 pid 去 kill。
+- 背景：作者 2026-12-03 想讓 `souzu start` 不佔著終端機，要停的時候也有指令。之前只能自己 `nohup ... &`，停要找 pid 去 kill。
 - 決定：
-  - 照 `pg_ctl` 的形狀：一個 data dir 一個 engine，pid 檔放 `<dataDir>/tasuki.pid`，背景的輸出 append 到 `<dataDir>/tasuki.log`，等真的起好才回來。
-  - pid 檔由 engine 自己寫，在 port 開始聽、啟動訊息印完之後；收到 SIGINT、SIGTERM 時只刪內容是自己 pid 的檔（`pnpm dev` 重啟時下一個可能已經寫了）。前景的 `tasuki start` 也寫，所以 `stop`、`status` 對它一樣有效。
+  - 照 `pg_ctl` 的形狀：一個 data dir 一個 engine，pid 檔放 `<dataDir>/souzu.pid`，背景的輸出 append 到 `<dataDir>/souzu.log`，等真的起好才回來。
+  - pid 檔由 engine 自己寫，在 port 開始聽、啟動訊息印完之後；收到 SIGINT、SIGTERM 時只刪內容是自己 pid 的檔（`pnpm dev` 重啟時下一個可能已經寫了）。前景的 `souzu start` 也寫，所以 `stop`、`status` 對它一樣有效。
   - `start -d` 用同一組參數（`--config` 照帶）spawn 一個 detached 的自己，看到 pid 檔變成子程序的 pid 才算起好，印出子程序這次寫進 log 的內容（data dir、setup token、看板網址都在裡面）。子程序先結束就印同一段並 exit 1；60 秒還沒起好就說它還在起、去看 log。pid 檔裡的 engine 還活著就拒絕。
   - `stop` 照 Docker：SIGTERM，10 秒後還在就 SIGKILL。沒在跑時印一行、exit 0，跟 `docker stop` 一樣能重複打。
   - `status` 照 `pg_ctl status`：在跑 exit 0，沒在跑 exit 3。
   - 程式放在 `server` 的 `engine-process.ts`，CLI 照 D98 只做參數解析。
-- 理由：tasuki 的 `engineId` 本來就是「主機名:dataDir」，一個 data dir 就是一個 instance，pid 檔跟著放最自然。沒照 Caddy 拆成 `run`（前景）與 `start`（背景）：現在的 `start` 是前景，拆了等於翻掉它的意思。沒照 pm2 另養一個常駐的管理 process：一個 instance 只有一個 process，不值得。`stop` 不無限等，因為 agent 卡住時 engine 可能遲遲不結束。
-- 代價：pid 被系統重新分配給別的 process 時，`status` 會誤以為還在跑，`stop` 會送訊號給那個 process。engine 被 SIGKILL 時跑著的 agent CLI 不會被一起收掉（跟 Ctrl+C 一樣，待釐清 7）。前景的 `tasuki start` 不檢查 pid 檔，同一個 data dir 起兩個前景 engine 仍然只有 tracker 的心跳擋（sqlite 沒有心跳）。
-- 實測：`engine-process.test.ts` 四條（認得自己寫的 pid 且只刪自己的、crash 留下的檔算沒在跑、第二次 `start -d` 被拒、啟動中掛掉只印這次的 log）。`pnpm verify:cli-install` 用 tarball 裝好的 `tasuki` 多跑一段：`start -d` 回來、`status` 是 0、`/api/board` 有回應、第二次 `start -d` 被拒、`stop` 之後 `status` 是 3、port 不再回應。SIGKILL 那條沒有實測。
+- 理由：souzu 的 `engineId` 本來就是「主機名:dataDir」，一個 data dir 就是一個 instance，pid 檔跟著放最自然。沒照 Caddy 拆成 `run`（前景）與 `start`（背景）：現在的 `start` 是前景，拆了等於翻掉它的意思。沒照 pm2 另養一個常駐的管理 process：一個 instance 只有一個 process，不值得。`stop` 不無限等，因為 agent 卡住時 engine 可能遲遲不結束。
+- 代價：pid 被系統重新分配給別的 process 時，`status` 會誤以為還在跑，`stop` 會送訊號給那個 process。engine 被 SIGKILL 時跑著的 agent CLI 不會被一起收掉（跟 Ctrl+C 一樣，待釐清 7）。前景的 `souzu start` 不檢查 pid 檔，同一個 data dir 起兩個前景 engine 仍然只有 tracker 的心跳擋（sqlite 沒有心跳）。
+- 實測：`engine-process.test.ts` 四條（認得自己寫的 pid 且只刪自己的、crash 留下的檔算沒在跑、第二次 `start -d` 被拒、啟動中掛掉只印這次的 log）。`pnpm verify:cli-install` 用 tarball 裝好的 `souzu` 多跑一段：`start -d` 回來、`status` 是 0、`/api/board` 有回應、第二次 `start -d` 被拒、`stop` 之後 `status` 是 3、port 不再回應。SIGKILL 那條沒有實測。
 - 重新檢視：要開機自動起、掛了自動重啟時（改成產生 launchd 或 systemd 的設定，不是自己寫 supervisor）；Windows 要支援時（沒有 SIGTERM，`process.kill` 會直接殺掉）。
 
 ## D128 抓過的 plugin 來源不擋啟動，同一個 repo 只抓一次
 
-- 背景：作者 2026-12-03 發現 Agents 頁加了六個 plugin 之後 `tasuki start` 變慢。實測 `tasuki doctor`（跟 start 同一條路）4.54 秒，讓 git fetch 直接失敗只要 0.57 秒：差的那 4 秒是六個來源各自 fetch 同一個 `eli-marketplace` 的 `main`，全部抓完 runner 才建、server 才開始聽。doctor 起 `claude -p` 讀 init 只要 0.21 秒，不是原因。
+- 背景：作者 2026-12-03 發現 Agents 頁加了六個 plugin 之後 `souzu start` 變慢。實測 `souzu doctor`（跟 start 同一條路）4.54 秒，讓 git fetch 直接失敗只要 0.57 秒：差的那 4 秒是六個來源各自 fetch 同一個 `eli-marketplace` 的 `main`，全部抓完 runner 才建、server 才開始聽。doctor 起 `claude -p` 讀 init 只要 0.21 秒，不是原因。
 - 決定（修改 D118「存檔與 engine 啟動時建 runner 就抓一次」）：
   - 每個 git 來源都有抓過的 commit 時，runner 直接用手上的建起來，fetch 在背景跑，抓完後面的 Run 用新的，跟 D120 的 repo 一樣。有任何一個從來沒抓到過，才照舊等它抓完，抓不到就不建 runner。
   - clone 照 url 加 ref 共用一份（`dataDir/plugins/git/<hash>`），同一個 repo 同一個 ref 的來源一次 fetch，再各自解出自己的資料夾；兩個 agent 同時抓同一個 repo 也是同一次。
@@ -1469,7 +1471,7 @@
 
 - 背景：作者 2026-12-03 想多支援一個資料庫，證明第三方能接自己的 DB。store 到現在只有 sqlite 一個實作，D88 之後的「真的第二個實作等 postgres」一直沒做；tracker 已經有 sqlite 與 Jira 兩個。
 - 決定：
-  - 新的 `@tasuki/postgres` 跟 `@tasuki/sqlite` 一樣，一個 package 提供 store 與 tracker 兩個角色。同一個 database 裡兩邊的表分開，各自帶 migration。先做 store（P1），tracker 下一片（P2）。
+  - 新的 `@souzu/postgres` 跟 `@souzu/sqlite` 一樣，一個 package 提供 store 與 tracker 兩個角色。同一個 database 裡兩邊的表分開，各自帶 migration。先做 store（P1），tracker 下一片（P2）。
   - 資料庫類 plugin 自己就能提供兩個角色；Jira 只當 tracker，store 用 config 裡設的那個，沒設是 sqlite。tracker 與 store 仍是兩個角色，因為 tracker 可能是別人的系統，放不了 Run、lease、暫停旗標。
   - store 不在頁面上換。頁面上的帳號與每一頁的設定都存在 store 裡，從頁面換 store 等於要整包搬資料再重啟；server 寫回 config 檔也不行，container 裡常是唯讀的 ConfigMap，連線密碼會變成明文。store 照 D91、D105 留在啟動設定，由 `init` 問。
   - 換 store 只是改 config 指向哪一個，不搬資料：從 postgres 改成 sqlite 再改回來，postgres 上原本的資料還在；sqlite 那段期間新增的留在 sqlite，不合併。
@@ -1480,11 +1482,11 @@
 - 代價：跑一陣子才想從 sqlite 換到 postgres 的人，資料不會跟過去，要等搬家的功能。
 - 重新檢視：有人要把既有的 sqlite 資料搬到 postgres 時。
 - 實作（P1，2026-12-03）：
-  - driver 用 `pg`（node-postgres），pool 開 `allowExitOnIdle`，`tasuki pause` 這類開了 store 就結束的指令不會被閒置的連線卡住。plugin 的 options 只有 `url`。
+  - driver 用 `pg`（node-postgres），pool 開 `allowExitOnIdle`，`souzu pause` 這類開了 store 就結束的指令不會被閒置的連線卡住。plugin 的 options 只有 `url`。
   - schema 直接寫成 sqlite store 現在的形狀，一支 migration；還沒上線，不重演 sqlite 的歷史。時間跟 sqlite 一樣存 ISO 字串，設定與 denials 存 JSON 文字，讀回來跟存進去的一字不差。`seq`（bigserial）代替 `rowid` 排同一毫秒寫進的列。版本記在 `store_migration` 表，跑之前拿 `pg_advisory_lock`。
   - sqlite 是單一連線、同步執行，比較再寫入天生不會被插隊；postgres 的 compare-and-set 改成一句 SQL 或靠唯一鍵：`setItemStatus` 每種情況一句，`saveSettings` 撞到 `(doc, version)` 主鍵就是 `SettingsConflict`。
   - `init` 問 postgres 的連線字串後先用 plugin 開一次 store，連不上就重問，所以寫出的 config 一定指向連得上的資料庫。值寫進 config 旁的 `.env`（權限 600，同名的行換掉），config 寫 `${POSTGRES_URL}`。環境變數優先於 `.env`（D49），shell 裡已經有不同的 `POSTGRES_URL` 時會警告，種預設流程時用的是剛問到的那個。
-- 實測（P1）：`pnpm check` 沒有錯誤，`pnpm test` 49 個檔案 629 條全過。`postgres` 的 store 契約 29 條對真的 postgres 18 全過，另有三條：沒給 `url` 先拒絕、兩個 pool 同時 migrate 只跑一次、同一個資料庫上第二個 engine 讀得到第一個寫的暫停旗標。`init` 多兩條：「只改設定」留下資料與原本的流程；postgres 先給連不上的網址會重問，config 只有 `${POSTGRES_URL}`、`.env` 權限 600、沒有 `store.db`、預設流程寫進 postgres。原本「重新開始」那條加上 `secret.key` 留著。手動：config 的 store 指向 postgres，`doctor` 0 errors，`tasuki start` 印出 `store: @tasuki/postgres`、看板 200，Resume 與 General 頁存檔後 postgres 的 `engine_state` 與 `settings_version` 都有，`dataDir` 沒有 `store.db`；重啟後 poll 還是存的 7 秒、引擎還開著。沒加 E2E：這片沒有新的畫面，E2E 換成 postgres 要另外一組環境，先不做。
+- 實測（P1）：`pnpm check` 沒有錯誤，`pnpm test` 49 個檔案 629 條全過。`postgres` 的 store 契約 29 條對真的 postgres 18 全過，另有三條：沒給 `url` 先拒絕、兩個 pool 同時 migrate 只跑一次、同一個資料庫上第二個 engine 讀得到第一個寫的暫停旗標。`init` 多兩條：「只改設定」留下資料與原本的流程；postgres 先給連不上的網址會重問，config 只有 `${POSTGRES_URL}`、`.env` 權限 600、沒有 `store.db`、預設流程寫進 postgres。原本「重新開始」那條加上 `secret.key` 留著。手動：config 的 store 指向 postgres，`doctor` 0 errors，`souzu start` 印出 `store: @souzu/postgres`、看板 200，Resume 與 General 頁存檔後 postgres 的 `engine_state` 與 `settings_version` 都有，`dataDir` 沒有 `store.db`；重啟後 poll 還是存的 7 秒、引擎還開著。沒加 E2E：這片沒有新的畫面，E2E 換成 postgres 要另外一組環境，先不做。
 - 實作（P2，2026-12-03）：
   - tracker 跟 store 同一個 package、同一個資料庫，表分開，版本記在 `tracker_migration`。sqlite 版靠單一連線不被插隊的地方都改成一句 SQL：label 存 `text[]`，加減用 `array_remove`／`array_append`；ref 的號碼用 sequence；rank 用一句 `UPDATE … WITH`。
   - sqlite 的 tracker 不寫心跳，因為只有一個 process 打得開那個檔案；postgres 好幾台機器都連得到，所以跟 Jira 一樣實作 `readHeartbeat`、`writeHeartbeat`，存在只有一列的 `tracker_heartbeat`（D66）。
@@ -1504,15 +1506,15 @@
 - 理由：作者把換 store 定義成重新開始，D130 擔心的「狀態要搬家」就不存在了；剩下的是指標放哪裡、重開、拿到 admin 三件事，都做得到。`forms.store` 讓 sqlite、postgres 與第三方用同一套流程，第三方的 store 才真的接得進來。
 - 代價：store 的來源多一層（`dataDir` 的指標蓋過 config），config 寫的 `store` 不一定是正在用的，`doctor` 與啟動訊息要印出實際用的是哪個、從哪裡來。engine 要能自己重開。
 - 重新檢視：有人要換 store 時把資料一起搬過去時。
-- 實作（P3，2026-12-03）：`definePlugin` 的 `forms` 多一個 `store`，postgres 用它描述 `url`（secret、必填）。`init` 的 Store 是 sqlite、postgres、Another plugin（填套件或資料夾，找不到或不是 store 就重問）三選一，接著照 `forms.store` 問：`text`、`textarea`、`secret`、`boolean` 與有固定選項的 `select` 會問，其他種類請人自己寫進 config。問完用那些值開一次 store，開不起來整份重問；沒有欄位的（sqlite）不先開，不然最後一題還沒答就多出 `store.db`。secret 的值寫進 `.env`，名字是 `TASUKI_STORE_` 加欄位的點路徑轉大寫（P1 的 `POSTGRES_URL` 改成 `TASUKI_STORE_URL`，還沒上線，不留舊名）。tracker 沒存過時由 `readTrackerSettings` 看 store 的 plugin 有沒有 tracker 決定預設。
-- 實測（P3）：`pnpm check` 0 error，`pnpm test` 50 個檔案 668 條全過。`init` 多一條：Another plugin 先填不存在的套件會重問名字，token 錯會整份重問，config 寫 `${TASUKI_STORE_AUTH_TOKEN}`、`.env` 只有那個值，store 開的時候拿到真的值；postgres 那條改成 `TASUKI_STORE_URL`。tracker 設定多一條：同時有 store 與 tracker 的 plugin 當 store 時，沒存過的 tracker 預設是它，只有 store 的 plugin 時是 sqlite。手動：config 的 store 是 postgres、tracker 從沒存過，啟動印出 `tracker: @tasuki/postgres`，Tracker 頁顯示 Postgres，新卡 `TSK-1` 寫進 postgres，資料夾裡沒有 `tracker.db` 也沒有 `store.db`。
+- 實作（P3，2026-12-03）：`definePlugin` 的 `forms` 多一個 `store`，postgres 用它描述 `url`（secret、必填）。`init` 的 Store 是 sqlite、postgres、Another plugin（填套件或資料夾，找不到或不是 store 就重問）三選一，接著照 `forms.store` 問：`text`、`textarea`、`secret`、`boolean` 與有固定選項的 `select` 會問，其他種類請人自己寫進 config。問完用那些值開一次 store，開不起來整份重問；沒有欄位的（sqlite）不先開，不然最後一題還沒答就多出 `store.db`。secret 的值寫進 `.env`，名字是 `SOUZU_STORE_` 加欄位的點路徑轉大寫（P1 的 `POSTGRES_URL` 改成 `SOUZU_STORE_URL`，還沒上線，不留舊名）。tracker 沒存過時由 `readTrackerSettings` 看 store 的 plugin 有沒有 tracker 決定預設。
+- 實測（P3）：`pnpm check` 0 error，`pnpm test` 50 個檔案 668 條全過。`init` 多一條：Another plugin 先填不存在的套件會重問名字，token 錯會整份重問，config 寫 `${SOUZU_STORE_AUTH_TOKEN}`、`.env` 只有那個值，store 開的時候拿到真的值；postgres 那條改成 `SOUZU_STORE_URL`。tracker 設定多一條：同時有 store 與 tracker 的 plugin 當 store 時，沒存過的 tracker 預設是它，只有 store 的 plugin 時是 sqlite。手動：config 的 store 是 postgres、tracker 從沒存過，啟動印出 `tracker: @souzu/postgres`，Tracker 頁顯示 Postgres，新卡 `TSK-1` 寫進 postgres，資料夾裡沒有 `tracker.db` 也沒有 `store.db`。
 - 實作（P4，2026-12-03）：
   - 指標是 `<dataDir>/store.json`，options 整包用 `secret.key` 封起來（讀它不需要 plugin 的表單），`loadConfig` 讀到就蓋過檔案的 `store`，`Config.storeSource` 記是 `board` 還是 `config`；`start` 印出「picked on the Store page」，`doctor` 的 store 錯誤也這樣標。`pause`、`resume` 這些指令都走 `loadConfig`，所以跟介面看到同一個。
   - Store 頁（齒輪底下，只給 admin）的表單是 plugin 的 `forms.store`，secret 只寫不讀，同一個 plugin 留空沿用。存檔：有 agent 在跑就擋，用新的 options 開一次 store，開不起來就擋；新 store 要建 admin 時先產生 setup token，寫指標，回應送出後重開。
   - 重開在同一個 process：收掉 server（連線一起關）、輪詢與 enforce 的 timer、清心跳，再照新的指標從頭 boot。訊號處理只綁一次，指向目前那個 engine。pid 檔、`start -d` 都不受影響。
   - setup token 改成檔案還在就沿用，重開後印出來的跟 Store 頁拿到的是同一把。
   - 舊的 session 屬於離開的那個 store，看板在重開後打 API 會拿到 401、自己切到登入頁，連 Store 視窗一起卸掉，所以 setup 連結不顯示在視窗裡，而是等 `/api/health` 回來後直接開它；沒有 setup 就回首頁。
-- 實測（P4）：`pnpm check` 0 error，`pnpm test` 51 個檔案 672 條全過；Store 頁的單元測試四條：只有 admin、開不起來就不換也不重開、換了以後 `loadConfig` 讀到指標而且 secret 不回傳、留空沿用、有 agent 在跑就擋、沒有 admin 的 store 給的 setup 連結跟下次開機用的是同一把。手動（`auth-builtin`）：在 sqlite 建 admin `onsqlite`；Store 頁換 Postgres，engine 重開成 `store: @tasuki/postgres (picked on the Store page)`、tracker 跟著預設成 postgres，畫面自己開到 setup 並帶好 token，建 `onpg` 進 postgres；Store 頁上連線字串只顯示「Saved. The value can't be shown again.」，`store.json` 裡搜不到明文；換回 SQLite，engine 回到 sqlite、不要 setup，用 `onsqlite` 登得進去。第一次手動時視窗被 401 卸掉、看不到 setup 連結，所以改成直接開連結。
+- 實測（P4）：`pnpm check` 0 error，`pnpm test` 51 個檔案 672 條全過；Store 頁的單元測試四條：只有 admin、開不起來就不換也不重開、換了以後 `loadConfig` 讀到指標而且 secret 不回傳、留空沿用、有 agent 在跑就擋、沒有 admin 的 store 給的 setup 連結跟下次開機用的是同一把。手動（`auth-builtin`）：在 sqlite 建 admin `onsqlite`；Store 頁換 Postgres，engine 重開成 `store: @souzu/postgres (picked on the Store page)`、tracker 跟著預設成 postgres，畫面自己開到 setup 並帶好 token，建 `onpg` 進 postgres；Store 頁上連線字串只顯示「Saved. The value can't be shown again.」，`store.json` 裡搜不到明文；換回 SQLite，engine 回到 sqlite、不要 setup，用 `onsqlite` 登得進去。第一次手動時視窗被 401 卸掉、看不到 setup 連結，所以改成直接開連結。
 
 ## D132 `init` 不問 store，一律從 sqlite 開始
 
@@ -1521,24 +1523,24 @@
   - `init` 拿掉 Store 那題，寫出的 config 沒有 `store`，起來就是家目錄裡的 sqlite。
   - 換 store 只有 Store 頁一個入口（D131）。config 的 `store` 照樣讀，給不跑 `init` 的部署（container、手寫 config）用，secret 自己用 `${VAR}` 放環境或 `.env`。
   - `init` 不再寫 `.env`。重跑 `init` 的三選一不變，「清掉重來」照樣留 `.env` 與 `secret.key`：`.env` 可能有人自己放的變數，`secret.key` 解得開 Store 頁存過的別的 store。
-- 理由：P4 之後換 store 本來就等於換到另一個世界，`init` 先問一次是同一件事的第二個入口。前台少一題、少記一個 `TASUKI_STORE_*` 的命名規則；後台少一套表單問答、`.env` 寫入與連線重試，Store 頁已經有一樣的表單與「先連一次」。
+- 理由：P4 之後換 store 本來就等於換到另一個世界，`init` 先問一次是同一件事的第二個入口。前台少一題、少記一個 `SOUZU_STORE_*` 的命名規則；後台少一套表單問答、`.env` 寫入與連線重試，Store 頁已經有一樣的表單與「先連一次」。
 - 代價：一開始就想用 postgres 又開了登入的人，要先在 sqlite 建一次 admin，換過去再照 setup 連結建一次。
 - 重新檢視：有人要 `init` 一次就落在別的 store、不想先過一次 sqlite 時。
 - 實作（T5，2026-12-03）：
-  - `init.ts` 拿掉 store 問答、`.env` 寫入與 `TASUKI_STORE_` 的命名；`loadStoreForm`、`loadStore` 照樣由 Store 頁使用。`@tasuki/cli` 拿掉只有那條 postgres 測試在用的 `pg`、`@types/pg`。
+  - `init.ts` 拿掉 store 問答、`.env` 寫入與 `SOUZU_STORE_` 的命名；`loadStoreForm`、`loadStore` 照樣由 Store 頁使用。`@souzu/cli` 拿掉只有那條 postgres 測試在用的 `pg`、`@types/pg`。
   - `init` 選的 agent 只種進 sqlite 的流程。Store 頁換到還沒有流程的 store 時，用目前流程第一條規則的 agent 種預設流程，不然新的 store 會照「沒存過就跟著第一個 agent」變回 claude（D114）。已經有流程的 store 不動，其他東西照 D131 都不帶過去。
   - `storeSource` 多一個 `default`：config 沒寫 `store`、也沒有指標時，Store 頁寫「Now the default」，不再說是 config 檔的。
-  - 測試不讀真的 `~/.tasuki`：`config.test` 每條先把 `TASUKI_DATA_DIR` 指到暫存資料夾，`doctor.test` 的 config 帶自己的 `dataDir`。P4 之後家目錄有 `store.json` 時，這些測試會讀到它而失敗。
+  - 測試不讀真的 `~/.souzu`：`config.test` 每條先把 `SOUZU_DATA_DIR` 指到暫存資料夾，`doctor.test` 的 config 帶自己的 `dataDir`。P4 之後家目錄有 `store.json` 時，這些測試會讀到它而失敗。
 - 實測（T5）：`pnpm check` 0 error（`repos.ts` 一個原本就有的 warning），`pnpm test` 51 個檔案 672 條全過。`init` 的測試拿掉 Another plugin 與 postgres 兩條，其他的答案少掉 Store 那格；第一條多驗 config 沒有 `store`，`doctor` 照樣過。Store 頁多一條：目前流程用 codex 時，換到空的 store 會種 codex 的預設流程，換到已經有流程的不動。config 多驗 `default` 與 `config` 兩種來源。手動：`init` 只改設定後起 engine，在 Store 頁把 SQLite 換成 Postgres（空的 schema），看板空、引擎暫停、postgres 建出 14 張表；換回 SQLite，原本的卡還在、引擎沒暫停。
 
 ## D133 tracker 可以只接某個人的 item，心跳照 assignee 分開記
 
-- 背景：作者 2026-12-03 想在金店的 Jira project 上用 tasuki 跑自己的卡，別人照原本的方式工作。Jira tracker 讀整個 project，別人在 In Progress 的卡會被 execute 認領。作者有兩種用法：一個 tasuki 大家一起用（不篩），或只有自己用 tasuki（只接自己的）。
+- 背景：作者 2026-12-03 想在金店的 Jira project 上用 souzu 跑自己的卡，別人照原本的方式工作。Jira tracker 讀整個 project，別人在 In Progress 的卡會被 execute 認領。作者有兩種用法：一個 souzu 大家一起用（不篩），或只有自己用 souzu（只接自己的）。
 - 決定（修改 D66 的「一個 project 只有一個心跳」）：
   - TrackerPort 多一個選用的 `assignee`。設了之後 engine 認領、接回、dispatch 讀 item 時只看指派給他的；看板列他的與沒指派的，切「Everyone's」看全部。看板這一半已被 D144 推翻。task 不篩，跟著它的 item 走。沒設跟原本一樣。
   - 新建的 item 不指派。要讓 engine 接，就在詳情頁或使用者 MCP（`assign_item`、`list_people`）指派給那個人。tracker 有 `assign` 與 `people` 才有這個功能，sqlite 與 postgres 沒有。
   - Run 跑到一半，item 被改指派給別人或沒人，跟被移走一樣是 soft cancel，原因記成 `moved`，不自動接回。
-  - 心跳帶它接誰的 item，每個 assignee 寫在自己的地方（Jira 是 `tasuki.heartbeat.<accountId>`，沒設的是 `tasuki.heartbeat`）。兩個 engine 會搶同一批 item 才擋：其中一個沒設，或兩個設同一個人。判斷在 core，tracker 只負責讀寫。
+  - 心跳帶它接誰的 item，每個 assignee 寫在自己的地方（Jira 是 `souzu.heartbeat.<accountId>`，沒設的是 `souzu.heartbeat`）。兩個 engine 會搶同一批 item 才擋：其中一個沒設，或兩個設同一個人。判斷在 core，tracker 只負責讀寫。
   - 表單欄位多一個 `narrows`：只縮小範圍的欄位改了不算換 tracker，看板有卡也能存；但新的範圍有別的 engine 在跑時照樣擋，舊的心跳照樣清掉。
 - 理由：「看得到」跟「會去跑」拆開，新建的卡不會一建就被自己的篩選濾掉，別人的卡也不會被搶。心跳照範圍分開，才撐得起「各自開、各接各的」；照 engine 數擋會把不會撞的也擋掉。
 - 代價：TrackerPort 多 `assignee`、`assign`、`people`，`readHeartbeat` 換成 `readHeartbeats`（testkit 契約跟著改）；engine 多包一層 tracker；選填的下拉多一個清空的選項，D129 的自動選只對必填的格子。
@@ -1549,7 +1551,7 @@
 
 ## D134 沒對到任何一站的 tracker status：讀成一站，也能一鍵補站
 
-- 背景：作者 2026-12-03 提出兩種情況：Jira 的 status 比 tasuki 的站多，想讓 tasuki 補成一樣多；還有沒補之前，那些卡要有地方放。原本 Jira tracker 只查對照裡的 status，沒對到的卡在看板上直接看不到，只有 `doctor` 會警告看板欄位。
+- 背景：作者 2026-12-03 提出兩種情況：Jira 的 status 比 souzu 的站多，想讓 souzu 補成一樣多；還有沒補之前，那些卡要有地方放。原本 Jira tracker 只查對照裡的 status，沒對到的卡在看板上直接看不到，只有 `doctor` 會警告看板欄位。
 - 決定：
   - 流程的 `roles` 多一個選填的 `unmapped`：tracker 上 status 沒對到任何一站的 item 出現在那站，沒設是 `entry`。
   - core 包一層（`withUnkeyedItems`）：要那站的 item 時，多問 tracker 一次 `listUnkeyed`，讀回來的當成那站；從那站移走時，用 item 在 tracker 真正的 status 當 `expectedFrom`。tracker 只要多一個選用的 `listUnkeyed`，sqlite 收任何 key，沒有這種 item，不用實作。
@@ -1559,15 +1561,15 @@
 - 代價：要那站時 Jira 多一次搜尋；站的 ID 從名字轉，中文名字轉不出來，退回 `status-<id>`，要自己改。
 - 重新檢視：同一組共用 key（D104）的站被當成 `unmapped` 時，從那站在組裡移動只寫 store、不動 Jira，卡在 Jira 上留在原本沒對到的 status；有人在意時再處理。
 - 實作（T7，2026-12-03）：core 的 `withUnkeyedItems` 包在 `withSharedStatuses` 裡面；`get`、`updateItem`、加減 label、`assign` 回來的 item 也照樣換站。Workflow 頁的角色多一格「Cards in a status no station has show in」，只有 tracker 有 status 清單時出現。
-- 實測（T7）：core 多 3 條（只在要那站時出現、從那站移走照 tracker 真正的 status、沒有 `listUnkeyed` 的 tracker 不包）。手動（8796 另起一台，接新開的 team-managed project `MID`，status 是待辦事項、進行中、審核中、完成，跟金店一樣）：tasuki 只設 To Do、In Progress、Done 三站，`MID-1` 放在 Jira 的審核中，看板上出現在 To Do；Workflow 頁按「Add the tracker's other status」，審核中插在 In Progress 與 Done 之間，存檔後卡跑到新的那一欄。存回三站、卡移回審核中，從 To Do 拖到 In Progress，Jira 上變成進行中。第一次手動時這一拖會失敗：Jira 的 `transition` 把原始 status id 丟給對照轉換，對照裡沒有它，所以補了上面那條。
+- 實測（T7）：core 多 3 條（只在要那站時出現、從那站移走照 tracker 真正的 status、沒有 `listUnkeyed` 的 tracker 不包）。手動（8796 另起一台，接新開的 team-managed project `MID`，status 是待辦事項、進行中、審核中、完成，跟金店一樣）：souzu 只設 To Do、In Progress、Done 三站，`MID-1` 放在 Jira 的審核中，看板上出現在 To Do；Workflow 頁按「Add the tracker's other status」，審核中插在 In Progress 與 Done 之間，存檔後卡跑到新的那一欄。存回三站、卡移回審核中，從 To Do 拖到 In Progress，Jira 上變成進行中。第一次手動時這一拖會失敗：Jira 的 `transition` 把原始 status id 丟給對照轉換，對照裡沒有它，所以補了上面那條。
 
 ## D135 從 Workflow 頁把站推到 Jira：補 status、排看板，不刪
 
-- 背景：作者 2026-12-03 想讓 Jira 的 status 跟 tasuki 的站一樣多，順序也一樣，改之前要有警告（待釐清 14 的「代為去改 Jira」）。
+- 背景：作者 2026-12-03 想讓 Jira 的 status 跟 souzu 的站一樣多，順序也一樣，改之前要有警告（待釐清 14 的「代為去改 Jira」）。
 - 決定：
   - TrackerPort 多一個選用的 `pushStatuses(stations, preview)`。預覽只讀；真的做時，每個在 Jira 沒有 status 的站加一個（同名的直接用），各一條從任何 status 都能進來的轉移，再把第一個看板的欄位排成站的順序，回傳新的 key 與看板有沒有排好。
   - 站的分類：新卡那站是待辦、完成那站是完成、其他是進行中，照 Jira 的三種分類。
-  - Workflow 頁的「Push the statuses to the tracker」只給 admin，因為改的是別人系統的 workflow，比改 tasuki 的流程重。先預覽，警告這會影響所有用這個 project 的人，確認後才改；新的 key 填進草稿，按 Save 才存。不進使用者 MCP，跟流程設定一樣。
+  - Workflow 頁的「Push the statuses to the tracker」只給 admin，因為改的是別人系統的 workflow，比改 souzu 的流程重。先預覽，警告這會影響所有用這個 project 的人，確認後才改；新的 key 填進草稿，按 Save 才存。不進使用者 MCP，跟流程設定一樣。
   - 只支援 team-managed；company-managed 的 workflow 是跨 project 共用的，回錯請人找 Jira admin。
   - 不刪 status。沒有站用到、task 也沒用到的 status 列在預覽裡，請人在 Jira 自己刪。
 - 理由：
@@ -1576,7 +1578,7 @@
 - 代價：內部 API 沒有文件、隨時會變；刪 status 要去 Jira。
 - 重新檢視：Jira 的公開 API 能刪 team-managed 的 status 時；要支援 company-managed 時；內部 API 不能用時。
 - 實作（T8，2026-12-03）：Jira 的 `pushStatuses` 讀 `/workflows`（帶 `expand=values.transitions`），一次 `POST /workflows/update` 加 status 與轉移，既有 status 帶回原本的 `id`，新的用 UUID 當 `statusReference`（D59）；看板順序已經對就不打內部 API。REST 是 `POST /api/flow/push`，`preview` 預設是 true。
-- 實測（T8）：core 多 2 條（分類照角色、沒有 `pushStatuses` 的 tracker 回錯）。手動（8796，MID）：tasuki 加一站 AI Review 放在 In Progress 與 Done 之間，預覽列出「加 AI Review」與「留著 Probe」（審核中沒被列，因為 task 的 in-review 還用它）；確認後 Jira 多了 `10019 AI Review`，看板是 To Do > In Progress > AI Review > Done，之後才是沒有站用到的審核中與 Probe，沒有跳順序警告；存檔後把 MID-1 拖到 AI Review，Jira 上是 10019。試刪 status 時留下的 Probe 刪不掉，留在 MID 上。
+- 實測（T8）：core 多 2 條（分類照角色、沒有 `pushStatuses` 的 tracker 回錯）。手動（8796，MID）：souzu 加一站 AI Review 放在 In Progress 與 Done 之間，預覽列出「加 AI Review」與「留著 Probe」（審核中沒被列，因為 task 的 in-review 還用它）；確認後 Jira 多了 `10019 AI Review`，看板是 To Do > In Progress > AI Review > Done，之後才是沒有站用到的審核中與 Probe，沒有跳順序警告；存檔後把 MID-1 拖到 AI Review，Jira 上是 10019。試刪 status 時留下的 Probe 刪不掉，留在 MID 上。
 
 ## D136 收掉幾條待釐清：lease 數字、規則欄位、config 的 JSON Schema
 
@@ -1587,6 +1589,7 @@
   - config 的 JSON Schema 不做：config 檔只剩開機要的幾個欄位，其他都在 store，表單由 plugin 描述（D111）。待釐清 13 關掉。
   - 待釐清 14 的 `doctor` 提示補上：tracker 能推 status 時（D135），「不是 tracker 的 status」的警告多一句可以到 Workflow 頁推。`init` 已經不碰 tracker（D105），沒有東西要提示。
 - 重新檢視：真的 Run 出現 lease 在 agent 活著時過期；config 檔又長出要手寫的欄位。
+- 後續：config 的 JSON Schema 改成要做，從 engine 的驗證定義產生（D165）。
 
 ## D137 Run 記 agent 的 process group，下一個 engine 啟動時收掉上一個留下的
 
@@ -1604,8 +1607,8 @@
 - 背景：待釐清 9，S14 前要定。作者 2026-12-03 想要程式碼公開、誰都能自架，不想被打包拿去賣；營利不是目標，但想留一點可能。
 - 決定：
   - engine、CLI、看板與內建 plugin 用 AGPL-3.0-only，根目錄 `LICENSE`。
-  - `@tasuki/core` 與 `@tasuki/testkit` 用 Apache-2.0，各自帶 `LICENSE`。第三方 plugin import 的是它們，plugin 的授權不受 AGPL 影響。
-  - 外部的 PR 合併前，作者要同意 tasuki 的著作權人可以另外授權他的貢獻（`CONTRIBUTING.md`）。現在只有作者一人，先寫一句，有外部貢獻時再換成正式的 CLA。
+  - `@souzu/core` 與 `@souzu/testkit` 用 Apache-2.0，各自帶 `LICENSE`。第三方 plugin import 的是它們，plugin 的授權不受 AGPL 影響。
+  - 外部的 PR 合併前，作者要同意 souzu 的著作權人可以另外授權他的貢獻（`CONTRIBUTING.md`）。現在只有作者一人，先寫一句，有外部貢獻時再換成正式的 CLA。
   - 每個套件的 `package.json` 寫 `license`。README 的授權段落與每個 AGPL 套件 tarball 裡的 `LICENSE` 留到 S14。
 - 理由：
   - 跟 Grafana 同一種配法：Grafana、Loki、Tempo 2021 年從 Apache 改 AGPLv3，plugin 與部分 library 留在 Apache；Elastic 2024 年也把 AGPLv3 加回選項。AGPL 是 OSI 認可的開源授權，不會有「這不算開源」的爭議。
@@ -1616,7 +1619,7 @@
 
 ## D139 少 stage 的 Jira 實測後的一批修正：task 共用 key、跨組移動不掉站、看板的時間差、Tracker 頁
 
-- 背景：2026-12-04 作者拿 KAN 測「Jira 只有四欄」：看板只放待辦事項、進行中、審核中、完成，tasuki 的站共用這四個 key（D104），兩張 item 跑完 split、execute、needs_input 回答後再跑。主路徑都通，途中測出下面這些。
+- 背景：2026-12-04 作者拿 KAN 測「Jira 只有四欄」：看板只放待辦事項、進行中、審核中、完成，souzu 的站共用這四個 key（D104），兩張 item 跑完 split、execute、needs_input 回答後再跑。主路徑都通，途中測出下面這些。
 - 決定：
   - task status 也能共用 key（D104 的重新檢視條件）。Jira 只有三、四個 status 時，task 的五步一個對一個放不下，`split` 這類會建 task 的規則就存不了。做法跟 item 一樣：store 記 task 在組裡哪個，組內移動不打 Jira，讀的時候換回來。表從 `item_status` 改名 `unit_status`，port 改成 `unitStatuses`、`setUnitStatus`。一組的第一個照 task 的固定順序，所以 `parseWorkflow` 把 `taskStatuses` 照那個順序排。`blocked_manual` 的自動接回讀 task 時經過同一層，人在 Jira 把 task 拖到別的組，就照 Jira 的。
   - 跨組移動不再先打 tracker、後寫紀錄。原本中間那段被讀到（看板、engine 的 poll），或 engine 剛好死在那裡，item 會被當成新組的第一站：新組第一站有掛規則時會跑錯規則，死掉的話就永遠留在第一站。改成先寫一筆帶 `from` 的紀錄（要去哪、從哪來），再叫 tracker 轉，轉完把 `from` 拿掉；讀的時候 tracker 在 `from` 那組就是還沒轉，在目標那組就是轉好了，都不是才當成人拖走、刪紀錄。tracker 轉失敗時把紀錄還原。store 的 compare-and-set 比整筆紀錄。
@@ -1631,27 +1634,27 @@
 
 ## D140 Jira 的範圍跟著看板的 sprint；共用 key 的紀錄認得出拖出去又拖回來
 
-- 背景：2026-12-04 作者接著 D139 問兩件事。Jira 是一個 sprint 一個 sprint 看的，sprint 結束後完成的卡從看板收掉、沒做完的移到下一個 sprint，tasuki 怎麼辦；engine 暫停的時候有人在 Jira 動了卡，再打開時怎麼同步。
+- 背景：2026-12-04 作者接著 D139 問兩件事。Jira 是一個 sprint 一個 sprint 看的，sprint 結束後完成的卡從看板收掉、沒做完的移到下一個 sprint，souzu 怎麼辦；engine 暫停的時候有人在 Jira 動了卡，再打開時怎麼同步。
 - 查到的：
-  - JQL 只有 project、issue type、status，不看 sprint。沒做完的卡 status 沒變，照常跑；可是 tasuki 的 Done 欄留著有史以來每一張完成的卡，看板每次刷新都要分頁撈完（描述有圖的每張還多一次 Jira），backlog 裡沒排進 sprint 的卡也出現在 To Do。
+  - JQL 只有 project、issue type、status，不看 sprint。沒做完的卡 status 沒變，照常跑；可是 souzu 的 Done 欄留著有史以來每一張完成的卡，看板每次刷新都要分頁撈完（描述有圖的每張還多一次 Jira），backlog 裡沒排進 sprint 的卡也出現在 To Do。
   - 共用 key 的紀錄只有在「讀到時卡在別組」才會清（D104）。人把卡拖出去又拖回來、中間沒人讀到，Jira 看起來跟沒動一樣，舊的站就復活。暫停時 engine 不 list 有規則盯著的站，整段暫停都是這個窗口：例如卡在 Ready to Split，人在 Jira 拖去進行中再拖回待辦事項想放回 To Do，Resume 後又被 split。
 - 決定：
-  - `jira-cloud` 的範圍直接跟專案第一個看板（D134 排欄位也是讀它）：看板有 sprint 時，item 的 JQL 多一句 `sprint in (進行中的 sprint id)`，不用 `openSprints()`，因為它連還沒開始的 sprint 都算；沒有 sprint 在跑時一張都不看，跟 Jira 看板一樣；看板沒有 sprint（Jira 回 400）時全部都看。task 不加，跟著 item 走。進行中的 sprint 每分鐘最多問一次。查 sprint 時 400 以外的錯直接丟出去，不當成「全部都看」，免得 engine 碰到 backlog。在 tasuki 建的 item 放進第一個進行中的 sprint，不然一建好就進 backlog、從看板消失。不加選項：作者要的是跟看板一樣，不用選。
+  - `jira-cloud` 的範圍直接跟專案第一個看板（D134 排欄位也是讀它）：看板有 sprint 時，item 的 JQL 多一句 `sprint in (進行中的 sprint id)`，不用 `openSprints()`，因為它連還沒開始的 sprint 都算；沒有 sprint 在跑時一張都不看，跟 Jira 看板一樣；看板沒有 sprint（Jira 回 400）時全部都看。task 不加，跟著 item 走。進行中的 sprint 每分鐘最多問一次。查 sprint 時 400 以外的錯直接丟出去，不當成「全部都看」，免得 engine 碰到 backlog。在 souzu 建的 item 放進第一個進行中的 sprint，不然一建好就進 backlog、從看板消失。不加選項：作者要的是跟看板一樣，不用選。
   - 紀錄多存 `at`：寫紀錄當下 unit 在 tracker 上的 `updatedAt`（tracker 的時鐘，不用本機時鐘，差幾秒就會把 engine 自己的移動當成人的）。讀的時候 unit 的 `updatedAt` 比 `at` 新，才問 tracker 這張的 status 最後什麼時候變過（`lastStatusChange`，Jira 用 `changelog/bulkfetch` 只撈 status），比 `at` 新就是人動過，丟紀錄、照 tracker；只是別的東西變了（例如 comment）就把 `at` 往前推，下次不再問。跨組移動的紀錄在 tracker 轉完後才蓋上轉完的時間，engine 自己的移動不會被誤認。不另外做「打開時同步」：全部重讀一遍看到的還是一樣的 Jira 狀態，分不出來。
-- 代價：每次 list item 前可能多兩次 Jira（看板、sprint），一分鐘一次；有紀錄的卡被改過（含 engine 自己的 comment）後第一次讀多一次 changelog；`WorkUnit` 多選填的 `updatedAt`、TrackerPort 多選用的 `lastStatusChange`，契約的 transition 那條允許 `updatedAt` 跟著變。沒有 sprint 在跑的那段時間 tasuki 看板是空的。
+- 代價：每次 list item 前可能多兩次 Jira（看板、sprint），一分鐘一次；有紀錄的卡被改過（含 engine 自己的 comment）後第一次讀多一次 changelog；`WorkUnit` 多選填的 `updatedAt`、TrackerPort 多選用的 `lastStatusChange`，契約的 transition 那條允許 `updatedAt` 跟著變。沒有 sprint 在跑的那段時間 souzu 看板是空的。
 - 實測：sprint 的範圍、建卡放進 sprint、沒有 sprint 在跑、看板沒 sprint、一分鐘內不重問，用假的 Jira 測（KAN、TTS 的看板都沒開 sprint，真的 Jira 還沒驗）。時間的部分對 KAN 實際跑過：新卡轉一次後 `lastStatusChange` 落在轉之前與轉之後的 `updated` 之間。wrapper 多三條：拖出去又拖回來丟紀錄、只有 comment 時留著而且只問一次、engine 自己組內與跨組的移動不問也不丟。`pnpm test` 702 條，701 過；紅的是 Jira doctor 那條，照 D139 說的是 KAN 看板只留四欄的關係。中途契約的 transition 那條因為 `updatedAt` 跟著變而紅，改成允許後過。
 - 重新檢視：同一個看板同時跑好幾個 sprint、要建卡時挑 sprint 時；要讓看板沒有 sprint 時 Done 只看最近的時。
 
-## D141 postgres 的表放在自己的 schema，預設 `tasuki`；撞 port 時先講清楚再停
+## D141 postgres 的表放在自己的 schema，預設 `souzu`；撞 port 時先講清楚再停
 
-- 背景：2026-12-04 作者擔心全部放 postgres 時表太多，大家不想要外部工具在自己的資料庫裡開一堆表。store 7 張、tracker 也用 postgres 時再 5 張，各加一張 migration 紀錄。同一天作者前景 `tasuki start` 撞上背景已經在跑的那顆，只看到 Node 的 `EADDRINUSE` stack。
+- 背景：2026-12-04 作者擔心全部放 postgres 時表太多，大家不想要外部工具在自己的資料庫裡開一堆表。store 7 張、tracker 也用 postgres 時再 5 張，各加一張 migration 紀錄。同一天作者前景 `souzu start` 撞上背景已經在跑的那顆，只看到 Node 的 `EADDRINUSE` stack。
 - 決定：
   - 表不合併。每張對到一個概念（Run、帳號、session、token、設定、站的紀錄、卡、comment、附件、相依、heartbeat），合併只會拆掉外鍵與唯一約束。讓人在意的是跟自己的表混在一起，所以改成住在自己的 schema。
-  - `@tasuki/postgres` 的 store 與 tracker 多選填的 `schema`，省略是 `tasuki`，沒有就 `CREATE SCHEMA IF NOT EXISTS`，建不了時說是哪個 schema、請人建或給權限。tracker 沒給連線字串時連 schema 一起借 store 的。原本 `openPool` 就能指定 schema（測試在用），只是 plugin 沒開出來，使用者只能自己在連線字串塞 `search_path`。
-  - 前景的 `start` 先確定拿到 port 才跑第一輪 poll。原本是邊等 listen 邊跑第一輪，撞 port 時第二顆 engine 已經在同一個 tracker 上 poll 了一輪才變成沒處理的 rejection 掛掉。撞 port 時，同一個 `dataDir` 有活著的 pid 就說「已經在跑、pid 多少、開哪個網址或先 `tasuki stop`」，沒有就說 port 被別的程式佔了。不在啟動時先看 pid 檔擋：`pnpm dev` 重啟時新舊兩顆會短暫重疊（`releasePidFile` 的註解）。
-- 影響：還沒上線，不搬資料（CLAUDE.md）。之前落在 `public`（或連線字串指的 schema）的 postgres store，升級後讀的是 `tasuki` 裡的新表；要沿用就把 `schema` 設回原本那個。
-- 實測：postgres 71 條全過，多一條：給一個不存在的 schema 時建出來、表放進去，省略時落在 `tasuki`。tracker 借 store 連線的那條改成借 schema。server 與 cli 258 條全過。撞 port 用打包後的版本試過：背景一顆在跑時前景再 `tasuki start`，印出「already running on ~/.tasuki (pid 26389): open http://127.0.0.1:8787, or tasuki stop first」、exit 1，背景那顆照常活著。
-- 重新檢視：有人要 tasuki 的表跟別的 schema 共用時；要在啟動時就擋同一個 `dataDir` 的第二顆時。
+  - `@souzu/postgres` 的 store 與 tracker 多選填的 `schema`，省略是 `souzu`，沒有就 `CREATE SCHEMA IF NOT EXISTS`，建不了時說是哪個 schema、請人建或給權限。tracker 沒給連線字串時連 schema 一起借 store 的。原本 `openPool` 就能指定 schema（測試在用），只是 plugin 沒開出來，使用者只能自己在連線字串塞 `search_path`。
+  - 前景的 `start` 先確定拿到 port 才跑第一輪 poll。原本是邊等 listen 邊跑第一輪，撞 port 時第二顆 engine 已經在同一個 tracker 上 poll 了一輪才變成沒處理的 rejection 掛掉。撞 port 時，同一個 `dataDir` 有活著的 pid 就說「已經在跑、pid 多少、開哪個網址或先 `souzu stop`」，沒有就說 port 被別的程式佔了。不在啟動時先看 pid 檔擋：`pnpm dev` 重啟時新舊兩顆會短暫重疊（`releasePidFile` 的註解）。
+- 影響：還沒上線，不搬資料（CLAUDE.md）。之前落在 `public`（或連線字串指的 schema）的 postgres store，升級後讀的是 `souzu` 裡的新表；要沿用就把 `schema` 設回原本那個。
+- 實測：postgres 71 條全過，多一條：給一個不存在的 schema 時建出來、表放進去，省略時落在 `souzu`。tracker 借 store 連線的那條改成借 schema。server 與 cli 258 條全過。撞 port 用打包後的版本試過：背景一顆在跑時前景再 `souzu start`，印出「already running on ~/.souzu (pid 26389): open http://127.0.0.1:8787, or souzu stop first」、exit 1，背景那顆照常活著。
+- 重新檢視：有人要 souzu 的表跟別的 schema 共用時；要在啟動時就擋同一個 `dataDir` 的第二顆時。
 
 ## D142 Workflow 頁列出啟動時印的 tracker 檢查
 
@@ -1661,19 +1664,19 @@
   - Workflow 頁打開時呼叫一次，結果列在最上面；Push 改了 tracker 之後再呼叫一次。檢查的是存好的流程，不是表單上還沒存的。
   - 同一天作者也提到 Tracker 頁每次打開都要按 Look up，下拉才顯示名字，不然只看到 `10000` 這種 id。改成存過的 tracker（有 `version`）打開時自動查一次；還沒存過的照舊等人填完再按，免得一打開就跳查不到的錯。
   - 放 Workflow 頁不放 Tracker 頁：這些都是流程對不上 tracker，要在 Workflow 頁換對應的 status 或 Push。不放看板頂端：Jira 每個看板都要讀一次 configuration，不能跟著每輪 poll 跑。
-- 實測：`pnpm check` 0 error；server 多 1 條（`/api/flow/check` 回 tracker 的 `doctor` 結果並帶上 `where`），權限那條多驗 member 拿到 403；E2E sqlite 的 settings 12 條全過。`pnpm test` 只有 jira 的 doctor 那條失敗，main 上一樣：KAN board 現在有 9 個 status 沒放進任何一欄。同一天在作者的 `~/.tasuki`（KAN）暫停後起 engine，用瀏覽器看過：Workflow 頁打開時 `/api/flow/check` 回空陣列（0.54 秒），那一塊不出現；在頁面上把這支的回應換成一條 warning 與一條 error，兩條照顏色列在最上面；Tracker 頁沒按 Look up，選單就顯示「故事 (10009)」「Blocks (10000)」這種名字。齒輪選單照 Work、Data、Engine、People 分組。
+- 實測：`pnpm check` 0 error；server 多 1 條（`/api/flow/check` 回 tracker 的 `doctor` 結果並帶上 `where`），權限那條多驗 member 拿到 403；E2E sqlite 的 settings 12 條全過。`pnpm test` 只有 jira 的 doctor 那條失敗，main 上一樣：KAN board 現在有 9 個 status 沒放進任何一欄。同一天在作者的 `~/.souzu`（KAN）暫停後起 engine，用瀏覽器看過：Workflow 頁打開時 `/api/flow/check` 回空陣列（0.54 秒），那一塊不出現；在頁面上把這支的回應換成一條 warning 與一條 error，兩條照顏色列在最上面；Tracker 頁沒按 Look up，選單就顯示「故事 (10009)」「Blocks (10000)」這種名字。齒輪選單照 Work、Data、Engine、People 分組。
 - 重新檢視：看板也需要讓不能改流程的人看到這些時；檢查要跟著表單上還沒存的草稿即時跑時。
 
 ## D143 jira-cloud 的 status 與看板欄位在啟動路上只讀一次
 
-- 背景：2026-12-04 作者覺得 `tasuki start` 又變慢了。量 `doctor`：14 支 Jira 請求全部排隊打，約 4.4 秒。`project/{key}/statuses`、看板列表、看板設定各打了三次：`listStatuses('item')`、`listStatuses('task')` 各讀一次，`doctor` 檢查看板欄位時又讀一次。`start` 在 `trackerChecks` 之前自己還先跑一次 `unmatchedStatuses`，同一組再多一輪。上一次啟動變慢是 claude 的 plugin 抓取擋住啟動（f5535f8），同一類問題。
+- 背景：2026-12-04 作者覺得 `souzu start` 又變慢了。量 `doctor`：14 支 Jira 請求全部排隊打，約 4.4 秒。`project/{key}/statuses`、看板列表、看板設定各打了三次：`listStatuses('item')`、`listStatuses('task')` 各讀一次，`doctor` 檢查看板欄位時又讀一次。`start` 在 `trackerChecks` 之前自己還先跑一次 `unmatchedStatuses`，同一組再多一輪。上一次啟動變慢是 claude 的 plugin 抓取擋住啟動（f5535f8），同一類問題。
 - 決定：
   - jira-cloud 的 `layout()` 一次讀 status、看板列表、每個看板的欄位，status 與看板列表同時打，各看板的設定也同時打。結果連同還在跑的 promise 一起留 10 秒，`listStatuses` 與 `doctor` 共用；讀失敗就不留。`pushStatuses` 寫完丟掉，下次重讀。
   - 10 秒不是更久：人在 Jira 拖完欄位再打開 Workflow 頁，要看得到新的結果。跟 `activeSprints` 留一分鐘一樣用 `ctx.clock` 算。
   - `doctor` 的兩支 `POST /workflows`（item 與 task）同時打。
   - `listStatuses` 改成也讀第一個以外的看板設定（`doctor` 本來就要），排序照舊只看第一個看板。
   - 防回歸：jira-cloud 多一組假 Jira 的測試，照啟動的順序呼叫 `listStatuses('item')`、`listStatuses('task')`、`doctor`，斷言沒有任何一支請求打兩次，再斷言過 10 秒會重讀。專案 CLAUDE.md 的慣例多一條：啟動路上的新讀取要接到共用的那份上，並加進這組測試。
-- 實測：作者的 `~/.tasuki`（KAN）跑 `doctor` 兩次，14 支變 7 支，約 4.4 秒變 1.8～2.0 秒，結果一樣是 0 error 0 warning。假 Jira 的測試在舊的 `tracker.ts` 上會紅，列出重複的 statuses、看板列表、看板設定；新的上面兩條都過。jira-cloud 其他測試照舊，只有打真 KAN 的 doctor 那條紅，main 上一樣（D142）。`start` 在暫停狀態下量：從啟動到印出 listening 3.4 秒，含第一輪 poll。
+- 實測：作者的 `~/.souzu`（KAN）跑 `doctor` 兩次，14 支變 7 支，約 4.4 秒變 1.8～2.0 秒，結果一樣是 0 error 0 warning。假 Jira 的測試在舊的 `tracker.ts` 上會紅，列出重複的 statuses、看板列表、看板設定；新的上面兩條都過。jira-cloud 其他測試照舊，只有打真 KAN 的 doctor 那條紅，main 上一樣（D142）。`start` 在暫停狀態下量：從啟動到印出 listening 3.4 秒，含第一輪 poll。
 - 重新檢視：10 秒讓人看到舊的結果時；第一輪 poll 本身變成啟動最慢的一段時。
 
 ## D144 看板列誰的卡由看的人選，跟 engine 接誰的卡分開
@@ -1682,7 +1685,7 @@
 - 決定：
   - 兩件事拆開。Tracker 頁的 `assignee` 只決定 engine 認領、接回誰的卡，不再影響看板。
   - 看板上方多一個選人的下拉，tracker 有人可以指派時才出現。選項是 Unassigned 與 tracker 上的每個人，可以多選；什麼都沒選就是全部，這也是預設。「Everyone's」開關拿掉。
-  - 選擇存在瀏覽器的 localStorage（`tasuki-board-people`），每個人、每台瀏覽器各自的。存的人已經不在 tracker 上時當作沒選，免得卡片被一個點不掉的選項藏起來。
+  - 選擇存在瀏覽器的 localStorage（`souzu-board-people`），每個人、每台瀏覽器各自的。存的人已經不在 tracker 上時當作沒選，免得卡片被一個點不掉的選項藏起來。
   - 人員清單只在進看板與 Tracker 頁存檔後讀，不跟著每 5 秒的看板重讀（D143 同一類的坑）。
   - core 的 `listBoard` 收 `BoardFilter`（`people`、`unassigned`），沒給就全部。REST 是 `GET /api/board?person=<id>&person=<id>&unassigned=1`，使用者 MCP 的 `list_board` 換成 `people` 與 `unassigned` 兩個參數，同一個 use case（D57）。`Board.assignee` 留著，看板用它決定哪些卡要標名字。
 - 理由：engine 的範圍改了會影響誰的卡被 agent 拿去做，看板想看誰只是畫面。綁在一起時，人只想看一眼別人的卡，也得動到 engine 的設定。
@@ -1694,7 +1697,7 @@
 
 - 背景：2026-12-04 作者問測試是不是不該打真環境。原本根目錄 `.env` 有 `JIRA_*`，`pnpm test` 就會跑 `jira-cloud` 打 KAN 的契約測試，`pnpm e2e` 也會跑 `jira` project（開跑前刪光 KAN 的 item，D83）。CI 沒有 `.env` 所以一直是 skip，壞的是本機：同一天量到 12 條打 KAN 的測試超過 5 秒，最慢 15 秒；`jira-cloud times (D140)` 那條沒設逾時，每次 4.7 到 6 秒，貼著 vitest 預設的 5 秒忽紅忽綠。
 - 決定：
-  - 打真 Jira 的測試除了 `.env` 的 `JIRA_*`，還要 `TASUKI_TEST_JIRA=1` 才跑。只有新的兩個指令會設：`pnpm test:jira` 跑 `jira-cloud` 的測試，`pnpm e2e:jira` 跑 E2E 的 `jira` project。
+  - 打真 Jira 的測試除了 `.env` 的 `JIRA_*`，還要 `SOUZU_TEST_JIRA=1` 才跑。只有新的兩個指令會設：`pnpm test:jira` 跑 `jira-cloud` 的測試，`pnpm e2e:jira` 跑 E2E 的 `jira` project。
   - 打真 Jira 的那組每條給 60 秒，跟 testkit 契約裡慢的那條一樣。
   - 不全換成假的 Jira：契約測試驗的是假的寫不出來的行為，例如剛建的 issue 要幾秒才搜得到、workflow 准不准轉、看板內部 API 回 500 卻有存進去。假的只會照我們以為的回答，Jira 改了行為還是綠的。Jira 的邏輯本來就有假 Jira 的單元測試（篩選、sprint、doctor、只讀一次）。
   - postgres 的契約測試照舊：讀到 `POSTGRES_URL` 就跑，打的是本機的 container，又快又不會被別人動到（D130）。
@@ -1703,31 +1706,31 @@
 
 ## D146 官方 plugin 要用再裝，本體只帶 init 完就跑得起來的那組
 
-- 背景：2026-12-04 作者想在上線前多接幾種資料庫（MySQL、SQL Server、MongoDB）與 tracker（GitHub Issues、GitLab Issues），都做成官方的，但不想全部塞進本體。plugin loader 早就會先從 config 所在的資料夾找套件（D98），只是 CLI 的 `package.json` 把 `postgres`、`jira-cloud` 等全部列成依賴。同一天也重新想過 tasuki 的定位：團隊流程放在 engine 的設定裡，其他人照舊只碰 tracker，不用裝任何東西；跟「每個人自己裝共用的 skill」那條路是互補的，不是競爭。
+- 背景：2026-12-04 作者想在上線前多接幾種資料庫（MySQL、SQL Server、MongoDB）與 tracker（GitHub Issues、GitLab Issues），都做成官方的，但不想全部塞進本體。plugin loader 早就會先從 config 所在的資料夾找套件（D98），只是 CLI 的 `package.json` 把 `postgres`、`jira-cloud` 等全部列成依賴。同一天也重新想過 souzu 的定位：團隊流程放在 engine 的設定裡，其他人照舊只碰 tracker，不用裝任何東西；跟「每個人自己裝共用的 skill」那條路是互補的，不是競爭。
 - 決定：
-  - 內建 = CLI 的依賴，`tasuki init` 完不用再裝東西就跑得起來的那組：`sqlite`、`jira-cloud`、`claude-cli`、`codex-cli`、`auth-builtin`、`auth-http`。其他 `@tasuki/` 的 plugin 是官方 plugin，要用再裝。`postgres` 從內建移到官方。
-  - 所有 plugin，內建的也一樣，把 `@tasuki/core` 寫成 `peerDependencies`。server 用 `instanceof` 認 `StatusConflict`、`NotFound`、`SettingsConflict` 這些錯誤（`server/src/app.ts`），plugin 帶自己一份 core 時 class 對不上，錯誤會默默變成 500。D96 已經這樣要求第三方，官方的照同一條。
-  - 新指令 `tasuki plugin add <套件>`：裝進這台 instance 的家目錄，找法跟其他指令找 config 一樣（`--config` 的資料夾；沒帶就是 `TASUKI_DATA_DIR`，再沒有是 `~/.tasuki`，D112），沒有 `package.json` 就建一份。一台機器多個家目錄就是多台 instance，各裝各的，不另外給選資料夾的參數。
+  - 內建 = CLI 的依賴，`souzu init` 完不用再裝東西就跑得起來的那組：`sqlite`、`jira-cloud`、`claude-cli`、`codex-cli`、`auth-builtin`、`auth-http`。其他 `@souzu/` 的 plugin 是官方 plugin，要用再裝。`postgres` 從內建移到官方。
+  - 所有 plugin，內建的也一樣，把 `@souzu/core` 寫成 `peerDependencies`。server 用 `instanceof` 認 `StatusConflict`、`NotFound`、`SettingsConflict` 這些錯誤（`server/src/app.ts`），plugin 帶自己一份 core 時 class 對不上，錯誤會默默變成 500。D96 已經這樣要求第三方，官方的照同一條。
+  - 新指令 `souzu plugin add <套件>`：裝進這台 instance 的家目錄，找法跟其他指令找 config 一樣（`--config` 的資料夾；沒帶就是 `SOUZU_DATA_DIR`，再沒有是 `~/.souzu`，D112），沒有 `package.json` 就建一份。一台機器多個家目錄就是多台 instance，各裝各的，不另外給選資料夾的參數。
   - Store、Tracker 頁列出沒裝的官方 plugin，選了就顯示安裝指令，跟 Agents 頁偵測 CLI 一樣（D107）。
-  - MySQL、SQL Server、MongoDB 跟 postgres 一樣，tracker 與 store 兩個角色都提供：不接 Jira、只拿 tasuki 當看板時，卡片也能放在團隊已經有的那顆資料庫（作者 2026-12-04）。
-  - container 部署要非內建的 plugin，使用者自己 `FROM` tasuki 的 image 再 `tasuki plugin add`（作者 2026-12-04）。
+  - MySQL、SQL Server、MongoDB 跟 postgres 一樣，tracker 與 store 兩個角色都提供：不接 Jira、只拿 souzu 當看板時，卡片也能放在團隊已經有的那顆資料庫（作者 2026-12-04）。
+  - container 部署要非內建的 plugin，使用者自己 `FROM` souzu 的 image 再 `souzu plugin add`（作者 2026-12-04）。
   - tracker 先接 GitHub Issues：它跟 Jira 最不像（沒有 workflow status），最能驗出 TrackerPort 裡藏著的 Jira 假設，上線前改 port 還不用顧兼容。GitLab Issues 接著做。它們只讀寫 issue，不碰 repo 與 MR，不違反「engine 不內建 git 功能」。
   - sqlite tracker 的看板定位是試用入口與開發場，不往完整的 tracker 長。
   - refine 時的卡片就緒檢查先不獨立成一站，先調 split 的預設 prompt；成效數據（每種卡一次過的比例、rework 次數、token）排在「還沒決定要不要做」。
 - 理由：大部分官方 plugin 的使用者只會用到其中一個，全部帶著等於讓每個人背所有 driver 的依賴與安全警告。容量其實省不多，`pg`、`mysql2` 這類純 JS driver 本來就小，肥的是 MongoDB 與 SQL Server 的 driver（大小沒量過）；主要賺的是依賴面變小、各 plugin 能自己發版，以及官方 plugin 跟第三方走完全一樣的路（D44）。這是 Keyv、Payload CMS 的 db adapter、TypeORM 與 Knex 的 driver 都在用的形狀。
 - 代價：多一個指令與「沒裝」的畫面狀態；用 container 的人要自己多 build 一層 image；MongoDB 跨文件的 transaction 要 replica set，store 的原子操作只能靠單一文件。
 - 做法（PL1，2026-12-04）：
-  - npm 7 之後會自動裝 peer，所以 `plugin add` 裝 postgres 時，家目錄的 `node_modules` 也會多一份 `@tasuki/core`，postgres 用的是那一份。光改成 peer 擋不住 class 對不上。core 的七個錯誤 class 改成在建構時掛一個 `Symbol.for('@tasuki/core.error')` 的記號，`Symbol.hasInstance` 照記號認，兩份 core 共用全域的 symbol registry，所以 engine 那份的 `instanceof` 認得 plugin 那份丟出來的錯誤（`core-error.ts`）。第三方裝在 config 旁邊（D98）本來就有同一個問題，一起修掉。
+  - npm 7 之後會自動裝 peer，所以 `plugin add` 裝 postgres 時，家目錄的 `node_modules` 也會多一份 `@souzu/core`，postgres 用的是那一份。光改成 peer 擋不住 class 對不上。core 的七個錯誤 class 改成在建構時掛一個 `Symbol.for('@souzu/core.error')` 的記號，`Symbol.hasInstance` 照記號認，兩份 core 共用全域的 symbol registry，所以 engine 那份的 `instanceof` 認得 plugin 那份丟出來的錯誤（`core-error.ts`）。第三方裝在 config 旁邊（D98）本來就有同一個問題，一起修掉。
   - 官方 plugin 的清單放在 server 的 `plugin-catalog.ts`，`GET /api/store/plugins` 與 `GET /api/tracker/plugins` 回傳每一個的名字、說明、這台有沒有裝（`pluginInstalled`，照載入時的解析順序找）與沒裝時的安裝指令。家目錄就是這台 instance 的家時，指令不帶 `--config`。看板的兩頁不再自己寫死清單；選到沒裝的就顯示指令、複製鍵與「Check again」，Switch 與 Save 鎖住。設定頁本來就不在使用者 MCP 裡，這片也不加。
   - `scripts/pack-cli.ts` 不再打包 postgres；`verify-cli-install` 在引擎跑著時 `plugin add` postgres 的 tarball，確認清單從沒裝變成裝了、不用重開。S14 前 npm 抓不到 core，腳本用 `overrides` 把 core 指到 tarball。
-- 實測（PL1）：`pnpm test` 675 條過、`pnpm check` 0 error，`pnpm e2e` 33 條過。core 多 3 條：用 `vi.resetModules()` 再載一次錯誤 class 當成另一份 core，拿掉記號時「另一份 core 的錯誤認得出來」那條會紅。cli 多 3 條（裝進家目錄、裝進 `--config` 旁邊而另一個家看不到、保留原本的 `package.json`），server 多 3 條（清單、安裝指令帶不帶 `--config`、`pluginInstalled`）。`pnpm verify:cli-install` 過。在它裝好的 instance 上手動把 store 與 tracker 換成 postgres：家目錄裡確實有自己的一份 core，`GET /api/items/TSK-999` 回 404，不是 500。瀏覽器開一個沒裝 postgres 的 instance：Store 頁選 Postgres 顯示 `tasuki plugin add @tasuki/postgres`、Switch 鎖住；在終端機裝完按 Check again，換成連線欄位、Switch 解鎖。沒有 E2E：workspace 根目錄裝著所有 plugin，做不出沒裝的狀態，跟 D133 一樣靠上面的檢查。
-- 做法（PL4，2026-12-04）：`@tasuki/mysql`，形狀照 postgres，driver 是 `mysql2`。跟 postgres 不同的地方都寫在 data-model.md 與 architecture.md：`live_target` 代替部分索引、`utf8mb4_bin`、`ref_number` 發號碼、label 與 rank 先鎖列再寫、DDL 不能回復、閒置連線 `unref`。「資料庫自己的一份」對 postgres 是 schema，對 MySQL 是 database，表單欄位叫 Database，預設 `tasuki`，沒有就建。
+- 實測（PL1）：`pnpm test` 675 條過、`pnpm check` 0 error，`pnpm e2e` 33 條過。core 多 3 條：用 `vi.resetModules()` 再載一次錯誤 class 當成另一份 core，拿掉記號時「另一份 core 的錯誤認得出來」那條會紅。cli 多 3 條（裝進家目錄、裝進 `--config` 旁邊而另一個家看不到、保留原本的 `package.json`），server 多 3 條（清單、安裝指令帶不帶 `--config`、`pluginInstalled`）。`pnpm verify:cli-install` 過。在它裝好的 instance 上手動把 store 與 tracker 換成 postgres：家目錄裡確實有自己的一份 core，`GET /api/items/TSK-999` 回 404，不是 500。瀏覽器開一個沒裝 postgres 的 instance：Store 頁選 Postgres 顯示 `souzu plugin add @souzu/postgres`、Switch 鎖住；在終端機裝完按 Check again，換成連線欄位、Switch 解鎖。沒有 E2E：workspace 根目錄裝著所有 plugin，做不出沒裝的狀態，跟 D133 一樣靠上面的檢查。
+- 做法（PL4，2026-12-04）：`@souzu/mysql`，形狀照 postgres，driver 是 `mysql2`。跟 postgres 不同的地方都寫在 data-model.md 與 architecture.md：`live_target` 代替部分索引、`utf8mb4_bin`、`ref_number` 發號碼、label 與 rank 先鎖列再寫、DDL 不能回復、閒置連線 `unref`。「資料庫自己的一份」對 postgres 是 schema，對 MySQL 是 database，表單欄位叫 Database，預設 `souzu`，沒有就建。
 - 實測（PL4）：本機 `tasuki-mysql` container（MySQL 8.4，53306），根目錄 `.env` 的 `MYSQL_URL` 讀到才跑。契約與 plugin 測試 73 條過，每條開自己的 database、跑完 drop；`pnpm test` 748 條過、`pnpm check` 0 error。多兩條防回歸：帳號分大小寫（預設 collation 會把它們當同一個），短指令查完會結束（子 process，10 秒沒結束就紅；拿掉 `release` 時的 `unref` 會逾時）。用 workspace build 的 CLI 起一台空的 instance，API 照頁面的呼叫把 store 換成 MySQL、tracker 選 MySQL、建一張卡，重開 engine 之後看板上還在，MySQL 的 `work_unit` 查得到那一列。沒有 E2E，理由同 PL1。
-- 做法（PL5，2026-12-04）：`@tasuki/mssql`，形狀照 postgres，driver 是 `mssql`。套件名用 mssql 是照 npm 上 SQL Server 生態的慣例，畫面上叫 SQL Server。SQL Server 有 schema、filtered index、sequence、會回復的 DDL，所以比 MySQL 更接近 postgres；差別寫在 data-model.md 與 architecture.md。連線字串只吃 ADO 的寫法，URI 會被 driver 拒絕，表單的 placeholder 照這個寫。
-- 實測（PL5）：本機 `tasuki-mssql` container（SQL Server 2022 CU28，arm64 上用 amd64 映像，51433），`.env` 的 `MSSQL_URL` 讀到才跑，連到 container 裡的 `tasuki` database。契約與 plugin 測試 73 條過，每條開自己的 schema、跑完連表與 sequence 一起 drop；`pnpm test` 821 條過、`pnpm check` 0 error。防回歸兩條跟 MySQL 一樣：帳號分大小寫、短指令會結束（拿掉 pool 的 idle 設定會等滿 30 秒，10 秒就紅）。用 workspace build 的 CLI 起一台空的 instance，API 把 store 換成 SQL Server、tracker 選 SQL Server、建一張卡，重開後還在。沒有 E2E，理由同 PL1。
-- 做法（PL6，2026-12-04）：`@tasuki/mongodb`，driver 是官方的 `mongodb`。同一組欄位放進 collection，差別寫在 data-model.md。plan 原本說「lease 與 compare-and-set 用單一文件的原子操作，跨文件要 replica set」，做下來單一文件的部分照做（Run 的 lease、report、cancel，unit status，item 的 status、version、label 都是一句帶條件的寫入），跨文件的兩處（刪帳號連 session 與 token、刪 item 連 task 與留言附件）用 transaction，所以直接要求 replica set：開 store 時問 `hello`，沒有 `setName` 也不是 mongos 就拒絕，訊息說單節點的 replica set 就夠、怎麼開。不做「沒有 replica set 時不用 transaction」的退路：那會讓刪到一半的資料留下來，而單節點 replica set 只多一個啟動參數。
-  - MongoClient 的監控 timer 放不掉 event loop，`tasuki pause` 做完不會結束。不在 StorePort 加 `close()`（契約變大，第三方都得跟著改），改成 CLI 的短指令做完、stdout 送完之後自己 `process.exit(0)`；engine 本來就是收到 SIGINT、SIGTERM 時自己 exit。MySQL 與 SQL Server 各自的處理（unref、短 idle）留著，被當成 library 用時一樣不會卡。
-- 實測（PL6）：本機 `tasuki-mongo` container（MongoDB 8，`--replSet rs0` 加一次 `rs.initiate()`，57017），`.env` 的 `MONGODB_URL` 讀到才跑。契約與 plugin 測試 71 條過，每條開自己的 database、跑完 drop；`pnpm test` 892 條過、`pnpm check` 0 error、`pnpm verify:cli-install` 過、`pnpm e2e` 33 條過（CLI 改了短指令的結束方式）。另外起一顆沒有 `--replSet` 的臨時 mongod：plugin 直接開與 Store 頁存檔（`PUT /api/store` 回 400）都看到那段訊息。用 workspace build 的 CLI 起一台空的 instance，store 與 tracker 換成 MongoDB、建一張卡、`GET /api/items/TSK-999` 回 404、`tasuki pause` 0 秒結束，重開後卡還在、還是暫停。拿掉 CLI 那段 `process.exit` 時 `tasuki resume` 卡滿 15 秒的逾時。沒有 E2E，理由同 PL1。
+- 做法（PL5，2026-12-04）：`@souzu/mssql`，形狀照 postgres，driver 是 `mssql`。套件名用 mssql 是照 npm 上 SQL Server 生態的慣例，畫面上叫 SQL Server。SQL Server 有 schema、filtered index、sequence、會回復的 DDL，所以比 MySQL 更接近 postgres；差別寫在 data-model.md 與 architecture.md。連線字串只吃 ADO 的寫法，URI 會被 driver 拒絕，表單的 placeholder 照這個寫。
+- 實測（PL5）：本機 `tasuki-mssql` container（SQL Server 2022 CU28，arm64 上用 amd64 映像，51433），`.env` 的 `MSSQL_URL` 讀到才跑，連到 container 裡的 `souzu` database。契約與 plugin 測試 73 條過，每條開自己的 schema、跑完連表與 sequence 一起 drop；`pnpm test` 821 條過、`pnpm check` 0 error。防回歸兩條跟 MySQL 一樣：帳號分大小寫、短指令會結束（拿掉 pool 的 idle 設定會等滿 30 秒，10 秒就紅）。用 workspace build 的 CLI 起一台空的 instance，API 把 store 換成 SQL Server、tracker 選 SQL Server、建一張卡，重開後還在。沒有 E2E，理由同 PL1。
+- 做法（PL6，2026-12-04）：`@souzu/mongodb`，driver 是官方的 `mongodb`。同一組欄位放進 collection，差別寫在 data-model.md。plan 原本說「lease 與 compare-and-set 用單一文件的原子操作，跨文件要 replica set」，做下來單一文件的部分照做（Run 的 lease、report、cancel，unit status，item 的 status、version、label 都是一句帶條件的寫入），跨文件的兩處（刪帳號連 session 與 token、刪 item 連 task 與留言附件）用 transaction，所以直接要求 replica set：開 store 時問 `hello`，沒有 `setName` 也不是 mongos 就拒絕，訊息說單節點的 replica set 就夠、怎麼開。不做「沒有 replica set 時不用 transaction」的退路：那會讓刪到一半的資料留下來，而單節點 replica set 只多一個啟動參數。
+  - MongoClient 的監控 timer 放不掉 event loop，`souzu pause` 做完不會結束。不在 StorePort 加 `close()`（契約變大，第三方都得跟著改），改成 CLI 的短指令做完、stdout 送完之後自己 `process.exit(0)`；engine 本來就是收到 SIGINT、SIGTERM 時自己 exit。MySQL 與 SQL Server 各自的處理（unref、短 idle）留著，被當成 library 用時一樣不會卡。
+- 實測（PL6）：本機 `tasuki-mongo` container（MongoDB 8，`--replSet rs0` 加一次 `rs.initiate()`，57017），`.env` 的 `MONGODB_URL` 讀到才跑。契約與 plugin 測試 71 條過，每條開自己的 database、跑完 drop；`pnpm test` 892 條過、`pnpm check` 0 error、`pnpm verify:cli-install` 過、`pnpm e2e` 33 條過（CLI 改了短指令的結束方式）。另外起一顆沒有 `--replSet` 的臨時 mongod：plugin 直接開與 Store 頁存檔（`PUT /api/store` 回 400）都看到那段訊息。用 workspace build 的 CLI 起一台空的 instance，store 與 tracker 換成 MongoDB、建一張卡、`GET /api/items/TSK-999` 回 404、`souzu pause` 0 秒結束，重開後卡還在、還是暫停。拿掉 CLI 那段 `process.exit` 時 `souzu resume` 卡滿 15 秒的逾時。沒有 E2E，理由同 PL1。
 - 重新檢視：大部分使用者都要某個官方 plugin 時（把它收回內建）；`npm` 不在 engine 跑的環境裡時（`plugin add` 要換別的裝法）。
 
 ## D147 發佈版本一起從 1.0.0 開始，先發 beta
@@ -1803,16 +1806,16 @@
 
 ## D153 人在 Jira 上動卡：卡不見時直接停、出 sprint 算移走、清理不碰不是我們的、多讀 Paragraph 欄位
 
-- 背景：2026-12-05 作者問順向都同步了，反過來有人直接在 Jira 操作，tasuki 會不會出問題。大部分 D72、D104、D133、D134、D140 已經接住，翻 code 找到剩下的角落；作者另外問到 Jira 的 item 可以有好幾個大輸入框。
+- 背景：2026-12-05 作者問順向都同步了，反過來有人直接在 Jira 操作，souzu 會不會出問題。大部分 D72、D104、D133、D134、D140 已經接住，翻 code 找到剩下的角落；作者另外問到 Jira 的 item 可以有好幾個大輸入框。
 - 查到的：
   - 卡被移出進行中的 sprint：`list` 有 sprint 條件，卡從看板消失；`detectOverrides` 用的 `get` 不看 sprint，Run 照跑，看板上沒有地方按 Stop。
   - 卡被刪、改成不收的 issue type、搬到別的 project：`get` 丟 `NotFound`，`detectOverrides` 直接跳過，註解說交給 lease 過期的復原。可是 agent 活著時 engine 每 1/3 個 lease 就續一次，lease 不會過期，要等 agent 自己撞到 `NotFound` 才停。
   - 工作目錄清理（D120）只要 `get` 丟 `NotFound` 就刪資料夾、worktree 與本地 branch。手滑改一次 issue type，或 token 沒了 browse 權限（Jira 對看不到的 issue 一律回 404），沒 push 的東西就沒了。
   - 詳情面板開著時，別人在 Jira 留言或改指派，面板不會重讀：`detailSeen` 只比對 status、version、labels 與 Run，留言與 assignee 不動 version。
   - sub-task 被拖到 `taskStatuses` 沒對到的 status，畫面顯示 Jira 的 id（例如 `10015`）。`withUnkeyedItems` 只處理 item。
-  - Jira 的 team-managed project 可以在 Description 那區多放 Paragraph 欄位（custom field，內容也是 ADF）。`jira-cloud` 只讀 `description`，那些欄位在看板、詳情與 agent 讀到的 item 裡都沒有。在 tasuki 存檔只 PUT summary 與 description，不會洗掉它們。
+  - Jira 的 team-managed project 可以在 Description 那區多放 Paragraph 欄位（custom field，內容也是 ADF）。`jira-cloud` 只讀 `description`，那些欄位在看板、詳情與 agent 讀到的 item 裡都沒有。在 souzu 存檔只 PUT summary 與 description，不會洗掉它們。
 - 決定（作者逐條選過）：
-  - `NotFound` 多一個 `foreign`：tracker 上有這張，但不是 tasuki 的。jira-cloud 的 project 或類型不符時帶上，真的 404 不帶。
+  - `NotFound` 多一個 `foreign`：tracker 上有這張，但不是 souzu 的。jira-cloud 的 project 或類型不符時帶上，真的 404 不帶。
   - `detectOverrides`：item 或 task `NotFound`（不分 foreign）就 `requestCancel(hard, 'moved')`。不用 soft：卡已經不是我們的，soft 只是讓 agent 再燒最多 `softGraceSeconds`。不另開一個原因，`moved` 的文字照舊。`finishRun` 與 `finishTaskRun` 被取消時寫 system comment 碰到 `NotFound` 就不寫。
   - TrackerPort 多選用的 `inScope(item)`。有 sprint 在跑、卡卻不在裡面時回 false，`detectOverrides` 照「被移走」soft cancel。沒有 sprint 在跑時回 true：sprint 結束時 Jira 把沒做完的卡移到下一個還沒開始的 sprint，這不是人把卡拿掉，那段時間看板本來就是空的（D140）。jira-cloud 讀 `/rest/agile/1.0/issue/{key}?fields=sprint`，不用搜尋，因為搜尋會落後剛建的卡（D54）。dispatch 的 task Run 問它的 item。
   - 清理：`foreign` 的不刪。一輪裡問了兩張以上、每張都說不存在時整輪不刪、只印一行，因為比較像 tracker 看不到了，不像人在十分鐘裡把它們全刪了。只問一張時照刪，分不出來。
@@ -1824,18 +1827,18 @@
 - 實測：`pnpm check` 0 error（`repos.ts` 原本就有的 warning）；`pnpm test` 922 條過、1 條 skip。core 多 5 條（卡不見與不是我們的 hard、task 或它的 item 不見 hard、出範圍 soft 與沒有 `inScope` 照舊、task 問它的 item 而 hold 排在 moved 前面、被取消的 Run 在卡不見時照樣收尾）；jira-cloud 用假的 Jira 多 5 條（sprint 裡外、沒有 sprint 在跑時不問 issue、404 與不是我們的分開、沒對到的 status 帶名字、Paragraph 欄位照名字讀而且欄位清單只讀一次）；engine 多 2 條（卡被刪時當輪 SIGTERM、Run 是 `cancelled`/`hard`/`moved`；清理時兩張都不見整輪不刪、foreign 留著而旁邊真的不見的照刪）。
 - 真的 Jira 上實測（2026-12-05，KAN，team-managed、simple board）：暫時開 sprint 功能，一張卡放進進行中的 sprint、一張留在 backlog，agile issue API 回的 `sprint` 分別是 `{ id: 1, state: "active", … }` 與 `null`，`inScope` 分別是 true 與 false；把 sprint 關掉、沒有下一個時兩張都是 true。不存在的 key 是 `NotFound`、`foreign` false，別的 project 的卡是 `foreign` true。sub-task 停在 task 沒對照的 Blocked（10011）時，`get` 帶 `status: "10011"`、`statusName: "Blocked"`。team-managed 加的 Paragraph 欄位在 `/field` 是 `schema.custom: customfieldtypes:textarea`、帶 project scope，Tracker 頁的選項列得出它；內容是 ADF，`get` 讀成 `sections: [{ name, body }]`，粗體與清單轉成 markdown，空的那張不列。`pnpm test:jira` 77 條過，doctor 那條紅，見下一點。
 - 驗證的副作用：在 team-managed 的 simple board 用 agile API 開關 `jsw.agility.backlog` 與 `jsw.agility.sprints` 之後，KAN board 的欄只剩「To Do」（10003），其他 13 個 status 沒有欄，doctor 那條契約測試因此變紅。public API 改不了 team-managed board 的欄，要在 Jira 的看板設定補回去。2026-12-06 用 push 排欄位的同一支內部 API（`PUT /rest/greenhopper/1.0/rapidviewconfig/columns`，帶沒有 `id` 的欄就是新開一欄）把 14 個 status 各開一欄補回去，回 400 但有存進去，`test:jira` 80 條全過。重新檢視的條件：下次要在真的 Jira 驗 sprint，開一個用完即丟的 project，不要動 KAN。
-- 重新檢視：Paragraph 欄位要能在 tasuki 編輯時；task 也要有 `unmapped` 時；清理真的誤刪過東西時。
+- 重新檢視：Paragraph 欄位要能在 souzu 編輯時；task 也要有 `unmapped` 時；清理真的誤刪過東西時。
 
 ## D154 GitHub、GitLab Issues 是 issue 來源，不是 tracker：卡片放在本地，issue 只進出兩次
 
-- 背景：2026-12-05 PL2 動工前查 GitHub 的 API（待釐清 17）。sub-issue 與 issue dependencies 都有正式的 REST，status 可以對 Projects 的 Status 欄位；但附件沒有公開的上傳 API，Projects 的排序 REST 改不了，寫入不吃 `If-Match`，也沒有放心跳的地方。作者看完說他的情境不一樣：GitHub、GitLab 上沒有團隊要看站，只有他一個人用 tasuki，一台機器（筆電或 VM 二選一）接一個 repo；每張卡開跑時要讀到整張 issue 與底下的留言，做完確定沒問題才把 issue 關掉。
+- 背景：2026-12-05 PL2 動工前查 GitHub 的 API（待釐清 17）。sub-issue 與 issue dependencies 都有正式的 REST，status 可以對 Projects 的 Status 欄位；但附件沒有公開的上傳 API，Projects 的排序 REST 改不了，寫入不吃 `If-Match`，也沒有放心跳的地方。作者看完說他的情境不一樣：GitHub、GitLab 上沒有團隊要看站，只有他一個人用 souzu，一台機器（筆電或 VM 二選一）接一個 repo；每張卡開跑時要讀到整張 issue 與底下的留言，做完確定沒問題才把 issue 關掉。
 - 決定（作者 2026-12-05）：
-  - 新的 plugin 角色 `source`，跟 tracker、store、runner、auth 並列，契約只有：列出符合條件的 open issue、讀一張 issue 與它的留言（不見了回 `undefined`）、留言、關閉、重開。GitHub（`@tasuki/github`）與 GitLab（`@tasuki/gitlab`）是官方 plugin，各自只實作這一層。
+  - 新的 plugin 角色 `source`，跟 tracker、store、runner、auth 並列，契約只有：列出符合條件的 open issue、讀一張 issue 與它的留言（不見了回 `undefined`）、留言、關閉、重開。GitHub（`@souzu/github`）與 GitLab（`@souzu/gitlab`）是官方 plugin，各自只實作這一層。
   - Tracker 頁選到帶 `source` 的 plugin 時，卡片放在本地：用 store 那個 plugin 的 tracker 角色，options 全部留空（postgres 這類留空時用 store 的連線，D130）；store 的 plugin 沒有 tracker 角色時用內建的 sqlite。core 在它外面包一層同步，跟 D104 的站一樣，engine、REST、使用者 MCP 拿到的都是包過的那個。
-  - 拉進來：每輪 poll 列一次 open issue，沒有對應卡片的建一張，落在 `entry` 那站，title 照抄 issue，body 留空給人寫筆記。要拉誰的由 plugin 的 `assignee` 決定（`narrows`，空著是全部，同 D133）（D158 改了：open issue 全部拉進來，`assignee` 只決定 agent 接誰的）。被人在 tasuki 刪掉的卡不再拉回來。
+  - 拉進來：每輪 poll 列一次 open issue，沒有對應卡片的建一張，落在 `entry` 那站，title 照抄 issue，body 留空給人寫筆記。要拉誰的由 plugin 的 `assignee` 決定（`narrows`，空著是全部，同 D133）（D158 改了：open issue 全部拉進來，`assignee` 只決定 agent 接誰的）。被人在 souzu 刪掉的卡不再拉回來。
   - 讀卡：對應到 issue 的卡，`get` 時現場讀 issue，issue 內文與每則留言各變成一段 `sections`（D153），agent 的 `get_item` 原樣拿到。`list` 不讀，看板不會每輪多打 GitHub。
   - 收尾：卡片進到 `done` 角色那站，留一則摘要再關 issue。摘要是這張卡每個成功的 Run 回報的 summary，依時間排。（D158 改了：摘要只當跳框裡的草稿，issue 上只留人選的字。）
-  - issue 那邊先動的：在 GitHub 上被關掉（例如 PR 寫了 `Closes #12`，merge 時 GitHub 自己關），卡片移到 `done` 那站，算人動的，跑著的 Run 照 D153 收掉；這張卡有成功過的 Run 才補摘要，一次都沒有的（手動 close not planned）安靜收掉（D158 改了：一律不補）。在 GitHub 重開，卡片回到 `entry`。人在 tasuki 把卡從 `done` 移走，issue 跟著重開。
+  - issue 那邊先動的：在 GitHub 上被關掉（例如 PR 寫了 `Closes #12`，merge 時 GitHub 自己關），卡片移到 `done` 那站，算人動的，跑著的 Run 照 D153 收掉；這張卡有成功過的 Run 才補摘要，一次都沒有的（手動 close not planned）安靜收掉（D158 改了：一律不補）。在 GitHub 重開，卡片回到 `entry`。人在 souzu 把卡從 `done` 移走，issue 跟著重開。
   - 分辨哪一邊先動，靠 store 記的上次同步結果：每張 issue 一筆 `{ issue, ref, closed }`。issue 的狀態跟上次不同就是 issue 那邊動的，以它為準；不然看卡片在不在 `done`。兩邊同一輪都動了，issue 那邊贏。
   - 不寫心跳、不寫 issue 上的「誰接走了」：一個 repo 只會有一台在接（作者 2026-12-05）。
 - 理由：照 tracker 做，站要同步到 Projects，附件、排序、心跳三個洞都要填，還要叫使用者多建一個 Project；這些換到的是團隊在 GitHub 上看得到進度，而作者的情境沒有團隊。只讓 issue 進出兩次，平台那層小到 GitLab 幾乎是照抄，本地那層只寫一份。放在 core 而不是 plugin 裡，因為只有 core 知道哪站是 `done`、Run 有沒有成功過，plugin 拿到的 `ctx` 只有 status 對照（D44 不讓 plugin 偷用 core 沒公開的東西）。
@@ -1843,15 +1846,15 @@
 - 沒選的做法：status 對 Projects 的 Status 欄位、task 用 sub-issue、依賴用 issue dependencies（2026-12-05 查過都做得到，留給有團隊要在 GitHub 上看進度的那天）。本地那層放 plugin 自己開的 sqlite：作者要它跟著 Store 頁選的走。用 label 記 issue 編號：分不出上次同步是開是關。
 - 代價：plugin 多一個角色；StorePort 多一組讀寫，五個 store 都要實作；卡片的資料在本地，換 store 就留在舊的那邊（P4 的「換過去就是那個 store 自己的世界」），下一輪會把還 open 的 issue 重新拉一次。之後做多版子時，兩個版子都用 store 的 tracker 會共用同一組表，要另外分開（D155）。
 - 做法（PL2，2026-12-05）：
-  - 本地那層一開始想在 plugin 的 `ctx` 塞一個借來的 tracker 與一塊 key-value；改成放在 core，因為移卡、判斷 `done`、找成功的 Run 都要 core 才有的東西，plugin 那層就只剩五支呼叫。server 的 `openTracker` 決定開哪個：選到的 plugin 只有 `source` 時，開 store 那個 plugin 的 tracker（沒有就 `@tasuki/sqlite`），包 `withSourcedItems`，`LiveTracker.sync()` 跑 `syncSource`，engine 每輪在流程對上之後呼叫一次，失敗只印一行、這輪照跑。doctor 走同一個 `openTracker`。
+  - 本地那層一開始想在 plugin 的 `ctx` 塞一個借來的 tracker 與一塊 key-value；改成放在 core，因為移卡、判斷 `done`、找成功的 Run 都要 core 才有的東西，plugin 那層就只剩五支呼叫。server 的 `openTracker` 決定開哪個：選到的 plugin 只有 `source` 時，開 store 那個 plugin 的 tracker（沒有就 `@souzu/sqlite`），包 `withSourcedItems`，`LiveTracker.sync()` 跑 `syncSource`，engine 每輪在流程對上之後呼叫一次，失敗只印一行、這輪照跑。doctor 走同一個 `openTracker`。
   - issue 的 key 是它的網址，跨 repo 不會撞；GitHub 讀 issue 時照網址裡的 repo 去讀，Tracker 頁換過 repo，舊的連結照樣讀得到自己的 issue。
-  - 拉進來的卡 body 留空、title 照抄、留一行 system 留言「Brought in from #12.」；移卡也留一行，原因寫在冒號後面（`the issue was closed`、`the issue was reopened`）。摘要是英文（`Done in tasuki as TSK-3.`，接著每個成功 Run 一段 `**rule**: summary`），跟看板的其他字一樣。
+  - 拉進來的卡 body 留空、title 照抄、留一行 system 留言「Brought in from #12.」；移卡也留一行，原因寫在冒號後面（`the issue was closed`、`the issue was reopened`）。摘要是英文（`Done in souzu as TSK-3.`，接著每個成功 Run 一段 `**rule**: summary`），跟看板的其他字一樣。
   - 「成功的 Run」：已結束、有 summary、outcome 不是 `needs_input`、`failed`、`max_attempts`、`cancelled`、`abandoned`。review 規則自訂的結果（例如 `changes`）算成功。
   - GitHub 與 GitLab 的 poll 預設跟 Jira 一樣 30 秒，每輪都會打它們。
-  - `list` 會落後：GitHub 實測（2026-12-05，`bingeli1379/test-tasuki-sdd`）新開的 issue 約 5 秒才出現在 `GET /repos/{repo}/issues?state=open`，關掉的約 3 秒才消失，`GET` 單張是即時的。所以 `syncSource` 只在 `list` 與上次同步的結果不同時才 `get` 那張 issue，照 `get` 決定；沒這樣做的話，tasuki 剛關的 issue 下一輪還在 list 裡，會被當成在 GitHub 重開、把卡搬回 To Do。testkit 的 source 契約對 `list` 的斷言等最多 20 秒。
+  - `list` 會落後：GitHub 實測（2026-12-05，`bingeli1379/test-tasuki-sdd`）新開的 issue 約 5 秒才出現在 `GET /repos/{repo}/issues?state=open`，關掉的約 3 秒才消失，`GET` 單張是即時的。所以 `syncSource` 只在 `list` 與上次同步的結果不同時才 `get` 那張 issue，照 `get` 決定；沒這樣做的話，souzu 剛關的 issue 下一輪還在 list 裡，會被當成在 GitHub 重開、把卡搬回 To Do。testkit 的 source 契約對 `list` 的斷言等最多 20 秒。
 - 實測：`pnpm test` 948 條（1 條 skip）、`pnpm check` 0 error；core 多 11 條（拉進來只一次、進 done 留摘要再關而且只關一次、沒有成功的 Run 只關不講話、GitHub 關掉移到 done 並照 Run 決定講不講、重開回 entry、移出 done 重開、兩邊同一輪都動時 issue 贏、刪掉的卡與不見的 issue 與只是 list 撈不到的都不動、移卡撞到 StatusConflict 下一輪再試、list 還列著剛關的 issue 時先讀 issue、拉進來的 item 帶 issue 與留言當 sections）；五個 store 的契約多一條（`sourceLinks`）；`github` 用假的 GitHub 跑 source 契約與三條自己的（濾掉 PR、只拿 assignee 的、翻頁；用網址讀別的 repo；options 的錯誤訊息）。`pnpm test:github` 對 `bingeli1379/test-tasuki-sdd` 15 條過。`pnpm e2e:github` 3 條過：issue 帶留言進 To Do，詳情看得到 issue 內文與留言，拖到 Ready to Split 跑完 split，移到 Done 後 GitHub 上多一則 `**split**: The fake runner reported succeeded.` 的摘要、issue 關掉；另一張在 GitHub 關掉後卡片自己到 Done、沒有留言。`pnpm e2e` 34 條過。
 - 做法（PL3，2026-12-05）：
-  - `@tasuki/gitlab` 跟 GitHub 同一個形狀，多一欄選填的 GitLab 網址（空著是 gitlab.com），自架的 GitLab 很常見。project 填路徑（`group/sub/name`），API 用 URL encode 過的路徑當 id。
+  - `@souzu/gitlab` 跟 GitHub 同一個形狀，多一欄選填的 GitLab 網址（空著是 gitlab.com），自架的 GitLab 很常見。project 填路徑（`group/sub/name`），API 用 URL encode 過的路徑當 id。
   - gitlab.com 現在給的 `web_url` 是 `/-/work_items/N`，不是 `/-/issues/N`（2026-12-05 在 `bingeli1379/test-tasuki-sdd` 看到，issue 改成 work item 之後的樣子）；REST 照樣在 `/projects/:id/issues/:iid` 讀得到。key 照它給的網址存，兩種網址都認。
   - notes 裡 GitLab 自己寫的（`system: true`，例如「changed the description」）不算留言，不給 agent。
   - 實測：`pnpm test` 957 條（1 條 skip）；`gitlab` 用假的 GitLab 跑 source 契約與三條自己的（只拿 assignee 的、翻頁、濾掉系統 note；用網址讀別的 project、兩種網址；options 的錯誤訊息與預設網址）。`pnpm test:gitlab` 對 `bingeli1379/test-tasuki-sdd`（private）15 條過。E2E 的 spec 跟 GitHub 共用一份（`issues.spec.ts`），`pnpm e2e:gitlab` 3 條過、`pnpm e2e:github` 再跑一次 3 條過；預設的 `pnpm e2e` 照舊 34 條，不含這份。
@@ -1892,21 +1895,21 @@
   - Jira 上建卡，看板會出現兩張同一張卡：建卡那幾秒裡看板的重讀先回來、已經列出這張，POST 回來又加一次。改成跟移動一樣先去重。board.spec 多一條：攔住 POST 等重讀列出卡再放行，修前看到兩張。
   - GitHub、GitLab 同步留的紀錄（`Brought in from #12.`、issue 那邊關或重開的移動）作者是人，看板顯示成 You。這是 engine 在 poll 裡做的，改成 `engine`（D74 的 system 紀錄只給人按按鈕留）。
   - 兩個 Jira project 前後接著跑，後一台存 tracker 時前一台的心跳還在三輪 poll 內（6 秒），被當成另一台 engine 擋下。`flow.setup.ts` 存 tracker 撞到時重試，最多 20 秒；真的還有一台在跑，它會一直刷新心跳，照樣紅。
-  - Playwright 的 worker 重新載入 config 時看不到 `--project`，`jira-direct` 在 worker 裡不存在。主 process 算好要跑哪些 Jira project，放在 `TASUKI_E2E_JIRA_PROJECTS` 給 worker 讀，跟 `TASUKI_E2E_DIR` 同一種做法。
+  - Playwright 的 worker 重新載入 config 時看不到 `--project`，`jira-direct` 在 worker 裡不存在。主 process 算好要跑哪些 Jira project，放在 `SOUZU_E2E_JIRA_PROJECTS` 給 worker 讀，跟 `SOUZU_E2E_DIR` 同一種做法。
 - 實測（2026-12-05）：`pnpm test` 962 條（1 條 skip），`pnpm check` 0 error。`pnpm e2e` 37 條過，`pnpm e2e:github`、`pnpm e2e:gitlab` 各 3 條過。`pnpm e2e:jira` 32 條過、1 條 skip，git 來源的 agent plugin 按 Update 那條紅一次，單獨重跑過。`pnpm e2e:jira-direct` 19 條過、1 條 skip（共用站那條），紅的兩條是 D155 記過整套跑時會等不到 Run 結束的同兩條（split 到 accepted、Approve 或 Deny），單獨重跑都過；緊接著跑 `jira` 那條，心跳的重試接得住。
 - 重新檢視：KAN 的 status 對照再變時；五套跑太久要拆 CI 時；那兩條 Jira 的不穩開始在單獨跑時也出現時。
 
-## D157 `tasuki start --host`：像 Vite 一樣對同一個網路開放，Host 放行 IP 位址
+## D157 `souzu start --host`：像 Vite 一樣對同一個網路開放，Host 放行 IP 位址
 
-- 背景：2026-12-05 作者想讓同一個 wifi 的手機與筆電打開看板，問為什麼 Vite 一個 `--host` 就好。原本要在 config 寫三樣：`server.host`、`allowInsecure`，還有寫死目前 IP 的 `publicUrl`，換了 IP 就 403。查了 Vite（`server.allowedHosts` 預設放行 `localhost`、`.localhost` 與所有 IP 位址），差在兩關：Host 檢查 Vite 放行所有 IP，tasuki 只認 loopback 與 `publicUrl`；登入 Vite 沒有，因為它沒東西要守。
+- 背景：2026-12-05 作者想讓同一個 wifi 的手機與筆電打開看板，問為什麼 Vite 一個 `--host` 就好。原本要在 config 寫三樣：`server.host`、`allowInsecure`，還有寫死目前 IP 的 `publicUrl`，換了 IP 就 403。查了 Vite（`server.allowedHosts` 預設放行 `localhost`、`.localhost` 與所有 IP 位址），差在兩關：Host 檢查 Vite 放行所有 IP，souzu 只認 loopback 與 `publicUrl`；登入 Vite 沒有，因為它沒東西要守。
 - 決定（作者 2026-12-05）：
-  - 多一個 `tasuki start --host`，等於 `server.host: "0.0.0.0"` 加 `allowInsecure: true`，蓋過 config 與 `TASUKI_HOST`，`start -d` 照帶。不開登入讓大家進來是使用者自己要承擔的，參數本身就是明講。
+  - 多一個 `souzu start --host`，等於 `server.host: "0.0.0.0"` 加 `allowInsecure: true`，蓋過 config 與 `SOUZU_HOST`，`start -d` 照帶。不開登入讓大家進來是使用者自己要承擔的，參數本身就是明講。
   - `Host` 檢查放行任何 IP 位址（IPv4 與 `[...]` 包起來的 IPv6），名稱照舊只認 loopback 與 `publicUrl`。DNS rebinding 要靠名稱，IP 打進來的沒有東西能被改指。綁在單一位址時，看板與 REST 也因此認得那個位址，D90 的「只對 `/agent-mcp` 多認」拿掉。
   - `Origin` 只在 `Host` 是 IP 時多認同源。不放行任意 IP 的 origin：攻擊者也能從某個 IP 供應網頁，對你的 engine 發 `POST`。名稱那條路不動，`publicUrl` 後面 http 與 https 的分別照舊。
   - 綁 `0.0.0.0` 或 `::` 時，啟動訊息每張網卡的 IPv4 各印一行 `network: http://<ip>:<port>`，跟 Vite 一樣不過濾 Docker、OrbStack 的 bridge；看板網址印 `localhost`，不印打不開的 `0.0.0.0`。
 - 理由：Vite 的 `--host` 是大家已經會的手勢。IP 放行讓 `publicUrl` 不用為了區網寫死 IP。登入仍是使用者的選擇，不替他擋。
 - 沒選的：`--host` 仍要求開登入，作者說那是使用者自己的事。Origin 也放行所有 IP，見上面。
-- 實測：`pnpm test` 965 條（1 條 skip）、`pnpm check` 0 error。新的：`config.test.ts` 一條（`--host` 蓋掉檔案的 host，沒開登入也起得來）；`sign-in.test.ts` 兩條（IPv4、IPv6 位址都進得來、名稱 `tasuki.lan` 不行；同一個位址的頁面寫得進來，別的 IP 或別的 port 是 403），原本「綁 10.0.0.5 時看板不認 10.0.0.5」的斷言拿掉。本機實際起：沒 `--host` 時從 `192.168.1.102` 連不到；有 `--host` 時區網讀看板 200、同源寫入 201、從 `192.168.1.50` 的 origin 寫入 403、`localhost` 200；`start -d --host` 一樣連得到，`stop` 收得掉。
+- 實測：`pnpm test` 965 條（1 條 skip）、`pnpm check` 0 error。新的：`config.test.ts` 一條（`--host` 蓋掉檔案的 host，沒開登入也起得來）；`sign-in.test.ts` 兩條（IPv4、IPv6 位址都進得來、名稱 `souzu.lan` 不行；同一個位址的頁面寫得進來，別的 IP 或別的 port 是 403），原本「綁 10.0.0.5 時看板不認 10.0.0.5」的斷言拿掉。本機實際起：沒 `--host` 時從 `192.168.1.102` 連不到；有 `--host` 時區網讀看板 200、同源寫入 201、從 `192.168.1.50` 的 origin 寫入 403、`localhost` 200；`start -d --host` 一樣連得到，`stop` 收得掉。
 - 重新檢視：有人在區網被誤用、要 `--host` 也強制登入時；要過濾虛擬網卡時。
 
 ## D158 issue 來源：open issue 全部上看板、assignee 只管 agent 接誰的；收尾留言由人決定
@@ -1915,15 +1918,15 @@
 - 決定（作者 2026-12-05）：
   - open issue 全部拉進來。plugin 的 `assignee` 成為 SourcePort 的 `assignee`，跟 tracker 的一樣只決定 engine 認領誰的（D133），`narrows` 照舊。SourcePort 多 `people()`（GitHub 的 `/assignees`、GitLab 的 `members/all`，帶頭像），看板的篩人下拉就出現了。
   - 本地的 tracker 沒有人可以指派，issue 的指派人每輪同步抄進 store 的 `source_link.assignees`，`withSourcedItems` 在 `list` 與 `get` 時套到卡片上。一張 issue 可以指派給好幾個人：卡片的 `assignee` 是 engine 的 assignee（在名單裡時），不然是第一個；整串放在 `WorkUnit.assignees`，看板篩人時名單裡任何一個都算（作者選的）。
-  - 不從 tasuki 改指派：issue 只進出兩次（D154），要改去 GitHub、GitLab 改。
+  - 不從 souzu 改指派：issue 只進出兩次（D154），要改去 GitHub、GitLab 改。
   - 收尾：移進 `done` 時跳一個框，先填好 summary 當草稿，人可以改、換成自己的字、或清空不留言，按 Close issue 才移；按 Cancel 不移。選的字存在 `source_link.closing`，同步那輪留言再關 issue，關完清掉。從看板與使用者 MCP 走同一個 `chooseClosing`（D57）：REST 的 `transition` 多一個選填的 `closing`，`move_item` 在接 source 的版子上多一個選填的 `closing_comment`，沒給就不留。草稿是 `GET /api/boards/:board/items/:ref/closing`。
   - issue 上只出現人看過、選了要留的字：在 GitHub、GitLab 那邊被關掉時不再補 summary，規則把卡送進 `done` 時也不留。
   - 從卡片詳情移到 Done 時，詳情框先關掉再跳收尾框，不然詳情的遮罩會蓋住收尾框，按不到 Close issue（E2E 抓到的）。
 - 理由：跟 Jira 同一套「看全部、agent 只接某人的」，人不用記兩套。存在 store 的同步紀錄，因為只有它跟著 issue、本地的卡片沒有人；放 store 也讓收尾留言交給同步那輪去做，不會跟看板同時去碰 issue。
-- 沒選的：從 tasuki 指派寫回 GitHub（見上）；Tracker 頁設一次收尾要不要留言（作者選每次跳框）；把空字串跟沒給分開存（同步時兩者都是不留言，多一條規則沒換到東西）。
+- 沒選的：從 souzu 指派寫回 GitHub（見上）；Tracker 頁設一次收尾要不要留言（作者選每次跳框）；把空字串跟沒給分開存（同步時兩者都是不留言，多一條規則沒換到東西）。
 - 代價：第一次換上這版時，repo 裡別人的 open issue 會一次全部進到 To Do。store 的 `source_link` 多兩欄，五個 store 各一條 migration。
 - 實測：`pnpm test` 969 條（1 條 skip）、`pnpm check` 0 error。store 契約的那條在 sqlite、Postgres、MySQL、SQL Server、MongoDB 都過。core 多的：同步抄指派人並跟著改、只留人選的字並在關完清掉、沒人選就只關、那邊關掉不留言；草稿只收成功的 Run 依時間排、沒有就空的、不是拉進來的卡沒有草稿；人選的字去頭尾空白、空白當沒留；卡片帶 engine 的 assignee 優先、沒設時是第一個、人員清單來自 source；看板篩人比對整串名單（不改時這條是紅的）。plugin 的假 API 多驗全部拉進來帶指派人、人員與頭像。`pnpm test:github` 16 條、`pnpm test:gitlab` 15 條打真的 repo 過。`pnpm e2e:github`、`pnpm e2e:gitlab` 各 4 條過：移到 Done 跳出 `Close #N`，草稿是 split 的 summary，換成自己的字送出後 issue 上只有那則；指派給自己與沒指派的兩張都進 To Do，篩自己只剩自己那張。`pnpm e2e` 37 條過。
-- 重新檢視：有團隊要在 tasuki 裡指派時；要一次設好收尾規則不想每次跳框時。
+- 重新檢視：有團隊要在 souzu 裡指派時；要一次設好收尾規則不想每次跳框時。
 
 ## D159 看板順序跟站不同時提示，push 修得好的警告直接帶 Push 按鈕
 
@@ -1939,3 +1942,52 @@
 - 真的 Jira 上實測（2026-12-06，KAN）：流程對好之後把「完成」那欄挪到「進行中」前面，flow check 報出這條順序警告、帶 `pushFixes`；Workflow 頁的警告上有 Push 按鈕，按了開預覽，按「Order the board」之後看板排回站的順序，警告歸零。一開始什麼都沒對到時，沒對到 status 那條警告上也有同一顆按鈕。
 - 測試上的影響：`test:jira` 的 doctor 那條拿 `.env` 的 `JIRA_TEST_ITEM_STATUSES` 當站，所以 KAN 的看板要照那份的順序排，用別的流程 push 過 KAN（例如預設的九站）之後這條會紅，照 `.env` 的順序重排就好。
 - 重新檢視：push 也能補轉移或補欄位時（那兩種警告也掛旗標）；有第三方 tracker 實作 `pushStatuses` 時。
+
+## D160 Codex 的 Run MCP 單獨核准
+
+- 背景：2026-12-11，Codex CLI 0.175.0 已用 ChatGPT 登入。真的 Run 在 `allowlist` 模式下，連 `get_item` 都回 `MCP tool call requires approval, but approval policy is never`。規則也無法呼叫 `report_result`，最後因為沒有 verdict 而失敗。
+- 決定：runner 把 Run 專用的 `/agent-mcp` 以 `souzu_run` 注入，給這個 server 設 `default_tools_approval_mode = "approve"`。每次呼叫仍要通過既有的 Run token 檢查。使用者原本可以在 Codex 裡把 `/mcp` 取名 `souzu`，改用 `souzu_run` 避免 `inheritSettings` 把兩份 server 設定合在一起。實測同名 stdio server 會讓 Codex 拒絕載入，改名後兩個 server 都能列出。
+- 流程實測（sqlite、0.175.0）：`allowlist` 下拆一個 task，人放行後以相同 session 執行，兩個 Run 都成功，task 到 Done、item 到 In Review。不存在的 session id 仍回 `no rollout found for thread id`。另一個獨立實例開 `auth-builtin`，Codex 帶個人 API token 從使用者 MCP 建卡、列看板，撤銷後回 401。容器目前固定的 CLI 0.169.0 也實際用同一個 approval 設定呼叫了 `list_board`。
+- 附件與 repo：從 Run MCP 收到 `image` 與 `resource`，模型辨認出 PNG 的亮綠色與 PDF 印出的識別字，期間沒有執行 shell。Codex 在 `--add-dir` 指定的 clone 建 worktree，讀測試 repo 的 `AGENTS.md` 與本地 skill，產生的檔案內容符合 skill 指定的值。推到本機 `file://` remote 成功。相同沙盒經 TCP 推到可連線的本機 Git daemon 時，連線回 `Operation not permitted`。
+- 權限與進度：`allowlist` 下寫入工作區外的測試檔被拒。用 `--approve-for-me` 可以寫入同一個測試目錄，即使同時傳 `-c approval_policy="never"` 也成功（0.175.0）。Runner 的 `auto` 只傳 `--approve-for-me`。前景跑 `sleep 70` 時，`exec --json` 在 command 的開始與結束發事件，中間沒有進度事件（D34）。
+- preflight 與停止：App Server 的 `skills/list` 列出本地測試 skill，`mcpServerStatus/list` 列出 Souzu MCP 的工具，不需要叫模型。另一次真的 turn 可用 `turn/steer` 送新指示，`turn/interrupt` 後收到 `interrupted`。目前 runner 用的是 `exec`，doctor 仍只查版本。用 Souzu Stop 停正在執行 shell 的真 Codex Run，結果為 `cancelled`。
+- 認證：官方明列 `CODEX_API_KEY` 可用於 `codex exec`。本機用假 key 與 loopback HTTP endpoint 驗證 CLI 送出對應的 Bearer header，收到預期的 401。作者確認本次驗證到 Bearer header 即可。
+- 重新檢視：Codex 改 MCP approval 預設，或 Souzu 要把 Codex 的工具核准、preflight 或 turn 控制接到看板時。
+
+## D161 第一版 beta 的發版預演
+
+- 17 個 npm 發佈套件同為 `1.0.0-beta.1`，預設發到 `beta` 且為 public。`@souzu/web` 留在工作區，CLI 帶 build 好的看板。發佈的 AGPL 套件帶上根目錄的授權文本。兩個 Apache 套件各帶自己的授權檔。pack 時 `workspace:*` 轉成同版的確切依賴與 peer 版本。
+- 看板產生的官方 plugin 安裝指令帶確切版本。`souzu plugin add` 收到沒有版本的官方套件名時，也使用本體版本。指定版本、第三方套件或 tarball 時用原本的 spec。
+- image 仍從同一批本機 tarball 裝 CLI，打包先指定檔名，不用猜版本字首。容器的 `node` 使用者可以寫 `/instance`，衍生 image 能把 plugin 裝在 config 旁。
+- 2026-12-11 查到未加 scope 的 `tasuki` 已經被使用，17 個目標 `@tasuki/*` 名稱當時都回 404。404 只能確認查不到公開套件，發佈還要有 scope 權限，後來查到 `@tasuki` org 屬於別人（D162）。
+- 本機預演：從只有 `beta` tag 的 npm registry 裝 CLI，省略 tag 時回 `ETARGET`。瀏覽器建卡後重整仍看得到，Store 頁顯示同版 Postgres 的安裝指令，裝好按 Check again 就會更新。GitHub plugin 也裝到同版。CLI tarball 安裝測試和第三方 plugin 範例都過。本機容器 registry 推拉同一個 beta image，啟動後可開看板，`doctor` 0 錯誤、0 警告。
+
+## D162 npm scope 改用 `@bingeli1379`
+
+- 2026-12-11 發佈前查 `npm org ls tasuki`，`@tasuki` org 已存在，唯一成員是 `tasuki`（owner），不是作者的帳號，底下另有一個看不到內容的套件。作者的 npm 帳號是 `bingeli1379`。
+- 所有套件改名為 `@bingeli1379/*`，用作者帳號本身的 user scope，不必建 org 或要權限。CLI 的指令仍是 `tasuki`。config 裡的 plugin 名稱、看板的安裝指令、文件一起改，不保留 `@tasuki/*` 的寫法（D147）。
+- 重新檢視：拿到 `@tasuki` org 或決定另立 org 時。改 scope 會改到所有使用者 config 裡的 plugin 名稱，要在正式版之前決定。
+
+## D163 專案改名 Souzu
+
+- 決定：叫 Souzu（添水，`souzu`），取代 D23 的 Tasuki。npm scope 用 `@souzu`，取代 D162 的 `@bingeli1379`。GitHub repo 是 `bingeli1379/souzu`。
+- 理由：產品從「接力」變成整合 agent 的看板，卡片一站一站往下走。添水是庭園裡的竹筒（俗稱鹿威），裝滿水就倒下、把水送出去再翻回來等下一次，對應 engine 一輪一輪 poll、Run 做完把卡送往下一站。`tasuki` 在 npm 已被使用，`@tasuki` org 屬於別人（D162）。2026-12-12 查 `npm org ls souzu` 與 `npm view souzu` 都回 404。
+- 跟著改的識別字（D24）：CLI 指令 `souzu`、env 前綴 `SOUZU_`、`souzu.config.jsonc`、預設 home `~/.souzu`、MCP server 名 `souzu`、postgres 預設 schema `souzu`、container 內的 `/opt/souzu`。不保留舊名（D147）。
+- 本機測試用的 container 同日重建為 `souzu-postgres`、`souzu-mysql`、`souzu-mssql`、`souzu-mongo`，port 不變，帳號與 database 改成 `souzu`，根目錄 `.env` 跟著改。
+- 測試用的 GitHub repo 與 GitLab project 同日改名為 `bingeli1379/test-souzu-sdd`（D154），舊名字兩邊都會轉址。GitLab 的 name 與 path 是分開的兩個設定，兩個都要改。改名後 `pnpm test:github` 16 條、`pnpm test:gitlab` 15 條過。logo 仍是 D79 的襷那一撇，換不換另外決定。
+- 重新檢視：`@souzu` org 建不起來，或查出商標問題時。
+
+## D164 更正 CLAUDE.md 與 architecture.md 對設定與 tracker 的描述
+
+- 更正：CLAUDE.md 開頭與 architecture.md 的目標寫「tracker 是 sqlite 或 Jira Cloud」「規則、status 對照、agent 都在一份 config 裡」「前端在 sqlite 模式下用來看進度」。現行是 8 個官方 tracker plugin（sqlite、postgres、mysql、mssql、mongodb、jira-cloud、github、gitlab），config 只放啟動設定，tracker、流程規則、status 對照與 agent 存在 store（D91、D105），看板在 Jira 模式也照樣用（`pnpm e2e:jira` 跑 board.spec）。
+- 理由：文件跟著 W4a、PL1–PL6 的改動走，這兩處漏改。2026-12-12 審 CLAUDE.md 時發現。
+
+## D165 config 的 JSON Schema 從 engine 的驗證產生
+
+- 推翻：D136 的「config 的 JSON Schema 不做」。D136 認為欄位少、寫 schema 換不到什麼；作者 2026-12-12 決定要做，因為反正要維護，而範例 config 已經指向一個不存在的 schema 檔。從驗證定義產生，維護成本只剩那一份定義。
+- 決定：設定檔的欄位只定義一次，是 server 的 `config.ts` 裡的 zod schema。啟動時拿它驗證，CLI build 時用 `z.toJSONSchema` 產生 `souzu.config.schema.json` 放進 `@souzu/cli` 的 tarball。`souzu init` 寫的 `$schema` 是 `https://unpkg.com/@souzu/cli@<CLI 的版本>/souzu.config.schema.json`，跟官方 plugin 一樣鎖同版（D161）。
+- 理由：D24 定了 schema 檔名，但一直沒有產生它，範例 config 指向一個不存在的檔。手寫一份 schema 會跟驗證程式分岔，從同一份定義產生就沒有第二份要同步。網址跟著版本走，CLI 升版後重新 `init` 或改版號即可；放一份在 config 旁邊會在升版後過期。
+- 取捨：離線時編輯器拿不到 schema，只是少了提示，engine 照常驗證。跨欄位的檢查（不是 loopback 時要 auth 與 https）與環境變數覆寫，JSON Schema 表達不了，仍在程式裡。plugin 的 `options` 由各 plugin 定，schema 只標它存在。
+- 行為變化：以前 `dataDir` 不是字串時默默改用預設、`server`、`auth.session` 不是物件時當成空的，`version` 不檢查。現在這些都照 schema 報錯，`version` 只能是 1。
+- 實測：`config.test.ts` 17 條過，多兩條：產生的 schema 剛好列出六個欄位並拒絕其他欄位、repo 裡兩份範例 config 都讀得進來。`init.test.ts` 多一條斷言：寫出的 `$schema` 帶 CLI 的版本。
+- 重新檢視：要離線也有提示，或 unpkg 不可靠時。

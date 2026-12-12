@@ -1,4 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import manifest from '../package.json' with { type: 'json' }
 import {
   addAgentComment,
   createTask,
@@ -14,7 +15,7 @@ import {
   type Run,
   type StorePort,
   type TrackerPort,
-} from '@tasuki/core'
+} from '@souzu/core'
 import { z } from 'zod'
 import type { Answer } from './approvals'
 import type { LiveRepos } from './repos'
@@ -63,7 +64,7 @@ export function createAgentMcpServer({
   const targetHint = worker
     ? "Your task's ref (default), the item's, or another of its tasks"
     : "The item's ref (default) or one of its tasks"
-  const server = new McpServer({ name: 'tasuki-agent', version: '0.0.0' })
+  const server = new McpServer({ name: 'souzu-agent', version: manifest.version })
   // A person asked this Run to stop: its writes are refused so the agent winds down
   // (agent-contract.md). run is read afresh for every request.
   const writable = (): void => {
@@ -229,7 +230,7 @@ export function createAgentMcpServer({
       'open_repository',
       {
         description:
-          'Get the clone tasuki keeps of a repository listed in your prompt, fetched just now: ' +
+          'Get the clone souzu keeps of a repository listed in your prompt, fetched just now: ' +
           'its path and default branch. For a repository under an account, name it ' +
           '<account>/<repository>; it is cloned the first time. Add your worktree from that path.',
         inputSchema: {

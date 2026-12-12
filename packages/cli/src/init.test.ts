@@ -1,9 +1,10 @@
-import { configFileIn, runDoctor } from '@tasuki/server'
+import { configFileIn, runDoctor } from '@souzu/server'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import manifest from '../package.json' with { type: 'json' }
 import { init } from './init'
 
 // Each question takes the next answer, in the order init asks them. A select answer is the
@@ -44,19 +45,19 @@ const scripted = (list: unknown[]): void => {
   notes.splice(0)
 }
 
-const folder = (): string => mkdtempSync(join(tmpdir(), 'tasuki-init-'))
+const folder = (): string => mkdtempSync(join(tmpdir(), 'souzu-init-'))
 const clock = { now: () => new Date() }
 vi.spyOn(console, 'log').mockImplementation(() => {})
 
-describe('tasuki init', () => {
+describe('souzu init', () => {
   afterEach(() => {
-    delete process.env['TASUKI_DATA_DIR']
+    delete process.env['SOUZU_DATA_DIR']
     vi.unstubAllEnvs()
   })
 
   it('writes a config into the folder that doctor passes, the store, tracker and agents left to the board (D105, D132)', async () => {
     const home = folder()
-    process.env['TASUKI_DATA_DIR'] = home
+    process.env['SOUZU_DATA_DIR'] = home
     scripted([home, 'none', '8787', 'claude'])
     await init()
     expect(answers).toEqual([])
@@ -65,6 +66,10 @@ describe('tasuki init', () => {
     expect(text).not.toContain('"tracker"')
     expect(text).not.toContain('"agents"')
     expect(text).not.toContain('"dataDir"')
+    // Editors read the schema shipped with this very CLI (D165).
+    expect(text).toContain(
+      `"$schema": "https://unpkg.com/@souzu/cli@${manifest.version}/souzu.config.schema.json"`,
+    )
     // The agent picked is the claude CLI, which doctor runs: CI has none installed.
     const bin = folder()
     writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho 2.1.0\n')
@@ -79,7 +84,7 @@ describe('tasuki init', () => {
     await init()
     const text = readFileSync(configFileIn(home), 'utf8')
     expect(text).toContain('"port": 9000')
-    expect(text).toContain('"@tasuki/auth-builtin"')
+    expect(text).toContain('"@souzu/auth-builtin"')
   })
 
   it('makes a folder that is not there yet', async () => {
@@ -93,9 +98,9 @@ describe('tasuki init', () => {
     const home = folder()
     scripted([home, 'none', '8787', 'claude'])
     await init()
-    expect(notes).toContain(`export TASUKI_DATA_DIR=${JSON.stringify(home)}`)
+    expect(notes).toContain(`export SOUZU_DATA_DIR=${JSON.stringify(home)}`)
     const other = folder()
-    process.env['TASUKI_DATA_DIR'] = other
+    process.env['SOUZU_DATA_DIR'] = other
     scripted([other, 'none', '8787', 'claude'])
     await init()
     expect(notes.some((n) => n.startsWith('export'))).toBe(false)

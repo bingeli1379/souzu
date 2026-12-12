@@ -241,7 +241,7 @@ test('an agent plugin from a git repository is fetched, and updated on asking', 
   page,
   request,
 }) => {
-  const repo = mkdtempSync(join(tmpdir(), 'tasuki-e2e-skills-'))
+  const repo = mkdtempSync(join(tmpdir(), 'souzu-e2e-skills-'))
   const git = (...args: string[]) =>
     execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim()
   const skill = (text: string) => {
@@ -251,7 +251,7 @@ test('an agent plugin from a git repository is fetched, and updated on asking', 
       `---\nname: hello\ndescription: Say hello.\n---\n${text}\n`,
     )
     git('add', '.')
-    git('-c', 'user.email=e2e@tasuki', '-c', 'user.name=e2e', 'commit', '-q', '-m', text)
+    git('-c', 'user.email=e2e@souzu', '-c', 'user.name=e2e', 'commit', '-q', '-m', text)
     return git('rev-parse', 'HEAD').slice(0, 7)
   }
   git('init', '-q', '-b', 'main')
@@ -286,11 +286,11 @@ test('an agent plugin from a git repository is fetched, and updated on asking', 
 })
 
 // D118: a marketplace pasted under Plugins opens into its plugins, and the ones ticked take
-// its row; a source tasuki cannot fetch is shown and cannot be ticked.
+// its row; a source souzu cannot fetch is shown and cannot be ticked.
 test('a marketplace under Plugins opens into the plugins it lists, to pick from', async ({
   page,
 }) => {
-  const market = mkdtempSync(join(tmpdir(), 'tasuki-e2e-market-'))
+  const market = mkdtempSync(join(tmpdir(), 'souzu-e2e-market-'))
   mkdirSync(join(market, '.claude-plugin'))
   writeFileSync(
     join(market, '.claude-plugin', 'marketplace.json'),
@@ -331,13 +331,13 @@ test('a repository added on the Repositories page is fetched on save, or says wh
   page,
   request,
 }) => {
-  const repo = mkdtempSync(join(tmpdir(), 'tasuki-e2e-repo-'))
+  const repo = mkdtempSync(join(tmpdir(), 'souzu-e2e-repo-'))
   const git = (...args: string[]) =>
     execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' })
   git('init', '-q', '-b', 'trunk')
   writeFileSync(join(repo, 'README.md'), 'hello\n')
   git('add', '.')
-  git('-c', 'user.email=e2e@tasuki', '-c', 'user.name=e2e', 'commit', '-q', '-m', 'v1')
+  git('-c', 'user.email=e2e@souzu', '-c', 'user.name=e2e', 'commit', '-q', '-m', 'v1')
 
   await page.goto('/')
   await page.getByRole('button', { name: 'Settings' }).click()
@@ -373,7 +373,7 @@ test('a save shows what is wrong with the agent it saved, and keeps it', async (
   page,
   request,
 }) => {
-  const empty = mkdtempSync(join(tmpdir(), 'tasuki-e2e-not-a-plugin-'))
+  const empty = mkdtempSync(join(tmpdir(), 'souzu-e2e-not-a-plugin-'))
   await page.goto('/')
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('menuitem', { name: 'Agents' }).click()

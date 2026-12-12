@@ -1,4 +1,4 @@
-// Comments and trailing commas, nothing else. Enough for tasuki.config.jsonc without a dependency.
+// Comments and trailing commas, nothing else. Enough for souzu.config.jsonc without a dependency.
 export function parseJsonc(text: string): unknown {
   let out = ''
   let i = 0

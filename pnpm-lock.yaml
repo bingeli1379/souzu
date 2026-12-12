@@ -170,37 +170,37 @@ importers:
 
   .:
     devDependencies:
-      '@tasuki/auth-builtin':
+      '@souzu/auth-builtin':
         specifier: workspace:*
         version: link:packages/auth-builtin
-      '@tasuki/auth-http':
+      '@souzu/auth-http':
         specifier: workspace:*
         version: link:packages/auth-http
-      '@tasuki/claude-cli':
+      '@souzu/claude-cli':
         specifier: workspace:*
         version: link:packages/claude-cli
-      '@tasuki/codex-cli':
+      '@souzu/codex-cli':
         specifier: workspace:*
         version: link:packages/codex-cli
-      '@tasuki/fake-runner':
+      '@souzu/fake-runner':
         specifier: workspace:*
         version: link:packages/fake-runner
-      '@tasuki/jira-cloud':
+      '@souzu/jira-cloud':
         specifier: workspace:*
         version: link:packages/jira-cloud
-      '@tasuki/mongodb':
+      '@souzu/mongodb':
         specifier: workspace:*
         version: link:packages/mongodb
-      '@tasuki/mssql':
+      '@souzu/mssql':
         specifier: workspace:*
         version: link:packages/mssql
-      '@tasuki/mysql':
+      '@souzu/mysql':
         specifier: workspace:*
         version: link:packages/mysql
-      '@tasuki/postgres':
+      '@souzu/postgres':
         specifier: workspace:*
         version: link:packages/postgres
-      '@tasuki/sqlite':
+      '@souzu/sqlite':
         specifier: workspace:*
         version: link:packages/sqlite
       '@types/node':
@@ -215,25 +215,25 @@ importers:
 
   packages/auth-builtin:
     devDependencies:
-      '@tasuki/core':
+      '@souzu/core':
         specifier: workspace:*
         version: link:../core
-      '@tasuki/sqlite':
+      '@souzu/sqlite':
         specifier: workspace:*
         version: link:../sqlite
 
   packages/auth-http:
     devDependencies:
-      '@tasuki/core':
+      '@souzu/core':
         specifier: workspace:*
         version: link:../core
 
   packages/claude-cli:
     devDependencies:
-      '@tasuki/core':
+      '@souzu/core':
         specifier: workspace:*
         version: link:../core
-      '@tasuki/testkit':
+      '@souzu/testkit':
         specifier: workspace:*
         version: link:../testkit
 
@@ -242,44 +242,44 @@ importers:
       '@clack/prompts':
         specifier: 1.9.0
         version: 1.9.0
-      '@tasuki/auth-builtin':
+      '@souzu/auth-builtin':
         specifier: workspace:*
         version: link:../auth-builtin
-      '@tasuki/auth-http':
+      '@souzu/auth-http':
         specifier: workspace:*
         version: link:../auth-http
-      '@tasuki/claude-cli':
+      '@souzu/claude-cli':
         specifier: workspace:*
         version: link:../claude-cli
-      '@tasuki/codex-cli':
+      '@souzu/codex-cli':
         specifier: workspace:*
         version: link:../codex-cli
-      '@tasuki/core':
+      '@souzu/core':
         specifier: workspace:*
         version: link:../core
-      '@tasuki/fake-runner':
+      '@souzu/fake-runner':
         specifier: workspace:*
         version: link:../fake-runner
-      '@tasuki/jira-cloud':
+      '@souzu/jira-cloud':
         specifier: workspace:*
         version: link:../jira-cloud
-      '@tasuki/server':
+      '@souzu/server':
         specifier: workspace:*
         version: link:../server
-      '@tasuki/sqlite':
+      '@souzu/sqlite':
         specifier: workspace:*
         version: link:../sqlite
     devDependencies:
-      '@tasuki/web':
+      '@souzu/web':
         specifier: workspace:*
         version: link:../web
 
   packages/codex-cli:
     devDependencies:
-      '@tasuki/core':
+      '@souzu/core':
         specifier: workspace:*
         version: link:../core
-      '@tasuki/testkit':
+      '@souzu/testkit':
         specifier: workspace:*
         version: link:../testkit
 
@@ -291,25 +291,25 @@ importers:
         specifier: 1.32.2
         version: 1.32.2(zod@4.6.7)
     devDependencies:
-      '@tasuki/core':
+      '@souzu/core':
         specifier: workspace:*
         version: link:../core
 
   packages/github:
     devDependencies:
-      '@tasuki/core':
+      '@souzu/core':
         specifier: workspace:*
         version: link:../core
-      '@tasuki/testkit':
+      '@souzu/testkit':
         specifier: workspace:*
         version: link:../testkit
 
   packages/gitlab:
     devDependencies:
-      '@tasuki/core':
+      '@souzu/core':
         specifier: workspace:*
         version: link:../core
-      '@tasuki/testkit':
+      '@souzu/testkit':
         specifier: workspace:*
         version: link:../testkit
 
@@ -319,10 +319,10 @@ importers:
         specifier: 1.2.1
         version: 1.2.1
     devDependencies:
-      '@tasuki/core':
+      '@souzu/core':
         specifier: workspace:*
         version: link:../core
-      '@tasuki/testkit':
+      '@souzu/testkit':
         specifier: workspace:*
         version: link:../testkit
 
@@ -332,10 +332,10 @@ importers:
         specifier: 7.9.1
         version: 7.9.1
     devDependencies:
-      '@tasuki/core':
+      '@souzu/core':
         specifier: workspace:*
         version: link:../core
-      '@tasuki/testkit':
+      '@souzu/testkit':
         specifier: workspace:*
         version: link:../testkit
 
@@ -345,10 +345,10 @@ importers:
         specifier: 12.8.1
         version: 12.8.1
     devDependencies:
-      '@tasuki/core':
+      '@souzu/core':
         specifier: workspace:*
         version: link:../core
-      '@tasuki/testkit':
+      '@souzu/testkit':
         specifier: workspace:*
         version: link:../testkit
       '@types/mssql':
@@ -361,10 +361,10 @@ importers:
         specifier: 3.24.6
         version: 3.24.6(@types/node@24.19.2)
     devDependencies:
-      '@tasuki/core':
+      '@souzu/core':
         specifier: workspace:*
         version: link:../core
-      '@tasuki/testkit':
+      '@souzu/testkit':
         specifier: workspace:*
         version: link:../testkit
 
@@ -374,10 +374,10 @@ importers:
         specifier: 8.23.1
         version: 8.23.1
     devDependencies:
-      '@tasuki/core':
+      '@souzu/core':
         specifier: workspace:*
         version: link:../core
-      '@tasuki/testkit':
+      '@souzu/testkit':
         specifier: workspace:*
         version: link:../testkit
       '@types/pg':
@@ -392,7 +392,7 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(zod@4.6.7)
-      '@tasuki/core':
+      '@souzu/core':
         specifier: workspace:*
         version: link:../core
       hono:
@@ -402,31 +402,31 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      '@tasuki/auth-builtin':
+      '@souzu/auth-builtin':
         specifier: workspace:*
         version: link:../auth-builtin
-      '@tasuki/auth-http':
+      '@souzu/auth-http':
         specifier: workspace:*
         version: link:../auth-http
-      '@tasuki/fake-runner':
+      '@souzu/fake-runner':
         specifier: workspace:*
         version: link:../fake-runner
-      '@tasuki/sqlite':
+      '@souzu/sqlite':
         specifier: workspace:*
         version: link:../sqlite
 
   packages/sqlite:
     devDependencies:
-      '@tasuki/core':
+      '@souzu/core':
         specifier: workspace:*
         version: link:../core
-      '@tasuki/testkit':
+      '@souzu/testkit':
         specifier: workspace:*
         version: link:../testkit
 
   packages/testkit:
     dependencies:
-      '@tasuki/core':
+      '@souzu/core':
         specifier: workspace:*
         version: link:../core
     devDependencies:
@@ -442,7 +442,7 @@ importers:
       '@nuxt/ui':
         specifier: 4.13.1
         version: 4.13.1(d38c57076f822fb38347ef35bc9ef6fc)
-      '@tasuki/core':
+      '@souzu/core':
         specifier: workspace:*
         version: link:../core
       '@tiptap/core':

@@ -55,7 +55,7 @@ export async function setUpFirstAdmin(
   if (!(await needsSetup(store))) throw new InvalidInput('there is an admin already')
   const username = first.username.trim()
   if (username === '') throw new InvalidInput('username is empty')
-  // An account tasuki keeps is shown by its username (D89).
+  // An account souzu keeps is shown by its username (D89).
   if (auth.accounts !== undefined)
     return auth.accounts.create({ ...first, username, displayName: username, access: 'admin' })
   const identity = await auth.login({ ...first, username })

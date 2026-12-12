@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import { DEFAULT_WORKFLOW, type StatusMapping, type TrackerPort } from '@tasuki/core'
+import { DEFAULT_WORKFLOW, type StatusMapping, type TrackerPort } from '@souzu/core'
 import { runDoctor, trackerChecks } from './doctor'
 import { createLiveFlow, DEFAULT_FLOW } from './flow'
 
@@ -10,7 +10,7 @@ const clock = { now: () => new Date('2026-11-22T10:01:00Z') }
 
 // A config folder with fake plugin packages, each a default export source, and the config.
 function configWith(plugins: Record<string, string>, config: unknown): string {
-  const dir = mkdtempSync(join(tmpdir(), 'tasuki-doctor-'))
+  const dir = mkdtempSync(join(tmpdir(), 'souzu-doctor-'))
   writeFileSync(join(dir, 'package.json'), '{}')
   for (const [name, source] of Object.entries(plugins)) {
     const pkg = join(dir, 'node_modules', name)
@@ -18,12 +18,12 @@ function configWith(plugins: Record<string, string>, config: unknown): string {
     writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name, main: 'index.mjs' }))
     writeFileSync(join(pkg, 'index.mjs'), `export default ${source}`)
   }
-  // Its own data folder: the real ~/.tasuki may hold a store picked on the Store page.
+  // Its own data folder: the real ~/.souzu may hold a store picked on the Store page.
   writeFileSync(
-    join(dir, 'tasuki.config.jsonc'),
+    join(dir, 'souzu.config.jsonc'),
     JSON.stringify({ dataDir: '.', ...(config as object) }),
   )
-  return join(dir, 'tasuki.config.jsonc')
+  return join(dir, 'souzu.config.jsonc')
 }
 
 // Runs on the tracker plugin below and polls every 30 seconds, so another engine counts as
@@ -118,7 +118,7 @@ describe('doctor', () => {
     expect(printed().some((l) => l.startsWith('error: engine'))).toBe(false)
 
     vi.mocked(console.log).mockClear()
-    const dir = mkdtempSync(join(tmpdir(), 'tasuki-doctor-own-'))
+    const dir = mkdtempSync(join(tmpdir(), 'souzu-doctor-own-'))
     const own = configWith(
       {
         store: STORE,

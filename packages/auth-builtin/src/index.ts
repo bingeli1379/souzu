@@ -1,4 +1,4 @@
-import { API_VERSION, definePlugin, type AuthPort, type Plugin, type StorePort } from '@tasuki/core'
+import { API_VERSION, definePlugin, type AuthPort, type Plugin, type StorePort } from '@souzu/core'
 import { randomUUID } from 'node:crypto'
 import { hashPassword, verifyPassword } from './password'
 
@@ -37,7 +37,7 @@ export function createBuiltinAuth(store: StorePort): AuthPort {
 }
 
 const plugin: Plugin = definePlugin({
-  name: '@tasuki/auth-builtin',
+  name: '@souzu/auth-builtin',
   apiVersion: API_VERSION,
   auth: (ctx) => createBuiltinAuth(ctx.store),
 })

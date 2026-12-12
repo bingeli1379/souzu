@@ -1,5 +1,5 @@
-import { createStatusMap } from '@tasuki/core'
-import { describeStoreContract } from '@tasuki/testkit'
+import { createStatusMap } from '@souzu/core'
+import { describeStoreContract } from '@souzu/testkit'
 import { MongoClient } from 'mongodb'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'

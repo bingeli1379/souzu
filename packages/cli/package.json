@@ -1,32 +1,39 @@
 {
-  "name": "@tasuki/cli",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@souzu/cli",
+  "version": "1.0.0-beta.1",
   "license": "AGPL-3.0-only",
   "bin": {
-    "tasuki": "./dist/index.mjs"
+    "souzu": "./dist/index.mjs"
   },
   "files": [
     "dist",
-    "web"
+    "web",
+    "souzu.config.schema.json"
   ],
   "type": "module",
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
+  },
   "scripts": {
-    "build": "vp pack && rm -rf web && cp -R ../web/dist web"
+    "build": "vp pack && rm -rf web && cp -R ../web/dist web && node ../../scripts/config-schema.ts souzu.config.schema.json"
   },
   "dependencies": {
     "@clack/prompts": "1.9.0",
-    "@tasuki/auth-builtin": "workspace:*",
-    "@tasuki/auth-http": "workspace:*",
-    "@tasuki/claude-cli": "workspace:*",
-    "@tasuki/codex-cli": "workspace:*",
-    "@tasuki/core": "workspace:*",
-    "@tasuki/fake-runner": "workspace:*",
-    "@tasuki/jira-cloud": "workspace:*",
-    "@tasuki/server": "workspace:*",
-    "@tasuki/sqlite": "workspace:*"
+    "@souzu/auth-builtin": "workspace:*",
+    "@souzu/auth-http": "workspace:*",
+    "@souzu/claude-cli": "workspace:*",
+    "@souzu/codex-cli": "workspace:*",
+    "@souzu/core": "workspace:*",
+    "@souzu/fake-runner": "workspace:*",
+    "@souzu/jira-cloud": "workspace:*",
+    "@souzu/server": "workspace:*",
+    "@souzu/sqlite": "workspace:*"
   },
   "devDependencies": {
-    "@tasuki/web": "workspace:*"
+    "@souzu/web": "workspace:*"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

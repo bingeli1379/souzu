@@ -1,4 +1,4 @@
-import { API_VERSION, definePlugin, type Plugin } from '@tasuki/core'
+import { API_VERSION, definePlugin, type Plugin } from '@souzu/core'
 import { DEFAULT_SCHEMA, openSchema } from './database'
 import { migrate } from './migrate'
 import { createMssqlStore } from './store'
@@ -29,7 +29,7 @@ const borrowed = (name: string | undefined, board: string | undefined): string |
   name === undefined || board === undefined ? name : `${name}_${board.replace(/-/g, '_')}`
 
 const plugin: Plugin = definePlugin({
-  name: '@tasuki/mssql',
+  name: '@souzu/mssql',
   apiVersion: API_VERSION,
   store: async (ctx, options) => {
     const url = given(options, 'url')
@@ -66,15 +66,15 @@ const plugin: Plugin = definePlugin({
           label: 'Connection string',
           type: 'secret',
           required: true,
-          placeholder: 'Server=host,1433;Database=tasuki;User Id=user;Password=…;Encrypt=true',
+          placeholder: 'Server=host,1433;Database=souzu;User Id=user;Password=…;Encrypt=true',
         },
         {
           key: 'schema',
           label: 'Schema',
           type: 'text',
-          placeholder: 'tasuki',
+          placeholder: 'souzu',
           description:
-            'Optional: tasuki when left blank, made if missing. Its tables go here, so give each engine that shares this database a schema of its own.',
+            'Optional: souzu when left blank, made if missing. Its tables go here, so give each engine that shares this database a schema of its own.',
         },
       ],
     },
@@ -84,16 +84,16 @@ const plugin: Plugin = definePlugin({
           key: 'url',
           label: 'Connection string',
           type: 'secret',
-          placeholder: 'Server=host,1433;Database=tasuki;User Id=user;Password=…;Encrypt=true',
+          placeholder: 'Server=host,1433;Database=souzu;User Id=user;Password=…;Encrypt=true',
           description: "Left blank, the store's, when the store is on SQL Server too.",
         },
         {
           key: 'schema',
           label: 'Schema',
           type: 'text',
-          placeholder: 'tasuki',
+          placeholder: 'souzu',
           description:
-            "Where its tables go, made if missing. Left blank with the connection, the store's with the board's name after it, e.g. tasuki_main.",
+            "Where its tables go, made if missing. Left blank with the connection, the store's with the board's name after it, e.g. souzu_main.",
         },
         {
           key: 'refPrefix',

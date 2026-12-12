@@ -53,7 +53,7 @@ import {
   type Comment,
   type StorePort,
   type TrackerPort,
-} from '@tasuki/core'
+} from '@souzu/core'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
@@ -121,7 +121,7 @@ export interface AppDeps {
   webDir?: string
 }
 
-const SESSION_COOKIE = 'tasuki_session'
+const SESSION_COOKIE = 'souzu_session'
 // What a browser keeps a cookie for at most; the store decides when a session really ends.
 const NEVER_SECONDS = 400 * 86400
 
@@ -949,7 +949,7 @@ export function createApp({
   // The board has no client-side routes: / and its assets are all there is.
   if (webDir !== undefined) {
     // The page names its assets by content hash: the page is asked for again every time, so a
-    // new version of tasuki shows at once, and an asset never changes under its name.
+    // new version of souzu shows at once, and an asset never changes under its name.
     app.use(async (c, next) => {
       await next()
       if (c.res.status !== 200) return

@@ -3,8 +3,8 @@ import {
   DEFAULT_WORKFLOW,
   TASK_STATUS_DISPLAY,
   type PluginContext,
-} from '@tasuki/core'
-import { describeTrackerContract } from '@tasuki/testkit'
+} from '@souzu/core'
+import { describeTrackerContract } from '@souzu/testkit'
 import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vite-plus/test'
 import { run } from './database'

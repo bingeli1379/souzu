@@ -44,10 +44,10 @@
 | lease | Run 的存活租約，定期續約。同一個 target（item 或 task）同時最多一個存活的 Run，防重複派發和當機復原都靠它。 |
 | attempt | 同一張 item 在同一條 rule 上的第幾次 Run。只有前一次 Run 是 `abandoned` 才往上加，其他結果之後都從 1 重新算（見 D38）。 |
 | workspace | engine 給每張 item 的工作目錄，Run 的 cwd。 |
-| repository | Repositories 頁上的一個 git repo，有名字、網址與登入方式。tasuki 在 `<dataDir>/repos/<名字>.git` 留一份 clone，Run 前 fetch，agent 從它開 worktree（D120）。網址結尾是 `/*` 的一列是帳號，代表底下所有 repo，agent 用 `open_repository` 叫到哪個才 clone 哪個。 |
+| repository | Repositories 頁上的一個 git repo，有名字、網址與登入方式。souzu 在 `<dataDir>/repos/<名字>.git` 留一份 clone，Run 前 fetch，agent 從它開 worktree（D120）。網址結尾是 `/*` 的一列是帳號，代表底下所有 repo，agent 用 `open_repository` 叫到哪個才 clone 哪個。 |
 | heartbeat | engine 每輪寫在 tracker 上的 `{ engineId, lastSeen, assignee? }`，每個 assignee 一顆。會搶同一批 item 的第二個 engine 看到它還新鮮就拒絕啟動（D66、D95、D133）。sqlite 沒有。 |
-| pid 檔 | `<dataDir>/tasuki.pid`，engine 起好之後寫下自己的 pid，正常結束時刪掉。`tasuki stop`、`status` 與 `start -d` 的防重複都靠它，pid 已經不在的檔案當作沒在跑（D127）。 |
-| `tasuki stop` / Stop | `tasuki stop` 關掉整個 engine。看板與詳情上的 Stop 是停一個 Run，engine 照跑。 |
+| pid 檔 | `<dataDir>/souzu.pid`，engine 起好之後寫下自己的 pid，正常結束時刪掉。`souzu stop`、`status` 與 `start -d` 的防重複都靠它，pid 已經不在的檔案當作沒在跑（D127）。 |
+| `souzu stop` / Stop | `souzu stop` 關掉整個 engine。看板與詳情上的 Stop 是停一個 Run，engine 照跑。 |
 | doctor | 啟動前的檢查：config、plugin 載入、流程對 tracker 的 workflow、agent preflight、另一個 engine。全部列完才結束，有錯就 exit 1（D95）。 |
 
 ## Agent
@@ -60,7 +60,7 @@
 | reviewer | 照 Review 範本跑的 agent，讀 item、task、comment 後留言並挑一個結果，例如 AI code review（D84）。不動 task 是 prompt 說的，不是程式擋的（D109）。 |
 | subagent | orchestrator 自己派的子 agent，engine 看不到。 |
 | runner | RunnerPort 的實作，spawn 某個 agent CLI。 |
-| fake runner | `@tasuki/fake-runner`，不叫 LLM 的假 agent，照 item 標題裡的 `[fake:<verdict>]` 回報結果（規則有這個結果時），沒有標記時先建兩張 task 再回報 `succeeded`，review 時留一則 note 再回報規則的第一個結果，拿來試 engine 與跑 E2E（D63、D65）。 |
+| fake runner | `@souzu/fake-runner`，不叫 LLM 的假 agent，照 item 標題裡的 `[fake:<verdict>]` 回報結果（規則有這個結果時），沒有標記時先建兩張 task 再回報 `succeeded`，review 時留一則 note 再回報規則的第一個結果，拿來試 engine 與跑 E2E（D63、D65）。 |
 | MCP facade | engine 提供給 agent 的 MCP 入口，背後呼叫 use case。 |
 | Activity | 卡片詳情右邊的時間軸：Run 與 `system` 紀錄（移動、刪附件、engine 接回）合在一起，新的在上；留言區只放人跟 agent 講的話（D122）。 |
 | 使用者 MCP | engine 在 `/mcp` 提供給使用者自己的 AI client（Claude Code、Codex）的 MCP 入口，身分是使用者，能做的事跟看板一樣（D57）。 |
@@ -76,7 +76,7 @@
 |---|---|
 | port | application 層定義的介面，例如 TrackerPort。 |
 | plugin | 提供 tracker、store、runner、auth、source 其中一個以上角色的 npm 套件，與 engine 同一個 process。內建的與第三方的走同一條載入路徑。 |
-| 內建 plugin / 官方 plugin | 都是 `@tasuki/` 的 plugin。內建的是 CLI 的依賴，`init` 完就能用；官方的要用再 `tasuki plugin add` 裝進家目錄（D146）。 |
+| 內建 plugin / 官方 plugin | 都是 `@souzu/` 的 plugin。內建的是 CLI 的依賴，`init` 完就能用；官方的要用再 `souzu plugin add` 裝進家目錄（D146）。 |
 | testkit | 契約測試套件。任何 tracker、store、runner、source 實作都要通過同一組，才算遵守 port。 |
 | adapter | port 的實作。 |
 | compare-and-set / StatusConflict | status 轉移帶著呼叫端以為的目前 status（`expectedFrom`），對不上就不轉，丟 `StatusConflict` 並附上 item 現在的樣子。人在看板上看到的是舊資料時，靠它不蓋掉別人剛做的移動。 |

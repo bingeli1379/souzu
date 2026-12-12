@@ -1,5 +1,5 @@
 import { defineConfig, type PlaywrightTestConfig } from '@playwright/test'
-import { DEFAULT_WORKFLOW } from '@tasuki/core'
+import { DEFAULT_WORKFLOW } from '@souzu/core'
 import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -21,21 +21,21 @@ const jiraVars = [
 ]
 // Only from `pnpm e2e:jira` or `pnpm e2e:jira-direct` (D145): either project empties the Jira
 // test project first.
-const withJira = process.env['TASUKI_TEST_JIRA'] === '1' && jiraVars.every((v) => process.env[v])
+const withJira = process.env['SOUZU_TEST_JIRA'] === '1' && jiraVars.every((v) => process.env[v])
 
 // Only from `pnpm e2e:github` and `pnpm e2e:gitlab` (D154): each project closes every open
 // issue in its test repo or project first, as the jira one empties its project.
 const withGitHub =
-  process.env['TASUKI_TEST_GITHUB'] === '1' &&
+  process.env['SOUZU_TEST_GITHUB'] === '1' &&
   ['GITHUB_TOKEN', 'GITHUB_TEST_REPO'].every((v) => process.env[v])
 const withGitLab =
-  process.env['TASUKI_TEST_GITLAB'] === '1' &&
+  process.env['SOUZU_TEST_GITLAB'] === '1' &&
   ['GITLAB_TOKEN', 'GITLAB_TEST_PROJECT'].every((v) => process.env[v])
 const gitlabUrl = process.env['GITLAB_URL'] ?? 'https://gitlab.com'
 
 // Workers load this file again; reuse the folder the main process made.
-process.env['TASUKI_E2E_DIR'] ??= mkdtempSync(join(tmpdir(), 'tasuki-e2e-'))
-const dir = process.env['TASUKI_E2E_DIR']
+process.env['SOUZU_E2E_DIR'] ??= mkdtempSync(join(tmpdir(), 'souzu-e2e-'))
+const dir = process.env['SOUZU_E2E_DIR']
 
 // --project names given on the command line; none means every project runs.
 const picked = process.argv.flatMap((arg, i, all) =>
@@ -45,12 +45,12 @@ const picked = process.argv.flatMap((arg, i, all) =>
 // Both Jira projects watch KAN, and a Jira project takes one engine (D66): jira-direct runs only
 // when asked for by name, never next to jira. Workers load this file without the command line,
 // so they read the main process's pick.
-process.env['TASUKI_E2E_JIRA_PROJECTS'] ??= JSON.stringify(
+process.env['SOUZU_E2E_JIRA_PROJECTS'] ??= JSON.stringify(
   ['jira', 'jira-direct'].filter((name) =>
     name === 'jira' ? picked.length === 0 || picked.includes(name) : picked.includes(name),
   ),
 )
-const jiraProjects: string[] = JSON.parse(process.env['TASUKI_E2E_JIRA_PROJECTS'])
+const jiraProjects: string[] = JSON.parse(process.env['SOUZU_E2E_JIRA_PROJECTS'])
 if (withJira && jiraProjects.length > 1)
   throw new Error('jira and jira-direct both watch the Jira test project: run them one at a time')
 
@@ -88,8 +88,8 @@ async function emptyJiraProject(): Promise<void> {
       throw new Error(`emptying the Jira test project: delete ${key} ${res.status}`)
   }
 }
-if (withJira && jiraProjects.length > 0 && process.env['TASUKI_E2E_JIRA_EMPTIED'] === undefined) {
-  process.env['TASUKI_E2E_JIRA_EMPTIED'] = '1'
+if (withJira && jiraProjects.length > 0 && process.env['SOUZU_E2E_JIRA_EMPTIED'] === undefined) {
+  process.env['SOUZU_E2E_JIRA_EMPTIED'] = '1'
   await emptyJiraProject()
 }
 
@@ -125,9 +125,9 @@ async function closeGitHubIssues(): Promise<void> {
 if (
   withGitHub &&
   (picked.length === 0 || picked.includes('github')) &&
-  process.env['TASUKI_E2E_GITHUB_CLOSED'] === undefined
+  process.env['SOUZU_E2E_GITHUB_CLOSED'] === undefined
 ) {
-  process.env['TASUKI_E2E_GITHUB_CLOSED'] = '1'
+  process.env['SOUZU_E2E_GITHUB_CLOSED'] = '1'
   await closeGitHubIssues()
 }
 
@@ -156,15 +156,15 @@ async function closeGitLabIssues(): Promise<void> {
 if (
   withGitLab &&
   (picked.length === 0 || picked.includes('gitlab')) &&
-  process.env['TASUKI_E2E_GITLAB_CLOSED'] === undefined
+  process.env['SOUZU_E2E_GITLAB_CLOSED'] === undefined
 ) {
-  process.env['TASUKI_E2E_GITLAB_CLOSED'] = '1'
+  process.env['SOUZU_E2E_GITLAB_CLOSED'] = '1'
   await closeGitLabIssues()
 }
 
 // The poll interval and the agents are instance settings, saved by flow.setup.ts (D105,
 // D107). The fake runner is on no page's list, so it is saved through the API.
-const agents = { fake: { plugin: '@tasuki/fake-runner', options: { seconds: 10 } } }
+const agents = { fake: { plugin: '@souzu/fake-runner', options: { seconds: 10 } } }
 
 // Rules split and execute on the fake runner (S4, S6), and an AI review station
 // whose rule sends the item one of two ways (W2). Flow settings live in the store (D91), so
@@ -265,7 +265,7 @@ const trackers = [
         config: {},
         // Saved on the Tracker page's API by flow.setup.ts, like an admin would (D105).
         tracker: {
-          plugin: '@tasuki/jira-cloud',
+          plugin: '@souzu/jira-cloud',
           options: {
             baseUrl: process.env['JIRA_BASE_URL'],
             email: process.env['JIRA_EMAIL'],
@@ -302,7 +302,7 @@ const sources = [
           config: {},
           testMatch: 'issues.spec.ts',
           tracker: {
-            plugin: '@tasuki/github',
+            plugin: '@souzu/github',
             options: { repo: process.env['GITHUB_TEST_REPO'], token: process.env['GITHUB_TOKEN'] },
           },
           flow: sourceFlow,
@@ -318,7 +318,7 @@ const sources = [
           config: {},
           testMatch: 'issues.spec.ts',
           tracker: {
-            plugin: '@tasuki/gitlab',
+            plugin: '@souzu/gitlab',
             options: {
               baseUrl: gitlabUrl,
               project: process.env['GITLAB_TEST_PROJECT'],
@@ -332,11 +332,11 @@ const sources = [
 ]
 
 // Official plugins are not CLI dependencies (D146): installed next to the configs, where
-// `tasuki plugin add` would put them.
+// `souzu plugin add` would put them.
 for (const { name } of sources) {
-  const at = join(dir, 'node_modules/@tasuki', name)
+  const at = join(dir, 'node_modules/@souzu', name)
   if (existsSync(at)) continue
-  mkdirSync(join(dir, 'node_modules/@tasuki'), { recursive: true })
+  mkdirSync(join(dir, 'node_modules/@souzu'), { recursive: true })
   symlinkSync(join(repoRoot, 'packages', name), at)
 }
 
@@ -346,10 +346,10 @@ const signIn = {
   name: 'auth',
   api: 8790,
   web: 5182,
-  config: { auth: { plugin: '@tasuki/auth-builtin' } },
+  config: { auth: { plugin: '@souzu/auth-builtin' } },
   testMatch: 'sign-in.spec.ts',
 }
-process.env['TASUKI_E2E_AUTH_DATA'] = join(dir, signIn.name)
+process.env['SOUZU_E2E_AUTH_DATA'] = join(dir, signIn.name)
 
 // Signing in through an outside system (S9c), which a small fake service plays.
 const SIGN_IN_SERVICE = 8792
@@ -359,13 +359,13 @@ const signInHttp = {
   web: 5183,
   config: {
     auth: {
-      plugin: '@tasuki/auth-http',
+      plugin: '@souzu/auth-http',
       options: { url: `http://127.0.0.1:${SIGN_IN_SERVICE}/check` },
     },
   },
   testMatch: 'sign-in-http.spec.ts',
 }
-process.env['TASUKI_E2E_AUTH_HTTP_DATA'] = join(dir, signInHttp.name)
+process.env['SOUZU_E2E_AUTH_HTTP_DATA'] = join(dir, signInHttp.name)
 
 const SIGN_IN_SPECS = ['sign-in.spec.ts', 'sign-in-http.spec.ts', 'issues.spec.ts']
 const engines = [
@@ -426,7 +426,7 @@ const config: PlaywrightTestConfig = defineConfig({
       {
         command: `pnpm exec vp dev --port ${t.web} --strictPort`,
         url: `http://localhost:${t.web}`,
-        env: { TASUKI_API_URL: `http://127.0.0.1:${t.api}` },
+        env: { SOUZU_API_URL: `http://127.0.0.1:${t.api}` },
       },
     ]),
   ],

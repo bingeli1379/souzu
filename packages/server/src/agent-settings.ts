@@ -13,7 +13,7 @@ import {
   type RowChoice,
   type RunnerPort,
   type StorePort,
-} from '@tasuki/core'
+} from '@souzu/core'
 import { agentChecks, type Finding } from './doctor'
 import type { LiveFlow } from './flow'
 import {
@@ -43,8 +43,8 @@ export type AgentsSettings = Record<string, AgentSettings>
 // What a store never saved to runs on (D110): both CLIs with this machine's login, each on
 // its plugin's own defaults.
 export const DEFAULT_AGENTS: Readonly<Record<string, string>> = {
-  claude: '@tasuki/claude-cli',
-  codex: '@tasuki/codex-cli',
+  claude: '@souzu/claude-cli',
+  codex: '@souzu/codex-cli',
 }
 
 // A rule names its agent by this, so it never changes once made.

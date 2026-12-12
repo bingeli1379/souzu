@@ -14,7 +14,7 @@ if (token.value !== '') history.replaceState(null, '', location.pathname)
 const error = ref('')
 const busy = ref(false)
 
-// The first admin, with the setup token: a new account when tasuki keeps them, or the person
+// The first admin, with the setup token: a new account when souzu keeps them, or the person
 // whose company password the outside system accepts (D90).
 const creatingFirst = computed(() => props.state.needsSetup)
 const newPassword = computed(() => creatingFirst.value && props.state.mode === 'builtin')
@@ -57,7 +57,7 @@ async function submit(): Promise<void> {
           style="font-stretch: 78%"
         >
           <span aria-hidden="true" class="block h-6 w-2.5 -skew-x-[28deg] rounded-[3px] bg-sash" />
-          Tasuki
+          Souzu
         </h1>
         <p v-if="state.needsSetup" class="mt-2 text-sm text-muted">
           There is no admin yet. The setup token is in the engine's start-up log and in the

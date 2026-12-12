@@ -62,8 +62,8 @@ interface Agent {
 }
 
 const BUILT_IN = [
-  { label: 'claude', value: '@tasuki/claude-cli' },
-  { label: 'codex', value: '@tasuki/codex-cli' },
+  { label: 'claude', value: '@souzu/claude-cli' },
+  { label: 'codex', value: '@souzu/codex-cli' },
 ]
 const OTHER = '_other'
 
@@ -88,7 +88,7 @@ const ALL = '*'
 const updating = ref('')
 const fetchedOf = (source: string): FetchedPlugin | undefined =>
   current.value?.saved?.fetched?.find((f) => f.source === source)
-// A source tasuki fetches rather than a folder on this machine (D118).
+// A source souzu fetches rather than a folder on this machine (D118).
 const isGit = (source: string): boolean =>
   /^(https?|ssh|git|file):\/\//.test(source) || /^[\w.-]+@[\w.-]+:/.test(source)
 
@@ -419,7 +419,7 @@ async function save(): Promise<void> {
           >
             <UInput
               v-model="current.otherPlugin"
-              placeholder="@acme/tasuki-gemini"
+              placeholder="@acme/souzu-gemini"
               class="w-full"
               @change="pickPlugin(current)"
             />

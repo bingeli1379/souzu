@@ -1,5 +1,5 @@
-import { createStatusMap } from '@tasuki/core'
-import { describeStoreContract } from '@tasuki/testkit'
+import { createStatusMap } from '@souzu/core'
+import { describeStoreContract } from '@souzu/testkit'
 import type mysql from 'mysql2/promise'
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -90,7 +90,7 @@ if (url !== undefined && url !== '') {
       }
     })
 
-    it('puts its tables in a database of their own, tasuki unless told, made if missing', async () => {
+    it('puts its tables in a database of their own, souzu unless told, made if missing', async () => {
       const admin = openPool(url)
       const database = `t_${randomUUID().replaceAll('-', '')}`
       const tables = async (d: string) =>
@@ -104,7 +104,7 @@ if (url !== undefined && url !== '') {
         await plugin.store?.(ctx, { url, database })
         expect(await tables(database)).toEqual(expect.arrayContaining(['run', 'store_migration']))
         await plugin.store?.(ctx, { url })
-        expect(await tables('tasuki')).toEqual(expect.arrayContaining(['run', 'store_migration']))
+        expect(await tables('souzu')).toEqual(expect.arrayContaining(['run', 'store_migration']))
       } finally {
         await admin.query(`DROP DATABASE IF EXISTS ${database}`)
         await admin.end()

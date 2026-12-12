@@ -3,8 +3,8 @@ import {
   DEFAULT_WORKFLOW,
   TASK_STATUS_DISPLAY,
   type PluginContext,
-} from '@tasuki/core'
-import { describeTrackerContract } from '@tasuki/testkit'
+} from '@souzu/core'
+import { describeTrackerContract } from '@souzu/testkit'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -42,7 +42,7 @@ describe('sqlite refs', () => {
   })
 
   it('defaults the prefix to TSK and rejects one that is not a key', async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), 'tasuki-sqlite-'))
+    const dataDir = mkdtempSync(join(tmpdir(), 'souzu-sqlite-'))
     const tracker = await plugin.tracker?.(ctx(dataDir), {})
     expect((await tracker?.createItem({ title: 'a', body: '', status: 'refining' }))?.ref).toBe(
       'TSK-1',

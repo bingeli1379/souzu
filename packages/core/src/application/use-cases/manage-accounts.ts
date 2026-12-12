@@ -16,7 +16,7 @@ function assertAdmin(actor: Account): void {
 
 function keeper(auth: AuthPort): AccountKeeper {
   if (auth.accounts === undefined)
-    throw new InvalidInput('the accounts live outside tasuki: change them there')
+    throw new InvalidInput('the accounts live outside souzu: change them there')
   return auth.accounts
 }
 
@@ -71,7 +71,7 @@ export async function addAccounts(
 ): Promise<{ added: Account[]; existing: string[] }> {
   assertAdmin(actor)
   if (auth.accounts !== undefined)
-    throw new InvalidInput('tasuki keeps these accounts: add each with a password')
+    throw new InvalidInput('souzu keeps these accounts: add each with a password')
   const wanted = [...new Set(usernames.map((u) => u.trim()).filter((u) => u !== ''))]
   if (wanted.length === 0) throw new InvalidInput('no usernames given')
   const added: Account[] = []

@@ -1,5 +1,5 @@
-import { Forbidden, InvalidInput, type Account } from '@tasuki/core'
-import { createSqliteStore, migrate, openDatabase, STORE_MIGRATIONS } from '@tasuki/sqlite'
+import { Forbidden, InvalidInput, type Account } from '@souzu/core'
+import { createSqliteStore, migrate, openDatabase, STORE_MIGRATIONS } from '@souzu/sqlite'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -24,20 +24,20 @@ const admin = actor('admin')
 
 // A repository on this machine standing in for GitHub, on branch trunk.
 function remote() {
-  const dir = mkdtempSync(join(tmpdir(), 'tasuki-remote-'))
+  const dir = mkdtempSync(join(tmpdir(), 'souzu-remote-'))
   const run = (...args: string[]) =>
     execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim()
   run('init', '-q', '-b', 'trunk')
   writeFileSync(join(dir, 'README.md'), 'v1\n')
   run('add', '.')
-  run('-c', 'user.email=t@tasuki', '-c', 'user.name=t', 'commit', '-q', '-m', 'v1')
+  run('-c', 'user.email=t@souzu', '-c', 'user.name=t', 'commit', '-q', '-m', 'v1')
   return { dir, url: `file://${dir}`, head: () => run('rev-parse', 'HEAD') }
 }
 
 const KEY = '-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----'
 
 const setup = () => {
-  const dataDir = mkdtempSync(join(tmpdir(), 'tasuki-repos-'))
+  const dataDir = mkdtempSync(join(tmpdir(), 'souzu-repos-'))
   const db = openDatabase(':memory:')
   migrate(db, STORE_MIGRATIONS)
   let now = new Date('2026-12-02T00:00:00Z')
@@ -64,14 +64,14 @@ describe('the repositories agents work in (D120)', () => {
   it('keeps a bare clone of each, its branches as origin/*, and lists it for the prompt', async () => {
     const repo = remote()
     const { live, dataDir } = setup()
-    await live.save(admin, undefined, { repos: { tasuki: { url: repo.url } } })
-    const path = join(dataDir, 'repos', 'tasuki.git')
+    await live.save(admin, undefined, { repos: { souzu: { url: repo.url } } })
+    const path = join(dataDir, 'repos', 'souzu.git')
     expect(live.view()).toEqual({
       version: 1,
       keys: [],
       repos: [
         {
-          name: 'tasuki',
+          name: 'souzu',
           url: repo.url,
           path,
           defaultBranch: 'trunk',
@@ -81,11 +81,11 @@ describe('the repositories agents work in (D120)', () => {
     })
     expect(gitIn(path, 'rev-parse', 'origin/trunk')).toBe(repo.head())
     // A worktree made the way the prompt says starts from what the remote has.
-    const work = join(mkdtempSync(join(tmpdir(), 'tasuki-ws-')), 'tasuki')
+    const work = join(mkdtempSync(join(tmpdir(), 'souzu-ws-')), 'souzu')
     gitIn(path, 'worktree', 'add', '-q', work, '-b', 'feature/T-1', 'origin/trunk')
     expect(gitIn(work, 'rev-parse', 'HEAD')).toBe(repo.head())
     const prompt = reposSection(live.list())
-    expect(prompt).toContain(`- tasuki (${repo.url}): ${path}`)
+    expect(prompt).toContain(`- souzu (${repo.url}): ${path}`)
     expect(prompt).toContain('origin/trunk')
     expect(reposSection([])).toBe('')
   })
@@ -93,7 +93,7 @@ describe('the repositories agents work in (D120)', () => {
   it('fetches again only what is older than asked, and every one when asked for 0', async () => {
     const repo = remote()
     const { live, later } = setup()
-    await live.save(admin, undefined, { repos: { tasuki: { url: repo.url } } })
+    await live.save(admin, undefined, { repos: { souzu: { url: repo.url } } })
     later(30_000)
     await live.sync(60_000)
     expect(live.view().repos[0]?.fetchedAt).toBe('2026-12-02T00:00:00.000Z')
@@ -103,7 +103,7 @@ describe('the repositories agents work in (D120)', () => {
 
   it('shows a repository it cannot reach on the page, and saves it all the same', async () => {
     const { live } = setup()
-    const missing = join(tmpdir(), 'tasuki-no-such-repo')
+    const missing = join(tmpdir(), 'souzu-no-such-repo')
     rmSync(missing, { recursive: true, force: true })
     await live.save(admin, undefined, { repos: { gone: { url: `file://${missing}` } } })
     expect(live.view().repos[0]?.error).toMatch(/does not appear to be a git repository|not found/)
@@ -278,8 +278,8 @@ describe('the repositories agents work in (D120)', () => {
     const { live, dataDir } = setup()
     await live.save(admin, undefined, { repos: { web: { url: repo.url } } })
     const clone = join(dataDir, 'repos', 'web.git')
-    const item = mkdtempSync(join(tmpdir(), 'tasuki-ws-'))
-    const other = mkdtempSync(join(tmpdir(), 'tasuki-ws-'))
+    const item = mkdtempSync(join(tmpdir(), 'souzu-ws-'))
+    const other = mkdtempSync(join(tmpdir(), 'souzu-ws-'))
     gitIn(clone, 'worktree', 'add', '-q', join(item, 'web'), '-b', 'feature/T-1', 'origin/trunk')
     gitIn(clone, 'worktree', 'add', '-q', join(item, 'web.task'), '-b', 'task/T-2', 'origin/trunk')
     gitIn(clone, 'worktree', 'add', '-q', join(other, 'web'), '-b', 'feature/T-3', 'origin/trunk')

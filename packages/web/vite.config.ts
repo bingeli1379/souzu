@@ -52,5 +52,5 @@ export default defineConfig({
   // fails with "Adding different instances of a keyed plugin".
   optimizeDeps: { exclude: ['@tiptap/core', '@tiptap/extension-image'] },
   // E2E points each web dev server at its own engine.
-  server: { proxy: { '/api': process.env['TASUKI_API_URL'] ?? 'http://127.0.0.1:8787' } },
+  server: { proxy: { '/api': process.env['SOUZU_API_URL'] ?? 'http://127.0.0.1:8787' } },
 })

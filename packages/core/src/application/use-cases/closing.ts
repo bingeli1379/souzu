@@ -32,7 +32,7 @@ export async function closingDraft(
       runs.length === 0
         ? ''
         : [
-            `Done in tasuki as ${ref}.`,
+            `Done in souzu as ${ref}.`,
             ...runs.map((r) => `**${r.rule}**: ${r.summary?.trim() ?? ''}`),
           ].join('\n\n'),
   }
