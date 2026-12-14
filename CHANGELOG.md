@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.0-beta.2] - 2026-12-14
+
+### Added
+
+- Export your settings to a file and import them on another instance from the settings menu. Tokens and keys stay out of the file; the import asks for the ones it needs.
+- Start a fresh instance or container from exported settings with `souzu start --import <file>` or `SOUZU_IMPORT`. Write a token as `${VAR}` in the file to read it from the environment.
+- See an offer to import settings on the first page of a new instance.
+
+### Changed
+
+- Show the new Souzu logo, a tipping bamboo tube, in the header and the browser tab.
+
 ## [1.0.0-beta.1] - 2026-12-11
 
 ### Added
