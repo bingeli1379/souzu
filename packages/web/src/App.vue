@@ -25,6 +25,7 @@ import Tracker from './components/Tracker.vue'
 import ItemDetail from './components/ItemDetail.vue'
 import Settings from './components/Settings.vue'
 import SignIn from './components/SignIn.vue'
+import SouzuMark from './components/SouzuMark.vue'
 import { EDITOR_PROPS, EDITOR_TOOLBAR, MARKDOWN_OPTIONS, toStoredMarkdown } from './editor'
 import { copyCode, previewText } from './markdown'
 
@@ -767,11 +768,8 @@ onMounted(start)
             class="flex items-center gap-3 text-2xl font-extrabold tracking-tight text-highlighted"
             style="font-stretch: 78%"
           >
-            <span
-              aria-hidden="true"
-              class="block h-6 w-2.5 -skew-x-[28deg] rounded-[3px] bg-sash"
-            />
-            <!-- On a phone the sash alone, so the buttons fit on one line. -->
+            <SouzuMark class="h-7 w-auto shrink-0" />
+            <!-- On a phone the mark alone, so the buttons fit on one line. -->
             <span class="sr-only sm:not-sr-only">Souzu</span>
             <UDropdownMenu
               v-if="boards.length > 1 && shownBoard"
