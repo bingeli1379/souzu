@@ -2033,3 +2033,13 @@
 - 做法：`web/src/components/SouzuMark.vue`，header 與登入頁共用，viewBox 貼齊竹筒，跟字之間不留空。`public/favicon.svg` 畫同一個形狀，用正方形的 viewBox，自己照 `prefers-color-scheme` 換色。token 從 `--sash` 改名成 `--tube`，多一個 `--tube-deep`。
 - 實測：`pnpm check` 0 error；build 後開看板，白天與晚上的 header、`/favicon.svg` 各截圖確認。
 - 重新檢視：要做 README 或 npm 頁面上的大 logo 時，看 16px 以上要不要多畫竹子的紋路。
+
+## D169 1.0.0-beta.2 發佈，改用發佈腳本
+
+- 2026-12-14 從 main 的 `v1.0.0-beta.2`（`24a59ed`）發佈：設定匯出檔（D167）、竹筒 logo（D168）、齒輪選單的 System 組。作者在自己的終端機跑 `pnpm release:publish --image`（`scripts/publish.ts`），取代 `docs/release.md` 原本手動一份一份 `npm publish` 與 `docker buildx` 的步驟。腳本先確認 17 個套件同一版、tag 存在、出貨的檔案跟 tag 一致，再照順序打包發佈，registry 上已有的跳過，所以中斷了重跑就好。發佈前在本機用 `--dry-run` 跑過一次，17 份都過 npm 的檢查。
+- 事實：npm 會把某些版本先放進自動審核，頁面上的狀態是「Validating」，審完之前 tarball 回 404。這次 `@souzu/postgres@1.0.0-beta.2` 被審了大約十分鐘，其他 16 份沒有。審核中重跑腳本會得到 `E409 Cannot publish over previously staged version`，這時候不用做什麼，等它審完。審核中的版本會出現在套件的 metadata 裡，所以「版本列表裡有沒有」不能拿來判斷發好了沒，要看 tarball 拿不拿得到。為什麼只有 postgres 被審，頁面沒有說。
+- 事實：剛發完的幾分鐘內，`npm install @souzu/cli@beta` 會讀到本機快取裡舊的套件資料而回 `ETARGET`，要加 `--prefer-online`。
+- 事實：每個套件都有一個 `0.0.0-stage`，是 2026-12-12 beta.1 第一次建立套件時，npm 的 staged publishing 自己產生的佔位版本（description 是「Temporary package placeholder for staged publishing」，2 個檔案、沒有進入點）。作者 2026-12-14 把 17 個都 deprecate，沒有 unpublish：deprecate 隨時能撤回，刪掉平台自己產生的版本會不會影響之後的 staged publishing 查不到。`latest` 與 `beta` 都不指向它。
+- image：`ghcr.io/bingeli1379/souzu:1.0.0-beta.2` 與 `:beta`，digest `sha256:01b4638f…`，amd64 與 arm64。在容器裡跑 doctor 要寫 `docker run <image> souzu doctor --config /instance/souzu.config.jsonc`，只寫 `doctor` 會蓋掉 CMD，交給 node 去找一個叫 doctor 的檔案。
+- 驗收：乾淨的資料夾 `npm install --prefer-online @souzu/cli@beta` 裝到 `1.0.0-beta.2`，內建 plugin 跟著裝好；`doctor` 0 錯誤 0 警告；`start -d` 後 `/api/health` 回 ok、看板回 200、`/api/settings/export` 與 `/api/settings/fresh` 回 200、favicon 是竹筒；`souzu plugin add @souzu/postgres` 裝到 `1.0.0-beta.2`，Store 頁的清單不用重開就變成已安裝。`https://unpkg.com/@souzu/cli@1.0.0-beta.2/souzu.config.schema.json` 回 200。image 從 registry 拉下來，doctor 0 錯誤 0 警告，用 `docker/souzu.config.jsonc` 起容器，`/api/health` 回 ok、看板回 200。`dist-tags` 是 `beta` 指 beta.2、`latest` 照 D147 留在 beta.1。
+- 重新檢視：npm 的自動審核常常卡住、或卡很久時，考慮讓腳本最後等每份的 tarball 都拿得到才算發完。
