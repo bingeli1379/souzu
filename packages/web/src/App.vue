@@ -203,8 +203,6 @@ const settingsItems = computed(() =>
         ? [
             { label: 'Boards', onSelect: () => (boardsOpen.value = true) },
             { label: 'General', onSelect: () => (generalOpen.value = true) },
-            { label: 'Export settings', onSelect: () => void exportSettings() },
-            { label: 'Import settings', onSelect: () => (importOpen.value = true) },
           ]
         : [],
     },
@@ -214,6 +212,17 @@ const settingsItems = computed(() =>
         isAdmin.value && auth.value?.me !== undefined
           ? [{ label: 'Accounts', onSelect: () => (accountsOpen.value = true) }]
           : [],
+    },
+    // What is about the whole instance rather than one page of it, e.g. the settings export
+    // (D167).
+    {
+      label: 'System',
+      items: isAdmin.value
+        ? [
+            { label: 'Export settings', onSelect: () => void exportSettings() },
+            { label: 'Import settings', onSelect: () => (importOpen.value = true) },
+          ]
+        : [],
     },
   ]
     .filter((g) => g.items.length > 0)
