@@ -19,6 +19,7 @@ import Boards from './components/Boards.vue'
 import Accounts from './components/Accounts.vue'
 import Agents from './components/Agents.vue'
 import General from './components/General.vue'
+import ImportSettings from './components/ImportSettings.vue'
 import Repositories from './components/Repositories.vue'
 import Store from './components/Store.vue'
 import Tracker from './components/Tracker.vue'
@@ -142,6 +143,10 @@ const unmatched = ref<string[]>([])
 const settingsOpen = ref(false)
 const generalOpen = ref(false)
 const boardsOpen = ref(false)
+const importOpen = ref(false)
+// Nothing saved here yet: the board offers to start from someone's settings export (D167).
+const fresh = ref(false)
+const FRESH_KEY = 'souzu.start-fresh'
 // The boards this person sees (D155), and the one the page shows.
 const boards = ref<Board[]>([])
 const shownBoard = computed(() => boards.value.find((b) => b.id === currentBoard()))
@@ -197,6 +202,8 @@ const settingsItems = computed(() =>
         ? [
             { label: 'Boards', onSelect: () => (boardsOpen.value = true) },
             { label: 'General', onSelect: () => (generalOpen.value = true) },
+            { label: 'Export settings', onSelect: () => void exportSettings() },
+            { label: 'Import settings', onSelect: () => (importOpen.value = true) },
           ]
         : [],
     },
@@ -732,6 +739,44 @@ async function start(): Promise<void> {
   if (signedIn.value) await openBoard()
 }
 
+// The settings export as a file to save (D167).
+async function exportSettings(): Promise<void> {
+  try {
+    const file = await call<unknown>('/api/settings/export')
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(
+      new Blob([`${JSON.stringify(file, null, 2)}\n`], { type: 'application/json' }),
+    )
+    link.download = 'souzu-settings.json'
+    link.click()
+    URL.revokeObjectURL(link.href)
+  } catch (e) {
+    error.value = messageOf(e)
+  }
+}
+
+async function checkFresh(): Promise<void> {
+  try {
+    if (localStorage.getItem(FRESH_KEY) === 'true') return
+  } catch {
+    // No storage: the offer shows each time until something is saved.
+  }
+  try {
+    fresh.value = (await call<{ fresh: boolean }>('/api/settings/fresh')).fresh
+  } catch {
+    fresh.value = false
+  }
+}
+
+function startFresh(): void {
+  fresh.value = false
+  try {
+    localStorage.setItem(FRESH_KEY, 'true')
+  } catch {
+    // Shown again next time; nothing else depends on it.
+  }
+}
+
 // The board in the address when this person sees it, else their first (D155).
 async function openBoard(): Promise<void> {
   try {
@@ -746,6 +791,7 @@ async function openBoard(): Promise<void> {
     return
   }
   showBoard(boards.value.some((b) => b.id === currentBoard()) ? currentBoard() : first.id)
+  if (isAdmin.value) void checkFresh()
   await Promise.all([load(), loadPeople()])
 }
 
@@ -985,6 +1031,7 @@ onMounted(start)
             <Agents v-if="isAdmin" v-model:open="agentsOpen" />
             <Repositories v-if="isAdmin" v-model:open="reposOpen" />
             <General v-if="isAdmin" v-model:open="generalOpen" />
+            <ImportSettings v-if="isAdmin" v-model:open="importOpen" />
             <Boards
               v-if="isAdmin"
               v-model:open="boardsOpen"
@@ -1003,6 +1050,17 @@ onMounted(start)
 
         <main class="flex flex-1 flex-col px-6 pt-2 pb-2">
           <UAlert v-if="error" color="error" variant="subtle" :title="error" class="mb-4" />
+          <UAlert
+            v-if="fresh"
+            color="info"
+            variant="subtle"
+            title="New here? Start from the settings someone exported, or set this one up yourself."
+            :actions="[
+              { label: 'Import a file', onClick: () => (importOpen = true) },
+              { label: 'Start fresh', color: 'neutral', variant: 'ghost', onClick: startFresh },
+            ]"
+            class="mb-4"
+          />
           <UAlert
             v-if="paused"
             color="warning"

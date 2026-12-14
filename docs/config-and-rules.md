@@ -143,21 +143,24 @@ config 檔旁邊有 `.env` 的話，啟動時先讀進環境變數（Node 內建
 - config 裡所有相對路徑都相對於 config 檔所在的資料夾，不是 process 的工作目錄。
 - `dataDir` 預設是家目錄（D105、D112），寫在檔案裡的相對路徑相對於 config 所在的資料夾。每個版子有自己的資料夾 `<dataDir>/boards/<版子 id>/`（D155）：tracker 是 sqlite 時檔案固定在裡面的 `tracker.db`，工作目錄在裡面的 `workspaces/`。store 是 sqlite 時在 `<dataDir>/store.db`，Run log 不管 store 是哪個都在 `<dataDir>/logs/`。
 - 啟動時印出解析後的絕對路徑。
-- 環境變數蓋過檔案：`SOUZU_DATA_DIR`（相對於工作目錄）、`SOUZU_HOST`、`SOUZU_PORT`、`SOUZU_PUBLIC_URL`。`auth`、`store` 的 options 形狀比較複雜，只能寫在檔案裡。`.env` 讀 config 所在資料夾的那份，沒有 config 時是家目錄的。
+- 環境變數蓋過檔案：`SOUZU_DATA_DIR`（相對於工作目錄）、`SOUZU_HOST`、`SOUZU_PORT`、`SOUZU_PUBLIC_URL`。`SOUZU_IMPORT`（或 `souzu start --import <檔案>`）指到一份設定匯出檔，instance 全新時啟動就匯入，不是全新就略過（D167）。`auth`、`store` 的 options 形狀比較複雜，只能寫在檔案裡。`.env` 讀 config 所在資料夾的那份，沒有 config 時是家目錄的。
 
-一個 instance 就是一個家目錄，config 與資料都在裡面，要備份或搬家整包帶走：
+一個 instance 就是一個家目錄，config 與資料都在裡面。store 是 sqlite 時，要備份或搬家先 `souzu stop`，再整包帶走（D167）：
 
 ```
 ~/.souzu/                 或 SOUZU_DATA_DIR 指的資料夾
   souzu.config.jsonc      souzu init 寫的，選用
   .env                     選用，放 token
   secret.key               第一次存 secret 時建立
+  store.json               Store 頁選的 store，用 secret.key 加密（D131）
   store.db                 Run 與 lease，store 是 sqlite 時才有
   logs/
   boards/<版子 id>/        每個版子一個（D155）
     tracker.db             這個版子的 tracker 是 sqlite 時才有
     workspaces/            每張 item 一個工作目錄
 ```
+
+store 在外部 DB（postgres、MySQL、SQL Server、MongoDB）時，設定、帳號與 Run 都在那顆 DB 裡，用它自己的工具備份。換機器就是新的機器連同一顆 DB，另外要帶的只有 `secret.key`（或同一個 `SOUZU_SECRET_KEY`）、`store.json` 與 config 檔。先放金鑰再連 DB：沒有金鑰時在 Store 頁存檔會先產生一把新的，DB 裡的 secret 就解不開了。舊機器的 engine 要先停，同一個 tracker project 只能有一個 engine 接（D66）。要把設定分享給別人或換到另一種 store，用設定匯出檔，它不帶 secret、帳號與卡片（D167）。
 
 要同時接好幾個 tracker，在同一個 instance 加版子就好（D155）。一台機器要跑第二個 instance，就給它另一個家目錄，跑它的每個指令都帶 `SOUZU_DATA_DIR`。`--config <路徑>` 照樣能指定別處的檔案，這時資料放哪看檔案裡的 `dataDir`，沒寫就是家目錄。container 裡用 `--config` 指到掛進去的檔案，`dataDir` 設成 `/data` 再掛 volume。
 

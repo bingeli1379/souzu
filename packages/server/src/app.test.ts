@@ -33,6 +33,7 @@ import { createApp } from './app'
 import { createLiveFlow, DEFAULT_FLOW, defaultFlow, loadFlow } from './flow'
 import { TEMPLATES } from './prompts'
 import { createRunTokens } from './run-tokens'
+import type { SettingsIO } from './settings-export'
 import { oneBoard } from './testing/one-board'
 
 const mapping: StatusMapping = {
@@ -993,5 +994,55 @@ describe('instance settings (D105)', () => {
     await put(app, undefined, { limits: { defaultMaxAttempts: 5 } })
     expect(flow.current().rules[0]?.maxAttempts).toBe(5)
     expect(flow.context.defaultMaxAttempts).toBe(5)
+  })
+})
+
+describe('the settings export (D167)', () => {
+  const io = {
+    export: async () => ({ souzu: 'settings' }),
+    fresh: async () => true,
+    preview: async () => ({ fresh: true, parts: [], missing: [], secrets: [] }),
+    apply: async (_actor: unknown, _raw: unknown, picks: readonly string[]) => ({
+      written: [...picks],
+    }),
+  } as unknown as SettingsIO
+  const app = () =>
+    createApp({
+      boards: oneBoard({
+        tracker: memoryTracker(),
+        store: memoryStore(),
+        flow: liveFlow(mapping),
+        trackerSettings: PINNED,
+      }),
+      store: memoryStore(),
+      instance: createLiveInstance({ pollSeconds: 5 }),
+      storeSettings: STORE_PAGE,
+      agentSettings: AGENTS,
+      settingsIO: io,
+      approvals: APPROVALS,
+      tokens: createRunTokens(),
+    })
+  const post = (a: ReturnType<typeof createApp>, body: unknown) =>
+    a.request('/api/settings/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+
+  it('downloads the export as a file', async () => {
+    const res = await app().request('/api/settings/export')
+    expect(res.headers.get('Content-Disposition')).toBe(
+      'attachment; filename="souzu-settings.json"',
+    )
+    expect(await res.json()).toEqual({ souzu: 'settings' })
+  })
+
+  it('imports the parts picked, and refuses picks or secrets of the wrong shape', async () => {
+    const a = app()
+    expect(await (await post(a, { file: {}, picks: ['agents'], secrets: {} })).json()).toEqual({
+      written: ['agents'],
+    })
+    expect((await post(a, { file: {}, picks: 'agents' })).status).toBe(400)
+    expect((await post(a, { file: {}, picks: [], secrets: { x: 1 } })).status).toBe(400)
   })
 })

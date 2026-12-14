@@ -10,7 +10,7 @@ import {
   stopCommand,
 } from '@souzu/server'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { init } from './init'
 import { pluginAdd } from './plugin-add'
@@ -28,6 +28,8 @@ try {
       detach: { type: 'boolean', short: 'd', default: false },
       // Open to the other machines on the network, as Vite's --host (D157).
       host: { type: 'boolean', default: false },
+      // A settings export taken in at start while the instance is fresh (D167).
+      import: { type: 'string' },
     },
     allowPositionals: true,
   })
@@ -49,13 +51,23 @@ try {
   if (command === 'start' && values.detach) {
     const config = values.config === undefined ? [] : ['--config', values.config]
     const host = values.host ? ['--host'] : []
-    await startDetached(values.config, [process.argv[1] ?? '', 'start', ...config, ...host])
+    const taken = values.import === undefined ? [] : ['--import', resolve(values.import)]
+    await startDetached(values.config, [
+      process.argv[1] ?? '',
+      'start',
+      ...config,
+      ...host,
+      ...taken,
+    ])
   } else if (command === 'start') {
+    const named = values.import ?? (process.env['SOUZU_IMPORT'] || undefined)
+    const fileToImport = named === undefined ? undefined : resolve(named)
     // The build copies the board next to dist; a workspace that never built it runs without.
     const webDir = join(import.meta.dirname, '..', 'web')
     await startEngine(values.config, clock, {
       ...(existsSync(webDir) ? { webDir } : {}),
       host: values.host,
+      ...(fileToImport === undefined ? {} : { import: fileToImport }),
     })
   }
   // A store plugin may keep its connections open (MongoDB's client cannot let go of the event

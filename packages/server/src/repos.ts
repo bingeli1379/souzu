@@ -199,7 +199,7 @@ function armored(pasted: string): string {
 
 // What the page sends: each key's name with the key only when one is pasted (left out, the
 // one saved stays), and each repository with its url and the name of its key, if any.
-function parse(raw: unknown, before: ReposSettings): ReposSettings {
+export function parseRepos(raw: unknown, before: ReposSettings): ReposSettings {
   if (!isObject(raw) || !isObject(raw['keys'] ?? {}) || !isObject(raw['repos'] ?? {}))
     throw new InvalidInput('repositories must be { keys, repos }, each mapping names')
   const keys: Record<string, string> = {}
@@ -384,7 +384,7 @@ export function createLiveRepos(
     access: (url) => gitAccessOf(settings, deps.dataDir, url),
     async save(actor, expected, raw) {
       assertEditsInstance(actor)
-      const next = parse(raw, settings)
+      const next = parseRepos(raw, settings)
       const sealed: ReposSettings = {
         keys: Object.fromEntries(
           Object.entries(next.keys).map(([name, key]) => [name, secrets.seal(key)]),

@@ -42,7 +42,7 @@ export async function unmatchedStatuses(
 // status the tracker does not hold has nobody in it, and asking for it would be an error
 // (Jira refuses a search for a status it does not know), as on the first save after Jira
 // starts on the default flow.
-async function stranded(
+export async function strandedUnits(
   tracker: TrackerPort,
   before: StatusMapping,
   after: StatusMapping,
@@ -86,7 +86,7 @@ export async function saveFlow(
 ): Promise<{ saved: SettingsVersion; unmatched: string[] }> {
   assertEditsFlow(actor)
   const unmatched = await unmatchedStatuses(deps.tracker, change.mapping)
-  const left = await stranded(deps.tracker, current, change.mapping)
+  const left = await strandedUnits(deps.tracker, current, change.mapping)
   if (left.length > 0)
     throw new InvalidInput(
       `move these off the statuses removed, rekeyed or no longer first of a shared key: ${left.join(', ')}`,

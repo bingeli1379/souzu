@@ -9,7 +9,7 @@ import {
   type TrackerPort,
 } from '@souzu/core'
 import { once } from 'node:events'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 import { createApp, type AppAuth } from './app'
@@ -25,7 +25,20 @@ import { loadFlow } from './flow'
 import { loadInstance, pollDefaultFor } from './instance'
 import { loadAuth, loadStore, NO_STATUSES } from './plugin-loader'
 import { loadSecrets } from './secrets'
-import { createLiveTracker, readTrackerSettings } from './tracker-settings'
+import {
+  createLiveTracker,
+  openTracker,
+  readTrackerSettings,
+  type TrackerSettings,
+} from './tracker-settings'
+import {
+  applyImport,
+  exportSettings,
+  isFresh,
+  previewImport,
+  type ImportDeps,
+  type SettingsIO,
+} from './settings-export'
 import { endOrphans } from './orphans'
 import { createRunTokens } from './run-tokens'
 import { createLoginThrottle, createSetupToken, createSignIns } from './sign-ins'
@@ -36,6 +49,9 @@ export interface StartOptions {
   webDir?: string
   // `start --host`: open to every address (D157).
   host?: boolean
+  // `start --import <file>` or SOUZU_IMPORT: a settings export taken in at the first start
+  // while the instance is fresh, skipped once anything was saved (D167).
+  import?: string
 }
 
 // `souzu start`: loads everything the config names, refuses on what the file gets wrong, then
@@ -47,10 +63,12 @@ export async function startEngine(
   options: StartOptions = {},
 ): Promise<void> {
   let up = await boot(configPath, clock, options)
+  // Only the first start takes the file: a restart after a save must not put it back.
+  const { import: _taken, ...again } = options
   void (async () => {
     for (;;) {
       await up.restarting
-      up = await boot(configPath, clock, options)
+      up = await boot(configPath, clock, again)
     }
   })().catch((e: unknown) => {
     console.error(`starting again on the new store: ${e instanceof Error ? e.message : String(e)}`)
@@ -77,6 +95,54 @@ async function boot(
     statuses: NO_STATUSES,
   })
   const secrets = loadSecrets(config.dataDir)
+  const engineId = engineIdOf(config.dataDir)
+  // Opens a tracker the way a board does, to see that it runs there before any of it is saved.
+  let pollSeconds = (plugin: string): number => pollDefaultFor([plugin]).pollSeconds
+  const probeTracker = async (
+    board: string,
+    settings: TrackerSettings,
+  ): Promise<string | undefined> => {
+    const dataDir = join(config.dataDir, 'boards', board)
+    mkdirSync(dataDir, { recursive: true })
+    let tracker: TrackerPort
+    try {
+      tracker = (
+        await openTracker(settings, {
+          configDir: config.configDir,
+          ctx: { ...base, dataDir, board, statuses: NO_STATUSES },
+          store: scopedStore(store, board),
+          storePlugin: config.store.plugin,
+        })
+      ).tracker
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e)
+    }
+    return (
+      await engineCheck(tracker, clock, `${engineId}#${board}`, pollSeconds(settings.plugin))
+    )[0]?.message
+  }
+  const importDeps: ImportDeps = {
+    store,
+    secrets,
+    configDir: config.configDir,
+    storePlugin: config.store.plugin,
+    probeTracker,
+  }
+  if (options.import !== undefined) {
+    if (await isFresh(store)) {
+      const raw: unknown = JSON.parse(readFileSync(options.import, 'utf8'))
+      const { parts } = await previewImport(importDeps, raw)
+      const { written } = await applyImport(
+        importDeps,
+        undefined,
+        raw,
+        parts.map((p) => p.pick),
+        {},
+      )
+      console.log(`imported ${options.import}: ${written.join(', ')}`)
+    } else
+      console.log(`skipped importing ${options.import}: this instance already has settings saved`)
+  }
   const savedBoards = await readBoards(store)
   const firstTracker = await Promise.all(
     savedBoards.boards.map(
@@ -92,6 +158,7 @@ async function boot(
     ),
   )
   const instance = await loadInstance(store, pollDefaultFor(firstTracker))
+  pollSeconds = () => instance.current().pollSeconds
   const savedAgents = await readAgentSettings(store, secrets, config.configDir)
   const repos = createLiveRepos(
     { store, secrets, clock, dataDir: config.dataDir },
@@ -101,7 +168,6 @@ async function boot(
   void repos.sync(0)
   // A plugin fetching from git uses the keys on the Repositories page (D120).
   const gitAccess = (url: string) => repos.access(url)
-  const engineId = engineIdOf(config.dataDir)
   // Set once every board is open; the agents only read it when one is saved.
   let boards: LiveBoards | undefined
   const agents = await createLiveAgents(
@@ -220,7 +286,25 @@ async function boot(
     savedBoards,
   )
   boards = live
+  importDeps.boards = live
   printFindings(await agents.check())
+  const settingsIO: SettingsIO = {
+    export: () =>
+      exportSettings({
+        store,
+        secrets,
+        configDir: config.configDir,
+        storePlugin: config.store.plugin,
+      }),
+    fresh: () => isFresh(store),
+    preview: (raw) => previewImport(importDeps, raw),
+    async apply(actor, raw, picks, given) {
+      const done = await applyImport(importDeps, actor, raw, picks, given)
+      // Every page reads what it saved again, as after a store switch (D131).
+      setTimeout(restart, 200)
+      return done
+    },
+  }
 
   let auth: AppAuth | undefined
   let setupToken: string | undefined
@@ -251,6 +335,7 @@ async function boot(
       boards: live,
       store,
       storeSettings,
+      settingsIO,
       instance,
       agentSettings: agents,
       repos,

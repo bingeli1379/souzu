@@ -367,11 +367,54 @@ const signInHttp = {
 }
 process.env['SOUZU_E2E_AUTH_HTTP_DATA'] = join(dir, signInHttp.name)
 
-const SIGN_IN_SPECS = ['sign-in.spec.ts', 'sign-in-http.spec.ts', 'issues.spec.ts']
+// The settings export (D167) on engines of their own, since an import starts the engine again.
+// fresh starts with nothing saved and imports on the board; seeded takes a file at start.
+const IMPORT_SPECS = ['settings-import.spec.ts', 'settings-seed.spec.ts']
+const seedFile = join(dir, 'seed-settings.json')
+writeFileSync(
+  seedFile,
+  JSON.stringify({
+    souzu: 'settings',
+    version: 1,
+    plugins: ['@souzu/fake-runner', '@souzu/sqlite'],
+    instance: { poll: { intervalSeconds: 9 } },
+    agents: { fake: { plugin: '@souzu/fake-runner', options: { seconds: 1 } } },
+    repos: { keys: {}, repos: {} },
+    boards: [
+      {
+        id: 'main',
+        name: 'Main',
+        flow: {
+          workflow: {
+            statuses: [...DEFAULT_WORKFLOW.statuses, { id: 'seeded' }],
+            roles: DEFAULT_WORKFLOW.roles,
+          },
+          rules: [],
+        },
+        tracker: { plugin: '@souzu/sqlite', options: {} },
+      },
+    ],
+  }),
+)
+const importing = [
+  { name: 'fresh', api: 8795, web: 5186, config: {}, testMatch: 'settings-import.spec.ts' },
+  {
+    name: 'seeded',
+    api: 8796,
+    web: 5187,
+    config: {},
+    testMatch: 'settings-seed.spec.ts',
+    args: `--import ${seedFile}`,
+  },
+]
+
+const SIGN_IN_SPECS = ['sign-in.spec.ts', 'sign-in-http.spec.ts', 'issues.spec.ts', ...IMPORT_SPECS]
 const engines = [
   ...trackers.map((t) => ({ ...t, testIgnore: SIGN_IN_SPECS })),
   ...sources,
-  ...[signIn, signInHttp].filter((e) => picked.length === 0 || picked.includes(e.name)),
+  ...[signIn, signInHttp, ...importing].filter(
+    (e) => picked.length === 0 || picked.includes(e.name),
+  ),
 ]
 const services =
   picked.length === 0 || picked.includes(signInHttp.name)
@@ -396,7 +439,7 @@ const config: PlaywrightTestConfig = defineConfig({
       use: { baseURL: `http://localhost:${t.web}` },
       metadata: { flow: t.flow, agents, ...('tracker' in t ? { tracker: t.tracker } : {}) },
     })),
-    ...[...trackers, signIn, signInHttp].map((t) => ({
+    ...[...trackers, signIn, signInHttp, ...importing].map((t) => ({
       name: t.name,
       use: { baseURL: `http://localhost:${t.web}`, browserName: 'chromium' as const },
       ...('testMatch' in t
@@ -417,7 +460,7 @@ const config: PlaywrightTestConfig = defineConfig({
     ...services,
     ...engines.flatMap((t) => [
       {
-        command: `node ${join(repoRoot, 'packages/cli/dist/index.mjs')} start --config ${engine(t.name, t.api, t.config)}`,
+        command: `node ${join(repoRoot, 'packages/cli/dist/index.mjs')} start --config ${engine(t.name, t.api, t.config)}${'args' in t ? ` ${t.args}` : ''}`,
         url: `http://127.0.0.1:${t.api}/api/health`,
         cwd: repoRoot,
         // A stand-in claude first on PATH: the Agents page checks the CLI on every save.

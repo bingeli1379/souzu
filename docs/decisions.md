@@ -659,6 +659,7 @@
   - 切片：W1、W2、W3 排在 S9 之前，W4（設定頁）在 S9 之後，postgres 之後再排。W1、W2 先在檔案上定型，搬進 DB 時才不會每改一次設計就多一次 migration。
 - 取代：D68 寫死的 `AWAITING_PERSON` 清單改成每個 status 的 `waitsFor`。D51 的「看板順序照 state-machine.md」改成照使用者列的順序。D37 第 3 點的 `on.failed`、`on.max_attempts` 改成 `outcomes` 底下的同名結果，預設仍是 `failure` 角色那一站。state-machine.md 那十站從定案改成預設流程，等 W1、W2 做完時一併改寫它與 config-and-rules.md。
 - 重新檢視：角色不夠用時（又有程式需要點名某一站）；store 契約大到第三方寫不動時；共用部署需要多個團隊各自一套流程時（現在一個 engine 一套）。
+- 後續：「不做匯出匯入」被 D167 推翻，改成可以匯出不帶 secret 的設定匯出檔，給分享與換 store 用。
 
 ## D79 看板的外觀：靛藍、亮暗切換、agent 在跑的卡片有繞圈的光
 
@@ -1999,3 +2000,26 @@
 - 驗收：乾淨的資料夾 `npm install @souzu/cli@beta` 裝到 `1.0.0-beta.1`，內建 plugin 跟著裝好；`doctor` 0 錯誤 0 警告；`start -d` 後 `/api/health` 回 ok、看板回 200；`souzu plugin add @souzu/postgres` 只給裸名，裝到 `1.0.0-beta.1`（D161）；`stop` 收乾淨。`https://unpkg.com/@souzu/cli@1.0.0-beta.1/souzu.config.schema.json` 回 200（D165）。
 - image：從同一個 tag checkout 出來，`docker buildx build --platform linux/amd64,linux/arm64` 推到 `ghcr.io/bingeli1379/souzu:1.0.0-beta.1` 與 `:beta`，digest `sha256:a034f3b0…`，帶 `org.opencontainers.image.source` label。GHCR 只吃 classic token（`write:packages`），新 package 預設 private，由作者改成 public。在 Mac 上 amd64 用模擬建置，整趟約 7 分鐘。之後 Dockerfile 直接寫上這個 label。
 - image 驗收：不登入 ghcr 也拉得到。amd64 與 arm64 各跑一次 `doctor`，0 錯誤 0 警告。用 `docker/souzu.config.jsonc` 起容器，`/api/health` 回 ok、看板回 200。
+
+## D167 設定匯出檔：分享整套設定，備份與搬家交給資料夾與 DB 自己的工具
+
+- 背景：2026-12-14 作者想加匯入匯出設定，想到三個情境：換機器、備份、把整套設定分享給別人。D78 定過「不做匯出匯入」。
+- 決定（作者 2026-12-14）：
+  - 備份與換機器不做功能。store 是 sqlite 時整個家目錄複製過去就好（`node:sqlite` 沒有要重新編譯的原生模組，換 CPU 架構也行），複製前先 `souzu stop`。store 在外部 DB 時，DB 用它自己的工具備份（`pg_dump`、`mysqldump`、`BACKUP DATABASE`、`mongodump`、雲端快照），換機器是新的機器連同一顆 DB；設定本來就在 DB 裡，要另外帶的只有金鑰（`secret.key` 或 `SOUZU_SECRET_KEY`）、`store.json` 與 config 檔。寫進 config-and-rules.md 的家目錄段落與 README。
+  - 分享用「設定匯出檔」：一個 JSON，帶實例設定（`instance`）、`agents`、`repos` 的 repo 清單、版子清單的 id 與名字，以及每個版子的 `flow` 與 `tracker`，再列出用到的 plugin 名稱，匯入時對照這台裝了沒，沒裝的給 `souzu plugin add` 指令（同 D146）。不記 plugin 的版本：官方 plugin 本來就跟 CLI 同版（D161）。
+  - 不帶：plugin 表單標成 `secret`、`secrets` 的欄位值、SSH key、帳號、session、個人 API token、`boards.people`（userId 到別台對不上）、`board@<版子>` 的 Done 清除紀錄（D150，是資料不是設定）、啟動設定與 `store.json`。access 由對方在自己的機器上建帳號時給。
+  - 匯入是勾哪幾塊、那幾塊整塊蓋掉，不做逐項比對差異（同一台裡挑站照舊用 D155 的「From another board」）。整包先驗過才寫：plugin 有裝、必填的 secret 有值、每個版子的流程對得上匯入後的 agents 與預設次數（沒勾的版子也查，拿掉它規則用的 agent 一樣擋）、留在原 tracker 的版子不會因為新流程丟下卡片（`strandedUnits`，同 Workflow 頁）、換 tracker 的版子是空的（同 Tracker 頁），最後把每個勾到的 tracker 像版子一樣打開一次，連得上而且沒有別的 engine 在接（D66）。有一項不過就整包不寫，說出是哪一塊哪一項。有任何 Run 在跑就拒絕，跟換 store 一樣（D131）。勾了版子清單時，檔案裡沒有的版子從清單拿掉，資料留在 store（D155）；同一個 id 的版子沿用這台的 `people`。站的 tracker status 照檔案寫進去，對不上的照 D148 警告、D149 一次 push。
+  - secret 欄位在檔案裡是空的。匯入畫面列出勾到的那幾塊要的 secret，當場填；留空的，這台同一個 agent、版子或 key、同一個 plugin 原本有值就沿用（跟留空存檔一樣），沒有就不帶。必填的（例如 tracker 的 token）沒有值就整包拒絕：tracker 存進去前要連得上，沒有 token 的 tracker 存了也跑不動。檔案裡寫 `${VAR}`：匯入時展開、加密後存，找不到變數就整包拒絕。給容器使用者把 token 放在環境變數，不用進頁面填。
+  - 入口：看板上只給 `admin`（匯入會蓋 agents 與 tracker）。齒輪選單 Engine 那組多 Export settings 與 Import settings。全新的 instance 首頁上方多一條提示，「Import a file」開匯入、「Start fresh」收起來（記在這個瀏覽器）；有登入時在建完第一個 admin 之後才看得到。CLI 與容器用 `souzu start --import <檔案>` 或環境變數 `SOUZU_IMPORT`（相對路徑照下指令的資料夾），啟動時自己匯入。
+  - 「全新」的判斷：除了 `souzu init` 或換 store 時寫的那一版預設流程（D114、D131），沒有任何設定文件存過。不能用「store 是空的」判斷，不然剛 init 完的 instance 會被當成已經在用。`--import` 與 `SOUZU_IMPORT` 只在全新時匯入，不是全新就略過並印一行，容器重開不會把頁面上改過的蓋回去。
+  - 不進使用者 MCP，是 D57 的例外，理由跟流程設定一樣：讀到夾帶指令的 item 的 AI 不能拿它換掉規則與 agent（security-and-auth.md）。
+  - 格式與 D147 一樣，上線前改了就直接改，不做舊版轉換；檔案帶 `version`，對不上就拒絕。
+- 理由：
+  - 各種 DB 本來就有備份工具，選外部 DB 的人通常已經在用。souzu 自己做的話，五種 store 各要一份傾印與還原，`StorePort` 也沒有列出全部 Run 與帳號的方法，後台多一整層，前台只省一個指令。
+  - 外部 DB 換機器最容易漏的不是 DB，是 dataDir 裡的金鑰。順序也有坑：新機器沒有金鑰時在 Store 頁存檔，封存 `store.json` 會先產生一把新的 `secret.key`（`loadSecrets` 第一次 seal 才建），之後 DB 裡的 secret 全部解不開。所以文件寫明先放金鑰再連 DB。
+  - 整塊蓋掉比逐項合併簡單，三個情境也都只要整份換掉；風險靠「整包先驗」與每份文件的歷史收住。
+  - 匯出檔順便解決跨 store 換設定（例如 sqlite 換 postgres，Store 頁換過去是空的）：設定過得去，卡片不跟著走。
+- 實作（S15，2026-12-14）：`packages/server/src/settings-export.ts`。驗過之後直接把勾到的文件寫進 store，每份是它歷史裡的新版本，存檔人是匯入的人（`--import` 時是 `souzu start --import`），然後 engine 在同一個 process 裡重開，跟換 store 一樣（D131），每一頁都從 store 重讀。不走各設定頁的存檔：agents 頁擋「拿掉規則還在用的 agent」、流程擋「指到不存在的 agent」，一個一個存會互相卡住，整包驗完一次寫比較直。`--import` 只在第一次開機讀，存檔觸發的重開不再讀。tracker 不重查 Jira 查得到的選項（D139）：檔案來自同一個 Jira 時一定對，換 project 的人照樣在 Tracker 頁看得到。
+- 實測：`settings-export.test.ts` 8 條（匯出不帶任何 secret 而 Environment 的名字留著、全新的 instance 填完 secret 整包匯入、缺必填 secret 什麼都不寫、沿用這台的 secret 與 `${VAR}`、拿掉規則用的 agent 整包拒絕、有 Run 在跑或 plugin 沒裝或 tracker 打不開都拒絕、「全新」的判斷、新的版子要勾 Boards），`app.test.ts` 2 條（下載的檔名、picks 與 secrets 的形狀）。E2E 兩台自己的 engine，因為匯入會重開 engine：`fresh` 從首頁提示匯入一份改過的匯出檔，重開後多一欄、General 是新的間隔、提示不見，再從選單匯出下載回來比對；`seeded` 用 `--import` 起來，第一頁就有檔案裡的站。`pnpm test` 989 條（1 skip）、`pnpm check` 0 error、`pnpm e2e` 39 條全過。auth 那台也是全新的，提示裡的按鈕原本叫 Import settings，撞到測試找的 Settings 按鈕，改叫 Import a file。
+- 推翻：D78 的「不做匯出匯入」。
+- 重新檢視：有人要卡片也跟著跨 store 搬時；有人要設定持續跟 git 同步（GitOps，匯入不只在全新時）時；要帶帳號搬家時。

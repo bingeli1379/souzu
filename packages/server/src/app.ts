@@ -74,6 +74,7 @@ import { describeChanges } from './flow-changes'
 import { createMcpServer } from './mcp'
 import { TEMPLATES } from './prompts'
 import type { RunTokens } from './run-tokens'
+import type { SettingsIO } from './settings-export'
 import type { LoginThrottle, SetupToken, SignIns } from './sign-ins'
 
 // encodeURIComponent leaves ' ( ) * alone, which RFC 5987 does not allow unencoded.
@@ -105,6 +106,8 @@ export interface AppDeps {
   storeSettings: StoreSettings
   // The agents rules pick from, edited by an admin on the Agents page (D107).
   agentSettings: LiveAgents
+  // The settings export and import (D167).
+  settingsIO?: SettingsIO
   // The repositories agents work in, edited by an admin on the Repositories page (D120).
   repos?: LiveRepos
   // Calls agents wait on a person for (D107).
@@ -183,6 +186,7 @@ export function createApp({
   instance,
   storeSettings,
   agentSettings,
+  settingsIO,
   repos,
   approvals,
   tokens,
@@ -591,6 +595,44 @@ export function createApp({
   app.put('/api/store', async (c) => {
     const body = await c.req.json<{ plugin?: unknown; options?: unknown }>()
     return c.json(await storeSettings.save(c.var.actor, body.plugin, body.options))
+  })
+  // The settings export (D167), for an admin only: it overwrites the agents and trackers, and
+  // like them it is not in the user MCP (the D57 exception).
+  const io = (actor: Account): SettingsIO => {
+    assertEditsInstance(actor)
+    if (settingsIO === undefined) throw new InvalidInput('this engine takes no settings import')
+    return settingsIO
+  }
+  app.get('/api/settings/fresh', async (c) => c.json({ fresh: await io(c.var.actor).fresh() }))
+  app.get('/api/settings/export', async (c) => {
+    const file = await io(c.var.actor).export()
+    c.header('Content-Disposition', 'attachment; filename="souzu-settings.json"')
+    return c.json(file)
+  })
+  app.post('/api/settings/import/preview', async (c) => {
+    const body = await c.req.json<{ file?: unknown }>()
+    return c.json(await io(c.var.actor).preview(body.file))
+  })
+  app.post('/api/settings/import', async (c) => {
+    const body = await c.req.json<{ file?: unknown; picks?: unknown; secrets?: unknown }>()
+    const picks = body.picks
+    if (!Array.isArray(picks) || !picks.every((p) => typeof p === 'string'))
+      throw new InvalidInput('picks must list the parts to import')
+    const given = body.secrets ?? {}
+    if (
+      given === null ||
+      typeof given !== 'object' ||
+      !Object.values(given).every((v) => typeof v === 'string')
+    )
+      throw new InvalidInput('secrets must map each secret to its value')
+    return c.json(
+      await io(c.var.actor).apply(
+        c.var.actor,
+        body.file,
+        picks as string[],
+        given as Record<string, string>,
+      ),
+    )
   })
   // The Agents page (D107): which agents rules pick from, for an admin only. A secret is never
   // sent back, only whether it is set (D106).
