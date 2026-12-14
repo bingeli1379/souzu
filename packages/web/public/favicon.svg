@@ -1,7 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <style>
-    rect { fill: #c98c0e; }
-    @media (prefers-color-scheme: dark) { rect { fill: #e8b53a; } }
+    .tube { fill: #c98c0e; }
+    .deep { fill: #8a5c05; }
+    @media (prefers-color-scheme: dark) {
+      .tube { fill: #e8b53a; }
+      .deep { fill: #a87708; }
+    }
   </style>
-  <rect x="10.2" y="2" width="11.6" height="28" rx="3.5" transform="translate(16 16) skewX(-28) translate(-16 -16)" />
+  <g transform="rotate(28 16 16)">
+    <path class="tube" d="M11 7.2 L21 2.6 L21 27 Q21 30 18 30 L14 30 Q11 30 11 27 Z" />
+    <ellipse class="deep" cx="16" cy="4.9" rx="5.5" ry="1.55" transform="rotate(-24.7 16 4.9)" />
+    <rect class="deep" x="11" y="17.6" width="10" height="2.1" />
+  </g>
 </svg>

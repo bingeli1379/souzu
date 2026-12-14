@@ -671,6 +671,7 @@
   - 卡片移到新欄時輕輕落下（`TransitionGroup`）。系統開了減少動態時，三種動效都關掉，跑中的卡片改成靜止的靛藍框。
   - 詳情：標題列縮成一行（ref 加 status 標籤），下面分兩欄，左邊 Tasks 與 Comments，右邊附件與 Runs，窄螢幕時右欄排到上面（D125 改成 Tasks 在上面）。附件每個都是同一種列，圖片是縮圖，點了在同一頁放大。原生的檔案選擇器藏起來，換成按鈕，因為它會照系統語言顯示中文。依賴寫成 `Waits for TSK-5 Prepare`，帶 ref。下拉選單貼齊按鈕右邊。
 - 重新檢視：W4 的設定頁、S9 的登入頁做出來時，照同一套 token；繞圈的光如果在很多張卡同時跑時太吵，改成只有滑鼠移上去才繞。
+- 後續：logo 那一撇被 D168 換成竹筒，黃色照舊只給 logo。
 
 ## D80 刪除附件，body 還在用就擋下來
 
@@ -1974,7 +1975,7 @@
 - 理由：產品從「接力」變成整合 agent 的看板，卡片一站一站往下走。添水是庭園裡的竹筒（俗稱鹿威），裝滿水就倒下、把水送出去再翻回來等下一次，對應 engine 一輪一輪 poll、Run 做完把卡送往下一站。`tasuki` 在 npm 已被使用，`@tasuki` org 屬於別人（D162）。2026-12-12 查 `npm org ls souzu` 與 `npm view souzu` 都回 404。
 - 跟著改的識別字（D24）：CLI 指令 `souzu`、env 前綴 `SOUZU_`、`souzu.config.jsonc`、預設 home `~/.souzu`、MCP server 名 `souzu`、postgres 預設 schema `souzu`、container 內的 `/opt/souzu`。不保留舊名（D147）。
 - 本機測試用的 container 同日重建為 `souzu-postgres`、`souzu-mysql`、`souzu-mssql`、`souzu-mongo`，port 不變，帳號與 database 改成 `souzu`，根目錄 `.env` 跟著改。
-- 測試用的 GitHub repo 與 GitLab project 同日改名為 `bingeli1379/test-souzu-sdd`（D154），舊名字兩邊都會轉址。GitLab 的 name 與 path 是分開的兩個設定，兩個都要改。改名後 `pnpm test:github` 16 條、`pnpm test:gitlab` 15 條過。logo 仍是 D79 的襷那一撇，換不換另外決定。
+- 測試用的 GitHub repo 與 GitLab project 同日改名為 `bingeli1379/test-souzu-sdd`（D154），舊名字兩邊都會轉址。GitLab 的 name 與 path 是分開的兩個設定，兩個都要改。改名後 `pnpm test:github` 16 條、`pnpm test:gitlab` 15 條過。logo 仍是 D79 的襷那一撇，換不換另外決定（D168 換成竹筒）。
 - 重新檢視：`@souzu` org 建不起來，或查出商標問題時。
 
 ## D164 更正 CLAUDE.md 與 architecture.md 對設定與 tracker 的描述
@@ -1999,3 +2000,12 @@
 - 驗收：乾淨的資料夾 `npm install @souzu/cli@beta` 裝到 `1.0.0-beta.1`，內建 plugin 跟著裝好；`doctor` 0 錯誤 0 警告；`start -d` 後 `/api/health` 回 ok、看板回 200；`souzu plugin add @souzu/postgres` 只給裸名，裝到 `1.0.0-beta.1`（D161）；`stop` 收乾淨。`https://unpkg.com/@souzu/cli@1.0.0-beta.1/souzu.config.schema.json` 回 200（D165）。
 - image：從同一個 tag checkout 出來，`docker buildx build --platform linux/amd64,linux/arm64` 推到 `ghcr.io/bingeli1379/souzu:1.0.0-beta.1` 與 `:beta`，digest `sha256:a034f3b0…`，帶 `org.opencontainers.image.source` label。GHCR 只吃 classic token（`write:packages`），新 package 預設 private，由作者改成 public。在 Mac 上 amd64 用模擬建置，整趟約 7 分鐘。之後 Dockerfile 直接寫上這個 label。
 - image 驗收：不登入 ghcr 也拉得到。amd64 與 arm64 各跑一次 `doctor`，0 錯誤 0 警告。用 `docker/souzu.config.jsonc` 起容器，`/api/health` 回 ok、看板回 200。
+
+## D168 logo 換成斜放的竹筒
+
+- 背景：D163 改名 Souzu 時，logo 留著 D79 的襷那一撇，換不換另外決定。改名之後那一撇沒有意思了，只是一條黃色斜線。
+- 決定（作者 2026-12-14，從四版裡挑的）：斜放的竹筒。圓筒、斜切的筒口看得到裡面、中間一道節，傾斜的角度跟原本那一撇一樣（28 度）。黃色照舊只給 logo，筒口與竹節用深一階的黃。
+- 沒選的：只在原本的斜線加一道節（改最少，但還是看不出是竹筒）；竹筒加一滴靛藍的水（16px 時水滴只剩一個點）；竹筒放進靛藍圓底的印章（favicon 最好找，但在 header 太重）。
+- 做法：`web/src/components/SouzuMark.vue`，header 與登入頁共用，viewBox 貼齊竹筒，跟字之間不留空。`public/favicon.svg` 畫同一個形狀，用正方形的 viewBox，自己照 `prefers-color-scheme` 換色。token 從 `--sash` 改名成 `--tube`，多一個 `--tube-deep`。
+- 實測：`pnpm check` 0 error；build 後開看板，白天與晚上的 header、`/favicon.svg` 各截圖確認。
+- 重新檢視：要做 README 或 npm 頁面上的大 logo 時，看 16px 以上要不要多畫竹子的紋路。

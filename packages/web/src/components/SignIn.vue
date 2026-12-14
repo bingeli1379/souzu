@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { call, messageOf, sendJson, type Account, type AuthState } from '../api'
+import SouzuMark from './SouzuMark.vue'
 
 const props = defineProps<{ state: AuthState }>()
 const emit = defineEmits<{ signedIn: [me: Account] }>()
@@ -56,7 +57,7 @@ async function submit(): Promise<void> {
           class="flex items-center gap-3 text-2xl font-extrabold tracking-tight text-highlighted"
           style="font-stretch: 78%"
         >
-          <span aria-hidden="true" class="block h-6 w-2.5 -skew-x-[28deg] rounded-[3px] bg-sash" />
+          <SouzuMark class="h-7 w-auto shrink-0" />
           Souzu
         </h1>
         <p v-if="state.needsSetup" class="mt-2 text-sm text-muted">
