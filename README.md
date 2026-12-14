@@ -52,7 +52,17 @@ docker run -d --name souzu -p 127.0.0.1:8787:8787 \
 
 要從這份原始碼建置，改用 `docker compose -f docker/compose.yaml up --build`。
 
+要讓容器一起來就用別台匯出的設定，把齒輪選單 Export settings 存下的檔案掛進去，再加 `-e SOUZU_IMPORT=/instance/souzu-settings.json`。只有第一次、還沒存過任何設定時會匯入，之後重開不會蓋掉頁面上改的。檔案不帶 token，寫成 `${變數名}` 就會從容器的環境變數讀。
+
 預設只把看板發佈到主機的 loopback，資料存在 Docker volume。到 Agents 頁填入 API key 後再開工。Beta 的 config 與資料格式可能變動，升版前請保留你要的資料，並用新的 instance 重新開始。
+
+## 備份與搬家
+
+用 SQLite 時，所有東西都在家目錄（預設 `~/.souzu`）。先 `souzu stop`，把整個資料夾複製到新機器就好。
+
+用 Postgres、MySQL、SQL Server 或 MongoDB 時，用資料庫自己的工具備份。換機器時讓新機器連到同一個資料庫，再從舊機器帶走 `secret.key`（或沿用同一個 `SOUZU_SECRET_KEY`）、`store.json` 和 config 檔。記得先放好金鑰再連資料庫，不然存過的 token 會解不開。詳細見 [config 與規則](docs/config-and-rules.md)。
+
+要把整套設定給別人，或換到另一種資料庫，用齒輪選單的 Export settings 與 Import settings。匯出檔不帶 token、SSH key、帳號和卡片，匯入時再填。
 
 ## 授權
 
