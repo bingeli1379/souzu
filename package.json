@@ -20,7 +20,8 @@
     "e2e:core": "pnpm e2e && pnpm e2e:jira && pnpm e2e:jira-direct && pnpm e2e:github && pnpm e2e:gitlab",
     "prepare": "vp config --no-agent",
     "verify:plugin-example": "vp run -r build && node scripts/verify-plugin-example.ts",
-    "verify:cli-install": "vp run -r build && node scripts/verify-cli-install.ts"
+    "verify:cli-install": "vp run -r build && node scripts/verify-cli-install.ts",
+    "release:publish": "node scripts/publish.ts"
   },
   "devDependencies": {
     "@souzu/auth-builtin": "workspace:*",
