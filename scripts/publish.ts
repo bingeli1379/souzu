@@ -1,0 +1,117 @@
+// Publishes the version in packages/*/package.json (docs/release.md): builds, packs every
+// published package, and runs npm publish on each in dependency order, the CLI last. A
+// package already on the registry at this version is skipped, so a run cut short is picked up
+// by running it again. With --image it then builds the container for amd64 and arm64 and
+// pushes it. --dry-run packs and asks npm to check each tarball without publishing it, and
+// builds no image.
+//
+// Run it in your own terminal: npm asks for the publish in the browser, and a shell without a
+// terminal gets EOTP (D166). Usage: node scripts/publish.ts [--image] [--dry-run]
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+
+// Runtime dependencies before what depends on them; the CLI pulls in the rest, so it goes last.
+const PACKAGES = [
+  'core',
+  'testkit',
+  'server',
+  'sqlite',
+  'jira-cloud',
+  'claude-cli',
+  'codex-cli',
+  'fake-runner',
+  'auth-builtin',
+  'auth-http',
+  'postgres',
+  'mysql',
+  'mssql',
+  'mongodb',
+  'github',
+  'gitlab',
+  'cli',
+]
+const IMAGE = 'ghcr.io/bingeli1379/souzu'
+// What goes into the tarballs and the image: it has to be what the release tag says.
+const SHIPPED = ['packages', 'Dockerfile', 'docker', 'pnpm-lock.yaml', 'pnpm-workspace.yaml']
+
+const root = resolve(import.meta.dirname, '..')
+const dryRun = process.argv.includes('--dry-run')
+const withImage = process.argv.includes('--image') && !dryRun
+
+const read = (cmd: string, args: string[]): string =>
+  execFileSync(cmd, args, { cwd: root, encoding: 'utf8' }).trim()
+// Hands the terminal over, so npm can open the browser and wait for it.
+const run = (cmd: string, args: string[], cwd = root): void => {
+  const done = spawnSync(cmd, args, { cwd, stdio: 'inherit' })
+  if (done.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed`)
+}
+const manifest = (pkg: string): { name: string; version: string } =>
+  JSON.parse(readFileSync(join(root, 'packages', pkg, 'package.json'), 'utf8'))
+
+// Every package ships at one version (D147).
+const version = manifest('cli').version
+const odd = PACKAGES.filter((pkg) => manifest(pkg).version !== version)
+if (odd.length > 0) throw new Error(`not at ${version}: ${odd.join(', ')}`)
+const tag = `v${version}`
+// A prerelease goes to its own dist-tag, so `npm i` without one keeps the last release (D147).
+const distTag = /-([a-z]+)/.exec(version)?.[1] ?? 'latest'
+
+if (spawnSync('git', ['rev-parse', '--verify', '--quiet', tag], { cwd: root }).status !== 0)
+  throw new Error(`there is no tag ${tag}: run the release first`)
+const drift = read('git', ['status', '--porcelain', '--', ...SHIPPED])
+const moved = read('git', ['diff', '--name-only', tag, '--', ...SHIPPED])
+if (drift !== '' || moved !== '')
+  throw new Error(`what ships differs from ${tag}:\n${[drift, moved].filter(Boolean).join('\n')}`)
+
+const published = (name: string): boolean =>
+  spawnSync('npm', ['view', `${name}@${version}`, 'version'], {
+    encoding: 'utf8',
+  }).stdout.trim() === version
+
+console.log(`publishing ${version} as ${distTag}`)
+run('pnpm', ['build'])
+const out = mkdtempSync(join(tmpdir(), `souzu-${version}-`))
+for (const pkg of PACKAGES) {
+  const { name } = manifest(pkg)
+  if (published(name)) {
+    console.log(`${name}@${version} is already on the registry`)
+    continue
+  }
+  const tarball = join(out, `souzu-${pkg}-${version}.tgz`)
+  run('pnpm', ['pack', '--out', tarball], join(root, 'packages', pkg))
+  run('npm', [
+    'publish',
+    tarball,
+    '--access',
+    'public',
+    '--tag',
+    distTag,
+    ...(dryRun ? ['--dry-run'] : []),
+  ])
+}
+console.log(
+  dryRun
+    ? `dry run: every tarball at ${version} passed npm's checks, nothing was published`
+    : `npm: every package at ${version}; check with npm view @souzu/cli dist-tags`,
+)
+
+if (withImage) {
+  // Signed in before, docker reads the stored login and asks nothing; otherwise it asks here
+  // for the user and a classic token with write:packages, which never goes into this file.
+  run('docker', ['login', 'ghcr.io'])
+  run('docker', [
+    'buildx',
+    'build',
+    '--platform',
+    'linux/amd64,linux/arm64',
+    '-t',
+    `${IMAGE}:${version}`,
+    '-t',
+    `${IMAGE}:${distTag}`,
+    '--push',
+    '.',
+  ])
+  console.log(`image: ${IMAGE}:${version} and :${distTag}`)
+}

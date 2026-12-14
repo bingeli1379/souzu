@@ -29,7 +29,6 @@ pnpm verify:plugin-example
 
 npm 帳號須能發佈到 `@souzu`。第一次以可發佈的帳號確認 scope 權限，並指定已登入且可寫入的容器 registry 路徑。
 
-- 按上面的套件順序，對該次打包的各檔執行 `npm publish <tarball> --access public --tag beta`。中斷時先用 `npm view <name>@<version> version` 查哪一份已到 registry，再從缺的那一份接著發。
-- image 是 `ghcr.io/bingeli1379/souzu`，要先用有 `write:packages` 的 classic token `docker login ghcr.io`。從這版的 tag checkout 出來建置，同時建 amd64 與 arm64 並推上去：`docker buildx build --platform linux/amd64,linux/arm64 -t "$IMAGE:<版本>" -t "$IMAGE:beta" --push .`，`IMAGE` 是上面的路徑。只建本機架構的話，amd64 的主機拉不到能跑的 image。第一次推上去的 package 預設是 private，要到 GitHub 的 package 設定改成 public（D166）。
+- 在自己的終端機跑 `pnpm release:publish --image`（`scripts/publish.ts`）。npm 每一份都可能要在瀏覽器確認，沒有終端機的 shell 會回 `EOTP`（D166），所以由作者自己跑。它先確認所有套件同一版、`v<版本>` 的 tag 存在，而且 `packages`、`Dockerfile`、`docker`、lockfile 跟 tag 一致，不對就停下來什麼都不發。接著 build、照上面的套件順序打包發佈，dist-tag 取自版本的 prerelease 名稱（`-beta.N` 就是 `beta`，正式版是 `latest`），registry 上已經有這一版的套件會跳過，所以中斷後再跑一次就會從缺的那份接著發。npm 都發完才 `docker login ghcr.io`（記過登入就不會問，沒有才要帳號與有 `write:packages` 的 classic token），再建 amd64 與 arm64 的 `ghcr.io/bingeli1379/souzu:<版本>` 與 `:<dist-tag>` 推上去。只建本機架構的話，amd64 的主機拉不到能跑的 image。不加 `--image` 就只發 npm；加 `--dry-run` 只讓 npm 檢查每份 tarball，不發也不建 image。第一次推上去的 image package 預設是 private，要到 GitHub 的 package 設定改成 public（D166）。
 - 在乾淨環境用 `npm install -g @souzu/cli@beta`，照使用說明啟動、開看板、建卡，再執行 `souzu plugin add @souzu/postgres`。確認裝到同版，並用 `npm view @souzu/cli dist-tags` 確認 `beta` 指向這一版。
 - 從 registry 做一次 `docker pull "$IMAGE:<版本>"`，用 `docker/souzu.config.jsonc` 起一個新的容器，確認看板能開。要在衍生 image 內安裝官方 plugin 時，用 `souzu plugin add <name> --config /instance/souzu.config.jsonc`，讓 engine 在設定檔旁找到它。
