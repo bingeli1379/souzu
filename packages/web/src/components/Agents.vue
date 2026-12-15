@@ -55,6 +55,8 @@ interface Agent {
   name: string
   // What is saved under this name, unset for one added here.
   saved?: AgentView
+  // For a duplicate not saved yet: the saved agent it copies, whose secrets it keeps (D189).
+  copied?: AgentView | undefined
   kind: string
   otherPlugin: string
   fields: OptionField[]
@@ -82,6 +84,8 @@ const formEl = useTemplateRef<HTMLFormElement>('form')
 const adding = ref(false)
 const newName = ref('')
 const newKind = ref(BUILT_IN[0]?.value ?? '')
+const duplicating = ref(false)
+const copyName = ref('')
 const toast = useToast()
 // What is being fetched again: one source, ALL of them, or nothing.
 const ALL = '*'
@@ -119,6 +123,8 @@ async function updatePlugins(a: Agent, source?: string): Promise<void> {
 
 const pluginOf = (a: Agent): string => (a.kind === OTHER ? a.otherPlugin.trim() : a.kind)
 const current = computed(() => agents.value.find((a) => a.name === picked.value))
+// What the form starts from: saved under its name, or the agent a duplicate copies.
+const baseOf = (a: Agent): AgentView | undefined => a.saved ?? a.copied
 
 // The lines under Plugins that name a marketplace, each with what it lists and what is ticked;
 // null for a line looked at that is an ordinary one, or could not be read (its fetch says why
@@ -166,8 +172,12 @@ function pickFrom(a: Agent, source: string): void {
 }
 const isSet = (key: string): boolean => {
   const a = current.value
+  const base = a === undefined ? undefined : baseOf(a)
   return (
-    a?.saved !== undefined && pluginOf(a) === a.saved.plugin && a.saved.secretsSet.includes(key)
+    a !== undefined &&
+    base !== undefined &&
+    pluginOf(a) === base.plugin &&
+    base.secretsSet.includes(key)
   )
 }
 const findingsOf = (name: string): Finding[] =>
@@ -225,9 +235,10 @@ watch(open, (isOpen) => {
 async function pickPlugin(a: Agent): Promise<void> {
   const plugin = pluginOf(a)
   if (plugin === '') return
-  if (a.saved !== undefined && plugin === a.saved.plugin) {
-    a.fields = a.saved.fields
-    a.values = toValues(a.fields, a.saved.options, a.saved.secretsSet)
+  const base = baseOf(a)
+  if (base !== undefined && plugin === base.plugin) {
+    a.fields = base.fields
+    a.values = toValues(a.fields, base.options, base.secretsSet)
     return
   }
   try {
@@ -254,6 +265,25 @@ async function add(): Promise<void> {
   await pickPlugin(agents.value.at(-1) ?? agent)
 }
 
+function duplicate(): void {
+  const from = current.value
+  const name = copyName.value.trim()
+  if (from === undefined || name === '') return
+  if (agents.value.some((a) => a.name === name))
+    return void toast.add({ title: `There is an agent ${name} already`, color: 'error' })
+  agents.value.push({
+    name,
+    copied: baseOf(from),
+    kind: from.kind,
+    otherPlugin: from.otherPlugin,
+    fields: from.fields,
+    values: { ...from.values },
+  })
+  picked.value = name
+  duplicating.value = false
+  copyName.value = ''
+}
+
 function remove(name: string): void {
   agents.value = agents.value.filter((a) => a.name !== name)
   picked.value = agents.value[0]?.name ?? ''
@@ -269,17 +299,21 @@ async function save(): Promise<void> {
   saveError.value = ''
   try {
     const body = Object.fromEntries(
-      agents.value.map((a) => [
-        a.name,
-        {
-          plugin: pluginOf(a),
-          options: toOptions(
-            a.fields,
-            a.values,
-            a.saved !== undefined && pluginOf(a) === a.saved.plugin ? a.saved.options : {},
-          ),
-        },
-      ]),
+      agents.value.map((a) => {
+        const base = baseOf(a)
+        return [
+          a.name,
+          {
+            plugin: pluginOf(a),
+            ...(a.saved === undefined && a.copied !== undefined ? { copyOf: a.copied.name } : {}),
+            options: toOptions(
+              a.fields,
+              a.values,
+              base !== undefined && pluginOf(a) === base.plugin ? base.options : {},
+            ),
+          },
+        ]
+      }),
     )
     const res = await call<Checked & { version: number }>(
       '/api/agents',
@@ -549,7 +583,30 @@ async function save(): Promise<void> {
               />
             </template>
           </OptionFields>
-          <div>
+          <!-- Enter here duplicates; left to the form around it, it would save the page. -->
+          <div
+            v-if="duplicating"
+            class="flex flex-wrap items-end gap-2"
+            @keydown.enter.prevent="duplicate"
+          >
+            <UFormField
+              :label="`Duplicate ${current.name} as`"
+              description="Lowercase; a rule picks it by this, for good. Secrets come along."
+            >
+              <UInput v-model="copyName" :placeholder="`${current.name}-copy`" autofocus />
+            </UFormField>
+            <UButton label="Duplicate" @click="duplicate" />
+            <UButton label="Cancel" color="neutral" variant="ghost" @click="duplicating = false" />
+          </div>
+          <div v-else class="flex gap-2">
+            <UButton
+              label="Duplicate"
+              icon="i-lucide-copy"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              @click="duplicating = true"
+            />
             <UButton
               :label="`Remove ${current.name}`"
               icon="i-lucide-trash-2"

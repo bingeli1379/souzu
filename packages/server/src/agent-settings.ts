@@ -224,8 +224,15 @@ export async function createLiveAgents(
         const plugin = agent['plugin']
         const options = agent['options'] ?? {}
         if (!isObject(options)) throw new InvalidInput(`agent ${name}: options must be an object`)
+        const copyOf = agent['copyOf']
+        if (copyOf !== undefined && typeof copyOf !== 'string')
+          throw new InvalidInput(`agent ${name}: copyOf must be an agent's name`)
+        if (copyOf !== undefined && settings[copyOf] === undefined)
+          throw new InvalidInput(`agent ${name}: copies ${copyOf}, which is not saved`)
         const form = await formOf(plugin, ctx.configDir)
-        const before = settings[name]
+        // A duplicate made on the page carries no secrets, which are never sent to it: blank
+        // ones come from the agent it copies until it is saved under its own name (D189).
+        const before = settings[name] ?? (copyOf === undefined ? undefined : settings[copyOf])
         // A name taken off a secrets field goes with its value: only the names sent are kept.
         const filled = keepSecrets(
           options,

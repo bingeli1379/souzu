@@ -177,6 +177,36 @@ describe('the agents settings (D107, D110)', () => {
     })
   })
 
+  it("fills a duplicate's blank secrets from the agent it copies, never another's (D189)", async () => {
+    const { live } = await setup()
+    await live.save(admin, undefined, {
+      main: { plugin: RUNNER, options: { model: 'm1', env: { KEY: 'secret-key-1', GH: 'gh-1' } } },
+    })
+    await live.save(admin, 1, {
+      main: { plugin: RUNNER, options: { model: 'm1', env: { KEY: '', GH: '' } } },
+      copy: { plugin: RUNNER, copyOf: 'main', options: { model: 'm2', env: { KEY: '', GH: '' } } },
+    })
+    expect(await builtWith(live)).toEqual({
+      main: { model: 'm1', env: { KEY: 'secret-key-1', GH: 'gh-1' } },
+      copy: { model: 'm2', env: { KEY: 'secret-key-1', GH: 'gh-1' } },
+    })
+
+    // Its own saved secrets win once it has a name of its own in the store.
+    await live.save(admin, 2, {
+      main: { plugin: RUNNER, options: { model: 'm1', env: { KEY: 'secret-key-2' } } },
+      copy: { plugin: RUNNER, copyOf: 'main', options: { model: 'm2', env: { KEY: '' } } },
+    })
+    expect(await builtWith(live)).toMatchObject({ copy: { env: { KEY: 'secret-key-1' } } })
+
+    await expect(
+      live.save(admin, 3, {
+        other: { plugin: RUNNER, copyOf: 'nobody', options: { model: 'm' } },
+        main: { plugin: RUNNER, options: { model: 'm1', env: { KEY: '' } } },
+        copy: { plugin: RUNNER, options: { model: 'm2', env: { KEY: '' } } },
+      }),
+    ).rejects.toThrow('agent other: copies nobody, which is not saved')
+  })
+
   it('holds back an agent its check found an error in, until a check passes (D119)', async () => {
     const { live } = await setup()
     await live.save(admin, undefined, {
