@@ -251,6 +251,7 @@ CLI 與 container image 使用同一版。看板由 CLI tarball 提供，`@souzu
 - repo：pnpm workspace。
 - 工具鏈：Vite+（`vp`），lint、format、type check、測試、build 都走它，見 D27、D28。`.vue` 的 template 型別檢查另外用 vue-tsc（配 `web` 自己的 TS 6），見 D58；git hook 走 `vp config` 與 `vp staged`，見 D53。library 用 `vp pack`（tsdown）打包。
 - CLI：`souzu init` 的問答用 `@clack/prompts`，只在 `cli` 套件（D99）。
+- 使用者文件：VitePress 2（alpha，跟著 repo 的 Vite 8），在 `packages/docs`，見 D193。
 
 ```
 packages/
@@ -274,6 +275,8 @@ packages/
   cli/          the `souzu` bin: start [-d], stop, status, doctor, pause, resume, init, plugin add;
                 depends on every built-in plugin and carries the built board (D98); the official
                 ones (postgres, mysql, mssql, mongodb) are installed with `plugin add` (D146)
+  docs/         the user docs site (VitePress, English and 繁體中文), published to GitHub Pages;
+                private, never in a release or the image's build output (D193)
 Dockerfile      the container image: the CLI from its tarballs, plus the claude and codex CLIs (D100)
 docker/         compose.yaml, an example to start from; the image needs no config file (D170)
 examples/

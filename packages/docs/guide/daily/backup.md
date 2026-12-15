@@ -1,0 +1,83 @@
+# Backup
+
+This page says what to copy to back Souzu up or move it to another machine, and what the settings export file does and doesn't carry. Souzu is still in beta, so back up before you upgrade.
+
+## What lives where
+
+One instance is one folder: `~/.souzu`, or the folder `SOUZU_DATA_DIR` points to.
+
+```
+~/.souzu/
+  souzu.config.jsonc     written by souzu init, optional
+  .env                   optional, holds tokens
+  secret.key             created the first time a secret is saved
+  store.json             the store picked on the Store page, encrypted
+  store.db               runs, settings, accounts, if the store is SQLite
+  logs/
+  boards/<board id>/     one per board
+    tracker.db           if this board's tracker is SQLite
+    workspaces/          one working folder per card
+```
+
+Cards live in the tracker. For Jira, GitHub and GitLab they're in the service, and you back them up there. For SQLite they're in `tracker.db`.
+
+Settings, accounts and run history live in the store. That's `store.db` by default, or the database you picked on the Store page.
+
+## SQLite store: copy the folder
+
+1. Stop the engine with `souzu stop`, so no file is being written.
+2. Copy the whole folder.
+
+That's both a backup and a move. On the new machine, install Souzu, put the folder where it should live (or point `SOUZU_DATA_DIR` at it) and run `souzu start`. The folder holds the key to your secrets, `secret.key`, so it needs the same care as a password file.
+
+`workspaces/` and `logs/` can be big. A backup of the settings and cards doesn't need them, but a workspace may hold work an agent hasn't pushed yet.
+
+## Another database: back up the database and keep the key
+
+When the store is Postgres, MySQL, SQL Server or MongoDB, settings, accounts and runs are in that database. Back it up with the database's own tools.
+
+Secrets in it (tokens, API keys, SSH keys) are encrypted, and the key isn't in the database. It's in `secret.key` in the data folder, or in the `SOUZU_SECRET_KEY` environment variable if you set one. A database backup without the key can't give your secrets back. Back up `secret.key`, or keep the value of `SOUZU_SECRET_KEY` somewhere safe.
+
+To move to a new machine:
+
+1. Stop the engine on the old machine. Two engines on one tracker project would fight over the same cards.
+2. On the new machine, install Souzu and put these three in the data folder: `secret.key` (or set the same `SOUZU_SECRET_KEY`), `store.json`, and your config file if you have one.
+3. Start Souzu. It connects to the same database.
+
+Put the key in place before you connect. If there's no key when you save the Store page, Souzu creates a new one, and the secrets already in the database can't be opened with it.
+
+A SQLite tracker keeps its file in `boards/<board id>/` in the data folder, so copy that folder too.
+
+If a secret can't be opened because the key is wrong, Souzu says so when it starts. Put the right key back, or type the secret in again.
+
+## Settings export
+
+**Export settings** in the gear menu downloads a JSON file of your setup. **Import settings** loads it into another instance.
+
+It carries:
+
+- the General settings
+- the agents
+- the repository list
+- each board's workflow and tracker settings
+
+It doesn't carry secrets, accounts, sessions, API tokens, SSH keys or cards.
+
+On import, you tick the parts you want. Each one replaces what the target has, as a whole, and the old version stays in its history. Then the page asks for the secrets those parts need, with the same password boxes as the settings pages. Leave one blank to keep the value already set on the target, if it has the same plugin. A secret written as `${NAME}` in the file is read from the environment when you import, then encrypted and stored.
+
+This is the way to share a setup with a teammate, or to carry it over when you change what the store uses. It isn't a backup, since it leaves out the cards and the accounts.
+
+To start a fresh instance from a file without opening the board, give the file to the first start:
+
+```sh
+souzu start --import souzu-settings.json
+```
+
+You can set `SOUZU_IMPORT` instead. The import happens only if the instance is new. On an instance that already has saved settings, the option is ignored.
+
+Only admins can export and import, and the settings file isn't available through your AI client.
+
+## Related
+
+- [Stores](/guide/advanced/stores) for switching the store to another database
+- [Sign-in and Security](/guide/advanced/security) for how secrets are encrypted

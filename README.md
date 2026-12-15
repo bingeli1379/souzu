@@ -1,10 +1,10 @@
 # Souzu
 
-Souzu 把工作單交給本機的 Claude Code 或 Codex CLI。你在看板上移動卡片，engine 依流程規則派工，跑完把結果、留言和 Run 紀錄寫回看板。SQLite 可以直接用。也能接 Jira Cloud，或從 GitHub Issues、GitLab Issues 拉卡。
+Souzu 把工作單交給本機的 Claude Code 或 Codex。你在看板上移動卡片，engine 依流程規則派工，跑完把結果、留言和 Run 紀錄寫回看板。SQLite 可以直接用。也能接 Jira Cloud，或從 GitHub Issues、GitLab Issues 拉卡。
 
 ## 安裝 beta
 
-需要 Node.js 24 以上，以及你要用的 agent CLI。官方安裝方式見 [Claude Code](https://code.claude.com/docs/en/setup) 與 [Codex CLI](https://learn.chatgpt.com/docs/cli)。
+需要 Node.js 24 以上，以及你要用的 agent CLI。官方安裝方式見 [Claude Code](https://code.claude.com/docs/en/setup) 與 [Codex](https://learn.chatgpt.com/docs/cli)。
 
 ```sh
 npm install --global @souzu/cli@beta

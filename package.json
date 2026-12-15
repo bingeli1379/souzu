@@ -18,6 +18,8 @@
     "test:gitlab": "SOUZU_TEST_GITLAB=1 vp test run packages/gitlab",
     "e2e:gitlab": "SOUZU_TEST_GITLAB=1 pnpm --filter @souzu/web e2e --project gitlab",
     "e2e:core": "pnpm e2e && pnpm e2e:jira && pnpm e2e:jira-direct && pnpm e2e:github && pnpm e2e:gitlab",
+    "docs:dev": "pnpm --filter @souzu/docs docs:dev",
+    "docs:build": "pnpm --filter @souzu/docs docs:build",
     "prepare": "vp config --no-agent",
     "verify:plugin-example": "vp run -r build && node scripts/verify-plugin-example.ts",
     "verify:cli-install": "vp run -r build && node scripts/verify-cli-install.ts",

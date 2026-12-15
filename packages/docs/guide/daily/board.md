@@ -1,0 +1,153 @@
+# The Board
+
+This page walks through the board you work in every day: the columns, the cards, the card detail, and the gear menu where everything else is set.
+
+## Boards
+
+One Souzu engine can run several boards at the same time. Each board has its own tracker (or issue source), its own flow and its own cards. Agents, repositories, the store and the limits on the General page are shared by all of them.
+
+When you can see more than one board, a board name shows up next to the Souzu logo in the header. Click it to switch. With a single board the name is hidden.
+
+An admin adds, renames and removes boards on the **Boards** page. If sign-in is on, that page also has a **Who sees it** field for each board. Leave it empty and everyone sees the board. Admins always see all of them. A board you can't see doesn't show up in the menu, and its address answers as if it didn't exist.
+
+## Columns and cards
+
+Each column is one status of the flow, in the order the flow lists them. The number on the right of a column title is how many cards are in it.
+
+A small icon in front of the title tells you who moves cards out of that column. A radar means an agent picks cards up from there on its own. An eye means the card is waiting for a person. Columns with neither icon are quiet: nobody is waiting on them. Hover the icon to read the same thing as a tooltip.
+
+Each card shows its ref, its title, and a few badges when they apply:
+
+| Badge                                   | What it means                                                                                                                                             |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Waiting for you**                     | An agent asked to run a tool and needs your approval                                                                                                      |
+| **Running**                             | An agent is working on it right now. The card also gets a moving blue outline. **Stopping** replaces it once someone pressed Stop                         |
+| **Failed** or **Gave up after N tries** | The last run ended badly and sent the card here. The outline turns red until you move it or the next run starts. Hover the badge to see which rule did it |
+| **On hold**                             | The hold label is on the card, so no agent touches it                                                                                                     |
+| **2/5 tasks**                           | How many of its tasks are done                                                                                                                            |
+
+If the tracker has epics, the card also shows its epic. If the board knows people, the avatar at the bottom right is the assignee, and you can click it to change who the card is assigned to.
+
+To move a card, drag it to another column. Drop it between two cards to put it at that spot. Dragging inside a column reorders it. If someone else moved the card a moment before you did, you get a notice saying so and the card shows where it really is.
+
+You can also move a card without dragging: open it, click the **⋯** button, and pick **Move to**.
+
+When the board knows people, the header has a person picker (the placeholder says **Everyone**). It only changes which people's cards you see. It doesn't change what the engine picks up. The choice is remembered in your browser.
+
+The column that holds finished items has a small eraser button. **Clear** takes the finished cards off the board for everyone. They stay in the tracker. A line under the column says how many are cleared, and **Show** brings them back.
+
+When the engine is paused, a banner at the top says so. [Pause, Stop and Recover](/guide/daily/stop-and-recover) covers that.
+
+## Create a card
+
+Click **New item** in the header. Give it a **Title** and, if you want, a **Body** written in Markdown, then click **Create**. The card starts in the flow's first status, which is **To Do** in the default flow.
+
+With Jira as the tracker, a new card can take a few seconds to appear on the board.
+
+If the board's cards come from GitHub or GitLab issues, moving a card to the finished column opens a dialog titled **Close** with the issue's name. It offers the agents' summary as a comment on the issue. Edit it, replace it, or empty it, then click **Close issue**. An empty comment closes the issue without one.
+
+## Card detail
+
+Click a card to open its detail. The header shows the ref, the current status, the epic and the assignee. Below it are the title, the body, and these buttons:
+
+| Button                 | What it does                                                                                                                                                                             |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Stop**               | Only shows while an agent is working on the card. Stops the agent right away and puts the card on hold                                                                                   |
+| **Hold** / **Release** | Puts the hold label on the card, or takes it off. While it's on, no agent starts on the card. A running agent is told to stop, and Souzu kills it if it hasn't after the soft stop grace |
+| **Edit**               | Edits the title and body                                                                                                                                                                 |
+| **⋯**                  | **Move to** another status, or **Delete item**                                                                                                                                           |
+
+Deleting asks you to confirm, and it removes the card with its tasks, comments and attachments for good.
+
+### Edit conflicts
+
+When you click **Save**, Souzu checks that nobody changed the card since you started editing. If someone did, you see a notice that the card was changed by someone else. Your edit stays in the editor and their version appears underneath. Read it, then save again if you still want yours. Saving again replaces theirs.
+
+### Decision buttons
+
+Some statuses have buttons next to the **Tasks** heading, one for each place you can send the card from there. Each is labelled with an arrow and the target, like **→ In Progress**. The last one is the solid button, the way forward. Clicking one moves the card, the same as dragging it.
+
+In the default flow, **Split Review** has **→ Refining** and **→ In Progress**, and **In Review** has **→ In Progress** and **→ Done**. Which statuses have buttons, and where they lead, is up to the flow ([Customize the Flow](/guide/advanced/custom-flow)).
+
+### Tasks
+
+The **Tasks** section lists the card's tasks with their status. Click one to open it. **Add task** creates one, with **Starts in** set to **To Do** or **Manual**. You can't add or edit tasks while an agent is working on the card. Press **Stop** first.
+
+### Comments and Activity
+
+The two sections are different on purpose.
+
+**Comments** holds what people and agents said to each other: your notes, the agent's questions, a review. The box for a new comment is at the top. Below it a line like **3 comments · Show** opens the list, newest first. A comment that isn't a plain note carries a small label such as `question`. You can delete a comment with the bin icon, after a confirmation.
+
+**Activity** is the log of what happened, newest first. It mixes the agent runs (which rule ran, which attempt, how it ended, which status it moved the card from and to) with records of your own actions and the engine's, such as moving the card, deleting an attachment or resuming a blocked card automatically.
+
+When an agent stopped and asked you something, the comment box changes to **Answer the agent**. **Comment** just adds your answer. **Answer and send to** a status adds it and moves the card back to where the agent's rule watches, so the agent picks it up again.
+
+To send work back from review, leave a comment saying what to change and drag the card back to the status the agent watches, or use a decision button. The agent reads the notes written since its last run.
+
+### Attachments
+
+The right side of the detail lists the attachments. Click **Attach** to upload a file, up to 10 MB. Images show a thumbnail and open in a preview. Every other type downloads instead of opening in the browser. While you edit the body, **Insert** puts an image attachment into the text.
+
+### Approvals
+
+When an agent wants to use a tool it isn't allowed to use on its own, the card gets a **Waiting for you** section with the tool and its input. **Approve** lets that one call through. **Deny** refuses it. **Always allow**, which only admins see, also adds the tool to that agent's allowed list.
+
+## The gear menu
+
+The gear button in the header holds what belongs to the whole engine. You only see the entries you may use.
+
+| Group  | Page                                     | Who can open it   | What it's for                                                                                    |
+| ------ | ---------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------ |
+| Work   | **Workflow**                             | admin, maintainer | Statuses, rules and prompts of this board. See [Customize the Flow](/guide/advanced/custom-flow) |
+| Work   | **Agents**                               | admin             | The agents rules run on, and how each signs in                                                   |
+| Work   | **Repositories**                         | admin             | Git repositories agents work in, and the SSH keys for them                                       |
+| Data   | **Tracker**                              | admin             | Where this board's cards live. See the pages under Trackers                                      |
+| Data   | **Store**                                | admin             | Where the engine keeps its own data. See [Stores](/guide/advanced/stores)                        |
+| Engine | **Boards**                               | admin             | Add boards and choose who sees each                                                              |
+| Engine | **General**                              | admin             | How often the engine polls, and the limits on runs                                               |
+| People | **Accounts**                             | admin             | Accounts and their access level. Only when sign-in is on                                         |
+| System | **Export settings**, **Import settings** | admin             | Move settings between instances                                                                  |
+
+If sign-in is off, everyone counts as an admin and sees all of it. A `member` doesn't see the gear at all.
+
+Settings are saved per page. The engine uses a changed Workflow from its next poll, and a changed General or Tracker page straight away. A change to an agent applies from the next run. A run already going keeps what it started with.
+
+### General
+
+The **General** page has the poll interval and these limits:
+
+| Setting                       | What it does                                                     | Default                                      |
+| ----------------------------- | ---------------------------------------------------------------- | -------------------------------------------- |
+| **Poll every (seconds)**      | How often the engine looks at the tracker                        | 5 for SQLite, 30 for Jira, GitHub and GitLab |
+| **Agents at once**            | How many runs go at the same time                                | 2                                            |
+| **Attempts**                  | Tries per item for a rule that sets none                         | 3                                            |
+| **Lease (seconds)**           | How long a run nobody renews lives before it's given up          | 120                                          |
+| **Soft stop grace (seconds)** | How long an agent asked to wrap up gets before it's stopped hard | 300                                          |
+| **Hard stop grace (seconds)** | How long a stopped agent gets before it's killed                 | 10                                           |
+
+### Agents, Repositories, Tracker and Store
+
+On **Agents** you click **Add agent** and give it a name and what it **Runs on** (Claude Code, Codex, or another plugin). An agent's name can't be changed, because rules refer to it by name. To rename one, use **Duplicate**, which copies it with its secrets, point the rules at the copy, and remove the old one. You can't remove an agent while a rule still uses it. [Agents](/guide/concepts/agents) explains what to put in them.
+
+On **Repositories** you list the git repositories agents work in, by name and URL. Souzu keeps a clone of each and fetches it before a run. A URL like `acme/*` stands for a whole account, and each repository under it is cloned the first time an agent asks for it. SSH keys are pasted once and stored encrypted. Each repository can say which key it uses.
+
+On **Tracker** you pick where the cards live: [SQLite](/guide/trackers/sqlite), [Jira](/guide/trackers/jira), [GitHub](/guide/trackers/github) or [GitLab](/guide/trackers/gitlab). Changing to another tracker needs an empty board and no agent running.
+
+On **Store** you pick the database for the engine's own data. Switching needs no agent running.
+
+### Export and import settings
+
+**Export settings** downloads `souzu-settings.json`. It has the General settings, the agents, the repository list, and each board's workflow and tracker. It has no secrets, no accounts and no cards.
+
+**Import settings** reads such a file and shows its parts, so you tick the ones you want. Every part you take replaces the one here as a whole, and the old one stays in its history. The page asks for the secrets those parts need, since the file carries none. Leave one blank to keep the value already set here. The engine starts again on the new settings. If the file needs a plugin this machine doesn't have, the page tells you what to install first.
+
+[Backup and Moving](/guide/daily/backup) covers what the file leaves out.
+
+## Your account menu
+
+With sign-in on, your name in the top right opens a menu with **Change password** (for built-in accounts), **API tokens** and **Sign out**. API tokens are for connecting your own AI client, covered in [Use the Board from Your AI Client](/guide/daily/user-mcp).
+
+## Notifications and theme
+
+The bell button, where your browser supports it, turns on desktop notifications. You get one when a card lands in a column that waits for a person, or when an agent asks to run a tool, but only while the board's tab is in the background. The moon and sun button switches between dark and light mode.
