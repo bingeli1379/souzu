@@ -20,7 +20,9 @@ const PACKAGES = [
 ]
 
 const target = process.argv[2]
-if (target === undefined) throw new Error('usage: node scripts/pack-cli.ts <folder>')
+if (target === undefined) throw new Error('usage: node scripts/pack-cli.ts <folder> [--no-install]')
+// The image packs on the build machine and installs on each target platform (D191).
+const install = !process.argv.includes('--no-install')
 const root = resolve(import.meta.dirname, '..')
 const app = resolve(target)
 const tarballs = join(app, 'tarballs')
@@ -46,4 +48,4 @@ writeFileSync(
 // A rebuild can keep the same version. Force npm to read the new tarballs.
 rmSync(join(app, 'package-lock.json'), { force: true })
 rmSync(join(app, 'node_modules', '@souzu'), { recursive: true, force: true })
-run('npm', ['install', '--omit=dev', '--no-audit', '--no-fund'], app)
+if (install) run('npm', ['install', '--omit=dev', '--no-audit', '--no-fund'], app)
