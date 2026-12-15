@@ -2051,3 +2051,13 @@
 - 理由：沒有設定檔時 engine 的 config 資料夾就是 `/data`，`souzu plugin add` 不帶 `--config` 也裝在那裡，看板給的安裝指令因此不帶旗標，在容器裡 `docker exec` 執行就好。plugin 跟著 volume 走，重建容器還在；原本裝在 `/instance` 的會隨容器消失。`docker run <image> souzu doctor` 也不用再寫 `--config`（D169 那條註記不再需要）。
 - 代價：`--host` 會把 `allowInsecure` 設成 true，就算 `/data` 裡放了有 auth 的設定檔也一樣。要在 proxy 後面登入使用的部署，把指令改成 `souzu start`，設定檔放 `/data/souzu.config.jsonc` 或用 `--config` 指到掛進來的檔案。衍生 image 在 build 時 `souzu plugin add` 會裝進 image 的 `/data`，只有第一次建立的 named volume 會帶到。
 - 重新檢視：要提供不靠 `--host`、預設就有登入的 image 時；或衍生 image 預裝 plugin 成為常見需求時。
+
+## D171 Tracker 頁自己查選項，查不到的欄位說查不到
+
+- 背景：2026-12-15 作者第一次在自己的電腦設 Eliz 的 Jira（SCRUM）。填完 project key 要往下捲才找得到 Look up；`More text fields to read` 查完還是寫「Look up first」，點開是一條空的選單，因為那個站沒有多行文字的自訂欄位。
+- 決定：
+  - 拿掉 Look up 按鈕。查詢要讀的欄位（表單上不是靠查詢填的必填欄位，`showWhen` 藏起來的不算）都填好、人離開其中一格時，頁面自己查。跟上次成功查的時候一樣就不再查；查失敗照舊跳錯誤，下次離開欄位再試。
+  - 靠查詢填的 `select` 依狀態顯示：還沒查是「Fill in the fields above first」，查詢中是「Looking up…」，查回來是空的是「None found」。沒有選項的 `select` 一律停用，不再點開一條空的選單。
+- 理由：前台省掉找按鈕與看不懂的空選單，後台只多一個「上次查的是什麼」的值。離開欄位才查而不是打字時查，免得 project key 打到一半就去打 Jira、跳查不到的錯；Agents 頁的 marketplace 是打字停 600ms 就查，那邊查失敗不出聲，這邊要讓人知道 token 錯了，所以時機不同。
+- 實測：`pnpm check` 0 error；E2E 在 sqlite 那組多一條，把看板切成 Jira、攔下 `/tracker/choices` 回假選項：填完前查詢欄位停用並寫 Fill in the fields above first，離開 Project key 後只查一次，只有一個選項的 sub-task type 藏起來，空的 `More text fields to read` 與 `Only items assigned to` 寫 None found 並停用，再離開沒改過的欄位不會再查。
+- 重新檢視：有 plugin 的查詢很慢或要錢，不適合每次改欄位就查時。

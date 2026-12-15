@@ -17,6 +17,7 @@ const props = defineProps<{
   choices?: Record<string, { value: string; label: string }[]>
   isSet: (key: string) => boolean
   lookup?: boolean
+  looking?: boolean
 }>()
 
 // A saved secret shows as saved, like a secrets row; Replace brings the box to paste a new one.
@@ -30,6 +31,16 @@ const selectItems = (f: OptionField): { value: string; label: string }[] => {
   return f.required || f.multiple || listed.length === 0
     ? listed
     : [{ value: NONE, label: f.placeholder ?? 'None' }, ...listed]
+}
+
+// A select the lookup fills says where it stands instead of opening an empty list: waiting for
+// the fields it reads, being looked up, or looked up and nothing found (D171).
+const placeholderOf = (f: OptionField): string => {
+  if (!props.lookup || f.choices !== undefined) return f.placeholder ?? ''
+  if (props.looking) return 'Looking up…'
+  const found = props.choices?.[f.key]
+  if (found === undefined) return 'Fill in the fields above first'
+  return found.length === 0 ? 'None found' : (f.placeholder ?? '')
 }
 
 // A required select a lookup found one choice for has nothing to ask: it is filled with that
@@ -131,7 +142,8 @@ const rows = (f: OptionField): number =>
       :model-value="(values[f.key] ?? '').split('\n').filter((v) => v !== '')"
       :items="selectItems(f)"
       multiple
-      :placeholder="lookup ? 'Look up first' : (f.placeholder ?? '')"
+      :placeholder="placeholderOf(f)"
+      :disabled="selectItems(f).length === 0"
       class="w-full"
       @update:model-value="(v) => (values[f.key] = (v as string[]).join('\n'))"
     />
@@ -139,7 +151,8 @@ const rows = (f: OptionField): number =>
       v-else-if="f.type === 'select'"
       :model-value="values[f.key] || (selectItems(f)[0]?.value === NONE ? NONE : '')"
       :items="selectItems(f)"
-      :placeholder="lookup ? 'Look up first' : (f.placeholder ?? '')"
+      :placeholder="placeholderOf(f)"
+      :disabled="selectItems(f).length === 0"
       class="w-full"
       @update:model-value="(v) => (values[f.key] = v === NONE ? '' : String(v))"
     />

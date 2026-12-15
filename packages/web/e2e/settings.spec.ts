@@ -160,6 +160,64 @@ test('the Tracker page shows the tracker in use and never its token', async ({ p
   await expect(page.getByText(/not matched to the tracker yet/)).toHaveCount(0)
 })
 
+// D171: a tracker form that looks up its choices does it by itself once the fields it reads
+// are filled and the person leaves one; a list that came back empty says so instead of
+// opening on nothing. Jira's answer is stubbed, so this runs without a Jira.
+test('the Tracker page looks up Jira by itself and says when nothing was found', async ({
+  page,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'switches a SQLite board to Jira')
+  let asked = 0
+  await page.route('**/tracker/choices', async (route) => {
+    asked += 1
+    await route.fulfill({
+      json: {
+        'issueTypes.items': [
+          { value: '10004', label: 'Story (10004)' },
+          { value: '10003', label: 'Task (10003)' },
+        ],
+        'issueTypes.task': [{ value: '10007', label: 'Subtask (10007)' }],
+        dependencyLinkType: [{ value: '10000', label: 'Blocks (10000)' }],
+        assignee: [],
+        paragraphFields: [],
+      },
+    })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('menuitem', { name: 'Tracker' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Tracker' })
+  await dialog.getByLabel('Kind').click()
+  await page.getByRole('option', { name: /^Jira/ }).click()
+  const paragraphs = dialog.getByLabel('More text fields to read')
+  await expect(paragraphs).toContainText('Fill in the fields above first')
+  await expect(paragraphs).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: 'Look up' })).toHaveCount(0)
+
+  await dialog.getByLabel('Jira URL').fill('https://example.atlassian.net')
+  await dialog.getByLabel('Email').fill('e2e@example.com')
+  await dialog.getByLabel('API token').fill('token')
+  await dialog.getByLabel('Project key').fill('KAN')
+  await dialog.getByLabel('Project key').blur()
+
+  const types = dialog.getByLabel('Issue types for items')
+  await expect(types).toBeEnabled()
+  await types.click()
+  await expect(page.getByRole('option', { name: 'Task (10003)' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  // One sub-task type is picked and kept out of sight (D152).
+  await expect(dialog.getByLabel('Sub-task type for new tasks')).toHaveCount(0)
+  await expect(paragraphs).toContainText('None found')
+  await expect(paragraphs).toBeDisabled()
+  await expect(dialog.getByLabel('Only items assigned to')).toBeDisabled()
+  expect(asked).toBe(1)
+  // Leaving a field with nothing changed asks no more.
+  await dialog.getByLabel('Email').focus()
+  await dialog.getByLabel('Email').blur()
+  expect(asked).toBe(1)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+})
+
 // W7 (D107, D110): the Agents page lists the agents rules pick from, each with its runner's own
 // form. A claude agent added in auto keeps its permissions and never shows its token again;
 // the fake one the board tests run on stays as it was.
