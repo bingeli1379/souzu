@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.0-beta.7] - 2026-12-15
+
+### Fixed
+
+- Show only the people you picked on the board as soon as it opens, instead of everyone's cards for the first few seconds.
+- Show an item's epic and assignee as soon as you open it, and a task's title and status while the rest loads, instead of an empty space.
+- Keep images in descriptions and comments to a readable size. Screenshots from high-resolution screens no longer fill the whole dialog; click one to open it full size.
+
 ## [1.0.0-beta.6] - 2026-12-15
 
 ### Changed
