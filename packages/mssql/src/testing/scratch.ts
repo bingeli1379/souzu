@@ -3,14 +3,16 @@ import type sql from 'mssql'
 import { openPool, run } from '../database'
 
 // A schema of its own for one test, dropped with everything in it after.
-export async function scratchSchema(url: string) {
+export async function scratchSchema(
+  url: string,
+): Promise<{ schema: string; pool: sql.ConnectionPool; drop: () => Promise<void> }> {
   const schema = `t_${randomUUID().replaceAll('-', '')}`
   const pool = await openPool(url)
   await run(pool, `EXEC('CREATE SCHEMA ${schema}')`)
   return {
     schema,
     pool,
-    drop: async () => {
+    drop: async (): Promise<void> => {
       await dropSchema(pool, schema)
       await pool.close()
     },

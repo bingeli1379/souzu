@@ -20,12 +20,12 @@
     "build": "vp pack"
   },
   "dependencies": {
-    "mssql": "12.8.1"
+    "mssql": "12.8.4"
   },
   "devDependencies": {
     "@souzu/core": "workspace:*",
     "@souzu/testkit": "workspace:*",
-    "@types/mssql": "12.3.1"
+    "@types/mssql": "12.3.2"
   },
   "peerDependencies": {
     "@souzu/core": "workspace:*"

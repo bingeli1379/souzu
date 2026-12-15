@@ -20,7 +20,7 @@
     "build": "vp pack"
   },
   "dependencies": {
-    "mongodb": "7.9.1"
+    "mongodb": "7.10.0"
   },
   "devDependencies": {
     "@souzu/core": "workspace:*",
