@@ -629,3 +629,41 @@ test("a board added with a removed one's name does not take its id", async ({ re
     now.version,
   )
 })
+
+// A station or task step keyed to a status the tracker lacks shows as an empty select, so the
+// board's "not matched" banner led to a page with nothing marked. The field now says so, and
+// the page opens on the first one.
+test('the workflow page marks a status the tracker does not have, and opens on it', async ({
+  page,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'stubs tracker statuses onto SQLite')
+  await page.route('**/api/boards/*/flow', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue()
+    const res = await route.fetch()
+    const body = (await res.json()) as {
+      flow: { workflow: { statuses: { id: string; key?: string }[]; taskStatuses?: object } }
+      trackerStatuses: unknown
+    }
+    const statuses = body.flow.workflow.statuses
+    for (const s of statuses) s.key = s.id
+    statuses.at(-1)!.key = 'gone-station'
+    const steps = ['to-do', 'in-progress', 'in-review', 'manual', 'done']
+    body.flow.workflow.taskStatuses = {
+      ...Object.fromEntries(steps.map((t) => [t, t])),
+      manual: 'gone-step',
+    }
+    body.trackerStatuses = {
+      item: statuses.slice(0, -1).map((s) => ({ key: s.id, name: s.id })),
+      task: steps.filter((t) => t !== 'manual').map((t) => ({ key: t, name: t })),
+    }
+    await route.fulfill({ response: res, json: body })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('menuitem', { name: 'Workflow' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Workflow' })
+  const station = dialog.getByText('gone-station is not a status in the tracker: pick one')
+  await expect(station).toBeInViewport()
+  await expect(dialog.getByText('gone-step is not a status in the tracker: pick one')).toBeVisible()
+  await expect(dialog.getByText(/is not a status in the tracker/)).toHaveCount(2)
+})

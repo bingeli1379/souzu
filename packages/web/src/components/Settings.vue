@@ -186,6 +186,14 @@ const missingStatuses = computed(() =>
     (t) => !stations.value.some((s) => s.key === t.key),
   ),
 )
+// A key the tracker does not hold shows as an empty select, so it is named at its field:
+// otherwise the board's "not matched" banner leads to a page with nothing marked on it.
+const unheld = (kind: 'item' | 'task', key: string | undefined): string | false => {
+  const held = loaded.value?.trackerStatuses?.[kind]
+  if (held === undefined || key === undefined || key === '' || held.some((t) => t.key === key))
+    return false
+  return `${key} is not a status in the tracker: pick one`
+}
 const taskTrackerItems = computed(() => [
   { label: 'Not used', value: NONE },
   ...statusItems(loaded.value?.trackerStatuses?.task ?? []),
@@ -250,6 +258,12 @@ async function load(): Promise<void> {
     skills.value = await call<typeof skills.value>('/api/agents/skills').catch(() => ({}))
     loaded.value = res
     fromFlow(res)
+    // Opened on a mapping the tracker lacks, land on the first field marked wrong.
+    void nextTick(() =>
+      document
+        .querySelector('[role="dialog"] [aria-invalid="true"]')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
+    )
     restored.value = undefined
     takenFrom.value = undefined
     otherBoards.value = (await call<{ boards: Board[] }>('/api/boards')).boards.filter(
@@ -830,7 +844,11 @@ function dropOutcome(rule: RuleDraft, name: string): void {
                     @update:model-value="(v) => setId(s, String(v))"
                   />
                 </UFormField>
-                <UFormField v-if="loaded.trackerStatuses" label="Tracker status">
+                <UFormField
+                  v-if="loaded.trackerStatuses"
+                  label="Tracker status"
+                  :error="unheld('item', s.key)"
+                >
                   <USelect
                     v-model="s.key"
                     :items="trackerItems"
@@ -1112,6 +1130,7 @@ function dropOutcome(rule: RuleDraft, name: string): void {
               v-for="status in TASK_STATUSES"
               :key="status"
               :label="TASK_STATUS_DISPLAY[status] ?? status"
+              :error="unheld('task', taskKeys[status])"
             >
               <USelect
                 :model-value="taskKeys[status] || NONE"

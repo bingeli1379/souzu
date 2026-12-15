@@ -2121,3 +2121,10 @@
 - 理由：刪掉再加回來的人要的是一個新的版子，不是舊資料；要拿回舊資料，該是另外一個明說的功能。歷史版本本來就存著，不用多記一份清單。
 - 代價：存版子清單時多讀一次 `boards` 的歷史；刪過的名字再加回來，網址上會是 `-2`。
 - 重新檢視：要提供「復原刪掉的版子」時；或 `boards` 的歷史會被清掉時，就要改成另外記用過的 id。
+
+## D179 Workflow 頁標出 tracker 沒有的 status
+
+- 背景：2026-12-15 作者的看板顯示「5 statuses are not matched to the tracker yet… task to-do, task in-progress…」，按 Open settings 打開 Workflow 卻找不到哪裡有問題。這五個不是沒選，是存的 key 在 Jira 上不存在；下拉選單對不到選項就顯示空白，連「Pick one」都沒有。task 那五站又在整頁最底下。
+- 決定：站的 Tracker status 與 task 的五站，存的 key 不在 tracker 的清單裡時，欄位寫「<key> is not a status in the tracker: pick one」。頁面載入後捲到對話框裡第一個 `aria-invalid` 的欄位。
+- 理由：看板上的提示說得出是哪幾站，頁面卻沒標，人只能一格一格猜。標在欄位上、打開就捲過去，按鈕才真的帶人到要改的地方。
+- 重新檢視：看板提示改成直接連到某一站時。
