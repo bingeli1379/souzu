@@ -1063,7 +1063,7 @@
 
 - 背景：2026-11-23 作者提出。Jira 那邊只有 To Do、In Progress、Done 這種粗的 status，作者想在 souzu 這邊自己分站，例如 `refining` 與 `split-done` 都對到 To Do、`in-progress` 與 `reviewing` 都對到 In Progress，Jira 不用跟著多開 status。原本每站的 `key` 不能重複，tracker 讀回來的 status 只能反推出一站。
 - 決定：
-  - item 的站可以共用 `key`。共用同一個 key 的幾站算一組，`workflow.statuses` 裡排最前面的那站是這組的第一站。task status 不變，還是一個對一個。
+  - item 的站可以共用 `key`。共用同一個 key 的幾站算一組，`workflow.statuses` 裡排最前面的那站是這組的第一站。task status 不變，還是一個對一個（後來 D139 讓 task 也能共用，做法相同）。
   - 不另開模式或開關：沒有站共用 key 時行為跟原本一樣，有共用時才用到下面的紀錄。`souzu init` 也不用多問，對照本來就在設定頁設（D99）。
   - item 在一組裡的哪一站，記在 store（每張 item 一筆：ref 與站），不寫進 tracker。item 在第一站時不記，沒有紀錄就是第一站，所以人在 Jira 上建的、`dataDir` 清掉之後的 item 都落在第一站。作者接受 `dataDir` 掉了這些位置就沒了。
   - core 包一層 TrackerPort 處理，tracker plugin 不用改，因為它們本來就是拿流程設定的對照把站翻成 tracker 的 status：
