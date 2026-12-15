@@ -19,7 +19,14 @@ import {
   type WorkUnit,
 } from '@souzu/core'
 import { createHash, randomUUID } from 'node:crypto'
-import { adfToMarkdown, markdownToAdf, mediaIds, type AdfDoc, type MediaMap } from './adf'
+import {
+  adfToMarkdown,
+  markdownToAdf,
+  mediaIds,
+  mediaMapFrom,
+  type AdfDoc,
+  type MediaMap,
+} from './adf'
 import { JiraHttpError, type JiraFetch, type JiraRequest } from './client'
 import type { JiraOptions } from './options'
 
@@ -136,19 +143,6 @@ const authorNameOf = (souzu?: string, jira?: string): { authorName?: string } =>
 // with a visible line saying who wrote them. Reading strips it back off.
 const prefixOf = (author: CommentAuthor, kind: CommentKind): string =>
   `souzu · ${author}${kind === 'note' ? '' : ` · ${kind}`}`
-
-// The rendered HTML is the only place Jira pairs an image's media id with its attachment id.
-function mediaMapFrom(html: string | null | undefined, attachments: JiraAttachment[]): MediaMap {
-  const byId = new Map(attachments.map((a) => [a.id, a]))
-  const map = new Map<string, { id: string; filename: string }>()
-  for (const m of (html ?? '').matchAll(
-    /href="\/rest\/api\/3\/attachment\/content\/(\d+)"[^]*?data-media-services-id="([^"]+)"/g,
-  )) {
-    const attachment = byId.get(m[1]!)
-    if (attachment) map.set(m[2]!, { id: attachment.id, filename: attachment.filename })
-  }
-  return map
-}
 
 const toAttachment = (target: string, a: JiraAttachment): Attachment => ({
   id: String(a.id),
@@ -279,7 +273,7 @@ export function createJiraTracker(
       const html =
         issue.renderedFields?.description ??
         (await getIssue(issue.key, true)).renderedFields?.description
-      mediaMap = mediaMapFrom(html, issue.fields.attachment)
+      mediaMap = mediaMapFrom(html, issue.fields.attachment, [description])
     }
     const key = issue.fields.status.id
     const kind = kindOf(issue) ?? 'item'
@@ -706,6 +700,7 @@ export function createJiraTracker(
         mediaMap = mediaMapFrom(
           comments.map((c) => c.renderedBody ?? '').join('\n'),
           issue.fields.attachment,
+          comments.map((c) => c.body),
         )
       }
       return Promise.all(comments.map((c) => toComment(target, c, mediaMap)))

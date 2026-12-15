@@ -2143,3 +2143,11 @@
   - 時機跟改、刪 task 一樣，item 上沒有存活的 Run 才行（D86）：agent 已經讀過 task 清單，中途多一張它不會知道。按鈕在 agent 跑的時候 disabled，提示先停掉。
   - 使用者 MCP 加 `create_task`（`item`、`title`、`body`、`status`），跟看板呼叫同一個 `addTask`（D57）。
 - 重新檢視：要在建立時就排依賴時（補 blockedBy 的選擇）。
+
+## D182 Jira 的另一種渲染也認得內文圖片；詳情的指派人有頭像
+
+- 背景：2026-12-15 作者在 SCRUM-211 看到內文圖片變成一顆 `mediaSingle` 標籤，詳情上方的指派人與它的下拉也只有人形 icon，沒有頭像。
+- 圖片：media id 對附件 id 只有渲染後的 HTML 有。KAN 渲染出 `href="/rest/api/3/attachment/content/<id>"` 旁邊帶 `data-media-services-id`，elizgroup 的 SCRUM-211 卻是一般的 `<img src="https://…/attachment/content/<id>">`，沒有 media id，原本的配對全落空，退回顯示成嵌入標籤。改成三層：先照舊找 media id；找不到時，HTML 裡附件圖片的張數跟文件裡 media 節點一樣多，就照順序一張對一張；再不行，media 節點的 `alt` 跟唯一一個附件的檔名相同就用它。配對從 `tracker.ts` 搬到 `adf.ts` 補單元測試，因為假的 Jira 不渲染 HTML，這段以前只在打真的 KAN 時測得到。只有 Jira 的內文是 ADF，GitHub、GitLab、sqlite 不受影響。
+- 頭像：看板的選人下拉早就照 `Person.avatar` 畫頭像（D144），詳情是另外寫的，只放名字。兩邊改用同一份 `person.ts`（照片，沒有就用名字縮寫），詳情的觸發鈕也戴上指派人的頭像。`/api/people` 本來就有 GitHub、GitLab 的 `avatar_url`，三種 tracker 都一樣；sqlite 沒有指派人，不顯示這顆。
+- 沒改：Tracker 頁的指派欄是 plugin 表單的選項（D171），選項格式沒有頭像，這次不動。
+- 重新檢視：Jira 再出現第三種渲染格式時。

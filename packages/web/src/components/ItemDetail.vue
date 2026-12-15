@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { runReport, TASK_STATUS_DISPLAY } from '@souzu/core'
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { avatarOf, UNASSIGNED_AVATAR, type Person } from '../person'
 import {
   ApiError,
   attachmentUrl,
@@ -121,10 +122,22 @@ const item = computed(() => detail.value?.item ?? props.initial)
 // Who it can be assigned to; nobody when the tracker has no assignees (D133). A select item
 // cannot carry an empty value, so unassigned has one of its own.
 const UNASSIGNED = '-'
-const people = ref<{ id: string; name: string }[]>([])
-call<{ id: string; name: string }[]>('/api/people')
+const people = ref<Person[]>([])
+call<Person[]>('/api/people')
   .then((list) => (people.value = list))
   .catch(() => {})
+
+const assignable = computed(() => [
+  { label: 'Unassigned', value: UNASSIGNED, avatar: UNASSIGNED_AVATAR },
+  ...people.value.map((p) => ({ label: p.name, value: p.id, avatar: avatarOf(p) })),
+])
+
+// The trigger wears the assignee's face, as the board's picker does.
+const assigneeAvatar = computed(
+  () =>
+    assignable.value.find((p) => p.value === (item.value?.assignee ?? UNASSIGNED))?.avatar ??
+    UNASSIGNED_AVATAR,
+)
 
 async function assign(to: string): Promise<void> {
   const current = detail.value
@@ -609,11 +622,9 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
         <USelect
           v-if="item && detail && people.length > 0"
           :model-value="item.assignee ?? UNASSIGNED"
-          :items="[
-            { label: 'Unassigned', value: UNASSIGNED },
-            ...people.map((p) => ({ label: p.name, value: p.id })),
-          ]"
-          icon="i-lucide-user"
+          :items="assignable"
+          :avatar="assigneeAvatar"
+          :content="{ align: 'end' }"
           size="xs"
           variant="ghost"
           @update:model-value="(v) => assign(String(v))"

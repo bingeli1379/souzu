@@ -179,6 +179,26 @@ test("a card shows its person's face and its epic, and only its column scrolls",
   ).toBe(true)
   await page.screenshot({ path: process.env['SOUZU_SHOT'] ?? 'test-results/board.png' })
 
+  // The detail's assignee wears the same face, in its trigger and its list.
+  await page.route(`**/api/boards/*/items/${ref}`, async (route) => {
+    const res = await route.fetch()
+    const detail = (await res.json()) as { item: { assignee?: string } }
+    detail.item.assignee = 'acc-1'
+    await route.fulfill({ response: res, json: detail })
+  })
+  await card.getByRole('button', { name: title, exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  const assignee = dialog.getByRole('combobox').filter({ hasText: 'Eli Ye' })
+  await expect(assignee.getByRole('img', { name: 'Eli Ye' })).toHaveAttribute('src', face)
+  await assignee.click()
+  await expect(
+    page.getByRole('option', { name: 'Eli Ye' }).getByRole('img', { name: 'Eli Ye' }),
+  ).toHaveAttribute('src', face)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('listbox')).toBeHidden()
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(dialog).toBeHidden()
+
   // The people picker keeps one width whether anyone is picked, and finds a person by name.
   const picker = page.getByRole('button', { name: 'Everyone' })
   const before = (await picker.boundingBox())!.width

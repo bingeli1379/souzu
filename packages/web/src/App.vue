@@ -28,6 +28,7 @@ import Settings from './components/Settings.vue'
 import SignIn from './components/SignIn.vue'
 import SouzuMark from './components/SouzuMark.vue'
 import { EDITOR_PROPS, EDITOR_TOOLBAR, MARKDOWN_OPTIONS, toStoredMarkdown } from './editor'
+import { avatarOf, UNASSIGNED_AVATAR, type Person } from './person'
 import { copyCode } from './markdown'
 
 interface Column {
@@ -73,7 +74,7 @@ const paused = ref(false)
 // takes. People are read on entering and after a tracker save, not with every board reload.
 const PEOPLE_KEY = 'souzu-board-people'
 const UNASSIGNED = '_unassigned'
-const people = ref<{ id: string; name: string; avatar?: string }[]>([])
+const people = ref<Person[]>([])
 const picked = ref<string[]>(
   (() => {
     try {
@@ -84,25 +85,9 @@ const picked = ref<string[]>(
     }
   })(),
 )
-// Every row a round avatar of one size, so they line up: the picture, else the initials the
-// avatar makes of the name, as Jira shows someone without one.
 const pickable = computed(() => [
-  { label: 'Unassigned', value: UNASSIGNED, avatar: { icon: 'i-lucide-user-x' } },
-  ...people.value.map((p) => ({
-    label: p.name,
-    value: p.id,
-    avatar: {
-      alt: p.name,
-      // Upper case whatever the name's case, as Jira draws them.
-      text: p.name
-        .split(/\s+/)
-        .map((w) => w.charAt(0))
-        .join('')
-        .slice(0, 2)
-        .toUpperCase(),
-      ...(p.avatar === undefined ? {} : { src: p.avatar }),
-    },
-  })),
+  { label: 'Unassigned', value: UNASSIGNED, avatar: UNASSIGNED_AVATAR },
+  ...people.value.map((p) => ({ label: p.name, value: p.id, avatar: avatarOf(p) })),
 ])
 // A card's name tag wears the same face as the picker, so a person reads the same everywhere
 // (D172).
