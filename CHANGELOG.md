@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.0.0-beta.5] - 2026-12-15
+
+### Added
+
+- Duplicate an agent on the Agents page to start a new one from its settings, secrets included. To rename an agent, duplicate it, point the rules at the copy, then delete the old one.
+
+### Fixed
+
+- Keep picking up and running cards on a Jira project where your account cannot change the project's settings. Before, the engine stopped every round there and nothing ever ran.
+
 ## [1.0.0-beta.4] - 2026-12-15
 
 ### Added
