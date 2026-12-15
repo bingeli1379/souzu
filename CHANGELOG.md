@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.0.0-beta.6] - 2026-12-15
+
+### Changed
+
+- Name an agent's duplicate in its own small dialog, instead of a field that appeared under the agent's settings.
+
+### Fixed
+
+- Publish the Docker image for arm64 machines again. Its build crashed on the release machine, so no arm64 image came out.
+
 ## [1.0.0-beta.5] - 2026-12-15
 
 ### Added
