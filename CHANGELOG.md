@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.0.0-beta.4] - 2026-12-15
+
+### Added
+
+- Add tasks to an item by hand from its detail or the user MCP, starting in To Do or Manual.
+- Move a Jira item to another epic, or out of one, from its detail. The epic shows as the same coloured tag the card wears, and each epic keeps one colour across the board.
+- Reassign a card by clicking its face. Every people picker can search by name.
+
+### Changed
+
+- Show only the assignee's face on a card, with the name on hover, and put the epic before the person in the detail.
+- Bold the people, tasks, epics and files named in a card's activity.
+- Name repositories with capital letters too; a pasted URL fills in the name.
+
+### Fixed
+
+- Show images in Jira descriptions that appeared as a `mediaSingle` tag on some sites.
+- Point out the workflow page fields whose status the tracker does not have, and open the page on the first one.
+- Keep every icon visible on networks without internet access.
+- Never connect a new board to the data of a removed board with the same name.
+
 ## [1.0.0-beta.3] - 2026-12-15
 
 ### Added
