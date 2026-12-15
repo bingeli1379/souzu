@@ -99,6 +99,7 @@ export function createEngine(deps: EngineDeps): Engine {
   const agents = new Map<string, { handle: RunHandle; termAt?: number; killed?: boolean }>()
   let ticking = false
   let enforcing = false
+  let heartbeatFailing = false
   let swept: number | undefined
 
   // Removes the workspace of an item with no Run going on it once a person took it as finished
@@ -246,7 +247,21 @@ export function createEngine(deps: EngineDeps): Engine {
       ticking = true
       try {
         // Stopped or paused, it still holds the project: a second engine must not start.
-        await beat(tracker, clock, deps.engineId)
+        // Writing it can need more than the items do (Jira: Administer Projects), which a
+        // person running souzu on their own items often lacks. Then the round goes on without
+        // the guard, said once until a write works again (D190).
+        await beat(tracker, clock, deps.engineId).then(
+          () => {
+            heartbeatFailing = false
+          },
+          (e: unknown) => {
+            if (!heartbeatFailing)
+              log(
+                `heartbeat: ${e instanceof Error ? e.message : String(e)}; going on without the guard against a second engine`,
+              )
+            heartbeatFailing = true
+          },
+        )
         // A station keyed to a status the tracker lacks would fail at the first move, so
         // nothing runs until the settings page maps it (D91).
         if (deps.flow.unmatched.length > 0) return

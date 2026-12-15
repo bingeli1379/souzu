@@ -511,6 +511,7 @@
 - 重新檢視：engine 自己掛掉的停機時間變得不能接受時（目前靠 lease 復原，重開就接回去）；有人需要多個 engine 分工時。
 
 - 2026-12-05 補記（D155）：一個 engine 帶好幾個版子之後，擋的單位是版子：同一個 tracker project 只能被一個版子接。心跳的 engineId 是「主機名:data dir#版子 id」，同一個 engine 的兩個版子接同一個 project 也會互擋。
+- 2026-12-15 補記（D190）：心跳寫不進去（Jira 沒有 Administer Projects）時 engine 照跑，那台就不受這層保護。
 ## D67 engine 與它派出的 agent 移動東西都要留原因
 - 決定：
   - 非人的移動，也就是 engine 與 engine 派出的 agent 造成的 item 或 task status 改變，一律在被移動的那張留一則 `system` comment 寫原因。人移動的不用，透過使用者 MCP 叫 AI 移動也算人（D57），`move_item` 不加 reason。
@@ -2208,3 +2209,13 @@
 - 理由：名字是規則的 `agent` 認它的 key，規則存在每個看板各自的 flow 裡，agent 存在 `instance`，兩邊各有版本號，改名要跨好幾份設定一起存。`session: per-item` 也是用 Run 上記的 agent 名字找要接的 session。名字通常取一次就不動，前台省得少，後台要多跨 doc 的寫入與舊名的對照，不划算。麻煩的其實是把設定一格一格抄過去，Duplicate 只動 Agents 頁與它的存檔。
 - 代價：照這個流程換名字，`session: per-item` 的規則在舊的 item 上接不回舊名字的 session，從新的開始。
 - 重新檢視：改名的需求變常見，或規則改成用 id 而不是名字認 agent 時。
+
+## D190 心跳寫不進去時照跑，只少了擋第二個 engine 那層
+
+- 背景：2026-12-15 作者用一般成員的帳號接公司的 Jira project（SCRUM）。Jira 寫 project property 要 Administer Projects，他沒有，每輪寫心跳都回 403。engine 每輪第一步就是寫心跳，丟錯整輪就結束，認領、復原、接回都輪不到，按 Resume 也一張卡都不會跑。
+- 決定：每輪寫心跳失敗時記一行 log，繼續跑完這一輪。同一段失敗只記一次，寫成功之後再失敗才再記。啟動時讀別人的心跳（`doctor` 第 12 條）不變，讀只要看得到 project。
+- 理由：
+  - 心跳是保護，不是跑規則的前提。為了它讓整個 engine 停擺，前台得到的是「什麼都沒發生」，而且看板上看不出原因。
+  - 會用 souzu 接公司 project 的多半是團隊成員各跑一份、各接自己的卡（D66 的情境），大多不是 project admin。每個人都去申請權限，換到的保護在 `assignee` 都設了的時候本來就用不上：各自只認領自己的卡，不會搶到同一張（D133）。
+- 代價：寫不進去的那台不在 tracker 上留心跳。之後啟動的另一個 engine 看不到它，兩邊又都沒設 `assignee`，或設了同一個人時，會搶同一批卡，回到 D66 之前的狀況。只有 log 裡那一行說明，看板上沒有提示。
+- 重新檢視：有人因此兩個 engine 搶到同一張卡時；要在看板或 `doctor` 上提示心跳寫不進去時。

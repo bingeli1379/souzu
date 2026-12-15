@@ -251,6 +251,8 @@ function setup(
   }
   const logs: string[] = []
   const beats: Heartbeat[] = []
+  // Set to make every heartbeat write fail, as Jira does without Administer Projects (D190).
+  const heartbeat: { refuse?: Error } = {}
   // Agents whose check found an error (D119).
   const blocked = new Set<string>()
   // Saved on the General page while the engine runs.
@@ -263,6 +265,7 @@ function setup(
       tracker: {
         ...tracker,
         writeHeartbeat: async (b) => {
+          if (heartbeat.refuse !== undefined) throw heartbeat.refuse
           if (b !== undefined) beats.push(b)
         },
       },
@@ -334,6 +337,7 @@ function setup(
     now,
     logs,
     beats,
+    heartbeat,
     lease,
     logDir,
     storeDb,
@@ -2194,5 +2198,23 @@ describe('the flow saved on the settings page (D91)', () => {
     expect(t.started).toEqual([])
     // It still holds the project while it waits (D66).
     expect(t.beats).toEqual([{ engineId: 'test-engine', lastSeen: '2026-11-20T12:00:00.000Z' }])
+  })
+
+  it('goes on claiming when the tracker refuses its heartbeat, and says so once', async () => {
+    const t = setup()
+    t.heartbeat.refuse = new Error('403 cannot edit the project')
+    const first = await t.readyItem()
+    const engine = t.engine()
+    await engine.tick()
+    await engine.settled()
+    const second = await t.readyItem('Signup page')
+    await engine.tick()
+    await engine.settled()
+
+    expect((await t.tracker.get(first.ref)).status).toBe('split-review')
+    expect((await t.tracker.get(second.ref)).status).toBe('split-review')
+    expect(t.logs.filter((m) => m.startsWith('heartbeat:'))).toEqual([
+      'heartbeat: 403 cannot edit the project; going on without the guard against a second engine',
+    ])
   })
 })
