@@ -118,7 +118,8 @@ const createThroughApi = async (request: APIRequestContext, title: string): Prom
 // D172: a card's name tag wears the person's face from the tracker, the engine's own person's
 // cards included, so theirs read apart from the unassigned ones; it shows its epic rather than
 // a line of its body, and each column scrolls on its own while the page stays put. People, the
-// assignee and the epic are stubbed onto the SQLite board, which has none of them.
+// assignee and the epic are stubbed onto the SQLite board, which has none of them. Cards of one
+// epic share a colour that another epic does not (D176).
 test("a card shows its person's face and its epic, and only its column scrolls", async ({
   page,
   request,
@@ -130,6 +131,13 @@ test("a card shows its person's face and its epic, and only its column scrolls",
   })
   const { ref } = (await res.json()) as { ref: string }
   created.push(ref)
+  const sibling = `e2e same epic ${Date.now()}`
+  const other = `e2e other epic ${Date.now()}`
+  const epics: Record<string, { ref: string; title: string }> = {
+    [ref]: { ref: 'TSK-8', title: 'Finance Module' },
+    [await createThroughApi(request, sibling)]: { ref: 'TSK-8', title: 'Finance Module' },
+    [await createThroughApi(request, other)]: { ref: 'TSK-9', title: 'Onboarding' },
+  }
   const face = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="teal"/></svg>')}`
   await page.route('**/api/boards/*/people', (route) =>
     route.fulfill({ json: [{ id: 'acc-1', name: 'Eli Ye', avatar: face }] }),
@@ -141,13 +149,10 @@ test("a card shows its person's face and its epic, and only its column scrolls",
       columns: { items: { ref: string }[] }[]
     }
     board.assignee = 'acc-1'
-    for (const item of board.columns.flatMap((c) => c.items))
-      if (item.ref === ref)
-        Object.assign(item, {
-          assignee: 'acc-1',
-          assigneeName: 'Eli Ye',
-          epic: { ref: 'TSK-8', title: 'Finance Module' },
-        })
+    for (const item of board.columns.flatMap((c) => c.items)) {
+      if (epics[item.ref]) Object.assign(item, { epic: epics[item.ref] })
+      if (item.ref === ref) Object.assign(item, { assignee: 'acc-1', assigneeName: 'Eli Ye' })
+    }
     await route.fulfill({ response: res, json: board })
   })
   await page.goto('/')
@@ -156,6 +161,19 @@ test("a card shows its person's face and its epic, and only its column scrolls",
   await expect(card.getByRole('img', { name: 'Eli Ye' })).toHaveAttribute('src', face)
   await expect(card.getByText('Finance Module')).toBeVisible()
   await expect(card.getByText('a body the card leaves out')).toHaveCount(0)
+  const colour = (title: string, epic: string) =>
+    page
+      .getByRole('article', { name: title })
+      .getByText(epic)
+      .evaluate((e) => {
+        let el: Element | null = e
+        while (el && getComputedStyle(el).backgroundColor === 'rgba(0, 0, 0, 0)')
+          el = el.parentElement
+        return el ? getComputedStyle(el).backgroundColor : ''
+      })
+  const finance = await colour(title, 'Finance Module')
+  expect(await colour(sibling, 'Finance Module')).toBe(finance)
+  expect(await colour(other, 'Onboarding')).not.toBe(finance)
   expect(
     await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight),
   ).toBe(true)
