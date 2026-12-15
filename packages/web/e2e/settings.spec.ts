@@ -283,8 +283,10 @@ test('the Agents page adds a claude agent in auto and never shows its token', as
   expect(await (await request.get('/api/agents')).text()).not.toContain('ghp-e2e')
   // D189: a duplicate keeps the form as it is and the secrets it cannot be shown.
   await dialog.getByRole('button', { name: 'Duplicate', exact: true }).click()
-  await dialog.getByLabel('Duplicate claude-auto as').fill('claude-copy')
-  await dialog.getByRole('button', { name: 'Duplicate', exact: true }).click()
+  const copying = page.getByRole('dialog', { name: 'Duplicate claude-auto' })
+  await copying.getByLabel('Name').fill('claude-copy')
+  await copying.getByRole('button', { name: 'Duplicate', exact: true }).click()
+  await expect(copying).toBeHidden()
   // Picked on being made, with the form it copied.
   await expect(dialog.getByRole('button', { name: 'Remove claude-copy' })).toBeVisible()
   await expect(dialog.getByLabel('Permissions')).toContainText('Auto')
