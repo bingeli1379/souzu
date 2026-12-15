@@ -1324,6 +1324,7 @@ onMounted(start)
         :columns="columns"
         :approvals="waitingOn(detailRef)"
         :is-admin="isAdmin"
+        :people="people"
         @answered="load"
         @updated="updated"
         @move="(to) => detailItem && move(detailItem, to)"

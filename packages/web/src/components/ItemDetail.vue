@@ -48,6 +48,9 @@ const props = defineProps<{
   approvals: Approval[]
   // Allowing a call for good changes the agent, which only an admin does.
   isAdmin: boolean
+  // Who it can be assigned to, as the board read them; nobody when the tracker has no
+  // assignees (D133).
+  people: Person[]
 }>()
 const emit = defineEmits<{
   updated: [item: Item]
@@ -121,17 +124,11 @@ const commentUi = {
 }
 
 const item = computed(() => detail.value?.item ?? props.initial)
-// Who it can be assigned to; nobody when the tracker has no assignees (D133). A select item
-// cannot carry an empty value, so unassigned has one of its own.
+// A select item cannot carry an empty value, so unassigned has one of its own.
 const UNASSIGNED = '-'
-const people = ref<Person[]>([])
-call<Person[]>('/api/people')
-  .then((list) => (people.value = list))
-  .catch(() => {})
-
 const assignable = computed(() => [
   { label: 'Unassigned', value: UNASSIGNED, avatar: UNASSIGNED_AVATAR },
-  ...people.value.map((p) => ({ label: p.name, value: p.id, avatar: avatarOf(p) })),
+  ...props.people.map((p) => ({ label: p.name, value: p.id, avatar: avatarOf(p) })),
 ])
 
 // The trigger wears the assignee's face, as the board's picker does.
@@ -657,8 +654,9 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
           size="sm"
         />
         <USelectMenu
-          v-if="item && detail && (epics.length > 0 || item.epic)"
+          v-if="item && (epics.length > 0 || item.epic)"
           :model-value="item.epic?.ref ?? NO_EPIC"
+          :disabled="!detail"
           :items="epicChoices"
           value-key="value"
           :search-input="{ placeholder: 'Search epics' }"
@@ -679,8 +677,9 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
           />
         </USelectMenu>
         <USelectMenu
-          v-if="item && detail && people.length > 0"
+          v-if="item && people.length > 0"
           :model-value="item.assignee ?? UNASSIGNED"
+          :disabled="!detail"
           :items="assignable"
           value-key="value"
           :avatar="assigneeAvatar"
@@ -1343,6 +1342,7 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
             :task-ref="openTask"
             :agent-working="detail.runs[0]?.state === 'running'"
             :task-title="taskTitle"
+            :initial="detail.tasks.find((t) => t.ref === openTask)"
             @changed="load"
           />
 
