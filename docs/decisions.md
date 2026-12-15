@@ -1740,7 +1740,7 @@
 - 背景：2026-12-04 作者整理發佈計畫時提出。所有套件現在是 `0.0.0`（D96）。
 - 決定：
   - S14 發佈時，所有套件（core、testkit、內建與官方 plugin、CLI）一起改成 `1.0.0`，彼此的依賴與 peer 範圍跟著改。
-  - 先發 beta：`1.0.0-beta.N`，npm 掛 dist-tag `beta`，container image 也用 beta 的 tag，`latest` 不動。作者自己用過、沒問題才發 `1.0.0` 到 `latest`。
+  - 先發 beta：`1.0.0-beta.N`，npm 掛 dist-tag `beta`，container image 也用 beta 的 tag，`latest` 不動（npm 已經把 `latest` 指到第一個 beta，D166；正式版出來之前 `latest` 跟著最新的 beta，D174）。作者自己用過、沒問題才發 `1.0.0` 到 `latest`。
   - beta 不算「已經上線」（作者 2026-12-04）：beta 期間 config、DB schema、API、MCP tool 照舊直接改，不寫轉換、不留舊路徑，beta 的使用者升版自己重來。顧兼容從發 `1.0.0` 到 `latest` 開始。
 - 理由：不帶 tag 的 `npm i` 拿的是 `latest`，beta 只會被明確要它的人裝到。beta 本來就是給人踩坑的，這時候就綁兼容，等於把還沒驗過的形狀定死。
 - 重新檢視：官方 plugin 要不要跟本體分開升版時；有 beta 的使用者真的需要帶著資料升版時。
@@ -2082,3 +2082,11 @@
 - 決定：`scripts/publish.ts` 在 build 之前跑 `npm whoami`，失敗就 `npm login`（`--dry-run` 不需要登入，不跑）。image 改成預設要建，加 `--no-image` 才只發 npm。
 - 理由：跟 docker 那段一樣，登入還有效就什麼都不問，過期才問，所以平常多一支 `whoami` 而已。每次發版都要 image（README 的 `docker run` 拉的就是它），預設應該是最常用的那個。
 - 重新檢視：改用 CI 或 trusted publishing 發佈時，登入這段就不需要了。
+
+## D174 正式版之前 `latest` 跟著最新的 beta
+
+- 背景：2026-12-15 發完 `1.0.0-beta.3`，作者在 npmjs.com 看到 `latest` 還指著 `1.0.0-beta.1`，三天下載 212 次。npm 第一次發佈時把 `latest` 指到 beta.1 而且刪不掉（D166），之後每版只動 `beta`，所以不指定 tag 的 `npm i` 一直裝到最舊的 beta。
+- 決定：`scripts/publish.ts` 發 beta 時，npm 都發完後，`latest` 還指著某個 prerelease 的套件，一份一份 `npm dist-tag add <pkg>@<版本> latest`。`latest` 已經是正式版就不動，正式版之後的 beta 照 D147 只動 `beta`。已經指到這一版的跳過，重跑只補沒移的。
+- 理由：D147 要的是「不指定 tag 的人留在上一個正式版」，可是還沒有正式版，`latest` 擋不住誰，只是讓人裝到最舊、bug 最多的那版。
+- 代價：發佈多 17 支 `npm view` 與最多 17 支 `dist-tag add`，dist-tag 也可能要在瀏覽器確認。
+- 重新檢視：發 `1.0.0` 之後這段不會再動 `latest`，可以拿掉。

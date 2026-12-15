@@ -95,6 +95,18 @@ for (const pkg of PACKAGES) {
     ...(dryRun ? ['--dry-run'] : []),
   ])
 }
+// npm pinned latest to the first beta and will not drop it (D166). Until a release takes it,
+// latest follows each beta, so `npm i` without a tag gets the newest one (D174). Run again,
+// it moves only what still points elsewhere.
+if (!dryRun && distTag !== 'latest') {
+  for (const pkg of PACKAGES) {
+    const { name } = manifest(pkg)
+    const latest = read('npm', ['view', name, 'dist-tags.latest'])
+    if (latest === version || !latest.includes('-')) continue
+    run('npm', ['dist-tag', 'add', `${name}@${version}`, 'latest'])
+  }
+}
+
 console.log(
   dryRun
     ? `dry run: every tarball at ${version} passed npm's checks, nothing was published`
