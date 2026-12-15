@@ -273,6 +273,28 @@ describe('the repositories agents work in (D120)', () => {
     )
   })
 
+  it('takes a name in any case, but not two that differ by case alone (D177)', async () => {
+    const repo = remote()
+    const { live, dataDir } = setup()
+    await expect(
+      live.save(admin, undefined, {
+        repos: { Eliz: { url: repo.url }, eliz: { url: repo.url } },
+      }),
+    ).rejects.toThrow('repository names Eliz and eliz differ only by case')
+    await expect(
+      live.save(admin, undefined, { keys: { Main: { key: KEY }, main: { key: KEY } } }),
+    ).rejects.toThrow('key names Main and main differ only by case')
+
+    await live.save(admin, undefined, { repos: { Eliz: { url: repo.url } } })
+    const clone = join(dataDir, 'repos', 'Eliz.git')
+    expect(existsSync(clone)).toBe(true)
+    // Renamed in case only: on a disk that ignores case, the folder keeps its old name, and
+    // the clean-up must not take it for one off the page.
+    await live.save(admin, 1, { repos: { eliz: { url: repo.url } } })
+    await live.release([])
+    expect(existsSync(clone)).toBe(true)
+  })
+
   it('takes the worktrees under a folder off the clone with their branches, and a clone taken off the page once nothing is on it', async () => {
     const repo = remote()
     const { live, dataDir } = setup()

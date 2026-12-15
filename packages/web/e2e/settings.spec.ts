@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
 // W4a (D91): a status added on the settings page is a column on the board once saved. Added
 // after the others, so no other test's columns move.
@@ -402,13 +402,19 @@ test('a repository added on the Repositories page is fetched on save, or says wh
   await page.getByRole('menuitem', { name: 'Repositories' }).click()
   const dialog = page.getByRole('dialog', { name: 'Repositories' })
   await dialog.getByRole('button', { name: 'Add repository' }).click()
-  const row = dialog.getByRole('group', { name: 'New repository' })
-  // The row is named after its name once one is typed, so that goes last.
+  // A row is named after its name, which the url fills in, so each is found as the last one.
+  const row = dialog.getByRole('group').last()
   await row.getByLabel('URL').fill(`file://${repo}`)
+  await expect(row.getByLabel('Name')).toHaveValue(basename(repo))
+  // The rule is said at the field, not after Save (D177).
+  await row.getByLabel('Name').fill('Web Site')
+  await expect(row.getByText('Letters, digits, . - and _')).toBeVisible()
   await row.getByLabel('Name').fill('web')
   await dialog.getByRole('button', { name: 'Add repository' }).click()
-  const gone = dialog.getByRole('group', { name: 'New repository' })
+  const gone = dialog.getByRole('group').last()
   await gone.getByLabel('URL').fill(`file://${repo}-missing`)
+  await gone.getByLabel('Name').fill('WEB')
+  await expect(gone.getByText('Another repository is named web')).toBeVisible()
   await gone.getByLabel('Name').fill('gone')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('Saved, but gone could not be fetched').first()).toBeVisible()

@@ -2105,3 +2105,11 @@
 - 理由：Jira 的 epic 顏色不在搜尋已經帶回來的 `parent` 欄位裡，要拿就得每輪多打請求，違反同一段路只讀一次的慣例。6 色是挑過的：一開始 8 色裡 violet 與 fuchsia、emerald 與 teal、amber 與 orange 並排時分不出來。連號的 ref（`SCRUM-1`、`2`、`3`）落在不同色。
 - 代價：顏色跟 Jira 上的不一樣；epic 超過 6 個就一定有兩個同色，只能靠標籤文字分。
 - 重新檢視：tracker 不另外打請求就能給 epic 顏色時；或常見的看板同時有超過 6 個 epic 時。
+
+## D177 repo 與 key 名稱可以用大寫，只差大小寫的算撞名
+
+- 背景：2026-12-15 作者在 Repositories 頁填 `Eliz`，存檔後右下角跳出「repository name Eliz: lowercase letters…」。他以為被罵的是 URL，而且以為 Name 只是示意。Name 其實是 agent 呼叫 `open_repository` 的名字，也是 clone 的資料夾（`repos/<名字>.git`）與 key 的檔名；只收小寫是為了不分大小寫的磁碟（macOS 預設）上，`Eliz` 與 `eliz` 不會擠進同一個資料夾。
+- 決定：名稱可以用大小寫英數、`.`、`-`、`_`，開頭是英數。同一頁的 repo 之間、key 之間，小寫後相同就拒絕存檔。清掉沒在頁面上的 clone 與 key 檔時，也用小寫比對：刪掉 `Eliz` 再加 `eliz`，不分大小寫的磁碟上資料夾還叫 `Eliz.git`，原樣比對會把它當成沒人要的刪掉。頁面上 Name 下面寫著「Agents open it by this name」，規則與撞名直接標在那一格；貼上 URL 時 Name 還空著（或還是上次自動填的），就填 URL 裡的 repo 名稱，帳號（`owner/*`）填帳號名。
+- 理由：作者提的。撞名用小寫比，資料夾在哪種磁碟上都不會重疊，人也能照自己的寫法取名。
+- 代價：分大小寫的磁碟（Linux）上，刪掉 `Eliz` 再加 `eliz` 會留下舊的 `Eliz.git` 不清，多佔一份 clone 的空間。
+- 重新檢視：agent 名稱（`agent-settings.ts` 的 `NAME`）也只收小寫，作者要的話照同一個做法放開。
