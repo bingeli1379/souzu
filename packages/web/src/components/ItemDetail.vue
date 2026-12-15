@@ -21,6 +21,7 @@ import {
 import {
   AttachmentImage,
   EDITOR_PROPS,
+  NEW_TASK_PROPS,
   EDITOR_TOOLBAR,
   Embed,
   MARKDOWN_OPTIONS,
@@ -358,7 +359,10 @@ async function addTask(): Promise<void> {
   if (!current || !draft) return
   addingTask.value = true
   try {
-    await call(`/api/items/${encodeURIComponent(current.item.ref)}/tasks`, sendJson('POST', draft))
+    await call(
+      `/api/items/${encodeURIComponent(current.item.ref)}/tasks`,
+      sendJson('POST', { ...draft, body: toStoredMarkdown(draft.body) }),
+    )
     taskDraft.value = undefined
     await load()
   } catch (e) {
@@ -855,7 +859,7 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                     <UFormField label="Title">
                       <UInput v-model="taskDraft.title" autofocus class="w-full" />
                     </UFormField>
-                    <UFormField label="Starts in" help="To Do goes to an agent, Manual to a person">
+                    <UFormField label="Starts in">
                       <USelect
                         v-model="taskDraft.status"
                         :items="NEW_TASK_STATUSES"
@@ -863,9 +867,27 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                       />
                     </UFormField>
                   </div>
-                  <UFormField label="Details" hint="Markdown">
-                    <UTextarea v-model="taskDraft.body" :rows="3" autoresize class="w-full" />
-                  </UFormField>
+                  <div class="flex flex-col gap-1">
+                    <span id="new-task-details" class="text-sm font-medium">Details</span>
+                    <UEditor
+                      v-slot="{ editor }"
+                      v-model="taskDraft.body"
+                      content-type="markdown"
+                      :markdown="MARKDOWN_OPTIONS"
+                      :image="false"
+                      :mention="false"
+                      :extensions="commentExtensions"
+                      :editor-props="NEW_TASK_PROPS"
+                      class="rounded-md border border-default"
+                      :ui="commentUi"
+                    >
+                      <UEditorToolbar
+                        :editor="editor"
+                        :items="EDITOR_TOOLBAR"
+                        class="flex-wrap border-b border-default px-2 py-1"
+                      />
+                    </UEditor>
+                  </div>
                   <div class="flex justify-end gap-2">
                     <UButton
                       label="Cancel"

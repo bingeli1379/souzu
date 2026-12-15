@@ -2139,7 +2139,7 @@
 
 - 背景：2026-12-15 作者想幫公司 Jira 上的一張卡手動加 task，看板與使用者 MCP 都沒有入口，只有拆票的 agent 能建（`origin=splitter`）。要加只能直接去 Jira 開 sub-task。
 - 決定：
-  - 詳情的 Tasks 多一顆 Add task，填 title、Details（Markdown）、起始 status（To Do 給 agent、Manual 給人），`origin=human`，blockedBy 不開（理由同 D70）。item 上留一行「Added the task X.」（D74）。
+  - 詳情的 Tasks 多一顆 Add task，填 title、Details（跟留言同一個所見即所得編輯器，存成 Markdown）、起始 status（To Do 給 agent、Manual 給人，選單下面不另外解釋），`origin=human`，blockedBy 不開（理由同 D70）。item 上留一行「Added the task X.」（D74）。
   - 時機跟改、刪 task 一樣，item 上沒有存活的 Run 才行（D86）：agent 已經讀過 task 清單，中途多一張它不會知道。按鈕在 agent 跑的時候 disabled，提示先停掉。
   - 使用者 MCP 加 `create_task`（`item`、`title`、`body`、`status`），跟看板呼叫同一個 `addTask`（D57）。
 - 重新檢視：要在建立時就排依賴時（補 blockedBy 的選擇）。
