@@ -157,8 +157,22 @@ test("a card shows its person's face and its epic, and only its column scrolls",
   })
   await page.goto('/')
   const card = page.getByRole('article', { name: title })
-  await expect(card.getByText('Eli Ye', { exact: true })).toBeVisible()
-  await expect(card.getByRole('img', { name: 'Eli Ye' })).toHaveAttribute('src', face)
+  // Only the face is on the card, its name on hover; the face hands the card to someone else
+  // without opening it (D183).
+  const face0 = card.getByRole('button', { name: 'Assignee: Eli Ye' })
+  await expect(face0.getByRole('img', { name: 'Eli Ye' })).toHaveAttribute('src', face)
+  await expect(card.getByText('Eli Ye', { exact: true })).toHaveCount(0)
+  const sent: unknown[] = []
+  await page.route(`**/api/boards/*/items/${ref}/assignee`, async (route) => {
+    sent.push(route.request().postDataJSON())
+    await route.fulfill({ json: {} })
+  })
+  await face0.click()
+  await page.getByPlaceholder('Search people').fill('unass')
+  await page.getByRole('option', { name: 'Unassigned' }).click()
+  await expect.poll(() => sent).toEqual([{ assignee: null }])
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.unroute(`**/api/boards/*/items/${ref}/assignee`)
   await expect(card.getByText('Finance Module')).toBeVisible()
   await expect(card.getByText('a body the card leaves out')).toHaveCount(0)
   const colour = (title: string, epic: string) =>
@@ -209,7 +223,10 @@ test("a card shows its person's face and its epic, and only its column scrolls",
   await search.fill('eli')
   await page.getByRole('option', { name: 'Eli Ye' }).click()
   await page.keyboard.press('Escape')
-  const after = (await page.getByRole('button', { name: 'Eli Ye' }).boundingBox())!.width
+  const after = (await page
+    .getByRole('banner')
+    .getByRole('button', { name: /Eli Ye/ })
+    .boundingBox())!.width
   expect(after).toBe(before)
 })
 

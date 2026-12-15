@@ -89,12 +89,30 @@ const pickable = computed(() => [
   { label: 'Unassigned', value: UNASSIGNED, avatar: UNASSIGNED_AVATAR },
   ...people.value.map((p) => ({ label: p.name, value: p.id, avatar: avatarOf(p) })),
 ])
-// A card's name tag wears the same face as the picker, so a person reads the same everywhere
-// (D172).
+// A card wears its person's face as the picker draws it, so a person reads the same everywhere
+// (D172). Someone the list lacks, as the engine's own app account, gets a plain one.
 const faceOf = computed(() => new Map(pickable.value.map((p) => [p.value, p.avatar])))
-const nameTag = (id: string) => {
-  const avatar = faceOf.value.get(id)
-  return avatar === undefined ? { icon: 'i-lucide-user' } : { avatar }
+const cardFace = (item: Item) =>
+  faceOf.value.get(item.assignee ?? UNASSIGNED) ?? {
+    icon: 'i-lucide-user',
+    alt: item.assigneeName ?? item.assignee ?? '',
+  }
+const cardPerson = (item: Item): string =>
+  item.assignee === undefined ? 'Unassigned' : (item.assigneeName ?? item.assignee)
+
+// The card's face is also where it is handed to someone else (D183). The board reloads after:
+// the viewer may be looking at one person's cards.
+async function assignCard(item: Item, to: string): Promise<void> {
+  if (to === (item.assignee ?? UNASSIGNED)) return
+  try {
+    await call(
+      `/api/items/${encodeURIComponent(item.ref)}/assignee`,
+      sendJson('PUT', { assignee: to === UNASSIGNED ? null : to }),
+    )
+    await load()
+  } catch (e) {
+    toast.add({ title: messageOf(e), color: 'error' })
+  }
 }
 // Each epic keeps one colour, picked from its ref, so cards of the same epic read together
 // without asking the tracker for its own colour on every poll (D176). Written out whole so
@@ -1200,14 +1218,6 @@ onMounted(start)
                           />
                         </UTooltip>
                         <UBadge
-                          v-if="item.assignee !== undefined"
-                          :label="item.assigneeName ?? item.assignee"
-                          v-bind="nameTag(item.assignee)"
-                          color="neutral"
-                          variant="outline"
-                          size="sm"
-                        />
-                        <UBadge
                           v-if="item.labels.includes(holdLabel)"
                           label="On hold"
                           color="warning"
@@ -1233,14 +1243,53 @@ onMounted(start)
                     >
                       {{ item.title }}
                     </button>
-                    <UBadge
-                      v-if="item.epic"
-                      :label="item.epic.title"
-                      color="neutral"
-                      variant="soft"
-                      size="sm"
-                      :class="['mt-2 flex w-fit max-w-full', epicColour(item.epic.ref)]"
-                    />
+                    <div
+                      v-if="item.epic || people.length > 0 || item.assignee !== undefined"
+                      class="mt-2 flex min-h-6 items-center justify-between gap-2"
+                    >
+                      <UBadge
+                        v-if="item.epic"
+                        :label="item.epic.title"
+                        color="neutral"
+                        variant="soft"
+                        size="sm"
+                        :class="['flex w-fit min-w-0', epicColour(item.epic.ref)]"
+                      />
+                      <span v-else />
+                      <!-- Above the title button's overlay, so a click here picks a person
+                           instead of opening the item. -->
+                      <UTooltip :text="cardPerson(item)" :delay-duration="100">
+                        <USelectMenu
+                          v-if="people.length > 0"
+                          :model-value="item.assignee ?? UNASSIGNED"
+                          :items="pickable"
+                          value-key="value"
+                          :search-input="{ placeholder: 'Search people' }"
+                          :content="{ align: 'end' }"
+                          variant="none"
+                          :aria-label="`Assignee: ${cardPerson(item)}`"
+                          :ui="{
+                            base: 'p-0 rounded-full',
+                            trailing: 'hidden',
+                            content: 'min-w-48',
+                          }"
+                          class="relative z-10 shrink-0"
+                          @update:model-value="(v) => assignCard(item, String(v))"
+                        >
+                          <UAvatar
+                            v-bind="cardFace(item)"
+                            size="sm"
+                            :class="item.assignee === undefined ? 'opacity-50' : ''"
+                          />
+                        </USelectMenu>
+                        <UAvatar
+                          v-else
+                          v-bind="cardFace(item)"
+                          size="sm"
+                          class="relative z-10 shrink-0"
+                        />
+                      </UTooltip>
+                    </div>
                   </div>
                 </article>
               </TransitionGroup>
