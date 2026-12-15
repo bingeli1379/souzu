@@ -2192,3 +2192,11 @@
   - 人留下的紀錄把名字加粗：指派的人、加的 task 的標題（`Added the task KAN-1 **標題**.`）、epic、刪掉的附件檔名，跟移動把兩個 status 加粗（D82）同一個寫法。活動紀錄那行的一般字改成淡一階，粗體保持最深，名字才跳得出來。已經寫進去的舊紀錄不回頭改。
 - 重新檢視：名字裡有 `*` 之類 Markdown 符號、被渲染壞掉時，加跳脫。
 
+## D188 推 tag 就發版，npm 走 trusted publishing
+
+- 背景：2026-12-15 作者發完 beta.4，覺得每次發版要在瀏覽器確認 17 次發佈、再確認 17 次搬 `latest` 太累。
+- 決定：推 `v*` tag 觸發 `.github/workflows/release.yml`，在 GitHub Actions 跑同一支 `scripts/publish.ts`。npm 用 trusted publishing（GitHub 的 OIDC 身分）發佈與搬 dist-tag，ghcr 與 GitHub Release 用 workflow 的 `GITHUB_TOKEN`。腳本在 Actions 裡（`GITHUB_ACTIONS=true`）不跑 `npm login` 與 `docker login`，其餘照舊。發佈前在 Actions 上再跑一次 `pnpm check` 與 `pnpm test`，紅了就不發。每個套件補上 `repository`，trusted publishing 拿它比對 repo。
+- 理由：不用存任何 npm token。能跳過 2FA 的 granular token 從 2026-07 起不能管理套件、預計 2027-01 連直接發佈也拿掉，Mini Shai-Hulud 那波也被整批作廢過，不是能長久用的路。trusted publishing 從 2026-09 起可以另外打開 dist-tag 權限，搬 `latest`（D174）也不用 token。
+- 代價：npmjs.com 上 17 個套件要各設一次 trusted publisher，加一個套件也要記得設；ghcr 的 package 要給 repo Actions 寫入權。trusted publishing 的設定 npm 存檔時不檢查，第一次發佈才知道對不對。
+- 重新檢視：npm 的 trusted publishing 能一次設整個 scope 時，改成一次設。
+

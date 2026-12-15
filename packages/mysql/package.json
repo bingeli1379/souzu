@@ -2,6 +2,11 @@
   "name": "@souzu/mysql",
   "version": "1.0.0-beta.4",
   "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bingeli1379/souzu.git",
+    "directory": "packages/mysql"
+  },
   "files": [
     "dist"
   ],

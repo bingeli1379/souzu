@@ -2,6 +2,11 @@
   "name": "@souzu/core",
   "version": "1.0.0-beta.4",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bingeli1379/souzu.git",
+    "directory": "packages/core"
+  },
   "files": [
     "dist"
   ],
