@@ -2236,3 +2236,14 @@
 - 代價：Dockerfile 多一段，tarball 多一次 COPY。
 - 實測：Mac（arm64）上 `docker buildx build --platform linux/amd64` 與 `linux/arm64` 各 build 一次，build 段都跑原生 arm64，amd64 的 install 段走模擬；兩份都起得來，`/api/health` 回 `ok`、看板 200，`uname -m` 各是 `x86_64` 與 `aarch64`。`pnpm verify:cli-install` 與 `pnpm check` 都過。
 - 重新檢視：依賴的安裝在模擬裡也出問題時（改用 arm64 runner）；vite-task 在 qemu 裡修好之後不必改回來。
+
+## D192 詳情先畫看板已經有的，內文的圖片有大小上限
+
+- 背景：2026-12-15 作者自測 Jira 看板，三件事。內文的截圖比 Jira 上大一倍多，撐滿整個對話框。打開 item 時 epic 與指派人要等詳情讀回來才出現，其實卡片上就有。打開 task 時整個是空白，直到讀完。
+- 決定：
+  - `.markdown img` 寬度最多 `min(100%, 36rem)`、高度最多 `24rem`，比例不變。每張圖包一個開新分頁看原圖的連結，圖本來就在連結裡時不包（`<a>` 不能套 `<a>`）。編輯器裡的圖一樣受這個上限。
+  - item 詳情的 epic 與指派人選單一打開就用卡片上的值畫，詳情讀回來之前鎖住不給改，跟 Hold、Edit 一樣。人員清單用看板已經讀好的那份傳進去，詳情不再自己讀 `/api/people`。
+  - task 詳情先畫 item 詳情清單上那筆的標題與狀態，其他的轉圈圈等讀完。
+- 理由：Jira 照 ADF `mediaSingle` 的 `width` 畫圖，轉成 markdown 時沒有地方放寬度，retina 截圖就照實際像素顯示。把寬度帶進 markdown 要改 tracker 契約與三種 tracker 的轉換，換到的只是「跟 Jira 一樣大」，上限加點開原圖就夠。看板已經有的資料先畫，少一次「出現又跳動」，後台只多一個 prop。
+- 實測：`pnpm check` 0 error，`pnpm test` 1003 條過；`markdown.test.ts` 多一條（圖包連結、已在連結裡的不包）；`pnpm e2e` 46 條過（含 D144 後續的兩條），其中 board.spec 那條用名字找 `dot.png` 連結的，因為內文的圖也變成同名的連結，改成在 Attachments 區裡找。Jira 看板上的實際大小沒有用瀏覽器量過。
+- 重新檢視：有人要圖照 tracker 存的寬度顯示時（tracker 契約帶寬度）；36rem 在常見截圖上太小或太大時。

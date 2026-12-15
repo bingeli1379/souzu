@@ -620,7 +620,9 @@ test('open an item, edit it in markdown with an image, comment, and find it all 
       'base64',
     ),
   })
-  await expect(dialog.getByRole('link', { name: 'dot.png' })).toBeVisible()
+  await expect(
+    dialog.getByRole('region', { name: 'Attachments' }).getByRole('link', { name: 'dot.png' }),
+  ).toBeVisible()
 
   await dialog.getByRole('button', { name: 'Edit' }).click()
   const editor = dialog.getByLabel('Body')
@@ -680,7 +682,9 @@ test('open an item, edit it in markdown with an image, comment, and find it all 
   await dialog.getByRole('button', { name: 'Delete dot.png', exact: true }).click()
   await dialog.getByRole('button', { name: 'Delete dot.png for good' }).click()
   await expect(dialog.getByText(/body still shows dot\.png/)).toBeVisible({ timeout: 20_000 })
-  await expect(dialog.getByRole('link', { name: 'dot.png' })).toBeVisible()
+  await expect(
+    dialog.getByRole('region', { name: 'Attachments' }).getByRole('link', { name: 'dot.png' }),
+  ).toBeVisible()
   await dialog.getByLabel('Attach a file').setInputFiles({
     name: 'notes.txt',
     mimeType: 'text/plain',

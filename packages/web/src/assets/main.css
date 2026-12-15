@@ -305,8 +305,11 @@ html.theme-switch::view-transition-new(root) {
 .markdown hr {
   border-color: var(--ui-border);
 }
+/* Trackers keep a screenshot at its device pixels, so a retina one would fill the dialog at
+   twice the size it was meant to be read at. Capped; a click opens it whole (markdown.ts). */
 .markdown img {
-  max-width: 100%;
+  max-width: min(100%, 36rem);
+  max-height: 24rem;
   border-radius: 0.375rem;
 }
 .markdown .embed {
