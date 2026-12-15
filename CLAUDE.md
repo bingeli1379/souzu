@@ -60,6 +60,7 @@
 | 新增、推翻、修改一個決定 | `decisions.md`（寫下決定、理由、重新檢視的條件） |
 | 新名詞 | `glossary.md` |
 | 里程碑進度、待釐清或待驗證項目有了結果 | `plan.md` |
+| 使用者看得到的行為、看板上的字、CLI、使用者 MCP tool、plugin 的公開 API | `packages/docs` 的使用者文件，中英兩份（見下方「使用者文件」） |
 
 規則：
 
@@ -68,12 +69,36 @@
 - 程式碼出現之後，config 的 JSON Schema 與 TS 型別是唯一來源。文件只描述意圖與理由，不複製欄位清單，衝突時回頭修文件。
 - 狀態機的每一列轉移與六條不變量都要有對應的測試。改了其中一個，兩邊一起改。
 - 驗證完「待驗證」的事實，把結果寫進文件，並從 `plan.md` 的清單移除。
-- 圖一律用 mermaid 寫在 markdown 裡。
+- 設計文件的圖一律用 mermaid 寫在 markdown 裡。
 - 狀態名用邏輯名（kebab-case），顯示名才是 Title Case。
+
+### 使用者文件（`packages/docs`）
+
+`docs/` 是寫給作者跟 agent 看的設計文件，`packages/docs` 是給使用者跟 plugin 作者看的網站（VitePress，英文在 `/`，繁中在 `/zh/`，D193）。使用者看得出差別的改動，兩邊都要更新。
+
+要改的：
+
+- 看板上的字：頁面、按鈕、欄位、卡片標記的名稱
+- 使用者要做的步驟，或做完會看到的結果
+- CLI 指令、flag、環境變數
+- 使用者 MCP 的 tool
+- plugin 作者會用到的 `@souzu/core` 公開 API 與 `@souzu/testkit`
+- 新功能：放進對應的頁，沒有合適的頁就開新頁，並加進 `.vitepress/config.ts` 兩個語言的 sidebar
+
+不用改的：內部重構、測試、使用者看不出差別的效能調整、錯誤訊息的小修字。config 欄位表在 build 時從 schema 產生，不用手改。
+
+寫法：
+
+- 中英兩份放在同一個 change 裡一起改，標題與內容要對得上。
+- 只寫對過程式碼的行為。不放 D 編號、草稿或待驗證的標記、port 或 use case 這類內部名稱。
+- 中文照 `packages/docs/zh/guide/what-is-souzu.md` 的口吻：台灣工程師平常會用的詞，一句講一件事，不用粗體開頭的條列，段落結尾不收口號句。
+- 圖用 code block 裡的 ASCII，網站沒有裝 mermaid。
+- 內文出現 `{{ }}` 要包進 `::: v-pre`，不然 Vue 會拿去算。
+- 改完跑 `pnpm docs:build`，壞掉的連結會讓它失敗。
 
 ## 慣例
 
-- 文件的內文是繁體中文，識別字、status key、config key 是英文。程式碼註解用英文。
+- 設計文件的內文是繁體中文，識別字、status key、config key 是英文。使用者文件中英各一份。程式碼註解用英文。
 - 所有用到現在時間的地方從 `Clock` 取，不直接呼叫 `Date.now()`。
 - item 的 status 只有人、規則的 outcome、自動復原三種來源能改，engine 派出的 agent 沒有任何改 item status 的 tool。使用者透過使用者 MCP 操作的 AI 算是人（D57）。
 - 不要把 Jira 或 sqlite 的細節漏進 domain 或 MCP tool 的名稱。
