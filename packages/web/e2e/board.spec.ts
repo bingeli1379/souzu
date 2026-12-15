@@ -178,6 +178,19 @@ test("a card shows its person's face and its epic, and only its column scrolls",
     await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight),
   ).toBe(true)
   await page.screenshot({ path: process.env['SOUZU_SHOT'] ?? 'test-results/board.png' })
+
+  // The people picker keeps one width whether anyone is picked, and finds a person by name.
+  const picker = page.getByRole('button', { name: 'Everyone' })
+  const before = (await picker.boundingBox())!.width
+  await picker.click()
+  const search = page.getByPlaceholder('Search people')
+  await search.fill('zz')
+  await expect(page.getByRole('option', { name: 'Eli Ye' })).toHaveCount(0)
+  await search.fill('eli')
+  await page.getByRole('option', { name: 'Eli Ye' }).click()
+  await page.keyboard.press('Escape')
+  const after = (await page.getByRole('button', { name: 'Eli Ye' }).boundingBox())!.width
+  expect(after).toBe(before)
 })
 
 test('dragging an item to another column moves it, and it stays there', async ({

@@ -844,7 +844,7 @@ onMounted(start)
               value-key="value"
               multiple
               placeholder="Everyone"
-              :search-input="false"
+              :search-input="{ placeholder: 'Search people' }"
               :content="{ align: 'end' }"
               :variant="shownFor.length > 0 ? 'soft' : 'outline'"
               :ui="{
@@ -857,7 +857,7 @@ onMounted(start)
                 trailing: 'max-sm:hidden',
                 content: 'min-w-48',
               }"
-              :class="shownFor.length > 0 ? '' : 'w-44 max-sm:size-8'"
+              :class="shownFor.length > 0 ? 'w-44 max-sm:w-auto' : 'w-44 max-sm:size-8'"
             >
               <template v-if="shownFor.length === 0" #leading>
                 <UIcon name="i-lucide-users" class="size-5 shrink-0 text-dimmed" />
