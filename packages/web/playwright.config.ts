@@ -467,7 +467,9 @@ const config: PlaywrightTestConfig = defineConfig({
         env: { PATH: `${join(import.meta.dirname, 'e2e/bin')}:${process.env['PATH'] ?? ''}` },
       },
       {
-        command: `pnpm exec vp dev --port ${t.web} --strictPort`,
+        // Every project runs its own board from this folder at once; Vite refuses a second dev
+        // process per project unless told to.
+        command: `pnpm exec vp dev --port ${t.web} --strictPort --bypass-lock`,
         url: `http://localhost:${t.web}`,
         env: { SOUZU_API_URL: `http://127.0.0.1:${t.api}` },
       },
