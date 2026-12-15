@@ -2,6 +2,11 @@
   "name": "@souzu/cli",
   "version": "1.0.0-beta.4",
   "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bingeli1379/souzu.git",
+    "directory": "packages/cli"
+  },
   "bin": {
     "souzu": "./dist/index.mjs"
   },

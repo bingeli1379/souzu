@@ -6,8 +6,10 @@
 // --dry-run packs and asks npm to check each tarball without publishing it, and builds no
 // image and no release.
 //
-// Run it in your own terminal: npm asks for the login and the publish in the browser, and a
-// shell without a terminal gets EOTP (D166). Usage: node scripts/publish.ts [--no-image] [--dry-run]
+// A pushed v* tag runs it in .github/workflows/release.yml (D188): npm signs it in through
+// GitHub's OIDC identity (trusted publishing), so nothing asks. In your own terminal npm asks
+// for the login and each publish in the browser, and a shell without a terminal gets EOTP
+// (D166). Usage: node scripts/publish.ts [--no-image] [--dry-run]
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -41,6 +43,8 @@ const SHIPPED = ['packages', 'Dockerfile', 'docker', 'pnpm-lock.yaml', 'pnpm-wor
 const root = resolve(import.meta.dirname, '..')
 const dryRun = process.argv.includes('--dry-run')
 const withImage = !process.argv.includes('--no-image') && !dryRun
+// In the release workflow npm and ghcr are signed in already, and a login prompt would hang it.
+const inCi = process.env['GITHUB_ACTIONS'] === 'true'
 
 const read = (cmd: string, args: string[]): string =>
   execFileSync(cmd, args, { cwd: root, encoding: 'utf8' }).trim()
@@ -74,7 +78,8 @@ const published = (name: string): boolean =>
 
 // npm answers an expired login with 404 on publish, as if the package did not exist, so sign
 // in first. Like docker below: a login that still works asks nothing.
-if (!dryRun && spawnSync('npm', ['whoami'], { stdio: 'ignore' }).status !== 0) run('npm', ['login'])
+if (!dryRun && !inCi && spawnSync('npm', ['whoami'], { stdio: 'ignore' }).status !== 0)
+  run('npm', ['login'])
 
 console.log(`publishing ${version} as ${distTag}`)
 run('pnpm', ['build'])
@@ -118,7 +123,7 @@ console.log(
 if (withImage) {
   // Signed in before, docker reads the stored login and asks nothing; otherwise it asks here
   // for the user and a classic token with write:packages, which never goes into this file.
-  run('docker', ['login', 'ghcr.io'])
+  if (!inCi) run('docker', ['login', 'ghcr.io'])
   run('docker', [
     'buildx',
     'build',
