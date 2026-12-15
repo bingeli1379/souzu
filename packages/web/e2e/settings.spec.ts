@@ -599,3 +599,33 @@ test('a board added on the Boards page has its own cards, and the header switche
     expect(kept.ok(), await kept.text()).toBe(true)
   }
 })
+
+// D178: a removed board's cards and settings stay in the store under its id, so a board added
+// later with the same name gets an id of its own instead of waking up on them.
+test("a board added with a removed one's name does not take its id", async ({ request }) => {
+  test.skip(test.info().project.name !== 'sqlite', 'board ids are the same on every tracker')
+  const name = `Gone ${Date.now()}`
+  type List = { version: number; boards: { id: string; name: string }[] }
+  const list = async (): Promise<List> => (await (await request.get('/api/boards')).json()) as List
+  const put = async (boards: List['boards'] | { name: string }[], version: number) => {
+    const res = await request.put('/api/boards', { data: { version, boards } })
+    expect(res.ok(), await res.text()).toBe(true)
+  }
+  let now = await list()
+  await put([...now.boards, { name }], now.version)
+  now = await list()
+  const first = now.boards.find((b) => b.name === name)!.id
+  await put(
+    now.boards.filter((b) => b.name !== name),
+    now.version,
+  )
+  now = await list()
+  await put([...now.boards, { name }], now.version)
+  now = await list()
+  const again = now.boards.find((b) => b.name === name)!.id
+  expect(again).not.toBe(first)
+  await put(
+    now.boards.filter((b) => b.name !== name),
+    now.version,
+  )
+})
