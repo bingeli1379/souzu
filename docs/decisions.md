@@ -2075,3 +2075,10 @@
 - 實測：`pnpm check` 0 error，`pnpm test` 74 個檔案 990 條全過；jira-cloud 多一條假 Jira 的測試（item 帶出 epic 與 summary，task 沒有）。E2E 在 sqlite 那組多一條：攔下 `/people` 與 `/board` 塞進一個人、指派與 epic，engine 的 assignee 就是那個人，卡片照樣有名字與頭像、有 epic、沒有內文，整頁高度不超過視窗。另外塞 30 張卡捲 To Do 一欄看過：欄位捲了 1500、整頁 0，標題留在上面。原本「新卡出現在 To Do」那條檢查卡片上有內文，改成檢查沒有，內文照舊對存進去的值。匯入的 E2E 改從齒輪選單的 Import settings 進去。拿掉提示之後 `pnpm e2e` 41 條全過。
 - 重新檢視：要顯示 epic 顏色時；GitHub、GitLab 要帶出 parent issue 或 epic 時。
 
+
+## D173 發版只打一行 `pnpm release:publish`
+
+- 背景：2026-12-15 發 `1.0.0-beta.3` 時，`npm publish` 一直回 404（`PUT .../@souzu%2fcore - Not found`）。原因是 `~/.npmrc` 的 token 過期，`npm whoami` 回 401；npm 對沒有權限的 scoped 套件發佈回 404，不是 401。作者要的是每次發版只打 `pnpm release:publish`，不用先記得 `npm login`，也不用每次加 `--image`。
+- 決定：`scripts/publish.ts` 在 build 之前跑 `npm whoami`，失敗就 `npm login`（`--dry-run` 不需要登入，不跑）。image 改成預設要建，加 `--no-image` 才只發 npm。
+- 理由：跟 docker 那段一樣，登入還有效就什麼都不問，過期才問，所以平常多一支 `whoami` 而已。每次發版都要 image（README 的 `docker run` 拉的就是它），預設應該是最常用的那個。
+- 重新檢視：改用 CI 或 trusted publishing 發佈時，登入這段就不需要了。

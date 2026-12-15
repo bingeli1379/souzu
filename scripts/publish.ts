@@ -1,12 +1,12 @@
 // Publishes the version in packages/*/package.json (docs/release.md): builds, packs every
 // published package, and runs npm publish on each in dependency order, the CLI last. A
 // package already on the registry at this version is skipped, so a run cut short is picked up
-// by running it again. With --image it then builds the container for amd64 and arm64 and
-// pushes it. --dry-run packs and asks npm to check each tarball without publishing it, and
+// by running it again. It then builds the container for amd64 and arm64 and pushes it, unless
+// --no-image. --dry-run packs and asks npm to check each tarball without publishing it, and
 // builds no image.
 //
-// Run it in your own terminal: npm asks for the publish in the browser, and a shell without a
-// terminal gets EOTP (D166). Usage: node scripts/publish.ts [--image] [--dry-run]
+// Run it in your own terminal: npm asks for the login and the publish in the browser, and a
+// shell without a terminal gets EOTP (D166). Usage: node scripts/publish.ts [--no-image] [--dry-run]
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -38,7 +38,7 @@ const SHIPPED = ['packages', 'Dockerfile', 'docker', 'pnpm-lock.yaml', 'pnpm-wor
 
 const root = resolve(import.meta.dirname, '..')
 const dryRun = process.argv.includes('--dry-run')
-const withImage = process.argv.includes('--image') && !dryRun
+const withImage = !process.argv.includes('--no-image') && !dryRun
 
 const read = (cmd: string, args: string[]): string =>
   execFileSync(cmd, args, { cwd: root, encoding: 'utf8' }).trim()
@@ -69,6 +69,10 @@ const published = (name: string): boolean =>
   spawnSync('npm', ['view', `${name}@${version}`, 'version'], {
     encoding: 'utf8',
   }).stdout.trim() === version
+
+// npm answers an expired login with 404 on publish, as if the package did not exist, so sign
+// in first. Like docker below: a login that still works asks nothing.
+if (!dryRun && spawnSync('npm', ['whoami'], { stdio: 'ignore' }).status !== 0) run('npm', ['login'])
 
 console.log(`publishing ${version} as ${distTag}`)
 run('pnpm', ['build'])
