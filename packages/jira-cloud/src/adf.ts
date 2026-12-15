@@ -192,7 +192,7 @@ function fileMedia(docs: readonly (AdfDoc | null | undefined)[]): { id: string; 
 
 // Only the rendered HTML pairs an image's media id with its attachment id, and Jira renders it
 // two ways. One carries the media id beside the attachment link. The other is a plain <img>
-// with no media id (seen on elizgroup, 2026-12-15, D182): there the images line up with the
+// with no media id (seen on another site, 2026-12-15, D182): there the images line up with the
 // document's media nodes in order, and failing that a media node's alt is its file's name.
 export function mediaMapFrom(
   html: string | null | undefined,

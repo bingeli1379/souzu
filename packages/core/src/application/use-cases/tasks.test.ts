@@ -390,10 +390,10 @@ describe('a person on a task', () => {
       }),
       store: storeStub({ liveRuns: () => Promise.resolve(live) }),
     }
-    const input = { title: ' Ask Chean ', body: 'b', status: 'manual', blockedBy: [] }
+    const input = { title: ' Ask the designer ', body: 'b', status: 'manual', blockedBy: [] }
     expect((await addTask(deps, 'X-1', input)).ref).toBe('X-4')
     expect(made).toEqual([
-      { title: 'Ask Chean', body: 'b', status: 'manual', origin: 'human', blockedBy: [] },
+      { title: 'Ask the designer', body: 'b', status: 'manual', origin: 'human', blockedBy: [] },
     ])
     expect(logged).toEqual([
       { target: 'X-1', author: 'human', kind: 'system', body: 'Added the task X-4.' },

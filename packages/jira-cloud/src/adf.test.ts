@@ -135,7 +135,7 @@ describe('mediaMapFrom', () => {
   })
   const doc = (...content: AdfNode[]): AdfDoc => ({ type: 'doc', version: 1, content })
   const files = [
-    { id: '10239', filename: 'image-20261210-031546.png' },
+    { id: '10239', filename: 'screenshot.png' },
     { id: '10240', filename: 'other.png' },
   ]
 
@@ -148,21 +148,21 @@ describe('mediaMapFrom', () => {
     })
   })
 
-  // How elizgroup renders SCRUM-211: a plain <img>, no media id (D182).
+  // How another site renders it: a plain <img>, no media id (D182).
   it('pairs plain images with the media nodes in order when there is no media id', () => {
     const html =
-      '<span class="image-wrap"><img src="https://jira-prod.example/rest/api/3/attachment/content/10240" alt="x" /></span>' +
-      '<img src="https://jira-prod.example/rest/api/3/attachment/content/10239" />'
+      '<span class="image-wrap"><img src="https://cdn.example/rest/api/3/attachment/content/10240" alt="x" /></span>' +
+      '<img src="https://cdn.example/rest/api/3/attachment/content/10239" />'
     const map = mediaMapFrom(html, files, [doc(image('m-a'), image('m-b'))])
     expect(map.get('m-a')?.id).toBe('10240')
     expect(map.get('m-b')?.id).toBe('10239')
-    expect(adfToMarkdown(doc(image('m-b', 'image-20261210-031546.png')), map)).toBe(
-      '![image-20261210-031546.png](attachment:10239)',
+    expect(adfToMarkdown(doc(image('m-b', 'screenshot.png')), map)).toBe(
+      '![screenshot.png](attachment:10239)',
     )
   })
 
   it("falls back to the media node's alt as its file's name", () => {
-    const map = mediaMapFrom('', files, [doc(image('m-1', 'image-20261210-031546.png'))])
+    const map = mediaMapFrom('', files, [doc(image('m-1', 'screenshot.png'))])
     expect(map.get('m-1')?.id).toBe('10239')
     // A name two files share says nothing.
     const twins = [...files, { id: '10241', filename: 'other.png' }]

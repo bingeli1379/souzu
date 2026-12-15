@@ -278,19 +278,19 @@ describe('the repositories agents work in (D120)', () => {
     const { live, dataDir } = setup()
     await expect(
       live.save(admin, undefined, {
-        repos: { Eliz: { url: repo.url }, eliz: { url: repo.url } },
+        repos: { Web: { url: repo.url }, web: { url: repo.url } },
       }),
-    ).rejects.toThrow('repository names Eliz and eliz differ only by case')
+    ).rejects.toThrow('repository names Web and web differ only by case')
     await expect(
       live.save(admin, undefined, { keys: { Main: { key: KEY }, main: { key: KEY } } }),
     ).rejects.toThrow('key names Main and main differ only by case')
 
-    await live.save(admin, undefined, { repos: { Eliz: { url: repo.url } } })
-    const clone = join(dataDir, 'repos', 'Eliz.git')
+    await live.save(admin, undefined, { repos: { Web: { url: repo.url } } })
+    const clone = join(dataDir, 'repos', 'Web.git')
     expect(existsSync(clone)).toBe(true)
     // Renamed in case only: on a disk that ignores case, the folder keeps its old name, and
     // the clean-up must not take it for one off the page.
-    await live.save(admin, 1, { repos: { eliz: { url: repo.url } } })
+    await live.save(admin, 1, { repos: { web: { url: repo.url } } })
     await live.release([])
     expect(existsSync(clone)).toBe(true)
   })
