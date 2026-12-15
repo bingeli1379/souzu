@@ -147,6 +147,12 @@ if (!dryRun) {
     const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8')
     const section = changelog.split(/^## /m).find((s) => s.startsWith(`[${version}]`))
     if (section === undefined) throw new Error(`CHANGELOG.md has no section for ${version}`)
+    // A Latest release whose tag has no prerelease part, e.g. v1.0.0.
+    const latest = spawnSync('gh', ['api', `repos/${REPO}/releases/latest`, '--jq', '.tag_name'], {
+      env,
+      encoding: 'utf8',
+    })
+    const hasStable = latest.status === 0 && !latest.stdout.includes('-')
     const notes = join(out, 'release-notes.md')
     writeFileSync(notes, section.slice(section.indexOf('\n') + 1).trim() + '\n')
     const done = spawnSync(
@@ -162,7 +168,9 @@ if (!dryRun) {
         tag,
         '--notes-file',
         notes,
-        ...(distTag === 'latest' ? [] : ['--prerelease']),
+        // Like npm's latest (D174): until a release exists, the newest beta is the Latest one,
+        // since GitHub shows only a Latest release on the repo page.
+        ...(distTag !== 'latest' && hasStable ? ['--prerelease'] : ['--latest']),
       ],
       { env, stdio: 'inherit' },
     )

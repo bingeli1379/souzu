@@ -2094,6 +2094,6 @@
 ## D175 每一版在 GitHub 上有 Release
 
 - 背景：2026-12-15 作者問 repo 要不要像 Vue 一樣在側邊欄有 Releases。tag 已經有了（`v1.0.0-beta.1` 到 `beta.3`），只是沒有 Release 頁面。
-- 決定：`scripts/publish.ts` 最後一步用 `gh release create v<版本> --verify-tag`，內容取 `CHANGELOG.md` 這一版那段，prerelease 版本加 `--prerelease`，所以 beta 不會被標成 Latest。這一版已經有 Release 就跳過。`gh` 用 `gh auth token --user bingeli1379` 的 token：作者的 `gh` 同時登入 `eliyeee`（作用中，對這個 repo 只有讀權限）與 `bingeli1379`，不指定就會用錯帳號。拿不到那個 token 時才用作用中的帳號。beta.1 到 beta.3 的 Release 同一天手動補上，內容一樣取自 CHANGELOG。
+- 決定：`scripts/publish.ts` 最後一步用 `gh release create v<版本> --verify-tag`，內容取 `CHANGELOG.md` 這一版那段，還沒有正式版時 beta 也標 Latest，跟 npm 的 `latest` 一樣（D174）；有正式版之後 beta 才加 `--prerelease`。一開始三個都標成 Pre-release，結果 repo 首頁的 Releases 只顯示「3 tags」：GitHub 只秀 Latest，全是 Pre-release 時 `/releases/latest` 回 404，當天把 beta.3 改成 Latest。這一版已經有 Release 就跳過。`gh` 用 `gh auth token --user bingeli1379` 的 token：作者的 `gh` 同時登入 `eliyeee`（作用中，對這個 repo 只有讀權限）與 `bingeli1379`，不指定就會用錯帳號。拿不到那個 token 時才用作用中的帳號。beta.1 到 beta.3 的 Release 同一天手動補上，內容一樣取自 CHANGELOG。
 - 理由：看 repo 的人不用翻 npm 就知道出到哪一版、改了什麼；內容是現成的 CHANGELOG，不多寫一份。放在發佈腳本裡，作者還是只打一行。
 - 重新檢視：改用 CI 發版時，Release 跟著搬到 CI。
