@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.0.0-beta.3] - 2026-12-15
+
+### Added
+
+- See each person's tracker avatar on a card's name tag. Cards assigned to Souzu's own account are tagged too, so they no longer look unassigned.
+- See the Jira epic a card belongs to as a tag on the card, in place of the first lines of its description.
+
+### Changed
+
+- Run the container with one `docker run` and no config file. Plugins added with `docker exec <container> souzu plugin add` stay in the data volume when the container is recreated.
+- Let the Tracker page look up project choices by itself once the fields it needs are filled. A list with nothing to pick says so instead of opening empty.
+- Scroll each board column on its own, keeping the page and the column titles in place.
+
+### Removed
+
+- Remove the import offer on a new instance's first page. Import settings from the settings menu instead.
+
 ## [1.0.0-beta.2] - 2026-12-14
 
 ### Added
