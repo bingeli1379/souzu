@@ -14,7 +14,9 @@ export async function setEpic(
   await logAction(
     tracker,
     ref,
-    item.epic === undefined ? 'Taken out of its epic.' : `Put under the epic ${item.epic.title}.`,
+    item.epic === undefined
+      ? 'Taken out of its epic.'
+      : `Put under the epic **${item.epic.title}**.`,
   )
   return item
 }

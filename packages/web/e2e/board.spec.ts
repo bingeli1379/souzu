@@ -221,9 +221,11 @@ test("a card shows its person's face and its epic, and only its column scrolls",
   })
   await card.getByRole('button', { name: title, exact: true }).click()
   const dialog = page.getByRole('dialog')
-  const assignee = dialog.getByRole('combobox').filter({ hasText: 'Eli Ye' })
+  const assignee = dialog.getByRole('button', { name: 'Assignee' })
   await expect(assignee.getByRole('img', { name: 'Eli Ye' })).toHaveAttribute('src', face)
   await assignee.click()
+  await page.getByPlaceholder('Search people').fill('eli')
+  await expect(page.getByRole('option')).toHaveCount(1)
   await expect(
     page.getByRole('option', { name: 'Eli Ye' }).getByRole('img', { name: 'Eli Ye' }),
   ).toHaveAttribute('src', face)
@@ -232,6 +234,14 @@ test("a card shows its person's face and its epic, and only its column scrolls",
   // Its epic, which a search finds another of to put it under (D184).
   const epic = dialog.getByRole('button', { name: 'Epic' })
   await expect(epic).toContainText('Billing')
+  // In its card's colour, so the two read as one epic.
+  expect(
+    await epic
+      .getByText('Billing')
+      .evaluate(
+        (e) => getComputedStyle(e.closest('span:not(:empty)[class*="bg-"]') ?? e).backgroundColor,
+      ),
+  ).toBe(billing)
   await epic.click()
   await page.getByPlaceholder('Search epics').fill('onb')
   await expect(page.getByRole('option')).toHaveCount(1)

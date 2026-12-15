@@ -385,7 +385,10 @@ describe('a person on a task', () => {
     const deps = {
       tracker: trackerStub({
         get: get(units('in-progress')),
-        createTask: (_item, task) => (made.push(task), Promise.resolve(unit('X-4'))),
+        createTask: (_item, task) => (
+          made.push(task),
+          Promise.resolve(unit('X-4', { title: task.title }))
+        ),
         addComment: (c) => (logged.push(c), Promise.resolve({ id: 'c', at: '' } as never)),
       }),
       store: storeStub({ liveRuns: () => Promise.resolve(live) }),
@@ -396,7 +399,12 @@ describe('a person on a task', () => {
       { title: 'Ask the designer', body: 'b', status: 'manual', origin: 'human', blockedBy: [] },
     ])
     expect(logged).toEqual([
-      { target: 'X-1', author: 'human', kind: 'system', body: 'Added the task X-4.' },
+      {
+        target: 'X-1',
+        author: 'human',
+        kind: 'system',
+        body: 'Added the task X-4 **Ask the designer**.',
+      },
     ])
 
     await expect(addTask(deps, 'X-3', input)).rejects.toBeInstanceOf(NotFound)

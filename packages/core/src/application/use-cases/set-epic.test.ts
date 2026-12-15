@@ -23,7 +23,7 @@ describe('setEpic (D184)', () => {
     const tracker = trackerStub({
       setEpic: (_ref, epic) => (
         calls.push(epic),
-        Promise.resolve(unit(epic ? { ref: epic, title: 'Finance Module' } : undefined))
+        Promise.resolve(unit(epic ? { ref: epic, title: 'Billing' } : undefined))
       ),
       addComment: (c) => (logged.push(c), Promise.resolve({ id: 'c' } as never)),
     })
@@ -31,7 +31,7 @@ describe('setEpic (D184)', () => {
     await setEpic(tracker, 'X-1', undefined)
     expect(calls).toEqual(['X-8', undefined])
     expect(logged.map((c) => c.body)).toEqual([
-      'Put under the epic Finance Module.',
+      'Put under the epic **Billing**.',
       'Taken out of its epic.',
     ])
   })

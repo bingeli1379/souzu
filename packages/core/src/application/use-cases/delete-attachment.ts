@@ -16,5 +16,5 @@ export async function deleteAttachment(tracker: TrackerPort, ref: Ref, id: strin
       `${ref}'s body still shows ${attachment.filename}; take it out of the body first`,
     )
   await tracker.deleteAttachment(ref, id)
-  await logAction(tracker, ref, `Deleted attachment ${attachment.filename}.`)
+  await logAction(tracker, ref, `Deleted attachment **${attachment.filename}**.`)
 }

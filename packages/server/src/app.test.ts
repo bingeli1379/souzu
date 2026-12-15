@@ -337,7 +337,9 @@ describe('item detail', () => {
       comments: { kind: string; body: string }[]
     }
     expect(detail.attachments).toEqual([])
-    expect(detail.comments).toMatchObject([{ kind: 'system', body: 'Deleted attachment dot.png.' }])
+    expect(detail.comments).toMatchObject([
+      { kind: 'system', body: 'Deleted attachment **dot.png**.' },
+    ])
   })
 
   it('a file over 10 MB is a 413', async () => {

@@ -63,6 +63,6 @@ export async function addTask(
     origin: 'human',
     blockedBy: input.blockedBy,
   })
-  await logAction(tracker, item, `Added the task ${task.ref}.`)
+  await logAction(tracker, item, `Added the task ${task.ref} **${task.title}**.`)
   return task
 }

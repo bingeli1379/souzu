@@ -2165,7 +2165,7 @@
 - 決定：
   - tracker port 多兩個選填方法：`epics()` 列出可以放的、還沒完成的 epic，`setEpic(ref, epic)` 把 item 放到某個 epic 底下，`undefined` 是拿出來。跟 `assign`／`people` 同一個套路（D133）：沒實作的 tracker 就沒有這格。core 的 `setEpic` 在 item 上留一行紀錄（D74）。
   - Jira：epic 是 project 的 issue type 裡 `hierarchyLevel` 為 1 的那些，不看名字，因為各站可以叫別的。列表只列沒完成的，新的在前，跟 Jira 自己的 parent 選單一樣。換 epic 是改 issue 的 `parent`。這兩支只在打開選單或換的時候打，不在啟動與每輪 poll 的路上。
-  - 詳情 header 在指派人旁邊多一個可以搜尋的 epic 選單，有「No epic」可以拿出來；item 掛著的 epic 已經完成、不在列表裡時，也放進選單，才顯示得出來。使用者 MCP 多 `list_epics`、`set_epic`，跟看板呼叫同一個 use case（D57）。
+  - 詳情 header 在指派人旁邊多一個可以搜尋的 epic 選單，外觀就是卡片上那顆同色的 epic 標籤加一個下拉箭頭，不另外放圖示，一眼對得上是同一個 epic（顏色的算法搬到 `epic.ts`，卡片與詳情共用）；有「No epic」可以拿出來；item 掛著的 epic 已經完成、不在列表裡時，也放進選單，才顯示得出來。使用者 MCP 多 `list_epics`、`set_epic`，跟看板呼叫同一個 use case（D57）。
   - GitHub、GitLab、sqlite 先不做：GitHub 最接近的是 milestone 或 sub-issue 的 parent，GitLab 的 epic 要付費版，免費的也是 milestone，對到哪個要等真的用到再定。它們的 `/epics` 回空的，詳情不顯示這格。
 - 重新檢視：要讓 GitHub 或 GitLab 也能分組時。
 
@@ -2176,4 +2176,19 @@
   - 沒指派在卡片、header 的人選單、詳情的指派人選單都是 `i-lucide-user`，卡片上另外淡掉（D183）。同一個 `UNASSIGNED_AVATAR`，一處改全部跟著換。帳號頁停用帳號的按鈕還是 `user-x`，那是停用的意思。
   - 換的時候發現 `i-lucide-user` 不在 `clientBundle.icons` 裡。D68 寫「少一個 build 就失敗」不是真的：build 照過，頁面打開時才向 Iconify API 抓，公司內網連不到就是一格空白。當時少了 21 個，包括 epic 選單的 `zap`、卡片退回用的人頭、`users`、`history`。全部補進去，`web` 多一條單元測試，`src` 裡用到、清單沒有的圖示會讓它變紅。
 - 重新檢視：Nuxt UI 的 Vite 外掛能自己掃出用到的圖示時，拿掉手寫清單與那條測試。
+
+## D186 可以點的按鈕都是手指游標
+
+- 背景：2026-12-15 作者滑到卡片的頭像、詳情的 epic 標籤時，游標還是箭頭，看不出可以點。
+- 決定：Tailwind 4 把按鈕的游標改回瀏覽器預設的箭頭，Nuxt UI 的選單觸發也一樣。`main.css` 在 base layer 給沒有 disabled 的 `button` 與 `role="button"` 一律 `cursor: pointer`，不在每個元件上各加一次。停用的按鈕維持 Nuxt UI 的 `not-allowed`。
+- 重新檢視：Nuxt UI 自己把按鈕改成手指游標時拿掉。
+
+## D187 詳情 header 先 epic 再人，選人可以搜尋；活動紀錄的名字加粗
+
+- 背景：2026-12-15 作者覺得詳情 header 的人與 epic 順序跟卡片相反、選人不能搜尋又會把名字切掉，活動紀錄裡「Added the task KAN-10758.」看不出是哪張，人名也不顯眼；也請順便對 header 圖示的深淺粗細。
+- 決定：
+  - header 順序是 ref、status、epic、人，跟卡片（epic 在左、頭像在右）同一個方向。人最常改，放在最後最好找。
+  - 選人換成跟卡片、header 人選單一樣可以搜尋的選單，下拉至少 12rem 寬。字重與下拉箭頭跟旁邊的 status、epic 標籤一樣（500、12px），人名保留 12px，縮成標籤的 10px 太難讀。
+  - 人留下的紀錄把名字加粗：指派的人、加的 task 的標題（`Added the task KAN-1 **標題**.`）、epic、刪掉的附件檔名，跟移動把兩個 status 加粗（D82）同一個寫法。活動紀錄那行的一般字改成淡一階，粗體保持最深，名字才跳得出來。已經寫進去的舊紀錄不回頭改。
+- 重新檢視：名字裡有 `*` 之類 Markdown 符號、被渲染壞掉時，加跳脫。
 

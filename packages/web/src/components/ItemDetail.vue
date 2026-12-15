@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { runReport, TASK_STATUS_DISPLAY } from '@souzu/core'
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { epicColour } from '../epic'
 import { avatarOf, UNASSIGNED_AVATAR, type Person } from '../person'
 import {
   ApiError,
@@ -655,16 +656,6 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
           variant="subtle"
           size="sm"
         />
-        <USelect
-          v-if="item && detail && people.length > 0"
-          :model-value="item.assignee ?? UNASSIGNED"
-          :items="assignable"
-          :avatar="assigneeAvatar"
-          :content="{ align: 'end' }"
-          size="xs"
-          variant="ghost"
-          @update:model-value="(v) => assign(String(v))"
-        />
         <USelectMenu
           v-if="item && detail && (epics.length > 0 || item.epic)"
           :model-value="item.epic?.ref ?? NO_EPIC"
@@ -672,12 +663,34 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
           value-key="value"
           :search-input="{ placeholder: 'Search epics' }"
           :content="{ align: 'end' }"
-          icon="i-lucide-zap"
+          variant="none"
+          aria-label="Epic"
+          :ui="{ base: 'p-0', trailing: 'hidden', content: 'min-w-64' }"
+          @update:model-value="(v) => putUnder(String(v))"
+        >
+          <!-- The card's tag, colour and all, so the two read as one epic (D176). -->
+          <UBadge
+            :label="item.epic?.title ?? 'No epic'"
+            color="neutral"
+            variant="soft"
+            size="sm"
+            trailing-icon="i-lucide-chevron-down"
+            :class="item.epic ? epicColour(item.epic.ref) : 'text-dimmed'"
+          />
+        </USelectMenu>
+        <USelectMenu
+          v-if="item && detail && people.length > 0"
+          :model-value="item.assignee ?? UNASSIGNED"
+          :items="assignable"
+          value-key="value"
+          :avatar="assigneeAvatar"
+          :search-input="{ placeholder: 'Search people' }"
+          :content="{ align: 'end' }"
           size="xs"
           variant="ghost"
-          aria-label="Epic"
-          :ui="{ content: 'min-w-64' }"
-          @update:model-value="(v) => putUnder(String(v))"
+          aria-label="Assignee"
+          :ui="{ base: 'font-medium', trailingIcon: 'size-3', content: 'min-w-48' }"
+          @update:model-value="(v) => assign(String(v))"
         />
       </span>
     </template>
