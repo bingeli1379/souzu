@@ -1003,6 +1003,7 @@
 - 實測（OrbStack，arm64）：image build 成功，執行段 787MB 是兩個 CLI（claude 346MB、codex 403MB）加 npm 快取清掉之後的大小，souzu 本身 33MB。fake runner 的 config 起來後 `/api/health` 與看板正常，container 裡 `souzu doctor` 0 errors、`claude --version` 是 2.1.323、`codex --version` 是 0.169.0。接著作者用 `claude setup-token` 產的 token，config 寫 `oauth-token`：存一條 split 規則、把一張 item 移到 `ready-to-split`，claude 在 container 裡約 10 秒拆出兩張 task，Run `finished`、`succeeded`，item 到 `split-review`；Run log 的 `apiKeySource` 是 `none`，container 裡沒有別的登入，用的就是那個 token。`api-key` 沒有實際打過（作者沒有 Console 的 key），行為只靠單元測試與文件。
 - 過程中的事故：驗證完找殘留字串時，`grep` 沒排除 `docker/.env`，token 被印進了對話紀錄。作者已撤銷，`docker/.env` 清空。之後掃字串要先排除放 secret 的檔案。
 - 重新檢視：image 要推到 registry（S14）；兩個 CLI 要升版時（版本 pin 在 Dockerfile）；有人要跑 arm64 以外的平台時，要確認多平台 build。
+- 2026-12-15 補記（D191）：Dockerfile 改成三段，build 段跑在 build 機器自己的平台上，npm install 移到新的 install 段，在 image 的平台上跑。
 
 ## D101 S12d：codex runner、testkit 的 runner 契約
 
@@ -2219,3 +2220,18 @@
   - 會用 souzu 接公司 project 的多半是團隊成員各跑一份、各接自己的卡（D66 的情境），大多不是 project admin。每個人都去申請權限，換到的保護在 `assignee` 都設了的時候本來就用不上：各自只認領自己的卡，不會搶到同一張（D133）。
 - 代價：寫不進去的那台不在 tracker 上留心跳。之後啟動的另一個 engine 看不到它，兩邊又都沒設 `assignee`，或設了同一個人時，會搶同一批卡，回到 D66 之前的狀況。只有 log 裡那一行說明，看板上沒有提示。
 - 重新檢視：有人因此兩個 engine 搶到同一張卡時；要在看板或 `doctor` 上提示心跳寫不進去時。
+
+## D191 image 的 build 段跑在 build 機器的平台上，依賴在 image 的平台上裝
+
+- 背景：2026-12-15 第一次用 GitHub Actions 發 `1.0.0-beta.5`（D188）。npm 的 17 份都發好了，image 倒在 arm64：Actions 的機器是 amd64，arm64 那份靠 qemu 模擬 build，`pnpm build` 底下 vite-task 的 `fspy` 在 qemu 裡 panic（`Error(22)`）。之前四個 beta 都在作者的 Mac 上 build，arm64 是原生、amd64 走 Rosetta，所以沒撞過。
+- 決定：
+  - Dockerfile 分三段。build 段加 `--platform=$BUILDPLATFORM`，裝 workspace、`pnpm build`，再用 `pack-cli.ts --no-install` 只打包 tarball 與它的 `package.json`。
+  - 新的 install 段不指定平台，在 image 的平台上把 build 段的 `/opt/souzu` 搬過來跑 `npm install --omit=dev`，再刪掉 tarball。執行段從 install 段拿 `/opt/souzu`。
+  - `pack-cli.ts` 多一個 `--no-install`，`verify-cli-install` 照舊不帶，打包還是只有一份。
+- 理由：
+  - tarball 是 build 出來的 JS，在哪個平台打包都一樣，不必在模擬裡跑整套工具鏈。
+  - 依賴裡如果有依平台分版本的套件，在 build 機器上裝會裝到 build 機器的那份，所以 `npm install` 要留在 image 的平台上。模擬裡跑 npm 不會碰到 vite-task。
+  - 不改用 arm64 的 runner 分兩個 job 再合併 manifest：要多一個 job 與合併步驟，換到的只有 build 快一點。
+- 代價：Dockerfile 多一段，tarball 多一次 COPY。
+- 實測：Mac（arm64）上 `docker buildx build --platform linux/amd64` 與 `linux/arm64` 各 build 一次，build 段都跑原生 arm64，amd64 的 install 段走模擬；兩份都起得來，`/api/health` 回 `ok`、看板 200，`uname -m` 各是 `x86_64` 與 `aarch64`。`pnpm verify:cli-install` 與 `pnpm check` 都過。
+- 重新檢視：依賴的安裝在模擬裡也出問題時（改用 arm64 runner）；vite-task 在 qemu 裡修好之後不必改回來。
