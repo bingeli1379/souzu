@@ -11,6 +11,15 @@
   --color-tube-deep: var(--tube-deep);
 }
 
+/* Tailwind 4 leaves buttons on the arrow; a hand says the avatar, the epic tag and every
+   select open something. */
+@layer base {
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
 :root {
   --tube: #c98c0e;
   --tube-deep: #8a5c05;

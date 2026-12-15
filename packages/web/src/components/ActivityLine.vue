@@ -50,7 +50,11 @@ const html = computed(() => renderMarkdown(props.comment.body, props.unitRef))
       <div v-if="move.rest" class="markdown text-xs text-toned" v-html="move.rest" />
     </template>
     <!-- eslint-disable-next-line vue/no-v-html -- markdown-it with html disabled -->
-    <div v-else class="markdown font-medium text-highlighted" v-html="html" />
+    <div
+      v-else
+      class="markdown text-toned [&_strong]:font-semibold [&_strong]:text-highlighted"
+      v-html="html"
+    />
     <span class="text-xs text-muted">
       {{ who }},
       <time :datetime="comment.createdAt">{{ new Date(comment.createdAt).toLocaleString() }}</time>

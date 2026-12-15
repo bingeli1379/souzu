@@ -14,7 +14,7 @@ export async function assignItem(
   await logAction(
     tracker,
     ref,
-    item.assigneeName === undefined ? 'Unassigned.' : `Assigned to ${item.assigneeName}.`,
+    item.assigneeName === undefined ? 'Unassigned.' : `Assigned to **${item.assigneeName}**.`,
   )
   return item
 }

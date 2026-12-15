@@ -83,8 +83,10 @@ export interface LiveRepos {
   release(dirs: readonly string[]): Promise<void>
 }
 
-// The name an item and a prompt use for it, also its folder: never changes once made.
-const NAME = /^[a-z0-9][a-z0-9._-]*$/
+// The name an item and a prompt use for it, also its folder: never changes once made. Any case
+// goes, but two names may not differ by case alone: on a disk that ignores case they would be
+// one folder (D177).
+const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 // A repository under an account, as its host names it.
 const REPO = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/
 
@@ -184,8 +186,18 @@ export async function readRepoSettings(
 const named = (what: string, name: string): void => {
   if (!NAME.test(name))
     throw new InvalidInput(
-      `${what} name ${name}: lowercase letters, digits, dots, dashes and _, starting with a letter or digit`,
+      `${what} name ${name}: letters, digits, dots, dashes and _, starting with a letter or digit`,
     )
+}
+
+const unique = (what: string, names: string[]): void => {
+  const seen = new Map<string, string>()
+  for (const name of names) {
+    const other = seen.get(name.toLowerCase())
+    if (other !== undefined)
+      throw new InvalidInput(`${what} names ${other} and ${name} differ only by case: rename one`)
+    seen.set(name.toLowerCase(), name)
+  }
 }
 
 // The page takes a key in a password box, which loses its line breaks on paste (dropped, or
@@ -202,6 +214,8 @@ function armored(pasted: string): string {
 export function parseRepos(raw: unknown, before: ReposSettings): ReposSettings {
   if (!isObject(raw) || !isObject(raw['keys'] ?? {}) || !isObject(raw['repos'] ?? {}))
     throw new InvalidInput('repositories must be { keys, repos }, each mapping names')
+  unique('key', Object.keys((raw['keys'] ?? {}) as object))
+  unique('repository', Object.keys((raw['repos'] ?? {}) as object))
   const keys: Record<string, string> = {}
   for (const [name, entry] of Object.entries((raw['keys'] ?? {}) as Record<string, unknown>)) {
     named('key', name)
@@ -267,8 +281,9 @@ export function createLiveRepos(
     mkdirSync(keysDir, { recursive: true, mode: 0o700 })
     for (const [name, key] of Object.entries(settings.keys))
       writeFileSync(join(keysDir, name), `${key}\n`, { mode: 0o600 })
+    const kept = new Set(Object.keys(settings.keys).map((k) => k.toLowerCase()))
     for (const file of readdirSync(keysDir))
-      if (settings.keys[file] === undefined) rmSync(join(keysDir, file), { force: true })
+      if (!kept.has(file.toLowerCase())) rmSync(join(keysDir, file), { force: true })
   }
   writeKeys()
 
@@ -410,13 +425,17 @@ export function createLiveRepos(
         under.some((d) => path === d || path.startsWith(d + sep))
       // A clone is kept while its entry is on the page as what made it: a repository for
       // <name>.git, an account for <name>/*.git.
+      // By lowercase name: renamed only in case, a disk that ignores case keeps the old folder.
+      const byName = new Map(
+        Object.entries(settings.repos).map(([name, repo]) => [name.toLowerCase(), repo]),
+      )
       const clones = readdirSync(dir, { withFileTypes: true }).flatMap((f) => {
         if (!f.isDirectory() || f.name === 'keys') return []
         if (f.name.endsWith('.git')) {
-          const repo = settings.repos[f.name.slice(0, -'.git'.length)]
+          const repo = byName.get(f.name.slice(0, -'.git'.length).toLowerCase())
           return [{ path: join(dir, f.name), kept: repo !== undefined && !isAccount(repo.url) }]
         }
-        const repo = settings.repos[f.name]
+        const repo = byName.get(f.name.toLowerCase())
         const kept = repo !== undefined && isAccount(repo.url)
         return readdirSync(join(dir, f.name))
           .filter((g) => g.endsWith('.git'))

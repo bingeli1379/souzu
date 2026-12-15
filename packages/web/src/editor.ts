@@ -11,6 +11,7 @@ export const EDITOR_PROPS = { attributes: { 'aria-label': 'Body' } }
 // Named by the visible label above it, which changes with what the comment is for.
 export const ITEM_COMMENT_PROPS = { attributes: { 'aria-labelledby': 'item-comment-label' } }
 export const TASK_COMMENT_PROPS = { attributes: { 'aria-labelledby': 'task-comment-label' } }
+export const NEW_TASK_PROPS = { attributes: { 'aria-labelledby': 'new-task-details' } }
 // Text buttons rather than icons: icons would be fetched from the Iconify API at runtime,
 // which an offline company network cannot reach.
 export const EDITOR_TOOLBAR: EditorToolbarItem[][] = [

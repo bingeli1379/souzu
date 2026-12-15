@@ -6,6 +6,7 @@ import {
   addComment,
   createItem,
   deleteItem,
+  addTask,
   deleteTask,
   getItem,
   getTask,
@@ -21,6 +22,7 @@ import {
   stopRun,
   updateItem,
   assignItem,
+  setEpic,
   updateTask,
   type Account,
   type Board,
@@ -338,6 +340,27 @@ export function createMcpServer({
     async ({ ref, assignee }) => json(await assignItem(tracker, ref, assignee)),
   )
   server.registerTool(
+    'list_epics',
+    {
+      description:
+        'The open epics an item can go under, as { ref, title }. Empty when the tracker has none.',
+    },
+    async () => json((await tracker.epics?.()) ?? []),
+  )
+  server.registerTool(
+    'set_epic',
+    {
+      description:
+        'Put an item under an epic from list_epics, or leave epic out to take it out of its ' +
+        'epic. Fails when the tracker has no epics. Returns the item.',
+      inputSchema: {
+        ref: z.string().describe('The item ref'),
+        epic: z.string().optional().describe('A ref from list_epics'),
+      },
+    },
+    async ({ ref, epic }) => json(await setEpic(tracker, ref, epic)),
+  )
+  server.registerTool(
     'delete_item',
     {
       description:
@@ -405,6 +428,24 @@ export function createMcpServer({
             ...(body === undefined ? {} : { body }),
           },
         ),
+      ),
+  )
+  server.registerTool(
+    'create_task',
+    {
+      description:
+        `Add a task to an item, ${noAgent}. to-do is for an agent to do, ` +
+        'manual for a person. Returns the task.',
+      inputSchema: {
+        item: z.string(),
+        title: z.string(),
+        body: z.string().optional().describe('Markdown'),
+        status: z.enum(['to-do', 'manual']),
+      },
+    },
+    async ({ item, title, body, status }) =>
+      json(
+        await addTask({ tracker, store }, item, { title, body: body ?? '', status, blockedBy: [] }),
       ),
   )
   server.registerTool(

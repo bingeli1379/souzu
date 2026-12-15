@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { adfToMarkdown, markdownToAdf, mediaIds, type AdfDoc, type AdfNode } from './adf'
+import {
+  adfToMarkdown,
+  markdownToAdf,
+  mediaIds,
+  mediaMapFrom,
+  type AdfDoc,
+  type AdfNode,
+} from './adf'
 
 const noMedia = (): Promise<string> => Promise.reject(new Error('no media expected'))
 const roundTrip = async (markdown: string): Promise<string> =>
@@ -116,5 +123,49 @@ describe('markdown <-> ADF', () => {
         ),
       ),
     ).toBe('first\n\nthird')
+  })
+})
+
+describe('mediaMapFrom', () => {
+  const image = (id: string, alt?: string): AdfNode => ({
+    type: 'mediaSingle',
+    content: [
+      { type: 'media', attrs: { type: 'file', id, collection: '', ...(alt ? { alt } : {}) } },
+    ],
+  })
+  const doc = (...content: AdfNode[]): AdfDoc => ({ type: 'doc', version: 1, content })
+  const files = [
+    { id: '10239', filename: 'screenshot.png' },
+    { id: '10240', filename: 'other.png' },
+  ]
+
+  it('reads the media id beside the attachment link', () => {
+    const html =
+      '<a href="/rest/api/3/attachment/content/10240" data-x="y"><img data-media-services-id="m-2"></a>'
+    expect(mediaMapFrom(html, files, [doc(image('m-2'))]).get('m-2')).toEqual({
+      id: '10240',
+      filename: 'other.png',
+    })
+  })
+
+  // How another site renders it: a plain <img>, no media id (D182).
+  it('pairs plain images with the media nodes in order when there is no media id', () => {
+    const html =
+      '<span class="image-wrap"><img src="https://cdn.example/rest/api/3/attachment/content/10240" alt="x" /></span>' +
+      '<img src="https://cdn.example/rest/api/3/attachment/content/10239" />'
+    const map = mediaMapFrom(html, files, [doc(image('m-a'), image('m-b'))])
+    expect(map.get('m-a')?.id).toBe('10240')
+    expect(map.get('m-b')?.id).toBe('10239')
+    expect(adfToMarkdown(doc(image('m-b', 'screenshot.png')), map)).toBe(
+      '![screenshot.png](attachment:10239)',
+    )
+  })
+
+  it("falls back to the media node's alt as its file's name", () => {
+    const map = mediaMapFrom('', files, [doc(image('m-1', 'screenshot.png'))])
+    expect(map.get('m-1')?.id).toBe('10239')
+    // A name two files share says nothing.
+    const twins = [...files, { id: '10241', filename: 'other.png' }]
+    expect(mediaMapFrom('', twins, [doc(image('m-2', 'other.png'))]).has('m-2')).toBe(false)
   })
 })

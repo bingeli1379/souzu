@@ -52,9 +52,11 @@ export async function readBoards(store: StorePort): Promise<{ boards: Board[]; v
 
 const asText = (v: unknown): string => (typeof v === 'string' ? v : '')
 
-function parse(raw: unknown, before: readonly Board[]): Board[] {
+// used: every id a board has had. A removed board's data stays in the store and its folder, so
+// a new board must not take its id and wake up on it (D178).
+function parse(raw: unknown, before: readonly Board[], used: readonly string[]): Board[] {
   if (!Array.isArray(raw)) throw new InvalidInput('boards must be a list')
-  const taken = before.map((b) => b.id)
+  const taken = [...before.map((b) => b.id), ...used]
   const boards = raw.map((entry): Board => {
     const o = (entry ?? {}) as Record<string, unknown>
     const name = asText(o['name']).trim()
@@ -106,9 +108,17 @@ export async function createLiveBoards(
     },
     async save(actor, expected, raw) {
       assertEditsInstance(actor)
+      // main is there before the list is first saved.
+      const used = [
+        'main',
+        ...(await store.settingsHistory('boards')).flatMap((v) =>
+          Array.isArray(v.value) ? (v.value as Board[]).map((b) => b.id) : [],
+        ),
+      ]
       const next = parse(
         raw,
         runtimes.map((r) => r.board),
+        used,
       )
       const leaving = runtimes.filter((r) => !next.some((b) => b.id === r.board.id))
       for (const r of leaving)

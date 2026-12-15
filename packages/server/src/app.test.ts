@@ -337,7 +337,9 @@ describe('item detail', () => {
       comments: { kind: string; body: string }[]
     }
     expect(detail.attachments).toEqual([])
-    expect(detail.comments).toMatchObject([{ kind: 'system', body: 'Deleted attachment dot.png.' }])
+    expect(detail.comments).toMatchObject([
+      { kind: 'system', body: 'Deleted attachment **dot.png**.' },
+    ])
   })
 
   it('a file over 10 MB is a 413', async () => {
@@ -493,10 +495,13 @@ describe("MCP for the user's AI client", () => {
       'update_item',
       'list_people',
       'assign_item',
+      'list_epics',
+      'set_epic',
       'delete_item',
       'get_task',
       'move_task',
       'update_task',
+      'create_task',
       'delete_task',
       'add_comment',
       'delete_comment',

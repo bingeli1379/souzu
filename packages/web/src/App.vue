@@ -28,6 +28,8 @@ import Settings from './components/Settings.vue'
 import SignIn from './components/SignIn.vue'
 import SouzuMark from './components/SouzuMark.vue'
 import { EDITOR_PROPS, EDITOR_TOOLBAR, MARKDOWN_OPTIONS, toStoredMarkdown } from './editor'
+import { epicColour } from './epic'
+import { avatarOf, UNASSIGNED_AVATAR, type Person } from './person'
 import { copyCode } from './markdown'
 
 interface Column {
@@ -73,7 +75,7 @@ const paused = ref(false)
 // takes. People are read on entering and after a tracker save, not with every board reload.
 const PEOPLE_KEY = 'souzu-board-people'
 const UNASSIGNED = '_unassigned'
-const people = ref<{ id: string; name: string; avatar?: string }[]>([])
+const people = ref<Person[]>([])
 const picked = ref<string[]>(
   (() => {
     try {
@@ -84,32 +86,34 @@ const picked = ref<string[]>(
     }
   })(),
 )
-// Every row a round avatar of one size, so they line up: the picture, else the initials the
-// avatar makes of the name, as Jira shows someone without one.
 const pickable = computed(() => [
-  { label: 'Unassigned', value: UNASSIGNED, avatar: { icon: 'i-lucide-user-x' } },
-  ...people.value.map((p) => ({
-    label: p.name,
-    value: p.id,
-    avatar: {
-      alt: p.name,
-      // Upper case whatever the name's case, as Jira draws them.
-      text: p.name
-        .split(/\s+/)
-        .map((w) => w.charAt(0))
-        .join('')
-        .slice(0, 2)
-        .toUpperCase(),
-      ...(p.avatar === undefined ? {} : { src: p.avatar }),
-    },
-  })),
+  { label: 'Unassigned', value: UNASSIGNED, avatar: UNASSIGNED_AVATAR },
+  ...people.value.map((p) => ({ label: p.name, value: p.id, avatar: avatarOf(p) })),
 ])
-// A card's name tag wears the same face as the picker, so a person reads the same everywhere
-// (D172).
+// A card wears its person's face as the picker draws it, so a person reads the same everywhere
+// (D172). Someone the list lacks, as the engine's own app account, gets a plain one.
 const faceOf = computed(() => new Map(pickable.value.map((p) => [p.value, p.avatar])))
-const nameTag = (id: string) => {
-  const avatar = faceOf.value.get(id)
-  return avatar === undefined ? { icon: 'i-lucide-user' } : { avatar }
+const cardFace = (item: Item) =>
+  faceOf.value.get(item.assignee ?? UNASSIGNED) ?? {
+    icon: 'i-lucide-user',
+    alt: item.assigneeName ?? item.assignee ?? '',
+  }
+const cardPerson = (item: Item): string =>
+  item.assignee === undefined ? 'Unassigned' : (item.assigneeName ?? item.assignee)
+
+// The card's face is also where it is handed to someone else (D183). The board reloads after:
+// the viewer may be looking at one person's cards.
+async function assignCard(item: Item, to: string): Promise<void> {
+  if (to === (item.assignee ?? UNASSIGNED)) return
+  try {
+    await call(
+      `/api/items/${encodeURIComponent(item.ref)}/assignee`,
+      sendJson('PUT', { assignee: to === UNASSIGNED ? null : to }),
+    )
+    await load()
+  } catch (e) {
+    toast.add({ title: messageOf(e), color: 'error' })
+  }
 }
 // One picked who is no longer on the tracker would hide cards nobody can unpick.
 const shownFor = computed(() =>
@@ -828,7 +832,7 @@ onMounted(start)
               value-key="value"
               multiple
               placeholder="Everyone"
-              :search-input="false"
+              :search-input="{ placeholder: 'Search people' }"
               :content="{ align: 'end' }"
               :variant="shownFor.length > 0 ? 'soft' : 'outline'"
               :ui="{
@@ -841,7 +845,7 @@ onMounted(start)
                 trailing: 'max-sm:hidden',
                 content: 'min-w-48',
               }"
-              :class="shownFor.length > 0 ? '' : 'w-44 max-sm:size-8'"
+              :class="shownFor.length > 0 ? 'w-44 max-sm:w-auto' : 'w-44 max-sm:size-8'"
             >
               <template v-if="shownFor.length === 0" #leading>
                 <UIcon name="i-lucide-users" class="size-5 shrink-0 text-dimmed" />
@@ -1199,14 +1203,6 @@ onMounted(start)
                           />
                         </UTooltip>
                         <UBadge
-                          v-if="item.assignee !== undefined"
-                          :label="item.assigneeName ?? item.assignee"
-                          v-bind="nameTag(item.assignee)"
-                          color="neutral"
-                          variant="outline"
-                          size="sm"
-                        />
-                        <UBadge
                           v-if="item.labels.includes(holdLabel)"
                           label="On hold"
                           color="warning"
@@ -1232,14 +1228,53 @@ onMounted(start)
                     >
                       {{ item.title }}
                     </button>
-                    <UBadge
-                      v-if="item.epic"
-                      :label="item.epic.title"
-                      color="neutral"
-                      variant="soft"
-                      size="sm"
-                      class="mt-2 flex w-fit max-w-full"
-                    />
+                    <div
+                      v-if="item.epic || people.length > 0 || item.assignee !== undefined"
+                      class="mt-2 flex min-h-6 items-center justify-between gap-2"
+                    >
+                      <UBadge
+                        v-if="item.epic"
+                        :label="item.epic.title"
+                        color="neutral"
+                        variant="soft"
+                        size="sm"
+                        :class="['flex w-fit min-w-0', epicColour(item.epic.ref)]"
+                      />
+                      <span v-else />
+                      <!-- Above the title button's overlay, so a click here picks a person
+                           instead of opening the item. -->
+                      <UTooltip :text="cardPerson(item)" :delay-duration="100">
+                        <USelectMenu
+                          v-if="people.length > 0"
+                          :model-value="item.assignee ?? UNASSIGNED"
+                          :items="pickable"
+                          value-key="value"
+                          :search-input="{ placeholder: 'Search people' }"
+                          :content="{ align: 'end' }"
+                          variant="none"
+                          :aria-label="`Assignee: ${cardPerson(item)}`"
+                          :ui="{
+                            base: 'p-0 rounded-full',
+                            trailing: 'hidden',
+                            content: 'min-w-48',
+                          }"
+                          class="relative z-10 shrink-0"
+                          @update:model-value="(v) => assignCard(item, String(v))"
+                        >
+                          <UAvatar
+                            v-bind="cardFace(item)"
+                            size="xs"
+                            :class="item.assignee === undefined ? 'opacity-50' : ''"
+                          />
+                        </USelectMenu>
+                        <UAvatar
+                          v-else
+                          v-bind="cardFace(item)"
+                          size="xs"
+                          class="relative z-10 shrink-0"
+                        />
+                      </UTooltip>
+                    </div>
                   </div>
                 </article>
               </TransitionGroup>

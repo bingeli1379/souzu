@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { runReport, TASK_STATUS_DISPLAY } from '@souzu/core'
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { epicColour } from '../epic'
+import { avatarOf, UNASSIGNED_AVATAR, type Person } from '../person'
 import {
   ApiError,
   attachmentUrl,
@@ -20,6 +22,7 @@ import {
 import {
   AttachmentImage,
   EDITOR_PROPS,
+  NEW_TASK_PROPS,
   EDITOR_TOOLBAR,
   Embed,
   MARKDOWN_OPTIONS,
@@ -121,10 +124,54 @@ const item = computed(() => detail.value?.item ?? props.initial)
 // Who it can be assigned to; nobody when the tracker has no assignees (D133). A select item
 // cannot carry an empty value, so unassigned has one of its own.
 const UNASSIGNED = '-'
-const people = ref<{ id: string; name: string }[]>([])
-call<{ id: string; name: string }[]>('/api/people')
+const people = ref<Person[]>([])
+call<Person[]>('/api/people')
   .then((list) => (people.value = list))
   .catch(() => {})
+
+const assignable = computed(() => [
+  { label: 'Unassigned', value: UNASSIGNED, avatar: UNASSIGNED_AVATAR },
+  ...people.value.map((p) => ({ label: p.name, value: p.id, avatar: avatarOf(p) })),
+])
+
+// The trigger wears the assignee's face, as the board's picker does.
+const assigneeAvatar = computed(
+  () =>
+    assignable.value.find((p) => p.value === (item.value?.assignee ?? UNASSIGNED))?.avatar ??
+    UNASSIGNED_AVATAR,
+)
+
+// Which epic the item goes under; nothing to pick when the tracker has none (D184). A closed
+// epic the item still sits under is kept in the list, so the select shows it.
+const NO_EPIC = '-'
+const epics = ref<{ ref: string; title: string }[]>([])
+call<{ ref: string; title: string }[]>('/api/epics')
+  .then((list) => (epics.value = list))
+  .catch(() => {})
+const epicChoices = computed(() => {
+  const current = item.value?.epic
+  const open = epics.value
+  const all = current && !open.some((e) => e.ref === current.ref) ? [current, ...open] : open
+  return [
+    { label: 'No epic', value: NO_EPIC },
+    ...all.map((e) => ({ label: e.title, value: e.ref, suffix: e.ref })),
+  ]
+})
+
+async function putUnder(epic: string): Promise<void> {
+  const current = detail.value
+  if (!current || epic === (current.item.epic?.ref ?? NO_EPIC)) return
+  try {
+    const moved = await call<Item>(
+      `/api/items/${encodeURIComponent(current.item.ref)}/epic`,
+      sendJson('PUT', { epic: epic === NO_EPIC ? null : epic }),
+    )
+    current.item = moved
+    emit('updated', moved)
+  } catch (e) {
+    toast.add({ title: messageOf(e), color: 'error' })
+  }
+}
 
 async function assign(to: string): Promise<void> {
   const current = detail.value
@@ -297,6 +344,32 @@ async function save(): Promise<void> {
     toast.add({ title: messageOf(e), color: 'error' })
   } finally {
     saving.value = false
+  }
+}
+
+const taskDraft = ref<{ title: string; body: string; status: string } | undefined>()
+const addingTask = ref(false)
+const NEW_TASK_STATUSES = ['to-do', 'manual'].map((s) => ({
+  label: TASK_STATUS_DISPLAY[s] ?? s,
+  value: s,
+}))
+
+async function addTask(): Promise<void> {
+  const current = detail.value
+  const draft = taskDraft.value
+  if (!current || !draft) return
+  addingTask.value = true
+  try {
+    await call(
+      `/api/items/${encodeURIComponent(current.item.ref)}/tasks`,
+      sendJson('POST', { ...draft, body: toStoredMarkdown(draft.body) }),
+    )
+    taskDraft.value = undefined
+    await load()
+  } catch (e) {
+    toast.add({ title: messageOf(e), color: 'error' })
+  } finally {
+    addingTask.value = false
   }
 }
 
@@ -583,16 +656,40 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
           variant="subtle"
           size="sm"
         />
-        <USelect
+        <USelectMenu
+          v-if="item && detail && (epics.length > 0 || item.epic)"
+          :model-value="item.epic?.ref ?? NO_EPIC"
+          :items="epicChoices"
+          value-key="value"
+          :search-input="{ placeholder: 'Search epics' }"
+          :content="{ align: 'end' }"
+          variant="none"
+          aria-label="Epic"
+          :ui="{ base: 'p-0', trailing: 'hidden', content: 'min-w-64' }"
+          @update:model-value="(v) => putUnder(String(v))"
+        >
+          <!-- The card's tag, colour and all, so the two read as one epic (D176). -->
+          <UBadge
+            :label="item.epic?.title ?? 'No epic'"
+            color="neutral"
+            variant="soft"
+            size="sm"
+            trailing-icon="i-lucide-chevron-down"
+            :class="item.epic ? epicColour(item.epic.ref) : 'text-dimmed'"
+          />
+        </USelectMenu>
+        <USelectMenu
           v-if="item && detail && people.length > 0"
           :model-value="item.assignee ?? UNASSIGNED"
-          :items="[
-            { label: 'Unassigned', value: UNASSIGNED },
-            ...people.map((p) => ({ label: p.name, value: p.id })),
-          ]"
-          icon="i-lucide-user"
+          :items="assignable"
+          value-key="value"
+          :avatar="assigneeAvatar"
+          :search-input="{ placeholder: 'Search people' }"
+          :content="{ align: 'end' }"
           size="xs"
           variant="ghost"
+          aria-label="Assignee"
+          :ui="{ base: 'font-medium', trailingIcon: 'size-3', content: 'min-w-48' }"
           @update:model-value="(v) => assign(String(v))"
         />
       </span>
@@ -735,6 +832,22 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
               <section aria-labelledby="tasks-heading" class="flex flex-col gap-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <h3 id="tasks-heading" class="text-sm font-semibold text-highlighted">Tasks</h3>
+                  <!-- Like editing a task: not while an agent works on the item (D86, D181). -->
+                  <UTooltip
+                    v-if="!taskDraft"
+                    text="Stop the agent first"
+                    :disabled="detail.runs[0]?.state !== 'running'"
+                  >
+                    <UButton
+                      label="Add task"
+                      icon="i-lucide-plus"
+                      size="sm"
+                      color="neutral"
+                      variant="ghost"
+                      :disabled="detail.runs[0]?.state === 'running'"
+                      @click="taskDraft = { title: '', body: '', status: 'to-do' }"
+                    />
+                  </UTooltip>
                   <!-- The last outcome is the way forward, so it is the solid one. -->
                   <span v-if="outcomes.length > 0" class="ms-auto flex flex-wrap justify-end gap-2">
                     <UButton
@@ -749,7 +862,63 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                     />
                   </span>
                 </div>
-                <p v-if="detail.tasks.length === 0" class="text-sm text-muted">No tasks yet.</p>
+                <div
+                  v-if="taskDraft"
+                  role="group"
+                  aria-label="New task"
+                  class="flex flex-col gap-2 rounded-md border border-default p-3"
+                >
+                  <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_10rem]">
+                    <UFormField label="Title">
+                      <UInput v-model="taskDraft.title" autofocus class="w-full" />
+                    </UFormField>
+                    <UFormField label="Starts in">
+                      <USelect
+                        v-model="taskDraft.status"
+                        :items="NEW_TASK_STATUSES"
+                        class="w-full"
+                      />
+                    </UFormField>
+                  </div>
+                  <div class="flex flex-col gap-1">
+                    <span id="new-task-details" class="text-sm font-medium">Details</span>
+                    <UEditor
+                      v-slot="{ editor }"
+                      v-model="taskDraft.body"
+                      content-type="markdown"
+                      :markdown="MARKDOWN_OPTIONS"
+                      :image="false"
+                      :mention="false"
+                      :extensions="commentExtensions"
+                      :editor-props="NEW_TASK_PROPS"
+                      class="rounded-md border border-default"
+                      :ui="commentUi"
+                    >
+                      <UEditorToolbar
+                        :editor="editor"
+                        :items="EDITOR_TOOLBAR"
+                        class="flex-wrap border-b border-default px-2 py-1"
+                      />
+                    </UEditor>
+                  </div>
+                  <div class="flex justify-end gap-2">
+                    <UButton
+                      label="Cancel"
+                      color="neutral"
+                      variant="outline"
+                      @click="taskDraft = undefined"
+                    />
+                    <UButton
+                      label="Add"
+                      :loading="addingTask"
+                      :disabled="taskDraft.title.trim() === ''"
+                      @click="addTask"
+                    />
+                  </div>
+                </div>
+                <p v-if="detail.tasks.length === 0 && !taskDraft" class="text-sm text-muted">
+                  No tasks yet.
+                </p>
                 <ol class="flex flex-col">
                   <li v-for="t in detail.tasks" :key="t.ref" :aria-label="`Task ${t.title}`">
                     <!-- The whole row opens the task, so the status lines up with what it belongs to. -->

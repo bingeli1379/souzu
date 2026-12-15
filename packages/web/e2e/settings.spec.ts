@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
 // W4a (D91): a status added on the settings page is a column on the board once saved. Added
 // after the others, so no other test's columns move.
@@ -402,13 +402,19 @@ test('a repository added on the Repositories page is fetched on save, or says wh
   await page.getByRole('menuitem', { name: 'Repositories' }).click()
   const dialog = page.getByRole('dialog', { name: 'Repositories' })
   await dialog.getByRole('button', { name: 'Add repository' }).click()
-  const row = dialog.getByRole('group', { name: 'New repository' })
-  // The row is named after its name once one is typed, so that goes last.
+  // A row is named after its name, which the url fills in, so each is found as the last one.
+  const row = dialog.getByRole('group').last()
   await row.getByLabel('URL').fill(`file://${repo}`)
+  await expect(row.getByLabel('Name')).toHaveValue(basename(repo))
+  // The rule is said at the field, not after Save (D177).
+  await row.getByLabel('Name').fill('Web Site')
+  await expect(row.getByText('Letters, digits, . - and _')).toBeVisible()
   await row.getByLabel('Name').fill('web')
   await dialog.getByRole('button', { name: 'Add repository' }).click()
-  const gone = dialog.getByRole('group', { name: 'New repository' })
+  const gone = dialog.getByRole('group').last()
   await gone.getByLabel('URL').fill(`file://${repo}-missing`)
+  await gone.getByLabel('Name').fill('WEB')
+  await expect(gone.getByText('Another repository is named web')).toBeVisible()
   await gone.getByLabel('Name').fill('gone')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('Saved, but gone could not be fetched').first()).toBeVisible()
@@ -592,4 +598,72 @@ test('a board added on the Boards page has its own cards, and the header switche
     })
     expect(kept.ok(), await kept.text()).toBe(true)
   }
+})
+
+// D178: a removed board's cards and settings stay in the store under its id, so a board added
+// later with the same name gets an id of its own instead of waking up on them.
+test("a board added with a removed one's name does not take its id", async ({ request }) => {
+  test.skip(test.info().project.name !== 'sqlite', 'board ids are the same on every tracker')
+  const name = `Gone ${Date.now()}`
+  type List = { version: number; boards: { id: string; name: string }[] }
+  const list = async (): Promise<List> => (await (await request.get('/api/boards')).json()) as List
+  const put = async (boards: List['boards'] | { name: string }[], version: number) => {
+    const res = await request.put('/api/boards', { data: { version, boards } })
+    expect(res.ok(), await res.text()).toBe(true)
+  }
+  let now = await list()
+  await put([...now.boards, { name }], now.version)
+  now = await list()
+  const first = now.boards.find((b) => b.name === name)!.id
+  await put(
+    now.boards.filter((b) => b.name !== name),
+    now.version,
+  )
+  now = await list()
+  await put([...now.boards, { name }], now.version)
+  now = await list()
+  const again = now.boards.find((b) => b.name === name)!.id
+  expect(again).not.toBe(first)
+  await put(
+    now.boards.filter((b) => b.name !== name),
+    now.version,
+  )
+})
+
+// A station or task step keyed to a status the tracker lacks shows as an empty select, so the
+// board's "not matched" banner led to a page with nothing marked. The field now says so, and
+// the page opens on the first one.
+test('the workflow page marks a status the tracker does not have, and opens on it', async ({
+  page,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'stubs tracker statuses onto SQLite')
+  await page.route('**/api/boards/*/flow', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue()
+    const res = await route.fetch()
+    const body = (await res.json()) as {
+      flow: { workflow: { statuses: { id: string; key?: string }[]; taskStatuses?: object } }
+      trackerStatuses: unknown
+    }
+    const statuses = body.flow.workflow.statuses
+    for (const s of statuses) s.key = s.id
+    statuses.at(-1)!.key = 'gone-station'
+    const steps = ['to-do', 'in-progress', 'in-review', 'manual', 'done']
+    body.flow.workflow.taskStatuses = {
+      ...Object.fromEntries(steps.map((t) => [t, t])),
+      manual: 'gone-step',
+    }
+    body.trackerStatuses = {
+      item: statuses.slice(0, -1).map((s) => ({ key: s.id, name: s.id })),
+      task: steps.filter((t) => t !== 'manual').map((t) => ({ key: t, name: t })),
+    }
+    await route.fulfill({ response: res, json: body })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('menuitem', { name: 'Workflow' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Workflow' })
+  const station = dialog.getByText('gone-station is not a status in the tracker: pick one')
+  await expect(station).toBeInViewport()
+  await expect(dialog.getByText('gone-step is not a status in the tracker: pick one')).toBeVisible()
+  await expect(dialog.getByText(/is not a status in the tracker/)).toHaveCount(2)
 })

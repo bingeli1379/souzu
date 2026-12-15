@@ -222,7 +222,7 @@ describe('deleteAttachment', () => {
     await deleteAttachment(t.tracker, 'X-1', '1')
     expect(t.deleted).toEqual(['1'])
     expect(t.logged).toEqual([
-      { target: 'X-1', author: 'human', kind: 'system', body: 'Deleted attachment dot.png.' },
+      { target: 'X-1', author: 'human', kind: 'system', body: 'Deleted attachment **dot.png**.' },
     ])
   })
 

@@ -32,6 +32,8 @@ interface KeyRow {
 
 interface RepoRow {
   name: string
+  // The name last filled in from the url, so typing one of its own stops the filling.
+  filled?: string
   url: string
   // The name of its key, or MACHINE.
   key: string
@@ -151,6 +153,30 @@ async function fetchNow(): Promise<void> {
   }
 }
 
+// The repository a url names, or the account for owner/*: what most would call it anyway.
+const nameIn = (url: string): string =>
+  /[:/]([^/:]+)\/\*(?:\.git)?$/.exec(url.trim())?.[1] ??
+  /[:/]([^/:*]+?)(?:\.git)?\/?$/.exec(url.trim())?.[1] ??
+  ''
+
+function urlChanged(r: RepoRow, url: string): void {
+  r.url = url
+  if (r.saved !== undefined || (r.name !== '' && r.name !== r.filled)) return
+  r.name = r.filled = nameIn(url)
+}
+
+// The server's rule (D177), said at the field rather than after Save.
+function nameProblem(r: RepoRow): string | false {
+  const name = r.name.trim()
+  if (name === '') return false
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name))
+    return 'Letters, digits, . - and _, starting with a letter or digit'
+  const twin = repos.value.find(
+    (o) => o !== r && o.name.trim().toLowerCase() === name.toLowerCase(),
+  )
+  return twin === undefined ? false : `Another repository is named ${twin.name.trim()}`
+}
+
 // With a single key, a new repository most likely uses it.
 function addRepo(): void {
   const only = keys.value.length === 1 ? keys.value[0]?.name.trim() : undefined
@@ -260,7 +286,12 @@ function removeKey(i: number): void {
             class="flex flex-col gap-3 rounded-md border border-default p-3"
           >
             <div class="flex gap-2">
-              <UFormField label="Name" class="w-40 shrink-0">
+              <UFormField
+                label="Name"
+                help="Agents open it by this name"
+                :error="nameProblem(r)"
+                class="w-40 shrink-0"
+              >
                 <UInput
                   v-model="r.name"
                   placeholder="web"
@@ -271,8 +302,9 @@ function removeKey(i: number): void {
               </UFormField>
               <UFormField label="URL" hint="owner/* for a whole account" class="min-w-0 flex-1">
                 <UInput
-                  v-model="r.url"
+                  :model-value="r.url"
                   placeholder="git@github.com:acme/web.git"
+                  @update:model-value="urlChanged(r, String($event))"
                   autocomplete="off"
                   class="w-full font-mono"
                 />

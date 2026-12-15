@@ -5,6 +5,12 @@ export type Ref = string
 
 export type Origin = 'refine' | 'splitter' | 'human'
 
+// What the tracker groups items under, e.g. a Jira epic (D172, D184).
+export interface Epic {
+  ref: Ref
+  title: string
+}
+
 export interface WorkUnit {
   ref: Ref
   kind: Kind
@@ -12,7 +18,7 @@ export interface WorkUnit {
   parent?: Ref
   // Items only: what the tracker groups the item under, e.g. a Jira epic. Shown on the card,
   // never worked on (D172).
-  epic?: { ref: Ref; title: string }
+  epic?: Epic
   title: string
   body: string
   // More text the tracker keeps beside the body, each under its own name, as Jira's paragraph

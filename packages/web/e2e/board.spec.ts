@@ -118,7 +118,8 @@ const createThroughApi = async (request: APIRequestContext, title: string): Prom
 // D172: a card's name tag wears the person's face from the tracker, the engine's own person's
 // cards included, so theirs read apart from the unassigned ones; it shows its epic rather than
 // a line of its body, and each column scrolls on its own while the page stays put. People, the
-// assignee and the epic are stubbed onto the SQLite board, which has none of them.
+// assignee and the epic are stubbed onto the SQLite board, which has none of them. Cards of one
+// epic share a colour that another epic does not (D176).
 test("a card shows its person's face and its epic, and only its column scrolls", async ({
   page,
   request,
@@ -130,9 +131,24 @@ test("a card shows its person's face and its epic, and only its column scrolls",
   })
   const { ref } = (await res.json()) as { ref: string }
   created.push(ref)
+  const sibling = `e2e same epic ${Date.now()}`
+  const other = `e2e other epic ${Date.now()}`
+  const epics: Record<string, { ref: string; title: string }> = {
+    [ref]: { ref: 'TSK-8', title: 'Billing' },
+    [await createThroughApi(request, sibling)]: { ref: 'TSK-8', title: 'Billing' },
+    [await createThroughApi(request, other)]: { ref: 'TSK-9', title: 'Onboarding' },
+  }
   const face = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="teal"/></svg>')}`
   await page.route('**/api/boards/*/people', (route) =>
     route.fulfill({ json: [{ id: 'acc-1', name: 'Eli Ye', avatar: face }] }),
+  )
+  await page.route('**/api/boards/*/epics', (route) =>
+    route.fulfill({
+      json: [
+        { ref: 'TSK-8', title: 'Billing' },
+        { ref: 'TSK-9', title: 'Onboarding' },
+      ],
+    }),
   )
   await page.route('**/api/boards/*/board', async (route) => {
     const res = await route.fetch()
@@ -141,25 +157,115 @@ test("a card shows its person's face and its epic, and only its column scrolls",
       columns: { items: { ref: string }[] }[]
     }
     board.assignee = 'acc-1'
-    for (const item of board.columns.flatMap((c) => c.items))
-      if (item.ref === ref)
-        Object.assign(item, {
-          assignee: 'acc-1',
-          assigneeName: 'Eli Ye',
-          epic: { ref: 'TSK-8', title: 'Finance Module' },
-        })
+    for (const item of board.columns.flatMap((c) => c.items)) {
+      if (epics[item.ref]) Object.assign(item, { epic: epics[item.ref] })
+      if (item.ref === ref) Object.assign(item, { assignee: 'acc-1', assigneeName: 'Eli Ye' })
+    }
     await route.fulfill({ response: res, json: board })
   })
   await page.goto('/')
   const card = page.getByRole('article', { name: title })
-  await expect(card.getByText('Eli Ye', { exact: true })).toBeVisible()
-  await expect(card.getByRole('img', { name: 'Eli Ye' })).toHaveAttribute('src', face)
-  await expect(card.getByText('Finance Module')).toBeVisible()
+  // Only the face is on the card, its name on hover; the face hands the card to someone else
+  // without opening it (D183).
+  const face0 = card.getByRole('button', { name: 'Assignee: Eli Ye' })
+  await expect(face0.getByRole('img', { name: 'Eli Ye' })).toHaveAttribute('src', face)
+  await expect(card.getByText('Eli Ye', { exact: true })).toHaveCount(0)
+  const sent: unknown[] = []
+  await page.route(`**/api/boards/*/items/${ref}/assignee`, async (route) => {
+    sent.push(route.request().postDataJSON())
+    await route.fulfill({ json: {} })
+  })
+  await face0.click()
+  await page.getByPlaceholder('Search people').fill('unass')
+  await page.getByRole('option', { name: 'Unassigned' }).click()
+  await expect.poll(() => sent).toEqual([{ assignee: null }])
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.unroute(`**/api/boards/*/items/${ref}/assignee`)
+  await expect(card.getByText('Billing')).toBeVisible()
   await expect(card.getByText('a body the card leaves out')).toHaveCount(0)
+  const colour = (title: string, epic: string) =>
+    page
+      .getByRole('article', { name: title })
+      .getByText(epic)
+      .evaluate((e) => {
+        let el: Element | null = e
+        while (el && getComputedStyle(el).backgroundColor === 'rgba(0, 0, 0, 0)')
+          el = el.parentElement
+        return el ? getComputedStyle(el).backgroundColor : ''
+      })
+  const billing = await colour(title, 'Billing')
+  expect(await colour(sibling, 'Billing')).toBe(billing)
+  expect(await colour(other, 'Onboarding')).not.toBe(billing)
   expect(
     await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight),
   ).toBe(true)
   await page.screenshot({ path: process.env['SOUZU_SHOT'] ?? 'test-results/board.png' })
+
+  // What the tracker holds as its epic, changed below.
+  let itsEpic = epics[ref]
+  // The detail's assignee wears the same face, in its trigger and its list.
+  await page.route(`**/api/boards/*/items/${ref}`, async (route) => {
+    const res = await route.fetch()
+    const detail = (await res.json()) as { item: { assignee?: string } }
+    detail.item.assignee = 'acc-1'
+    Object.assign(detail.item, { epic: itsEpic })
+    await route.fulfill({ response: res, json: detail })
+  })
+  const moved: unknown[] = []
+  await page.route(`**/api/boards/*/items/${ref}/epic`, async (route) => {
+    moved.push(route.request().postDataJSON())
+    const res = await page.request.get(`/api/boards/main/items/${ref}`)
+    const { item } = (await res.json()) as { item: object }
+    itsEpic = { ref: 'TSK-9', title: 'Onboarding' }
+    await route.fulfill({ json: { ...item, epic: itsEpic } })
+  })
+  await card.getByRole('button', { name: title, exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  const assignee = dialog.getByRole('button', { name: 'Assignee' })
+  await expect(assignee.getByRole('img', { name: 'Eli Ye' })).toHaveAttribute('src', face)
+  await assignee.click()
+  await page.getByPlaceholder('Search people').fill('eli')
+  await expect(page.getByRole('option')).toHaveCount(1)
+  await expect(
+    page.getByRole('option', { name: 'Eli Ye' }).getByRole('img', { name: 'Eli Ye' }),
+  ).toHaveAttribute('src', face)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('listbox')).toBeHidden()
+  // Its epic, which a search finds another of to put it under (D184).
+  const epic = dialog.getByRole('button', { name: 'Epic' })
+  await expect(epic).toContainText('Billing')
+  // In its card's colour, so the two read as one epic.
+  expect(
+    await epic
+      .getByText('Billing')
+      .evaluate(
+        (e) => getComputedStyle(e.closest('span:not(:empty)[class*="bg-"]') ?? e).backgroundColor,
+      ),
+  ).toBe(billing)
+  await epic.click()
+  await page.getByPlaceholder('Search epics').fill('onb')
+  await expect(page.getByRole('option')).toHaveCount(1)
+  await page.getByRole('option', { name: /Onboarding/ }).click()
+  await expect.poll(() => moved).toEqual([{ epic: 'TSK-9' }])
+  await expect(epic).toContainText('Onboarding')
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(dialog).toBeHidden()
+
+  // The people picker keeps one width whether anyone is picked, and finds a person by name.
+  const picker = page.getByRole('button', { name: 'Everyone' })
+  const before = (await picker.boundingBox())!.width
+  await picker.click()
+  const search = page.getByPlaceholder('Search people')
+  await search.fill('zz')
+  await expect(page.getByRole('option', { name: 'Eli Ye' })).toHaveCount(0)
+  await search.fill('eli')
+  await page.getByRole('option', { name: 'Eli Ye' }).click()
+  await page.keyboard.press('Escape')
+  const after = (await page
+    .getByRole('banner')
+    .getByRole('button', { name: /Eli Ye/ })
+    .boundingBox())!.width
+  expect(after).toBe(before)
 })
 
 test('dragging an item to another column moves it, and it stays there', async ({
@@ -1082,4 +1188,40 @@ test('clearing Done takes its cards off the board, and Show brings them back (D1
   } finally {
     await request.post('/api/boards/main/board/clear-done', { data: { show: true } })
   }
+})
+
+// D181: a person adds a task to an item by hand, for an agent (To Do) or for a person (Manual).
+test('a person adds tasks to an item by hand', async ({ page, request }) => {
+  const title = `Hand tasks ${Date.now()}`
+  await createThroughApi(request, title)
+  await page.goto('/')
+  const card = page.getByRole('button', { name: title, exact: true })
+  await reloadUntilVisible(page, card)
+  await card.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('No tasks yet.')).toBeVisible()
+  // SQLite has no epics, so there is nothing to pick one from (D184).
+  await expect(dialog.getByRole('button', { name: 'Epic' })).toHaveCount(0)
+
+  await dialog.getByRole('button', { name: 'Add task' }).click()
+  const form = dialog.getByRole('group', { name: 'New task' })
+  await expect(form.getByRole('button', { name: 'Add' })).toBeDisabled()
+  await form.getByLabel('Title').fill('Ask the designer')
+  await form.getByLabel('Details').fill('Which colours does the *logo* use?')
+  await form.getByLabel('Starts in').click()
+  await page.getByRole('option', { name: 'Manual' }).click()
+  await form.getByRole('button', { name: 'Add' }).click()
+  await expect(form).toBeHidden()
+  const task = dialog.getByRole('listitem', { name: 'Task Ask the designer' })
+  await expect(task).toContainText('Manual')
+  await expect(task).toContainText('human')
+  await expect(dialog.getByText(/Added the task/)).toBeVisible()
+
+  await dialog.getByRole('button', { name: 'Add task' }).click()
+  await form.getByLabel('Title').fill('Resize the logo')
+  await form.getByRole('button', { name: 'Add' }).click()
+  await expect(dialog.getByRole('listitem', { name: 'Task Resize the logo' })).toContainText(
+    'To Do',
+  )
+  await expect(dialog.getByRole('listitem', { name: /^Task / })).toHaveCount(2)
 })

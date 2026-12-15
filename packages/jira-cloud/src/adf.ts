@@ -174,13 +174,50 @@ export function adfToMarkdown(
 
 // Media ids of every image the document embeds, to decide whether a lookup is needed.
 export function mediaIds(doc: AdfDoc | null | undefined): string[] {
-  const ids: string[] = []
+  return fileMedia([doc]).map((m) => m.id)
+}
+
+function fileMedia(docs: readonly (AdfDoc | null | undefined)[]): { id: string; alt?: string }[] {
+  const found: { id: string; alt?: string }[] = []
   const walk = (n: AdfNode): void => {
-    if (n.type === 'media' && n.attrs?.['type'] === 'file') ids.push(String(n.attrs['id']))
+    if (n.type === 'media' && n.attrs?.['type'] === 'file') {
+      const alt = n.attrs['alt']
+      found.push({ id: String(n.attrs['id']), ...(typeof alt === 'string' ? { alt } : {}) })
+    }
     n.content?.forEach(walk)
   }
-  doc?.content.forEach(walk)
-  return ids
+  for (const doc of docs) doc?.content.forEach(walk)
+  return found
+}
+
+// Only the rendered HTML pairs an image's media id with its attachment id, and Jira renders it
+// two ways. One carries the media id beside the attachment link. The other is a plain <img>
+// with no media id (seen on another site, 2026-12-15, D182): there the images line up with the
+// document's media nodes in order, and failing that a media node's alt is its file's name.
+export function mediaMapFrom(
+  html: string | null | undefined,
+  attachments: readonly { id: string; filename: string }[],
+  docs: readonly (AdfDoc | null | undefined)[],
+): MediaMap {
+  const byId = new Map(attachments.map((a) => [String(a.id), a]))
+  const map = new Map<string, { id: string; filename: string }>()
+  const put = (mediaId: string, attachmentId: string | undefined): void => {
+    const a = attachmentId === undefined ? undefined : byId.get(attachmentId)
+    if (a && !map.has(mediaId)) map.set(mediaId, { id: String(a.id), filename: a.filename })
+  }
+  const text = html ?? ''
+  for (const m of text.matchAll(
+    /href="\/rest\/api\/3\/attachment\/content\/(\d+)"[^]*?data-media-services-id="([^"]+)"/g,
+  ))
+    put(m[2]!, m[1])
+  const media = fileMedia(docs)
+  const images = [...text.matchAll(/<img\b[^>]*\bsrc="[^"]*\/attachment\/content\/(\d+)"/g)]
+  if (images.length === media.length) media.forEach((m, i) => put(m.id, images[i]![1]))
+  for (const m of media) {
+    const named = attachments.filter((a) => a.filename === m.alt)
+    if (named.length === 1) put(m.id, String(named[0]!.id))
+  }
+  return map
 }
 
 // ---- markdown -> ADF ----
