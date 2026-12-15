@@ -9,7 +9,7 @@ import { InvalidInput } from '../invalid-input'
 import { NotFound } from '../not-found'
 import type { NewComment, NewTask } from '../ports/tracker'
 import { addAgentComment } from './add-agent-comment'
-import { createTask } from './create-task'
+import { addTask, createTask } from './create-task'
 import { deleteTask, updateTask } from './edit-task'
 import { getTask } from './get-task'
 import { listBoard } from './list-board'
@@ -377,5 +377,36 @@ describe('a person on a task', () => {
     await expect(deleteTask(deps, 'X-3')).rejects.toThrow(refused)
     await expect(deleteTask(deps, 'X-1')).rejects.toBeInstanceOf(NotFound)
     expect(deleted).toEqual(['X-3', 'X-3'])
+  })
+  it('adds a task by hand as the person, logged on the item, while no agent works on it (D181)', async () => {
+    const made: NewTask[] = []
+    const logged: NewComment[] = []
+    let live: Run[] = []
+    const deps = {
+      tracker: trackerStub({
+        get: get(units('in-progress')),
+        createTask: (_item, task) => (made.push(task), Promise.resolve(unit('X-4'))),
+        addComment: (c) => (logged.push(c), Promise.resolve({ id: 'c', at: '' } as never)),
+      }),
+      store: storeStub({ liveRuns: () => Promise.resolve(live) }),
+    }
+    const input = { title: ' Ask Chean ', body: 'b', status: 'manual', blockedBy: [] }
+    expect((await addTask(deps, 'X-1', input)).ref).toBe('X-4')
+    expect(made).toEqual([
+      { title: 'Ask Chean', body: 'b', status: 'manual', origin: 'human', blockedBy: [] },
+    ])
+    expect(logged).toEqual([
+      { target: 'X-1', author: 'human', kind: 'system', body: 'Added the task X-4.' },
+    ])
+
+    await expect(addTask(deps, 'X-3', input)).rejects.toBeInstanceOf(NotFound)
+    await expect(addTask(deps, 'X-1', { ...input, status: 'done' })).rejects.toBeInstanceOf(
+      InvalidInput,
+    )
+    live = [{ ...run, target: 'X-2', item: 'X-1' }]
+    await expect(addTask(deps, 'X-1', input)).rejects.toThrow(
+      'an agent is working on X-1; stop it before adding a task',
+    )
+    expect(made).toHaveLength(1)
   })
 })

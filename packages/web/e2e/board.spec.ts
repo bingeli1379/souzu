@@ -1114,3 +1114,37 @@ test('clearing Done takes its cards off the board, and Show brings them back (D1
     await request.post('/api/boards/main/board/clear-done', { data: { show: true } })
   }
 })
+
+// D181: a person adds a task to an item by hand, for an agent (To Do) or for a person (Manual).
+test('a person adds tasks to an item by hand', async ({ page, request }) => {
+  const title = `Hand tasks ${Date.now()}`
+  await createThroughApi(request, title)
+  await page.goto('/')
+  const card = page.getByRole('button', { name: title, exact: true })
+  await reloadUntilVisible(page, card)
+  await card.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('No tasks yet.')).toBeVisible()
+
+  await dialog.getByRole('button', { name: 'Add task' }).click()
+  const form = dialog.getByRole('group', { name: 'New task' })
+  await expect(form.getByRole('button', { name: 'Add' })).toBeDisabled()
+  await form.getByLabel('Title').fill('Ask Chean')
+  await form.getByLabel('Details').fill('Which customers are *sensitive*?')
+  await form.getByLabel('Starts in').click()
+  await page.getByRole('option', { name: 'Manual' }).click()
+  await form.getByRole('button', { name: 'Add' }).click()
+  await expect(form).toBeHidden()
+  const task = dialog.getByRole('listitem', { name: 'Task Ask Chean' })
+  await expect(task).toContainText('Manual')
+  await expect(task).toContainText('human')
+  await expect(dialog.getByText(/Added the task/)).toBeVisible()
+
+  await dialog.getByRole('button', { name: 'Add task' }).click()
+  await form.getByLabel('Title').fill('Filter the price fixes')
+  await form.getByRole('button', { name: 'Add' }).click()
+  await expect(dialog.getByRole('listitem', { name: 'Task Filter the price fixes' })).toContainText(
+    'To Do',
+  )
+  await expect(dialog.getByRole('listitem', { name: /^Task / })).toHaveCount(2)
+})

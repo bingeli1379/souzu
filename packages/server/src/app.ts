@@ -27,6 +27,7 @@ import {
   addComment,
   createItem,
   deleteItem,
+  addTask,
   deleteTask,
   EditConflict,
   SettingsConflict,
@@ -882,6 +883,19 @@ export function createApp({
           ...(typeof body.body === 'string' ? { body: body.body } : {}),
         },
       ),
+    )
+  })
+  app.post('/api/boards/:board/items/:ref/tasks', async (c) => {
+    const body = await c.req.json<{ title?: unknown; body?: unknown; status?: unknown }>()
+    if (typeof body.title !== 'string' || typeof body.status !== 'string')
+      throw new InvalidInput('title and status are required')
+    return c.json(
+      await addTask({ tracker, store }, c.req.param('ref'), {
+        title: body.title,
+        body: typeof body.body === 'string' ? body.body : '',
+        status: body.status,
+        blockedBy: [],
+      }),
     )
   })
   app.delete('/api/boards/:board/tasks/:ref', async (c) => {

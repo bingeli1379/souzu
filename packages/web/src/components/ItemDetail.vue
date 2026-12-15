@@ -300,6 +300,29 @@ async function save(): Promise<void> {
   }
 }
 
+const taskDraft = ref<{ title: string; body: string; status: string } | undefined>()
+const addingTask = ref(false)
+const NEW_TASK_STATUSES = ['to-do', 'manual'].map((s) => ({
+  label: TASK_STATUS_DISPLAY[s] ?? s,
+  value: s,
+}))
+
+async function addTask(): Promise<void> {
+  const current = detail.value
+  const draft = taskDraft.value
+  if (!current || !draft) return
+  addingTask.value = true
+  try {
+    await call(`/api/items/${encodeURIComponent(current.item.ref)}/tasks`, sendJson('POST', draft))
+    taskDraft.value = undefined
+    await load()
+  } catch (e) {
+    toast.add({ title: messageOf(e), color: 'error' })
+  } finally {
+    addingTask.value = false
+  }
+}
+
 async function addComment(): Promise<void> {
   const current = detail.value
   if (!current) return
@@ -735,6 +758,22 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
               <section aria-labelledby="tasks-heading" class="flex flex-col gap-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <h3 id="tasks-heading" class="text-sm font-semibold text-highlighted">Tasks</h3>
+                  <!-- Like editing a task: not while an agent works on the item (D86, D181). -->
+                  <UTooltip
+                    v-if="!taskDraft"
+                    text="Stop the agent first"
+                    :disabled="detail.runs[0]?.state !== 'running'"
+                  >
+                    <UButton
+                      label="Add task"
+                      icon="i-lucide-plus"
+                      size="sm"
+                      color="neutral"
+                      variant="ghost"
+                      :disabled="detail.runs[0]?.state === 'running'"
+                      @click="taskDraft = { title: '', body: '', status: 'to-do' }"
+                    />
+                  </UTooltip>
                   <!-- The last outcome is the way forward, so it is the solid one. -->
                   <span v-if="outcomes.length > 0" class="ms-auto flex flex-wrap justify-end gap-2">
                     <UButton
@@ -749,7 +788,45 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                     />
                   </span>
                 </div>
-                <p v-if="detail.tasks.length === 0" class="text-sm text-muted">No tasks yet.</p>
+                <div
+                  v-if="taskDraft"
+                  role="group"
+                  aria-label="New task"
+                  class="flex flex-col gap-2 rounded-md border border-default p-3"
+                >
+                  <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_10rem]">
+                    <UFormField label="Title">
+                      <UInput v-model="taskDraft.title" autofocus class="w-full" />
+                    </UFormField>
+                    <UFormField label="Starts in" help="To Do goes to an agent, Manual to a person">
+                      <USelect
+                        v-model="taskDraft.status"
+                        :items="NEW_TASK_STATUSES"
+                        class="w-full"
+                      />
+                    </UFormField>
+                  </div>
+                  <UFormField label="Details" hint="Markdown">
+                    <UTextarea v-model="taskDraft.body" :rows="3" autoresize class="w-full" />
+                  </UFormField>
+                  <div class="flex justify-end gap-2">
+                    <UButton
+                      label="Cancel"
+                      color="neutral"
+                      variant="outline"
+                      @click="taskDraft = undefined"
+                    />
+                    <UButton
+                      label="Add"
+                      :loading="addingTask"
+                      :disabled="taskDraft.title.trim() === ''"
+                      @click="addTask"
+                    />
+                  </div>
+                </div>
+                <p v-if="detail.tasks.length === 0 && !taskDraft" class="text-sm text-muted">
+                  No tasks yet.
+                </p>
                 <ol class="flex flex-col">
                   <li v-for="t in detail.tasks" :key="t.ref" :aria-label="`Task ${t.title}`">
                     <!-- The whole row opens the task, so the status lines up with what it belongs to. -->

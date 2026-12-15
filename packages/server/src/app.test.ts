@@ -497,6 +497,7 @@ describe("MCP for the user's AI client", () => {
       'get_task',
       'move_task',
       'update_task',
+      'create_task',
       'delete_task',
       'add_comment',
       'delete_comment',

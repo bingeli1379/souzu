@@ -6,6 +6,7 @@ import {
   addComment,
   createItem,
   deleteItem,
+  addTask,
   deleteTask,
   getItem,
   getTask,
@@ -405,6 +406,24 @@ export function createMcpServer({
             ...(body === undefined ? {} : { body }),
           },
         ),
+      ),
+  )
+  server.registerTool(
+    'create_task',
+    {
+      description:
+        `Add a task to an item, ${noAgent}. to-do is for an agent to do, ` +
+        'manual for a person. Returns the task.',
+      inputSchema: {
+        item: z.string(),
+        title: z.string(),
+        body: z.string().optional().describe('Markdown'),
+        status: z.enum(['to-do', 'manual']),
+      },
+    },
+    async ({ item, title, body, status }) =>
+      json(
+        await addTask({ tracker, store }, item, { title, body: body ?? '', status, blockedBy: [] }),
       ),
   )
   server.registerTool(

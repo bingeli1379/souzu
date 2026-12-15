@@ -2134,3 +2134,12 @@
 - 背景：2026-12-15 作者發現 header 的選人下拉沒選人時是 176px 的「Everyone」，選了人就縮成只剩頭像的 70px，寬度跳來跳去；人一多也想打字找人。搜尋原本是關的（`:search-input="false"`），當初沒留理由。
 - 決定：桌機兩種狀態都是 `w-44`；手機照 D144 後續那段 427 寬的調整，沒選人時是 32×32 的 icon，選了人時寬度跟著頭像。打開搜尋，placeholder 是「Search people」，照名字篩。
 - 重新檢視：頭像疊三個以上、`w-44` 放不下時。
+
+## D181 人可以在詳情幫 item 加 task
+
+- 背景：2026-12-15 作者想幫 SCRUM-211 手動加 task，看板與使用者 MCP 都沒有入口，只有拆票的 agent 能建（`origin=splitter`）。要加只能直接去 Jira 開 sub-task。
+- 決定：
+  - 詳情的 Tasks 多一顆 Add task，填 title、Details（Markdown）、起始 status（To Do 給 agent、Manual 給人），`origin=human`，blockedBy 不開（理由同 D70）。item 上留一行「Added the task X.」（D74）。
+  - 時機跟改、刪 task 一樣，item 上沒有存活的 Run 才行（D86）：agent 已經讀過 task 清單，中途多一張它不會知道。按鈕在 agent 跑的時候 disabled，提示先停掉。
+  - 使用者 MCP 加 `create_task`（`item`、`title`、`body`、`status`），跟看板呼叫同一個 `addTask`（D57）。
+- 重新檢視：要在建立時就排依賴時（補 blockedBy 的選擇）。
