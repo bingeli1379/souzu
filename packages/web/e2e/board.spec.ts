@@ -268,6 +268,49 @@ test("a card shows its person's face and its epic, and only its column scrolls",
   expect(after).toBe(before)
 })
 
+// The board's own reads, each by its query: whose cards it asked for.
+function boardReads(page: Page): string[] {
+  const reads: string[] = []
+  page.on('request', (r) => {
+    const url = new URL(r.url())
+    if (/\/api\/boards\/[^/]+\/board$/.test(url.pathname)) reads.push(url.search)
+  })
+  return reads
+}
+
+test('a saved pick shows only its cards from the first read, before the people are read (D144)', async ({
+  page,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'stubs people onto a SQLite board')
+  let answer!: () => void
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/api/boards/*/people', async (route) => {
+    await held
+    await route.fulfill({ json: [{ id: 'acc-1', name: 'Eli Ye' }] })
+  })
+  const reads = boardReads(page)
+  await page.addInitScript(() => localStorage.setItem('souzu-board-people', '["acc-1"]'))
+  await page.goto('/')
+  await expect.poll(() => reads.length).toBeGreaterThan(0)
+  expect(reads[0]).toBe('?person=acc-1')
+  answer()
+  await expect(page.getByRole('banner').getByRole('button', { name: /Eli Ye/ })).toBeVisible()
+  expect(reads.every((q) => q === '?person=acc-1')).toBe(true)
+})
+
+test('a saved pick no longer on the tracker is dropped once the people are read', async ({
+  page,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'stubs people onto a SQLite board')
+  await page.route('**/api/boards/*/people', (route) =>
+    route.fulfill({ json: [{ id: 'acc-1', name: 'Eli Ye' }] }),
+  )
+  const reads = boardReads(page)
+  await page.addInitScript(() => localStorage.setItem('souzu-board-people', '["gone"]'))
+  await page.goto('/')
+  await expect.poll(() => reads.includes('')).toBe(true)
+})
+
 test('dragging an item to another column moves it, and it stays there', async ({
   page,
   request,
