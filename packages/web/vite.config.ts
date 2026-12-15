@@ -62,7 +62,6 @@ export default defineConfig({
             'i-lucide-user-x',
             'i-lucide-users',
             'i-lucide-x',
-            'i-lucide-zap',
           ],
         },
       },
