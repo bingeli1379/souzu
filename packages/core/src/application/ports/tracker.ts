@@ -1,7 +1,7 @@
 import type { Attachment } from '../../domain/attachment'
 import type { Comment, CommentAuthor, CommentKind } from '../../domain/comment'
 import type { Transition } from '../../domain/transition'
-import type { Dependency, Kind, Origin, Ref, WorkUnit } from '../../domain/work-unit'
+import type { Dependency, Epic, Kind, Origin, Ref, WorkUnit } from '../../domain/work-unit'
 import type { DoctorFinding } from './doctor'
 
 export interface NewItem {
@@ -170,6 +170,12 @@ export interface TrackerPort {
   assign?(ref: Ref, assignee: string | undefined): Promise<WorkUnit>
   // Who items can be assigned to.
   people?(): Promise<Person[]>
+  // The open epics an item can go under; left out, with setEpic, by a tracker without them
+  // (D184).
+  epics?(): Promise<Epic[]>
+  // undefined takes the item out of its epic. Does not touch the version. Throws NotFound when
+  // ref is not an item.
+  setEpic?(ref: Ref, epic: Ref | undefined): Promise<WorkUnit>
   // Every engine's heartbeat on the project, one per whose items it takes (D133). Left out,
   // with writeHeartbeat, by a tracker only one process can have open, as sqlite.
   readHeartbeats?(): Promise<Heartbeat[]>

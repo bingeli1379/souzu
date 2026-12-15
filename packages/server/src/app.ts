@@ -49,6 +49,7 @@ import {
   stopRun,
   updateItem,
   assignItem,
+  setEpic,
   pushStatuses,
   updateTask,
   type Comment,
@@ -850,6 +851,14 @@ export function createApp({
     return c.json(await assignItem(tracker, c.req.param('ref'), body.assignee ?? undefined))
   })
   app.get('/api/boards/:board/people', async (c) => c.json((await tracker.people?.()) ?? []))
+  // Empty when the tracker has no epics, as people is with no assignees (D184).
+  app.get('/api/boards/:board/epics', async (c) => c.json((await tracker.epics?.()) ?? []))
+  app.put('/api/boards/:board/items/:ref/epic', async (c) => {
+    const body = await c.req.json<{ epic?: unknown }>()
+    if (body.epic !== null && typeof body.epic !== 'string')
+      throw new InvalidInput('epic is an epic ref, or null to take the item out')
+    return c.json(await setEpic(tracker, c.req.param('ref'), body.epic ?? undefined))
+  })
   app.post('/api/boards/:board/items/:ref/comments', async (c) => {
     const body = await c.req.json<{ body?: unknown }>()
     const comment = await addComment(tracker, {

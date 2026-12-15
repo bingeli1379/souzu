@@ -493,6 +493,8 @@ describe("MCP for the user's AI client", () => {
       'update_item',
       'list_people',
       'assign_item',
+      'list_epics',
+      'set_epic',
       'delete_item',
       'get_task',
       'move_task',

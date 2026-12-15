@@ -1116,6 +1116,43 @@ export function createJiraTracker(
         })
     },
 
+    // The project's own epic types, by hierarchy rather than name: a site may call them
+    // anything. Only open ones, newest first, as Jira's parent picker offers them (D184).
+    async epics() {
+      const project = await jira<{ issueTypes?: { id: string; hierarchyLevel?: number }[] }>(
+        'GET',
+        `/project/${options.project}`,
+      )
+      const types = (project.issueTypes ?? []).filter((t) => t.hierarchyLevel === 1)
+      if (types.length === 0) return []
+      const epics: { ref: string; title: string }[] = []
+      let nextPageToken: string | undefined
+      do {
+        const page = await jira<{
+          issues: { key: string; fields: { summary: string } }[]
+          nextPageToken?: string
+        }>('POST', '/search/jql', {
+          jql:
+            `project = "${options.project}" AND issuetype in (${types.map((t) => t.id).join(', ')})` +
+            ' AND statusCategory != Done ORDER BY created DESC',
+          fields: ['summary'],
+          maxResults: 100,
+          ...(nextPageToken === undefined ? {} : { nextPageToken }),
+        })
+        epics.push(...page.issues.map((i) => ({ ref: i.key, title: i.fields.summary })))
+        nextPageToken = page.nextPageToken
+      } while (nextPageToken !== undefined)
+      return epics
+    },
+
+    async setEpic(ref, epic) {
+      await getItem(ref)
+      await jira('PUT', `/issue/${ref}`, {
+        fields: { parent: epic === undefined ? null : { key: epic } },
+      })
+      return toWorkUnit(await getUnit(ref))
+    },
+
     async deleteComment(target, id) {
       await getUnit(target)
       try {

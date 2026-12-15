@@ -609,6 +609,7 @@ describe('jira-cloud with several issue types for items (D152)', () => {
   const fake = (workflows = 1) => {
     const searched: string[] = []
     const posted: { path: string; body: unknown }[] = []
+    const put: { path: string; body: unknown }[] = []
     const issue = (key: string, type: string, subtask: boolean) => ({
       key,
       fields: {
@@ -627,7 +628,15 @@ describe('jira-cloud with several issue types for items (D152)', () => {
       'S-3': issue('S-3', '20', false),
     }
     const jira = (async (method: string, path: string, body?: unknown) => {
-      if (path === '/project/S') return { id: '100', style: 'next-gen', issueTypes: [] }
+      if (path === '/project/S')
+        return {
+          id: '100',
+          style: 'next-gen',
+          issueTypes: [
+            { id: '5', hierarchyLevel: 1 },
+            { id: '10', hierarchyLevel: 0 },
+          ],
+        }
       if (path === '/project/S/statuses')
         return [
           {
@@ -642,8 +651,15 @@ describe('jira-cloud with several issue types for items (D152)', () => {
         ]
       if (path.startsWith('/rest/agile/1.0/board')) return { values: [] }
       if (path === '/search/jql') {
-        searched.push((body as { jql: string }).jql)
+        const { jql } = body as { jql: string }
+        searched.push(jql)
+        if (jql.includes('statusCategory != Done'))
+          return { issues: [{ key: 'S-8', fields: { summary: 'Billing' } }] }
         return { issues: [] }
+      }
+      if (method === 'PUT' && /^\/issue\/S-\d+$/.test(path)) {
+        put.push({ path, body })
+        return undefined
       }
       if (path.startsWith('/workflows?expand'))
         return {
@@ -681,7 +697,7 @@ describe('jira-cloud with several issue types for items (D152)', () => {
       jira,
       (() => Promise.reject(new Error('not used'))) as JiraFetch,
     )
-    return { tracker, searched, posted, issues }
+    return { tracker, searched, posted, put, issues }
   }
 
   it('lists items of every type picked, and tasks of every sub-task type', async () => {
@@ -692,12 +708,30 @@ describe('jira-cloud with several issue types for items (D152)', () => {
     expect(searched[1]).toContain('issuetype in subTaskIssueTypes()')
   })
 
+  it('offers the open epics by hierarchy, whatever the site calls them (D184)', async () => {
+    const { tracker, searched } = fake()
+    expect(await tracker.epics?.()).toEqual([{ ref: 'S-8', title: 'Billing' }])
+    expect(searched.at(-1)).toBe(
+      'project = "S" AND issuetype in (5) AND statusCategory != Done ORDER BY created DESC',
+    )
+  })
+
+  it('puts an item under an epic by its parent, and takes it out (D184)', async () => {
+    const { tracker, put } = fake()
+    await tracker.setEpic?.('S-1', 'S-8')
+    await tracker.setEpic?.('S-1', undefined)
+    expect(put).toEqual([
+      { path: '/issue/S-1', body: { fields: { parent: { key: 'S-8' } } } },
+      { path: '/issue/S-1', body: { fields: { parent: null } } },
+    ])
+  })
+
   it('reads the epic an item sits under, with its summary (D172)', async () => {
     const { tracker, issues } = fake()
     Object.assign(issues['S-1']!.fields, {
-      parent: { key: 'S-8', fields: { summary: 'Finance Module' } },
+      parent: { key: 'S-8', fields: { summary: 'Billing' } },
     })
-    expect((await tracker.get('S-1')).epic).toEqual({ ref: 'S-8', title: 'Finance Module' })
+    expect((await tracker.get('S-1')).epic).toEqual({ ref: 'S-8', title: 'Billing' })
     expect((await tracker.get('S-2')).epic).toBeUndefined()
   })
 

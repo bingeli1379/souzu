@@ -139,6 +139,38 @@ const assigneeAvatar = computed(
     UNASSIGNED_AVATAR,
 )
 
+// Which epic the item goes under; nothing to pick when the tracker has none (D184). A closed
+// epic the item still sits under is kept in the list, so the select shows it.
+const NO_EPIC = '-'
+const epics = ref<{ ref: string; title: string }[]>([])
+call<{ ref: string; title: string }[]>('/api/epics')
+  .then((list) => (epics.value = list))
+  .catch(() => {})
+const epicChoices = computed(() => {
+  const current = item.value?.epic
+  const open = epics.value
+  const all = current && !open.some((e) => e.ref === current.ref) ? [current, ...open] : open
+  return [
+    { label: 'No epic', value: NO_EPIC },
+    ...all.map((e) => ({ label: e.title, value: e.ref, suffix: e.ref })),
+  ]
+})
+
+async function putUnder(epic: string): Promise<void> {
+  const current = detail.value
+  if (!current || epic === (current.item.epic?.ref ?? NO_EPIC)) return
+  try {
+    const moved = await call<Item>(
+      `/api/items/${encodeURIComponent(current.item.ref)}/epic`,
+      sendJson('PUT', { epic: epic === NO_EPIC ? null : epic }),
+    )
+    current.item = moved
+    emit('updated', moved)
+  } catch (e) {
+    toast.add({ title: messageOf(e), color: 'error' })
+  }
+}
+
 async function assign(to: string): Promise<void> {
   const current = detail.value
   if (!current) return
@@ -628,6 +660,20 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
           size="xs"
           variant="ghost"
           @update:model-value="(v) => assign(String(v))"
+        />
+        <USelectMenu
+          v-if="item && detail && (epics.length > 0 || item.epic)"
+          :model-value="item.epic?.ref ?? NO_EPIC"
+          :items="epicChoices"
+          value-key="value"
+          :search-input="{ placeholder: 'Search epics' }"
+          :content="{ align: 'end' }"
+          icon="i-lucide-zap"
+          size="xs"
+          variant="ghost"
+          aria-label="Epic"
+          :ui="{ content: 'min-w-64' }"
+          @update:model-value="(v) => putUnder(String(v))"
         />
       </span>
     </template>

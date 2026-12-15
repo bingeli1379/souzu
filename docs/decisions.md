@@ -1365,7 +1365,7 @@
 
 ## D121 agent 在工作目錄跑，repo 給 agent 的說明由 agent 自己讀
 
-- 背景：2026-12-02 作者自測 sdd 時問到。agent 的 cwd 是 item 的工作目錄，repo 是裡面的 worktree。實測 claude 2.1.x：souzu 不帶 `inheritSettings` 時用 `--setting-sources ''`，repo 的 `.claude/skills` 一個都不會載入；就算拿掉它，cwd 在外層也只有 `--add-dir` 那個 repo 時才載入，讀了 repo 裡的檔案也不會冒出來。CLAUDE.md 這次的小測試看不出有沒有載入，沒有當成根據。midas 這種 repo 把慣例寫在 CLAUDE.md 跟十個 local skill，agent 看不到就不照著寫。
+- 背景：2026-12-02 作者自測 sdd 時問到。agent 的 cwd 是 item 的工作目錄，repo 是裡面的 worktree。實測 claude 2.1.x：souzu 不帶 `inheritSettings` 時用 `--setting-sources ''`，repo 的 `.claude/skills` 一個都不會載入；就算拿掉它，cwd 在外層也只有 `--add-dir` 那個 repo 時才載入，讀了 repo 裡的檔案也不會冒出來。CLAUDE.md 這次的小測試看不出有沒有載入，沒有當成根據。有的 repo 把慣例寫在 CLAUDE.md 跟十個 local skill，agent 看不到就不照著寫。
 - 決定：cwd 一律留在工作目錄，單一 repo 跟跨 repo 走同一條路。engine 契約多一條：工作目錄不是 repo，沒有東西替你載入 repo 的說明；動一個 repo 之前，自己讀它的 CLAUDE.md 或 AGENTS.md（根目錄與要改的資料夾），掃過 `.claude/skills/*/SKILL.md` 開頭的名字與描述，要做的事對得上時再讀全文照做。
 - 理由：哪張 item 碰哪些 repo，讀 item 的 agent 才知道，souzu 在開工前不知道，所以不由 souzu 先開 worktree 再 `--add-dir`。先看描述、用到才讀全文，跟 Claude Code 自己載 skill 的方式一樣。cwd 不進 repo，sdd 這類 plugin 也一律走它的多 repo 模式，文件放在工作目錄、不進 repo 的 git。
 - 代價：靠文字，agent 可能跳過。repo 的 `.claude/settings.json`（hook、權限）與 `.mcp.json` 用讀的不會生效，要用就寫在 Agents 頁。skill 不會出現在 Skill tool 的清單裡，用 `${CLAUDE_SKILL_DIR}` 的 skill 要 agent 自己換成路徑。
@@ -2054,7 +2054,7 @@
 
 ## D171 Tracker 頁自己查選項，查不到的欄位說查不到
 
-- 背景：2026-12-15 作者第一次在自己的電腦設 Eliz 的 Jira（SCRUM）。填完 project key 要往下捲才找得到 Look up；`More text fields to read` 查完還是寫「Look up first」，點開是一條空的選單，因為那個站沒有多行文字的自訂欄位。
+- 背景：2026-12-15 作者第一次在自己的電腦設公司的 Jira。填完 project key 要往下捲才找得到 Look up；`More text fields to read` 查完還是寫「Look up first」，點開是一條空的選單，因為那個站沒有多行文字的自訂欄位。
 - 決定：
   - 拿掉 Look up 按鈕。查詢要讀的欄位（表單上不是靠查詢填的必填欄位，`showWhen` 藏起來的不算）都填好、人離開其中一格時，頁面自己查。跟上次成功查的時候一樣就不再查；查失敗照舊跳錯誤，下次離開欄位再試。
   - 靠查詢填的 `select` 依狀態顯示：還沒查是「Fill in the fields above first」，查詢中是「Looking up…」，查回來是空的是「None found」。沒有選項的 `select` 一律停用，不再點開一條空的選單。
@@ -2064,7 +2064,7 @@
 
 ## D172 卡片：人的頭像、epic 取代內文、每一欄自己捲
 
-- 背景：2026-12-15 作者把 SCRUM 接上看板後提了幾件事。卡片上的名字標籤只有人形 icon，Jira 有頭像；自己的卡沒有標籤，因為 D133 讓 engine 接的那個人的卡不標名字，結果分不出是自己的還是沒人的；一行內文看不了多少，Jira 在那裡放 epic；欄位一長整頁跟著捲，header 與欄位標題都捲走了；全新 instance 的匯入提示存完設定還掛著，要重新整理才消失。
+- 背景：2026-12-15 作者把公司的 Jira 接上看板後提了幾件事。卡片上的名字標籤只有人形 icon，Jira 有頭像；自己的卡沒有標籤，因為 D133 讓 engine 接的那個人的卡不標名字，結果分不出是自己的還是沒人的；一行內文看不了多少，Jira 在那裡放 epic；欄位一長整頁跟著捲，header 與欄位標題都捲走了；全新 instance 的匯入提示存完設定還掛著，要重新整理才消失。
 - 決定：
   - 名字標籤用看板選人下拉同一份頭像（`/api/people` 的 `avatar`，沒有就是名字縮寫），不在清單裡的人照舊是人形 icon。每張有指派的卡都標，engine 接的那個人也標。`Board.assignee` 看板不再用來決定標不標，API 與使用者 MCP 照舊回傳（D144 那句作廢）。
   - `WorkUnit` 多選填的 `epic`（`{ ref, title }`），只有 item 有，是 tracker 把它歸在哪一組底下，只顯示、不參與流程。`jira-cloud` 從原本就有讀的 `parent` 取，item 的 parent 就是 epic，搜尋回來的 parent 帶 summary（2026-12-15 對作者的 Jira 實測），不多打請求。其他 tracker 不填。
@@ -2102,21 +2102,21 @@
 
 - 背景：2026-12-15 作者在正式版看板上發現，D172 的 epic 標籤全是同一個灰底，看不出哪幾張卡在同一個 epic。
 - 決定：看板用 epic 的 ref 算出 6 色裡的一個（violet、sky、emerald、amber、rose、lime），同一個 epic 永遠同色，明暗模式各有一組。不讀 tracker 自己的 epic 顏色。
-- 理由：Jira 的 epic 顏色不在搜尋已經帶回來的 `parent` 欄位裡，要拿就得每輪多打請求，違反同一段路只讀一次的慣例。6 色是挑過的：一開始 8 色裡 violet 與 fuchsia、emerald 與 teal、amber 與 orange 並排時分不出來。連號的 ref（`SCRUM-1`、`2`、`3`）落在不同色。
+- 理由：Jira 的 epic 顏色不在搜尋已經帶回來的 `parent` 欄位裡，要拿就得每輪多打請求，違反同一段路只讀一次的慣例。6 色是挑過的：一開始 8 色裡 violet 與 fuchsia、emerald 與 teal、amber 與 orange 並排時分不出來。連號的 ref（`KEY-1`、`2`、`3`）落在不同色。
 - 代價：顏色跟 Jira 上的不一樣；epic 超過 6 個就一定有兩個同色，只能靠標籤文字分。
 - 重新檢視：tracker 不另外打請求就能給 epic 顏色時；或常見的看板同時有超過 6 個 epic 時。
 
 ## D177 repo 與 key 名稱可以用大寫，只差大小寫的算撞名
 
-- 背景：2026-12-15 作者在 Repositories 頁填 `Eliz`，存檔後右下角跳出「repository name Eliz: lowercase letters…」。他以為被罵的是 URL，而且以為 Name 只是示意。Name 其實是 agent 呼叫 `open_repository` 的名字，也是 clone 的資料夾（`repos/<名字>.git`）與 key 的檔名；只收小寫是為了不分大小寫的磁碟（macOS 預設）上，`Eliz` 與 `eliz` 不會擠進同一個資料夾。
-- 決定：名稱可以用大小寫英數、`.`、`-`、`_`，開頭是英數。同一頁的 repo 之間、key 之間，小寫後相同就拒絕存檔。清掉沒在頁面上的 clone 與 key 檔時，也用小寫比對：刪掉 `Eliz` 再加 `eliz`，不分大小寫的磁碟上資料夾還叫 `Eliz.git`，原樣比對會把它當成沒人要的刪掉。頁面上 Name 下面寫著「Agents open it by this name」，規則與撞名直接標在那一格；貼上 URL 時 Name 還空著（或還是上次自動填的），就填 URL 裡的 repo 名稱，帳號（`owner/*`）填帳號名。
+- 背景：2026-12-15 作者在 Repositories 頁填了有大寫的名字，存檔後右下角跳出「repository name …: lowercase letters…」。他以為被罵的是 URL，而且以為 Name 只是示意。Name 其實是 agent 呼叫 `open_repository` 的名字，也是 clone 的資料夾（`repos/<名字>.git`）與 key 的檔名；只收小寫是為了不分大小寫的磁碟（macOS 預設）上，`Web` 與 `web` 不會擠進同一個資料夾。
+- 決定：名稱可以用大小寫英數、`.`、`-`、`_`，開頭是英數。同一頁的 repo 之間、key 之間，小寫後相同就拒絕存檔。清掉沒在頁面上的 clone 與 key 檔時，也用小寫比對：刪掉 `Web` 再加 `web`，不分大小寫的磁碟上資料夾還叫 `Web.git`，原樣比對會把它當成沒人要的刪掉。頁面上 Name 下面寫著「Agents open it by this name」，規則與撞名直接標在那一格；貼上 URL 時 Name 還空著（或還是上次自動填的），就填 URL 裡的 repo 名稱，帳號（`owner/*`）填帳號名。
 - 理由：作者提的。撞名用小寫比，資料夾在哪種磁碟上都不會重疊，人也能照自己的寫法取名。
-- 代價：分大小寫的磁碟（Linux）上，刪掉 `Eliz` 再加 `eliz` 會留下舊的 `Eliz.git` 不清，多佔一份 clone 的空間。
+- 代價：分大小寫的磁碟（Linux）上，刪掉 `Web` 再加 `web` 會留下舊的 `Web.git` 不清，多佔一份 clone 的空間。
 - 重新檢視：agent 名稱（`agent-settings.ts` 的 `NAME`）也只收小寫，作者要的話照同一個做法放開。
 
 ## D178 刪掉的版子的 id 不再給新版子
 
-- 背景：2026-12-15 作者把 `main` 改名成 Eliz Jira，擔心之後新增的版子會撞名。跟現有的版子同名不會撞（`boardIdFor` 會接 `-2`），但避開的只有還在的版子。D155 刪掉的版子資料留在 store 與資料夾裡，id 卻空出來，之後加一個同名的版子會拿到同一個 id，整包接上舊的流程、tracker 設定、卡片與 Run。
+- 背景：2026-12-15 作者把 `main` 改了顯示名稱，擔心之後新增的版子會撞名。跟現有的版子同名不會撞（`boardIdFor` 會接 `-2`），但避開的只有還在的版子。D155 刪掉的版子資料留在 store 與資料夾裡，id 卻空出來，之後加一個同名的版子會拿到同一個 id，整包接上舊的流程、tracker 設定、卡片與 Run。
 - 決定：新版子的 id 也避開 `boards` 設定每個歷史版本出現過的 id，加上從沒存過時就有的 `main`。不改資料格式。
 - 理由：刪掉再加回來的人要的是一個新的版子，不是舊資料；要拿回舊資料，該是另外一個明說的功能。歷史版本本來就存著，不用多記一份清單。
 - 代價：存版子清單時多讀一次 `boards` 的歷史；刪過的名字再加回來，網址上會是 `-2`。
@@ -2137,7 +2137,7 @@
 
 ## D181 人可以在詳情幫 item 加 task
 
-- 背景：2026-12-15 作者想幫 SCRUM-211 手動加 task，看板與使用者 MCP 都沒有入口，只有拆票的 agent 能建（`origin=splitter`）。要加只能直接去 Jira 開 sub-task。
+- 背景：2026-12-15 作者想幫公司 Jira 上的一張卡手動加 task，看板與使用者 MCP 都沒有入口，只有拆票的 agent 能建（`origin=splitter`）。要加只能直接去 Jira 開 sub-task。
 - 決定：
   - 詳情的 Tasks 多一顆 Add task，填 title、Details（Markdown）、起始 status（To Do 給 agent、Manual 給人），`origin=human`，blockedBy 不開（理由同 D70）。item 上留一行「Added the task X.」（D74）。
   - 時機跟改、刪 task 一樣，item 上沒有存活的 Run 才行（D86）：agent 已經讀過 task 清單，中途多一張它不會知道。按鈕在 agent 跑的時候 disabled，提示先停掉。
@@ -2146,8 +2146,8 @@
 
 ## D182 Jira 的另一種渲染也認得內文圖片；詳情的指派人有頭像
 
-- 背景：2026-12-15 作者在 SCRUM-211 看到內文圖片變成一顆 `mediaSingle` 標籤，詳情上方的指派人與它的下拉也只有人形 icon，沒有頭像。
-- 圖片：media id 對附件 id 只有渲染後的 HTML 有。KAN 渲染出 `href="/rest/api/3/attachment/content/<id>"` 旁邊帶 `data-media-services-id`，elizgroup 的 SCRUM-211 卻是一般的 `<img src="https://…/attachment/content/<id>">`，沒有 media id，原本的配對全落空，退回顯示成嵌入標籤。改成三層：先照舊找 media id；找不到時，HTML 裡附件圖片的張數跟文件裡 media 節點一樣多，就照順序一張對一張；再不行，media 節點的 `alt` 跟唯一一個附件的檔名相同就用它。配對從 `tracker.ts` 搬到 `adf.ts` 補單元測試，因為假的 Jira 不渲染 HTML，這段以前只在打真的 KAN 時測得到。只有 Jira 的內文是 ADF，GitHub、GitLab、sqlite 不受影響。
+- 背景：2026-12-15 作者在公司 Jira 的一張卡上看到內文圖片變成一顆 `mediaSingle` 標籤，詳情上方的指派人與它的下拉也只有人形 icon，沒有頭像。
+- 圖片：media id 對附件 id 只有渲染後的 HTML 有。KAN 渲染出 `href="/rest/api/3/attachment/content/<id>"` 旁邊帶 `data-media-services-id`，公司的站卻是一般的 `<img src="https://…/attachment/content/<id>">`，沒有 media id，原本的配對全落空，退回顯示成嵌入標籤。改成三層：先照舊找 media id；找不到時，HTML 裡附件圖片的張數跟文件裡 media 節點一樣多，就照順序一張對一張；再不行，media 節點的 `alt` 跟唯一一個附件的檔名相同就用它。配對從 `tracker.ts` 搬到 `adf.ts` 補單元測試，因為假的 Jira 不渲染 HTML，這段以前只在打真的 KAN 時測得到。只有 Jira 的內文是 ADF，GitHub、GitLab、sqlite 不受影響。
 - 頭像：看板的選人下拉早就照 `Person.avatar` 畫頭像（D144），詳情是另外寫的，只放名字。兩邊改用同一份 `person.ts`（照片，沒有就用名字縮寫），詳情的觸發鈕也戴上指派人的頭像。`/api/people` 本來就有 GitHub、GitLab 的 `avatar_url`，三種 tracker 都一樣；sqlite 沒有指派人，不顯示這顆。
 - 沒改：Tracker 頁的指派欄是 plugin 表單的選項（D171），選項格式沒有頭像，這次不動。
 - 重新檢視：Jira 再出現第三種渲染格式時。
@@ -2158,3 +2158,14 @@
 - 決定：名字標籤拿掉，卡片底下一排左邊是 epic、右邊是指派人的頭像，名字在 hover 的 tooltip 與按鈕的 accessible name（`Assignee: <名字>`）。tracker 有人可選時，頭像是可以搜尋的選人選單，跟 header 的選人用同一份清單（D144、D180），選了就打 `PUT …/assignee`，再重讀看板，因為看的人可能正篩著某個人的卡。沒指派的卡顯示淡淡的「沒人」icon，一樣點得到。頭像在標題按鈕的整張卡 overlay 上面，點它不會打開詳情。tracker 沒有人可選（sqlite）時不顯示可點的那顆。清單裡沒有的人（例如 engine 自己的 app 帳號）用一般的人形 icon。
 - 理由：板子上的人通常就幾個，看臉就認得；名字留在 hover 不佔位置，頂端那排就只剩 ref 與狀態標籤，高度一致。
 - 重新檢視：大部分人沒有照片、縮寫圈分不出誰是誰時，把名字放回卡片。
+
+## D184 詳情可以換 item 的 epic，先做 Jira
+
+- 背景：2026-12-15 作者發現詳情裡看不到 epic（卡片上有，D172），也沒有地方換。
+- 決定：
+  - tracker port 多兩個選填方法：`epics()` 列出可以放的、還沒完成的 epic，`setEpic(ref, epic)` 把 item 放到某個 epic 底下，`undefined` 是拿出來。跟 `assign`／`people` 同一個套路（D133）：沒實作的 tracker 就沒有這格。core 的 `setEpic` 在 item 上留一行紀錄（D74）。
+  - Jira：epic 是 project 的 issue type 裡 `hierarchyLevel` 為 1 的那些，不看名字，因為各站可以叫別的。列表只列沒完成的，新的在前，跟 Jira 自己的 parent 選單一樣。換 epic 是改 issue 的 `parent`。這兩支只在打開選單或換的時候打，不在啟動與每輪 poll 的路上。
+  - 詳情 header 在指派人旁邊多一個可以搜尋的 epic 選單，有「No epic」可以拿出來；item 掛著的 epic 已經完成、不在列表裡時，也放進選單，才顯示得出來。使用者 MCP 多 `list_epics`、`set_epic`，跟看板呼叫同一個 use case（D57）。
+  - GitHub、GitLab、sqlite 先不做：GitHub 最接近的是 milestone 或 sub-issue 的 parent，GitLab 的 epic 要付費版，免費的也是 milestone，對到哪個要等真的用到再定。它們的 `/epics` 回空的，詳情不顯示這格。
+- 重新檢視：要讓 GitHub 或 GitLab 也能分組時。
+

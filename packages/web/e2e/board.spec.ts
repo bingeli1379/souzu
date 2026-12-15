@@ -134,13 +134,21 @@ test("a card shows its person's face and its epic, and only its column scrolls",
   const sibling = `e2e same epic ${Date.now()}`
   const other = `e2e other epic ${Date.now()}`
   const epics: Record<string, { ref: string; title: string }> = {
-    [ref]: { ref: 'TSK-8', title: 'Finance Module' },
-    [await createThroughApi(request, sibling)]: { ref: 'TSK-8', title: 'Finance Module' },
+    [ref]: { ref: 'TSK-8', title: 'Billing' },
+    [await createThroughApi(request, sibling)]: { ref: 'TSK-8', title: 'Billing' },
     [await createThroughApi(request, other)]: { ref: 'TSK-9', title: 'Onboarding' },
   }
   const face = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="teal"/></svg>')}`
   await page.route('**/api/boards/*/people', (route) =>
     route.fulfill({ json: [{ id: 'acc-1', name: 'Eli Ye', avatar: face }] }),
+  )
+  await page.route('**/api/boards/*/epics', (route) =>
+    route.fulfill({
+      json: [
+        { ref: 'TSK-8', title: 'Billing' },
+        { ref: 'TSK-9', title: 'Onboarding' },
+      ],
+    }),
   )
   await page.route('**/api/boards/*/board', async (route) => {
     const res = await route.fetch()
@@ -173,7 +181,7 @@ test("a card shows its person's face and its epic, and only its column scrolls",
   await expect.poll(() => sent).toEqual([{ assignee: null }])
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.unroute(`**/api/boards/*/items/${ref}/assignee`)
-  await expect(card.getByText('Finance Module')).toBeVisible()
+  await expect(card.getByText('Billing')).toBeVisible()
   await expect(card.getByText('a body the card leaves out')).toHaveCount(0)
   const colour = (title: string, epic: string) =>
     page
@@ -185,20 +193,31 @@ test("a card shows its person's face and its epic, and only its column scrolls",
           el = el.parentElement
         return el ? getComputedStyle(el).backgroundColor : ''
       })
-  const finance = await colour(title, 'Finance Module')
-  expect(await colour(sibling, 'Finance Module')).toBe(finance)
-  expect(await colour(other, 'Onboarding')).not.toBe(finance)
+  const billing = await colour(title, 'Billing')
+  expect(await colour(sibling, 'Billing')).toBe(billing)
+  expect(await colour(other, 'Onboarding')).not.toBe(billing)
   expect(
     await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight),
   ).toBe(true)
   await page.screenshot({ path: process.env['SOUZU_SHOT'] ?? 'test-results/board.png' })
 
+  // What the tracker holds as its epic, changed below.
+  let itsEpic = epics[ref]
   // The detail's assignee wears the same face, in its trigger and its list.
   await page.route(`**/api/boards/*/items/${ref}`, async (route) => {
     const res = await route.fetch()
     const detail = (await res.json()) as { item: { assignee?: string } }
     detail.item.assignee = 'acc-1'
+    Object.assign(detail.item, { epic: itsEpic })
     await route.fulfill({ response: res, json: detail })
+  })
+  const moved: unknown[] = []
+  await page.route(`**/api/boards/*/items/${ref}/epic`, async (route) => {
+    moved.push(route.request().postDataJSON())
+    const res = await page.request.get(`/api/boards/main/items/${ref}`)
+    const { item } = (await res.json()) as { item: object }
+    itsEpic = { ref: 'TSK-9', title: 'Onboarding' }
+    await route.fulfill({ json: { ...item, epic: itsEpic } })
   })
   await card.getByRole('button', { name: title, exact: true }).click()
   const dialog = page.getByRole('dialog')
@@ -210,6 +229,15 @@ test("a card shows its person's face and its epic, and only its column scrolls",
   ).toHaveAttribute('src', face)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('listbox')).toBeHidden()
+  // Its epic, which a search finds another of to put it under (D184).
+  const epic = dialog.getByRole('button', { name: 'Epic' })
+  await expect(epic).toContainText('Billing')
+  await epic.click()
+  await page.getByPlaceholder('Search epics').fill('onb')
+  await expect(page.getByRole('option')).toHaveCount(1)
+  await page.getByRole('option', { name: /Onboarding/ }).click()
+  await expect.poll(() => moved).toEqual([{ epic: 'TSK-9' }])
+  await expect(epic).toContainText('Onboarding')
   await dialog.getByRole('button', { name: 'Close' }).click()
   await expect(dialog).toBeHidden()
 
@@ -1162,25 +1190,27 @@ test('a person adds tasks to an item by hand', async ({ page, request }) => {
   await card.click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('No tasks yet.')).toBeVisible()
+  // SQLite has no epics, so there is nothing to pick one from (D184).
+  await expect(dialog.getByRole('button', { name: 'Epic' })).toHaveCount(0)
 
   await dialog.getByRole('button', { name: 'Add task' }).click()
   const form = dialog.getByRole('group', { name: 'New task' })
   await expect(form.getByRole('button', { name: 'Add' })).toBeDisabled()
-  await form.getByLabel('Title').fill('Ask Chean')
-  await form.getByLabel('Details').fill('Which customers are *sensitive*?')
+  await form.getByLabel('Title').fill('Ask the designer')
+  await form.getByLabel('Details').fill('Which colours does the *logo* use?')
   await form.getByLabel('Starts in').click()
   await page.getByRole('option', { name: 'Manual' }).click()
   await form.getByRole('button', { name: 'Add' }).click()
   await expect(form).toBeHidden()
-  const task = dialog.getByRole('listitem', { name: 'Task Ask Chean' })
+  const task = dialog.getByRole('listitem', { name: 'Task Ask the designer' })
   await expect(task).toContainText('Manual')
   await expect(task).toContainText('human')
   await expect(dialog.getByText(/Added the task/)).toBeVisible()
 
   await dialog.getByRole('button', { name: 'Add task' }).click()
-  await form.getByLabel('Title').fill('Filter the price fixes')
+  await form.getByLabel('Title').fill('Resize the logo')
   await form.getByRole('button', { name: 'Add' }).click()
-  await expect(dialog.getByRole('listitem', { name: 'Task Filter the price fixes' })).toContainText(
+  await expect(dialog.getByRole('listitem', { name: 'Task Resize the logo' })).toContainText(
     'To Do',
   )
   await expect(dialog.getByRole('listitem', { name: /^Task / })).toHaveCount(2)

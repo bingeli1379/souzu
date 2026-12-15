@@ -183,7 +183,7 @@ export const boardLink = (id: string): string => {
   return url.pathname + url.search
 }
 
-const OWNED = /^\/api\/(flow|tracker|board|items|tasks|people)(?=[/?]|$)/
+const OWNED = /^\/api\/(flow|tracker|board|items|tasks|people|epics)(?=[/?]|$)/
 const onBoard = (path: string): string =>
   path.replace(
     OWNED,
