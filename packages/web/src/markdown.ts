@@ -16,7 +16,15 @@ md.renderer.rules.image = (tokens, idx, options, env, self) => {
       'src',
       attachmentUrl((env as { ref: string }).ref, src.slice(ATTACHMENT_SCHEME.length)),
     )
-  return renderImage(tokens, idx, options, env, self)
+  const image = renderImage(tokens, idx, options, env, self)
+  // Shown capped in size (main.css), so a click opens it whole. Not inside a link of its own:
+  // an <a> in an <a> is not valid HTML.
+  let depth = 0
+  for (let i = idx - 1; i >= 0; i--)
+    if (tokens[i]!.type === 'link_open') depth++
+    else if (tokens[i]!.type === 'link_close') depth--
+  if (depth > 0) return image
+  return `<a href="${md.utils.escapeHtml(String(token.attrGet('src')))}" target="_blank" rel="noopener noreferrer">${image}</a>`
 }
 
 // A code block gets a Copy button in its corner; copyCode below answers it for every page.

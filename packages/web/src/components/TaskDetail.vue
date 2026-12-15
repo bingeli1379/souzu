@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { TASK_STATUS_DISPLAY } from '@souzu/core'
 import { computed, ref, watch } from 'vue'
-import { ApiError, call, messageOf, sendJson, type Comment, type TaskDetail } from '../api'
+import {
+  ApiError,
+  call,
+  messageOf,
+  sendJson,
+  type Comment,
+  type Task,
+  type TaskDetail,
+} from '../api'
 import {
   AttachmentImage,
   EDITOR_PROPS,
@@ -21,12 +29,15 @@ const props = defineProps<{
   // Tasks are edited and deleted only while no agent works on the item (D86).
   agentWorking: boolean
   taskTitle: (ref: string) => string
+  // The task as the item's list has it: shown at once, while the rest is read.
+  initial?: Task | undefined
 }>()
 // The item detail reads its task list again after any change made here.
 const emit = defineEmits<{ changed: [] }>()
 const open = defineModel<boolean>('open', { required: true })
 
 const detail = ref<TaskDetail>()
+const task = computed(() => detail.value?.task ?? props.initial)
 const error = ref('')
 const busy = ref(false)
 const editing = ref(false)
@@ -262,7 +273,7 @@ const authorOf = (c: Comment): string =>
 <template>
   <UModal
     v-model:open="open"
-    :title="detail?.task.ref ?? taskRef"
+    :title="task?.ref ?? taskRef"
     :dismissible="!editing && commentDraft.trim() === ''"
     :description="detail ? `Task of ${detail.task.parent}` : 'Loading…'"
     :ui="{ content: 'sm:max-w-3xl' }"
@@ -270,13 +281,11 @@ const authorOf = (c: Comment): string =>
     <!-- The status beside the ref, as the item detail shows it. -->
     <template #title>
       <span class="flex items-center gap-2">
-        {{ detail?.task.ref ?? taskRef }}
+        {{ task?.ref ?? taskRef }}
         <UBadge
-          v-if="detail"
-          :label="
-            detail.task.statusName ?? TASK_STATUS_DISPLAY[detail.task.status] ?? detail.task.status
-          "
-          :color="TASK_COLOR[detail.task.status] ?? 'neutral'"
+          v-if="task"
+          :label="task.statusName ?? TASK_STATUS_DISPLAY[task.status] ?? task.status"
+          :color="TASK_COLOR[task.status] ?? 'neutral'"
           variant="subtle"
           size="sm"
         />
@@ -285,6 +294,14 @@ const authorOf = (c: Comment): string =>
     <template #body>
       <div class="flex flex-col gap-6">
         <UAlert v-if="error" color="error" variant="subtle" :title="error" />
+
+        <template v-if="!detail && !error">
+          <h2 v-if="initial" class="text-xl font-semibold">{{ initial.title }}</h2>
+          <p class="flex items-center gap-2 text-sm text-muted">
+            <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
+            Loading the task…
+          </p>
+        </template>
 
         <template v-if="detail">
           <UAlert

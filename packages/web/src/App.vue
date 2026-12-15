@@ -115,11 +115,16 @@ async function assignCard(item: Item, to: string): Promise<void> {
     toast.add({ title: messageOf(e), color: 'error' })
   }
 }
-// One picked who is no longer on the tracker would hide cards nobody can unpick.
+// Until the people are read, the saved pick is trusted, so the board's first read is already
+// the viewer's own cards rather than everyone's. Once read, one picked who is no longer on the
+// tracker would hide cards nobody can unpick.
+const peopleRead = ref(false)
 const shownFor = computed(() =>
-  people.value.length === 0
-    ? []
-    : picked.value.filter((v) => v === UNASSIGNED || people.value.some((p) => p.id === v)),
+  !peopleRead.value
+    ? picked.value
+    : people.value.length === 0
+      ? []
+      : picked.value.filter((v) => v === UNASSIGNED || people.value.some((p) => p.id === v)),
 )
 // What the picker wears in front once someone is picked: their faces stacked, as Jira does,
 // the names only for a screen reader.
@@ -136,6 +141,7 @@ const boardUrl = computed(() => {
 })
 async function loadPeople(): Promise<void> {
   people.value = await call<typeof people.value>('/api/people').catch(() => [])
+  peopleRead.value = true
 }
 watch(picked, (now) => {
   try {
@@ -143,8 +149,9 @@ watch(picked, (now) => {
   } catch {
     // Blocked storage: it lasts until the page reloads.
   }
-  void load()
 })
+// A new pick, or the people read with a saved pick dropped: the cards shown are someone else's.
+watch(boardUrl, () => void load())
 // Agents whose last check found an error: their rules start nothing (D119).
 const blockedAgents = ref<string[]>([])
 // Statuses keyed to something the tracker lacks: the engine starts nothing until they are
@@ -422,6 +429,7 @@ async function clearDone(show: boolean): Promise<void> {
 }
 
 async function load(): Promise<void> {
+  const url = boardUrl.value
   try {
     const board = await call<{
       columns: Column[]
@@ -438,7 +446,9 @@ async function load(): Promise<void> {
       approvals: Approval[]
       blockedAgents: string[]
       assignee?: string
-    }>(boardUrl.value)
+    }>(url)
+    // A read for a pick since changed is older than the one now on its way.
+    if (url !== boardUrl.value) return
     const before = columnOf(columns.value)
     notifyChanges(before, board.columns, board.approvals)
     const after = columnOf(board.columns)
@@ -1314,6 +1324,7 @@ onMounted(start)
         :columns="columns"
         :approvals="waitingOn(detailRef)"
         :is-admin="isAdmin"
+        :people="people"
         @answered="load"
         @updated="updated"
         @move="(to) => detailItem && move(detailItem, to)"
