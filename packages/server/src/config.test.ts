@@ -196,8 +196,9 @@ describe('the schema editors read the config file with (D165)', () => {
 
   it('takes the example configs in the repo', () => {
     process.env['SOUZU_DATA_DIR'] = mkdtempSync(join(tmpdir(), 'souzu-data-'))
-    for (const file of ['souzu.config.example.jsonc', 'docker/souzu.config.jsonc'])
-      expect(() => loadConfig(write(readFileSync(join(root, file), 'utf8')))).not.toThrow()
+    expect(() =>
+      loadConfig(write(readFileSync(join(root, 'souzu.config.example.jsonc'), 'utf8'))),
+    ).not.toThrow()
     delete process.env['SOUZU_DATA_DIR']
   })
 })

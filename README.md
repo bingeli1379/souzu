@@ -29,32 +29,23 @@ souzu plugin add @souzu/postgres
 
 ## 容器
 
-image 在 `ghcr.io/bingeli1379/souzu`，amd64 與 arm64 都有。先在一個資料夾放 `souzu.config.jsonc`：
-
-```jsonc
-{
-  "version": 1,
-  "dataDir": "/data",
-  // The engine listens on every address inside the container; the port below is published on
-  // the host loopback only, which is what allowInsecure owns.
-  "server": { "host": "0.0.0.0", "port": 8787, "allowInsecure": true },
-}
-```
-
-在那個資料夾啟動：
+image 在 `ghcr.io/bingeli1379/souzu`，amd64 與 arm64 都有。不用準備設定檔，一行就能起來：
 
 ```sh
 docker run -d --name souzu -p 127.0.0.1:8787:8787 \
-  -v "$PWD/souzu.config.jsonc:/instance/souzu.config.jsonc:ro" \
   -v souzu-data:/data \
   ghcr.io/bingeli1379/souzu:beta
 ```
 
+在瀏覽器開啟 `http://127.0.0.1:8787`。看板只發佈到主機的 loopback，不用登入，資料存在 `souzu-data` 這個 Docker volume。容器裡沒有可以沿用的登入，到齒輪選單的 Agents 頁貼上 API key 或 OAuth token 再開工。
+
+要裝 plugin 就在容器裡執行頁面給的指令，例如 `docker exec souzu souzu plugin add @souzu/postgres`。plugin 裝在 volume 裡，重建容器也還在。
+
 要從這份原始碼建置，改用 `docker compose -f docker/compose.yaml up --build`。
 
-要讓容器一起來就用別台匯出的設定，把齒輪選單 Export settings 存下的檔案掛進去，再加 `-e SOUZU_IMPORT=/instance/souzu-settings.json`。只有第一次、還沒存過任何設定時會匯入，之後重開不會蓋掉頁面上改的。檔案不帶 token，寫成 `${變數名}` 就會從容器的環境變數讀。
+要讓容器一起來就用別台匯出的設定，把齒輪選單 Export settings 存下的檔案掛進去，例如 `-v "$PWD/souzu-settings.json:/import/souzu-settings.json:ro" -e SOUZU_IMPORT=/import/souzu-settings.json`。只有第一次、還沒存過任何設定時會匯入，之後重開不會蓋掉頁面上改的。檔案不帶 token，寫成 `${變數名}` 就會從容器的環境變數讀。
 
-預設只把看板發佈到主機的 loopback，資料存在 Docker volume。到 Agents 頁填入 API key 後再開工。Beta 的 config 與資料格式可能變動，升版前請保留你要的資料，並用新的 instance 重新開始。
+Beta 的 config 與資料格式可能變動，升版前請保留你要的資料，並用新的 instance 重新開始。
 
 ## 備份與搬家
 

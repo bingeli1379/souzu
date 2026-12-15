@@ -2043,3 +2043,11 @@
 - image：`ghcr.io/bingeli1379/souzu:1.0.0-beta.2` 與 `:beta`，digest `sha256:01b4638f…`，amd64 與 arm64。在容器裡跑 doctor 要寫 `docker run <image> souzu doctor --config /instance/souzu.config.jsonc`，只寫 `doctor` 會蓋掉 CMD，交給 node 去找一個叫 doctor 的檔案。
 - 驗收：乾淨的資料夾 `npm install --prefer-online @souzu/cli@beta` 裝到 `1.0.0-beta.2`，內建 plugin 跟著裝好；`doctor` 0 錯誤 0 警告；`start -d` 後 `/api/health` 回 ok、看板回 200、`/api/settings/export` 與 `/api/settings/fresh` 回 200、favicon 是竹筒；`souzu plugin add @souzu/postgres` 裝到 `1.0.0-beta.2`，Store 頁的清單不用重開就變成已安裝。`https://unpkg.com/@souzu/cli@1.0.0-beta.2/souzu.config.schema.json` 回 200。image 從 registry 拉下來，doctor 0 錯誤 0 警告，用 `docker/souzu.config.jsonc` 起容器，`/api/health` 回 ok、看板回 200。`dist-tags` 是 `beta` 指 beta.2、`latest` 照 D147 留在 beta.1。
 - 重新檢視：npm 的自動審核常常卡住、或卡很久時，考慮讓腳本最後等每份的 tarball 都拿得到才算發完。
+
+## D170 container 不用設定檔就能起來
+
+- 背景：2026-12-15 作者在自己的電腦用 image 裝 Souzu 時發現，README 要先建資料夾、寫一份 `souzu.config.jsonc` 掛到 `/instance`，但那份的內容（`dataDir: /data`、綁 `0.0.0.0`、`allowInsecure`）正好等於 `--host` 加上 `SOUZU_DATA_DIR=/data`。
+- 決定：image 設 `ENV SOUZU_DATA_DIR=/data`，CMD 改成 `souzu start --host`，拿掉 `/instance` 與 `docker/souzu.config.jsonc`。README 的容器段落剩一行 `docker run`。不顧舊寫法（D147）：照舊掛 `/instance/souzu.config.jsonc` 不會被讀到。
+- 理由：沒有設定檔時 engine 的 config 資料夾就是 `/data`，`souzu plugin add` 不帶 `--config` 也裝在那裡，看板給的安裝指令因此不帶旗標，在容器裡 `docker exec` 執行就好。plugin 跟著 volume 走，重建容器還在；原本裝在 `/instance` 的會隨容器消失。`docker run <image> souzu doctor` 也不用再寫 `--config`（D169 那條註記不再需要）。
+- 代價：`--host` 會把 `allowInsecure` 設成 true，就算 `/data` 裡放了有 auth 的設定檔也一樣。要在 proxy 後面登入使用的部署，把指令改成 `souzu start`，設定檔放 `/data/souzu.config.jsonc` 或用 `--config` 指到掛進來的檔案。衍生 image 在 build 時 `souzu plugin add` 會裝進 image 的 `/data`，只有第一次建立的 named volume 會帶到。
+- 重新檢視：要提供不靠 `--host`、預設就有登入的 image 時；或衍生 image 預裝 plugin 成為常見需求時。

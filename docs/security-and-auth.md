@@ -15,7 +15,7 @@
 - `server.host` 預設 `127.0.0.1`。
 - 啟動檢查：`host` 不是 loopback、沒設 `auth`、而且沒設 `server.allowInsecure: true`，就拒絕啟動並說明原因。loopback 指 `localhost`、`::1` 與 `127.x.x.x`。
 - 這只是一個啟動檢查，成本很低，理由是上面的威脅模型。作者問過是否太嚴。若要放寬，退一步是改成啟動時大聲警告，仍建議保留拒絕啟動。
-- Docker：容器內本來就要綁 `0.0.0.0`，所以 compose 範例要明寫 `allowInsecure` 或設 auth，並且 host 端的 port 只開在 `127.0.0.1`。
+- Docker：容器內本來就要綁 `0.0.0.0`。image 預設用 `souzu start --host`，等於明寫 `allowInsecure`，所以 host 端的 port 只開在 `127.0.0.1`；要設 auth 時改跑 `souzu start` 配設定檔（D170）。
 - engine 自己不做 TLS。綁在非 loopback 的部署一律放在負責 HTTPS 的 reverse proxy 或 ingress 後面，engine 只聽 proxy 轉進來的 HTTP。理由：公司環境本來就有一層 proxy，憑證在那裡管理與更新；engine 自己做 TLS 只會多一份要輪替的憑證（D60）。
 - `server.publicUrl`：使用者從瀏覽器打開的網址，例如 `https://souzu.example.com`。`host` 不是 loopback 時必填，而且必須是 `https`，否則拒絕啟動。`Host` header 與 `Origin` 的檢查都拿它來比對。
 - `allowInsecure: true` 同時豁免上面兩條：沒有 auth 也能綁非 loopback，`publicUrl` 也可以不填或不是 https。這是給上面 Docker 那種「container 綁 `0.0.0.0`、host 端只開在 `127.0.0.1`、從 `http://localhost` 打開」用的，那時候根本沒有 https 可填（D90）。

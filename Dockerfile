@@ -1,5 +1,5 @@
 # The engine with the board, the built-in plugins, and the claude and codex CLIs for the agents.
-# The instance's config is mounted at /instance, its state lives in the /data volume; see
+# The instance's state, and the plugins `souzu plugin add` installs, live in the /data volume; see
 # docker/compose.yaml.
 
 FROM node:24.22.0-bookworm-slim AS build
@@ -23,10 +23,13 @@ RUN npm install -g --no-audit --no-fund @anthropic-ai/claude-code@2.1.323 @opena
   && npm cache clean --force
 COPY --from=build /opt/souzu /opt/souzu
 RUN ln -s /opt/souzu/node_modules/.bin/souzu /usr/local/bin/souzu \
-  && mkdir -p /data /instance \
-  && chown node:node /data /instance
+  && mkdir -p /data \
+  && chown node:node /data
 USER node
-WORKDIR /instance
+ENV SOUZU_DATA_DIR=/data
+WORKDIR /data
 VOLUME /data
 EXPOSE 8787
-CMD ["souzu", "start", "--config", "/instance/souzu.config.jsonc"]
+# --host listens on every address without sign-in, for a port published on the host's loopback
+# only (D90). Behind a proxy with sign-in, run `souzu start` with a config instead (D170).
+CMD ["souzu", "start", "--host"]
