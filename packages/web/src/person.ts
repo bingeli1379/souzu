@@ -19,4 +19,4 @@ export const avatarOf = (p: Person): { alt: string; text: string; src?: string }
   ...(p.avatar === undefined ? {} : { src: p.avatar }),
 })
 
-export const UNASSIGNED_AVATAR = { icon: 'i-lucide-user-x' }
+export const UNASSIGNED_AVATAR = { icon: 'i-lucide-user' }

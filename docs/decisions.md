@@ -525,7 +525,7 @@
 - 決定：
   - `listBoard` 每欄多一個 `turn`：規則 watch 的欄是 `engine`，`AWAITING_PERSON`（`needs-answers`、`split-review`、`in-review`、`blocked`）是 `person`，其他不標。engine 那組從 config 的 rules 算，不寫死。看板與使用者 MCP 的 `list_board` 拿到同一份（D57）。
   - 看板在欄名前放 lucide 的 `radar`（engine，`info` 色）與 `eye`（人，等人 review 的意思，`warning` 色），hover 顯示說明，讀屏讀得到同一句。欄位的 accessible name 只指欄名，不含圖示說明。
-  - 圖示打包進 bundle：`web` 裝 `@iconify-json/lucide`，Vite 的 `ui()` 用 `icon.clientBundle.icons` 點名要用的圖示，少一個 build 就失敗。裝了圖示集之後 Nuxt UI 自己元件的圖示也一起打包。D61 工具列用文字按鈕的理由（沒有圖示集會去打 Iconify API）因此不成立了，工具列先維持文字，要換時不用再顧慮這點。
+  - 圖示打包進 bundle：`web` 裝 `@iconify-json/lucide`，Vite 的 `ui()` 用 `icon.clientBundle.icons` 點名要用的圖示。少一個 build 不會失敗，頁面打開時改向 Iconify API 抓，所以由 `icons.test.ts` 擋（D185）。裝了圖示集之後 Nuxt UI 自己元件的圖示也一起打包。D61 工具列用文字按鈕的理由（沒有圖示集會去打 Iconify API）因此不成立了，工具列先維持文字，要換時不用再顧慮這點。
 - 理由：十欄外觀一樣，作者要讀欄名才知道哪幾欄在等自己、哪幾欄 engine 會自己處理。`refining` 是人在寫需求，不是在等確認，作者決定不標。
 - 重新檢視：狀態機加了新的 status 時（決定它屬於哪一組）；規則能設成「等人」的 status 時。
 
@@ -2168,4 +2168,12 @@
   - 詳情 header 在指派人旁邊多一個可以搜尋的 epic 選單，有「No epic」可以拿出來；item 掛著的 epic 已經完成、不在列表裡時，也放進選單，才顯示得出來。使用者 MCP 多 `list_epics`、`set_epic`，跟看板呼叫同一個 use case（D57）。
   - GitHub、GitLab、sqlite 先不做：GitHub 最接近的是 milestone 或 sub-issue 的 parent，GitLab 的 epic 要付費版，免費的也是 milestone，對到哪個要等真的用到再定。它們的 `/epics` 回空的，詳情不顯示這格。
 - 重新檢視：要讓 GitHub 或 GitLab 也能分組時。
+
+## D185 沒指派的人用一般人頭，看板用到的圖示都打包
+
+- 背景：2026-12-15 作者覺得卡片上沒指派的頭像（`user-x`，人頭加一個叉）像是「這人被停用」，要一般的人頭，其他地方一起換。
+- 決定：
+  - 沒指派在卡片、header 的人選單、詳情的指派人選單都是 `i-lucide-user`，卡片上另外淡掉（D183）。同一個 `UNASSIGNED_AVATAR`，一處改全部跟著換。帳號頁停用帳號的按鈕還是 `user-x`，那是停用的意思。
+  - 換的時候發現 `i-lucide-user` 不在 `clientBundle.icons` 裡。D68 寫「少一個 build 就失敗」不是真的：build 照過，頁面打開時才向 Iconify API 抓，公司內網連不到就是一格空白。當時少了 21 個，包括 epic 選單的 `zap`、卡片退回用的人頭、`users`、`history`。全部補進去，`web` 多一條單元測試，`src` 裡用到、清單沒有的圖示會讓它變紅。
+- 重新檢視：Nuxt UI 的 Vite 外掛能自己掃出用到的圖示時，拿掉手寫清單與那條測試。
 
