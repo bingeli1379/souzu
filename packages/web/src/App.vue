@@ -1263,14 +1263,14 @@ onMounted(start)
                         >
                           <UAvatar
                             v-bind="cardFace(item)"
-                            size="sm"
+                            size="xs"
                             :class="item.assignee === undefined ? 'opacity-50' : ''"
                           />
                         </USelectMenu>
                         <UAvatar
                           v-else
                           v-bind="cardFace(item)"
-                          size="sm"
+                          size="xs"
                           class="relative z-10 shrink-0"
                         />
                       </UTooltip>
