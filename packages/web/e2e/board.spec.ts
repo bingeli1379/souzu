@@ -66,7 +66,9 @@ test('a new item shows up in To Do and is still there after a reload', async ({
   await expect(dialog).toBeHidden()
 
   const card = toDo.getByRole('article', { name: title })
-  await expect(card).toContainText('first line\nsecond line')
+  await expect(card).toBeVisible()
+  // The card shows no body (D172); what was typed is checked where it is stored.
+  await expect(card).not.toContainText('first line')
   const ref = (await card.getByText(/^[A-Z][A-Z0-9]*-\d+$/).textContent()) ?? ''
   expect(ref).not.toBe('')
   created.push(ref)
@@ -112,6 +114,53 @@ const createThroughApi = async (request: APIRequestContext, title: string): Prom
   created.push(ref)
   return ref
 }
+
+// D172: a card's name tag wears the person's face from the tracker, the engine's own person's
+// cards included, so theirs read apart from the unassigned ones; it shows its epic rather than
+// a line of its body, and each column scrolls on its own while the page stays put. People, the
+// assignee and the epic are stubbed onto the SQLite board, which has none of them.
+test("a card shows its person's face and its epic, and only its column scrolls", async ({
+  page,
+  request,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'stubs people onto a SQLite board')
+  const title = `e2e face ${Date.now()}`
+  const res = await request.post('/api/boards/main/items', {
+    data: { title, body: 'a body the card leaves out' },
+  })
+  const { ref } = (await res.json()) as { ref: string }
+  created.push(ref)
+  const face = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="teal"/></svg>')}`
+  await page.route('**/api/boards/*/people', (route) =>
+    route.fulfill({ json: [{ id: 'acc-1', name: 'Eli Ye', avatar: face }] }),
+  )
+  await page.route('**/api/boards/*/board', async (route) => {
+    const res = await route.fetch()
+    const board = (await res.json()) as {
+      assignee?: string
+      columns: { items: { ref: string }[] }[]
+    }
+    board.assignee = 'acc-1'
+    for (const item of board.columns.flatMap((c) => c.items))
+      if (item.ref === ref)
+        Object.assign(item, {
+          assignee: 'acc-1',
+          assigneeName: 'Eli Ye',
+          epic: { ref: 'TSK-8', title: 'Finance Module' },
+        })
+    await route.fulfill({ response: res, json: board })
+  })
+  await page.goto('/')
+  const card = page.getByRole('article', { name: title })
+  await expect(card.getByText('Eli Ye', { exact: true })).toBeVisible()
+  await expect(card.getByRole('img', { name: 'Eli Ye' })).toHaveAttribute('src', face)
+  await expect(card.getByText('Finance Module')).toBeVisible()
+  await expect(card.getByText('a body the card leaves out')).toHaveCount(0)
+  expect(
+    await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight),
+  ).toBe(true)
+  await page.screenshot({ path: process.env['SOUZU_SHOT'] ?? 'test-results/board.png' })
+})
 
 test('dragging an item to another column moves it, and it stays there', async ({
   page,

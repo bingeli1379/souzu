@@ -599,7 +599,6 @@ export async function applyImport(
 // What the board's Export and Import call, bound to the engine that is up (start.ts).
 export interface SettingsIO {
   export(): Promise<SettingsExport>
-  fresh(): Promise<boolean>
   preview(raw: unknown): Promise<ImportPreview>
   // Writes, then has the engine start again on what it wrote.
   apply(

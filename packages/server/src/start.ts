@@ -296,7 +296,6 @@ async function boot(
         configDir: config.configDir,
         storePlugin: config.store.plugin,
       }),
-    fresh: () => isFresh(store),
     preview: (raw) => previewImport(importDeps, raw),
     async apply(actor, raw, picks, given) {
       const done = await applyImport(importDeps, actor, raw, picks, given)

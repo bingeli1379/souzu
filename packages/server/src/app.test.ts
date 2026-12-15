@@ -1000,7 +1000,6 @@ describe('instance settings (D105)', () => {
 describe('the settings export (D167)', () => {
   const io = {
     export: async () => ({ souzu: 'settings' }),
-    fresh: async () => true,
     preview: async () => ({ fresh: true, parts: [], missing: [], secrets: [] }),
     apply: async (_actor: unknown, _raw: unknown, picks: readonly string[]) => ({
       written: [...picks],

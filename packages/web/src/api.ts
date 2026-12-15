@@ -11,6 +11,7 @@ export interface Item {
   // The tracker's id and name of who it is assigned to (D133).
   assignee?: string
   assigneeName?: string
+  epic?: { ref: string; title: string }
 }
 
 export interface Comment {

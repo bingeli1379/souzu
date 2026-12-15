@@ -681,7 +681,7 @@ describe('jira-cloud with several issue types for items (D152)', () => {
       jira,
       (() => Promise.reject(new Error('not used'))) as JiraFetch,
     )
-    return { tracker, searched, posted }
+    return { tracker, searched, posted, issues }
   }
 
   it('lists items of every type picked, and tasks of every sub-task type', async () => {
@@ -690,6 +690,15 @@ describe('jira-cloud with several issue types for items (D152)', () => {
     await tracker.list('task', ['to-do'])
     expect(searched[0]).toContain('issuetype in (10, 12)')
     expect(searched[1]).toContain('issuetype in subTaskIssueTypes()')
+  })
+
+  it('reads the epic an item sits under, with its summary (D172)', async () => {
+    const { tracker, issues } = fake()
+    Object.assign(issues['S-1']!.fields, {
+      parent: { key: 'S-8', fields: { summary: 'Finance Module' } },
+    })
+    expect((await tracker.get('S-1')).epic).toEqual({ ref: 'S-8', title: 'Finance Module' })
+    expect((await tracker.get('S-2')).epic).toBeUndefined()
   })
 
   it('reads an item of the second type, and a sub-task of another type as a task', async () => {

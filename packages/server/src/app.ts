@@ -603,7 +603,6 @@ export function createApp({
     if (settingsIO === undefined) throw new InvalidInput('this engine takes no settings import')
     return settingsIO
   }
-  app.get('/api/settings/fresh', async (c) => c.json({ fresh: await io(c.var.actor).fresh() }))
   app.get('/api/settings/export', async (c) => {
     const file = await io(c.var.actor).export()
     c.header('Content-Disposition', 'attachment; filename="souzu-settings.json"')
