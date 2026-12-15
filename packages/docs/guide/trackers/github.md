@@ -1,0 +1,59 @@
+# GitHub Issues
+
+This page covers how to pull a GitHub repo's open issues into Souzu as cards, and have the issue closed once the work is done.
+
+## How it works
+
+Here GitHub is a source, not the place cards live. The cards sit in Souzu's own local tracker, and GitHub supplies the issues and receives the result. The default local tracker is [SQLite](/guide/trackers/sqlite). If Souzu's data is in a database such as Postgres, the cards go in that database instead. See [Databases](/guide/advanced/stores).
+
+```
+open issue on GitHub ───each poll round───▶ new card, in the column new cards start in
+card dragged to Done ──────────────────────▶ issue closed (with an optional comment)
+issue closed on GitHub ────────────────────▶ card moves to Done
+```
+
+The sync runs at the start of every poll round. You never pull by hand.
+
+- Only open issues come in, and pull requests are skipped.
+- Each issue becomes one card, with the same title. The issue's body and comments don't go into the card's description. They appear on the card as read-only sections, and the AI reads the whole thread when it starts. The card also gets a system comment saying "Brought in from #12."
+- A card you create on the board exists only in Souzu. It's never created on GitHub. If you delete a card that came from an issue, it stays gone and the issue isn't touched.
+
+### When the card is done
+
+Drag the card to Done and a **Close #12** window opens, holding the comment that will be left on the issue. Press **Close issue** to confirm. The draft is a summary of each successful run on the card. You can edit it, rewrite it, or empty it, and an empty one closes the issue with no comment. The AI's words only reach the issue if you keep them.
+
+Souzu then posts the comment and closes the issue on the next sync round.
+
+The two sides follow each other:
+
+- If the issue is closed on GitHub, the card moves to Done on its own and leaves a system comment saying why.
+- If the issue is reopened while the card is in Done, the card goes back to the column new cards start in.
+- If you drag the card out of Done, the issue is reopened.
+
+Closing issues needs a Done column in the flow. You set it on the **Workflow** page, in **Finished items are in**.
+
+### Whose issues
+
+Every open issue comes onto the board, but the AI only works on those assigned to the person you pick in **Assignee**. Left empty, it works on everyone's. Each issue's assignee is refreshed every round.
+
+## Set it up
+
+Install the plugin first:
+
+```sh
+souzu plugin add @souzu/github
+```
+
+If it isn't installed when you pick GitHub Issues on the Tracker page, the page shows the exact command, with a copy button. Press **Check again** once it's installed, with no need to reopen the page. If you run in a container, run the command inside it with `docker exec`. See [Docker](/guide/container).
+
+Open **Tracker** from the gear menu (admin only) and set **Kind** to GitHub Issues:
+
+| Field        | What to enter                                                                                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| **Repo**     | `owner/name`                                                                                                                   |
+| **Token**    | A GitHub token. A fine-grained token needs read and write access to issues on the repo. A classic token needs the `repo` scope |
+| **Assignee** | Optional. Once **Repo** and **Token** are filled, the dropdown lists the people issues in this repo can be assigned to         |
+
+After saving, the token is never shown again, only marked as set.
+
+Switching to GitHub from another tracker only saves when the board is empty and no AI is running. The same goes for changing **Repo** later. Changing only **Token** or **Assignee** has no such limit. Existing cards don't turn into issues.

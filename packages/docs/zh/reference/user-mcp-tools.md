@@ -1,0 +1,92 @@
+# MCP tools
+
+使用者 MCP 讓你自己的 AI 工具，像是 Claude Code 或 Codex，用你的身分在看板上做事。每個 tool 呼叫的都是看板上對應操作的同一個 use case，所以你在看板上做得到的事，AI 工具在這裡也做得到。Souzu 依規則派出去的 agent 不走這個 server，也沒辦法改卡片的 status。
+
+怎麼連上、平常怎麼用，看[使用者 MCP](/zh/guide/daily/user-mcp)。
+
+## 連線
+
+|          |                                                                                                                                                              |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 位址     | 看板位址加上 `/mcp`，例如 `http://127.0.0.1:8787/mcp`                                                                                                        |
+| 傳輸方式 | Streamable HTTP，沒有 session，每個請求都是獨立的                                                                                                            |
+| 登入     | instance 有設 `auth` 的話，帶上 `Authorization: Bearer <token>`，token 在帳號選單的 **API tokens** 建立。這裡不吃看板的 cookie。沒設 `auth` 就不需要 token。 |
+| 看板     | `?board=<id>` 指定看板。沒帶的話，用你看得到的第一個看板。看板的 id 可以用 `list_boards` 查。                                                                |
+
+每個看板的 tracker、流程跟 item 都是各自的，所以一個位址連一個看板。
+
+流程設定、agent 跟帳號不在這個 server 裡，要到看板上改。
+
+## 寫法說明
+
+表格裡，輸入名稱後面的 `?` 表示可以不填。`ref` 是 item 或 task 的編號，像是 `TSK-12`。status 用的是流程裡的邏輯名稱，不是 tracker 上的顯示名稱。
+
+## 看板
+
+| Tool          | 作用                                                                                                                                                                                                                                                                                    | 輸入                                                                      |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `list_boards` | 列出你看得到的看板，並標出這個位址對應哪一個。                                                                                                                                                                                                                                          | 無                                                                        |
+| `list_board`  | 讀整個看板：依序列出每一欄跟欄裡的 item、每欄由誰處理（`handledBy`：`engine` 或 `person`）、人可以從那一欄把 item 送去哪些 status（`outcomes`）、`roles`（entry、failure、done）、現在有 agent 在做的 ref（`running`）、task 的完成進度、hold 用的 label，還有 engine 是不是 `paused`。 | `people?`：只看這些人的 item。`unassigned?`：連沒人負責的 item 也列出來。 |
+| `clear_done`  | 把 done 欄裡的 item 從看板上收起來，它們還留在 tracker 裡。回傳收了幾張。                                                                                                                                                                                                               | `show?`：填 true 會把收起來的全部放回來。                                 |
+
+## Item
+
+| Tool           | 作用                                                                                                                                                                                       | 輸入                                    |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
+| `create_item`  | 在 entry status 建立一個 item。                                                                                                                                                            | `title`、`body?`                        |
+| `get_item`     | 讀一個 item：欄位、留言、附件、task，還有 Run（新的在前）。會回傳 `update_item` 要用的 `version`。                                                                                         | `ref`                                   |
+| `update_item`  | 改標題或內文。如果你拿到 `version` 之後有人改過，這次會失敗，並回傳現在的樣子。                                                                                                            | `ref`、`version`、`title?`、`body?`     |
+| `move_item`    | 把 item 移到另一個 status。item 已經不在 `from` 的話會失敗。移進有規則在看的 status，就會派 agent 去做。                                                                                   | `ref`、`from`、`to`、`closing_comment?` |
+| `rank_item`    | 排同一欄裡卡片的順序。`before` 跟 `after` 剛好要給一個。                                                                                                                                   | `ref`、`before?`、`after?`              |
+| `answer_item`  | 回答 Run 停下來的原因：把你的答案留成留言，再把 item 移到那條規則在看的 status。只有最後一個 Run 的結果是 `needs_input`、`blocked_manual`、`failed` 或 `max_attempts` 才能用，否則會失敗。 | `ref`、`from`、`answer`                 |
+| `hold_item`    | 把 item 設成 hold。不會再有 agent 開始做它，正在做的會被通知收尾。                                                                                                                         | `ref`                                   |
+| `release_item` | 解除 hold。                                                                                                                                                                                | `ref`                                   |
+| `stop_run`     | 立刻停掉正在做這個 item 的 agent，並把 item 設成 hold。給的是由 dispatch 規則在跑的 task，就只停那個 task 的 agent，並把 task 改成 manual。沒有 agent 在跑的時候會失敗。                   | `ref`（item 或 task）                   |
+| `assign_item`  | 把 item 指派給 `list_people` 裡的人。不填 `assignee` 就是取消指派。tracker 沒有負責人這個概念的話會失敗。                                                                                  | `ref`、`assignee?`                      |
+| `set_epic`     | 把 item 放進 `list_epics` 裡的某個 epic。不填 `epic` 就是移出來。tracker 沒有 epic 的話會失敗。                                                                                            | `ref`、`epic?`                          |
+| `delete_item`  | 刪掉 item，連同它的 task、留言跟附件。刪了就回不來，而且有 agent 正在做它的時候會失敗。                                                                                                    | `ref`                                   |
+| `list_people`  | 列出可以指派的人，格式是 `{ id, name }`。tracker 沒有負責人的話是空的。                                                                                                                    | 無                                      |
+| `list_epics`   | 列出還開著的 epic，格式是 `{ ref, title }`。tracker 沒有的話是空的。                                                                                                                       | 無                                      |
+
+`move_item` 的 `closing_comment` 只有在 item 來自 issue 的看板（GitHub 或 GitLab）才有。移到 done status 會把 issue 關掉，這個欄位就是關掉時留在 issue 上的留言。不填的話，issue 會直接關掉，不留留言。
+
+`move_item` 跟 `answer_item` 的 `from`，是你上次看到 item 所在的 status。這段時間有人移動過它，呼叫就會失敗，並告訴你現在在哪。這時請重新讀看板再決定。
+
+## Task
+
+| Tool          | 作用                                                                                                                                                                   | 輸入                                                      |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `get_task`    | 讀一個 task：欄位、`blockedBy`、留言，還有 dispatch 規則在它上面開的 Run。會回傳 `update_task` 要用的 `version`。                                                      | `ref`                                                     |
+| `create_task` | 在 item 底下新增 task。`to-do` 給 agent 做，`manual` 給人做。只能在沒有 agent 做這個 item 的時候用。                                                                   | `item`、`title`、`body?`、`status`（`to-do` 或 `manual`） |
+| `update_task` | 改標題或內文，`version` 的檢查跟 `update_item` 一樣。只能在沒有 agent 做這個 item 的時候用。                                                                           | `ref`、`version`、`title?`、`body?`                       |
+| `move_task`   | 用人的身分移動 task：接手（`to-do` 或 `in-progress` 到 `manual`）、交還（`manual` 到 `to-do`）、手動做完（`manual` 到 `done`），或是把 `done` 退回去。其他移動都不行。 | `ref`、`from`、`to`（`manual`、`to-do` 或 `done`）        |
+| `delete_task` | 刪掉 task 跟它的留言，原本在等它的 task 就不用等了。刪了就回不來。只能在沒有 agent 做這個 item 的時候用。                                                              | `ref`                                                     |
+
+工具回報有 agent 正在做這個 item 的時候，先呼叫 `stop_run`。
+
+## 留言跟附件
+
+| Tool                | 作用                                                                                                      | 輸入                                    |
+| ------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| `add_comment`       | 用你的身分在 item 或 task 上留言，用 Markdown。                                                           | `ref`、`body`                           |
+| `delete_comment`    | 刪掉你自己的留言。agent 或 engine 的留言刪不掉。刪完會留一行說有留言被刪掉。                              | `ref`、`id`                             |
+| `add_attachment`    | 在 item 上加附件，上限 10 MB。想在內文顯示圖片，就用 `update_item` 把 `![name](attachment:<id>)` 放進去。 | `ref`、`filename`、`mimeType`、`base64` |
+| `get_attachment`    | 讀附件。圖片會直接當圖片回來，其他檔案是 base64。                                                         | `ref`、`id`                             |
+| `delete_attachment` | 刪附件。內文還在顯示它的時候會失敗，要先把 `![...](attachment:<id>)` 拿掉。                               | `ref`、`id`                             |
+
+## Engine
+
+| Tool            | 作用                                                                                          | 輸入    |
+| --------------- | --------------------------------------------------------------------------------------------- | ------- |
+| `pause_engine`  | 暫停 engine，不會再有 agent 開始做任何 item。正在跑的 agent 會自己做完，除非 `kill` 是 true。 | `kill?` |
+| `resume_engine` | 恢復暫停的 engine。                                                                           | 無      |
+
+## 核准
+
+agent 想做的呼叫超出它的設定時，會停下來等人回答，這幾個 tool 就是用來回答的。
+
+| Tool                 | 作用                                                                                                  | 輸入            |
+| -------------------- | ----------------------------------------------------------------------------------------------------- | --------------- |
+| `list_approvals`     | 列出 agent 正在等的呼叫：哪個 Run、哪個 item、用哪個 tool、要執行什麼。                               | 無              |
+| `approve_permission` | 讓 agent 做這個呼叫。加上 `always` 的話，也會把它加進 agent 的設定，以後不再問，這只有 admin 做得到。 | `id`、`always?` |
+| `deny_permission`    | 拒絕這個呼叫。agent 會被告知不要換別的方式再試，改在 item 上留言問。                                  | `id`            |

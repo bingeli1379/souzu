@@ -2247,3 +2247,20 @@
 - 理由：Jira 照 ADF `mediaSingle` 的 `width` 畫圖，轉成 markdown 時沒有地方放寬度，retina 截圖就照實際像素顯示。把寬度帶進 markdown 要改 tracker 契約與三種 tracker 的轉換，換到的只是「跟 Jira 一樣大」，上限加點開原圖就夠。看板已經有的資料先畫，少一次「出現又跳動」，後台只多一個 prop。
 - 實測：`pnpm check` 0 error，`pnpm test` 1003 條過；`markdown.test.ts` 多一條（圖包連結、已在連結裡的不包）；`pnpm e2e` 46 條過（含 D144 後續的兩條），其中 board.spec 那條用名字找 `dot.png` 連結的，因為內文的圖也變成同名的連結，改成在 Attachments 區裡找。Jira 看板上的實際大小沒有用瀏覽器量過。
 - 重新檢視：有人要圖照 tracker 存的寬度顯示時（tracker 契約帶寬度）；36rem 在常見截圖上太小或太大時。
+
+## D193 使用者文件是另一個 VitePress 站，放 GitHub Pages
+
+- 背景：2026-12-15 作者要一份像 Vue、Pinia 官網那樣的使用者文件，給裝來用的人與寫 plugin 的人看，中英文都要。`docs/` 是給作者與 agent 看的設計文件，帶 D 編號與草稿標記，不適合直接給使用者。
+- 決定：
+  - 使用者文件在 `packages/docs`（`@souzu/docs`，private），用 VitePress `2.0.0-alpha.21`。英文在 `/`，繁體中文在 `/zh/`。設計文件留在 `docs/`，使用者文件是改寫，不是搬家。
+  - 頂部分「指南」（照順序讀）、「參考」（查的：CLI、config 欄位、使用者 MCP tool、錯誤訊息）、「擴充」（寫 plugin 的人）。config 欄位那頁之後從 JSON Schema 產，不手寫。
+  - 指令叫 `docs:dev`、`docs:build`，不叫 `dev`、`build`，`pnpm dev`、`pnpm build` 與 image 的 build 段不會碰到它。CI 多跑一次 `pnpm docs:build`，壞連結會在 PR 上紅。
+  - 由 `.github/workflows/docs.yml` 在 `main` 上 `packages/docs/**` 有變動時發到 GitHub Pages，`base` 是 `/souzu/`。
+  - `vite.config.ts` 的 fmt 忽略從 `docs/` 改成 `/docs/`：沒有開頭的 `/` 時連 `packages/docs` 也一起略過。
+- 理由：
+  - VitePress 是 Vue 官網用的工具，markdown 裡能直接放 Vue 元件。用 2.0 alpha 是因為 repo 把 `vite@*` 全部 override 成 vite-plus-core 8，VitePress 1.x 還在舊的 Vite 上，2.0 從 alpha.18 起建在 Vite 8。
+  - repo 是 public，GitHub Pages 免費、跟程式碼同一個地方。Cloudflare Pages 多給的是 PR 預覽網址，目前用不到。
+  - 放 `packages/` 底下是為了吃同一份 workspace 與 lockfile，代價是 image 的 build 段 `pnpm install` 會多裝 VitePress，不會進 image。
+- 代價：跟著 alpha 走，升版可能要改 config。中英兩份要一起改。
+- 實測：`pnpm docs:build` 用 vite 8.3.8 build 過，指南、參考、擴充中英各 28 頁，壞連結會讓 build 失敗，連結帶 `/souzu/`；config 欄位表由 `reference/config-schema.data.ts` 在 build 時從 `packages/server/src/config.ts` 的 `configJsonSchema` 產，乾淨的 checkout 不跑 `pnpm build` 也 build 得過；講 prompt 變數 `{{item.ref}}` 的段落要包 `::: v-pre`，不然 Vue 會拿去算；`pnpm check` 0 error（4 個 warning 是 `packages/web/e2e` 原本就有的）；`vp fmt --check` 全部通過，`docs/README.md` 仍被略過。GitHub Pages 的部署還沒跑過。
+- 重新檢視：VitePress 2 出正式版時改用正式版；要 PR 預覽或掛在作者自己的網域底下時（Cloudflare Pages 或 Pages 的自訂網域）。

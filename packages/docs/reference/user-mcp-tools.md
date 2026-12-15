@@ -1,0 +1,92 @@
+# MCP Tools
+
+The user MCP lets your own AI client, such as Claude Code or Codex, work on the board as you. Every tool calls the same use case as the matching action on the board, so what you can do there, the client can do here. Agents that Souzu starts for a rule do not use this server and cannot change a card's status.
+
+For how to connect a client and what to use it for, see [User MCP](/guide/daily/user-mcp).
+
+## Connecting
+
+|           |                                                                                                                                                                                                                      |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Address   | `/mcp` on the board's address, for example `http://127.0.0.1:8787/mcp`                                                                                                                                               |
+| Transport | Streamable HTTP with no session: every request stands on its own                                                                                                                                                     |
+| Sign-in   | If the instance has `auth`, send `Authorization: Bearer <token>` with an API token you create under **API tokens** in the account menu. The board's cookie is not accepted here. Without `auth`, no token is needed. |
+| Board     | `?board=<id>` picks a board. Without it, you get the first board you can see. Call `list_boards` for the ids.                                                                                                        |
+
+Each board has its own tracker, flow and items, so connect to one board per address.
+
+The flow settings, agents and accounts are not available through this server. Edit them on the board.
+
+## Notation
+
+In the tables, `?` after an input name means it is optional. A `ref` is an item or task ref such as `TSK-12`. Statuses are the logical names from the flow, not the tracker's display names.
+
+## Boards
+
+| Tool          | What it does                                                                                                                                                                                                                                                                                                              | Inputs                                                                              |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `list_boards` | Lists the boards you can see and which one this address serves.                                                                                                                                                                                                                                                           | none                                                                                |
+| `list_board`  | Reads the board: columns in order with their items, who handles each column (`handledBy`: `engine` or `person`), the `outcomes` a person can send an item to from there, the `roles` (entry, failure, done), the refs being worked on now (`running`), task progress, the hold label, and whether the engine is `paused`. | `people?`: only these people's items. `unassigned?`: also include items nobody has. |
+| `clear_done`  | Takes the items in the done column off the board. They stay in the tracker. Returns how many it cleared.                                                                                                                                                                                                                  | `show?`: true brings every cleared item back.                                       |
+
+## Items
+
+| Tool           | What it does                                                                                                                                                                                                      | Inputs                                  |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| `create_item`  | Creates an item in the entry status.                                                                                                                                                                              | `title`, `body?`                        |
+| `get_item`     | Reads one item: fields, comments, attachments, tasks, and Runs, newest first. Returns the `version` that `update_item` needs.                                                                                     | `ref`                                   |
+| `update_item`  | Changes the title or body. Fails if someone changed the item since your `version`, and returns it as it is now.                                                                                                   | `ref`, `version`, `title?`, `body?`     |
+| `move_item`    | Moves an item to another status. Fails if the item is no longer in `from`. Moving into a status a rule watches starts an agent.                                                                                   | `ref`, `from`, `to`, `closing_comment?` |
+| `rank_item`    | Orders cards within a column. Give exactly one of `before` and `after`.                                                                                                                                           | `ref`, `before?`, `after?`              |
+| `answer_item`  | Answers what a Run stopped on: leaves your answer as a comment and moves the item to the status its rule watches. Fails unless the last Run ended in `needs_input`, `blocked_manual`, `failed` or `max_attempts`. | `ref`, `from`, `answer`                 |
+| `hold_item`    | Puts an item on hold. No agent starts on it, and one working on it is told to wind down.                                                                                                                          | `ref`                                   |
+| `release_item` | Takes an item off hold.                                                                                                                                                                                           | `ref`                                   |
+| `stop_run`     | Stops the agents working on an item now and puts it on hold. Given a task that a dispatch rule runs, it stops that task's agent and makes the task manual. Fails when no agent is running.                        | `ref` (item or task)                    |
+| `assign_item`  | Assigns an item to a person from `list_people`. Leave `assignee` out to unassign. Fails when the tracker has no assignees.                                                                                        | `ref`, `assignee?`                      |
+| `set_epic`     | Puts an item under an epic from `list_epics`. Leave `epic` out to take it out. Fails when the tracker has no epics.                                                                                               | `ref`, `epic?`                          |
+| `delete_item`  | Deletes an item with its tasks, comments and attachments. It cannot be undone, and it fails while an agent works on the item.                                                                                     | `ref`                                   |
+| `list_people`  | Lists who items can be assigned to as `{ id, name }`. Empty when the tracker has no assignees.                                                                                                                    | none                                    |
+| `list_epics`   | Lists the open epics as `{ ref, title }`. Empty when the tracker has none.                                                                                                                                        | none                                    |
+
+`closing_comment` on `move_item` only exists on a board whose items come from issues (GitHub or GitLab). Moving to the done status closes the issue, and this is the comment left on it as it closes. Left out, the issue closes without a comment.
+
+`from` on `move_item` and `answer_item` is the status you last saw the item in. If someone moved it since, the call fails and says where the item is now. Read the board and decide again.
+
+## Tasks
+
+| Tool          | What it does                                                                                                                                                                               | Inputs                                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| `get_task`    | Reads one task: fields, `blockedBy`, comments, and the Runs a dispatch rule started on it. Returns the `version` that `update_task` needs.                                                 | `ref`                                                    |
+| `create_task` | Adds a task to an item. `to-do` is for an agent, `manual` for a person. Only while no agent works on the item.                                                                             | `item`, `title`, `body?`, `status` (`to-do` or `manual`) |
+| `update_task` | Changes the title or body. Same `version` check as `update_item`. Only while no agent works on the item.                                                                                   | `ref`, `version`, `title?`, `body?`                      |
+| `move_task`   | Moves a task as a person: take it over (`to-do` or `in-progress` to `manual`), hand it back (`manual` to `to-do`), finish it by hand (`manual` to `done`), or undo a `done`. Nothing else. | `ref`, `from`, `to` (`manual`, `to-do` or `done`)        |
+| `delete_task` | Deletes a task and its comments. Tasks that waited for it stop waiting. It cannot be undone. Only while no agent works on the item.                                                        | `ref`                                                    |
+
+Call `stop_run` first when a tool says an agent is working on the item.
+
+## Comments and attachments
+
+| Tool                | What it does                                                                                                                          | Inputs                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| `add_comment`       | Comments on an item or a task as you, in Markdown.                                                                                    | `ref`, `body`                           |
+| `delete_comment`    | Deletes one of your own comments. An agent's or the engine's comments cannot be deleted. A line is left saying a comment was deleted. | `ref`, `id`                             |
+| `add_attachment`    | Attaches a file to an item, 10 MB at most. To show an image in the body, put `![name](attachment:<id>)` in it with `update_item`.     | `ref`, `filename`, `mimeType`, `base64` |
+| `get_attachment`    | Reads an attachment. Images come back as images, other files as base64.                                                               | `ref`, `id`                             |
+| `delete_attachment` | Deletes an attachment. It fails while the body still shows it, so take the `![...](attachment:<id>)` out first.                       | `ref`, `id`                             |
+
+## Engine
+
+| Tool            | What it does                                                                                                   | Inputs  |
+| --------------- | -------------------------------------------------------------------------------------------------------------- | ------- |
+| `pause_engine`  | Pauses the engine: no agent starts on any item. Agents working now finish on their own, unless `kill` is true. | `kill?` |
+| `resume_engine` | Resumes a paused engine.                                                                                       | none    |
+
+## Approvals
+
+When an agent wants to make a call its settings do not allow, it waits for a person. These tools answer it.
+
+| Tool                 | What it does                                                                                                                    | Inputs          |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| `list_approvals`     | Lists the calls agents are waiting on: the Run and item, the tool, and what it would run.                                       | none            |
+| `approve_permission` | Lets the agent make the call. With `always` it is also added to the agent so it is not asked again, which only an admin can do. | `id`, `always?` |
+| `deny_permission`    | Refuses the call. The agent is told not to try another way and to ask on the item instead.                                      | `id`            |
