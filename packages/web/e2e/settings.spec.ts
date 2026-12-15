@@ -281,6 +281,30 @@ test('the Agents page adds a claude agent in auto and never shows its token', as
   await expect(saved).toContainText("Saved. The value can't be shown again.")
   await expect(saved.getByRole('textbox')).toHaveCount(0)
   expect(await (await request.get('/api/agents')).text()).not.toContain('ghp-e2e')
+  // D189: a duplicate keeps the form as it is and the secrets it cannot be shown.
+  await dialog.getByRole('button', { name: 'Duplicate', exact: true }).click()
+  await dialog.getByLabel('Duplicate claude-auto as').fill('claude-copy')
+  await dialog.getByRole('button', { name: 'Duplicate', exact: true }).click()
+  // Picked on being made, with the form it copied.
+  await expect(dialog.getByRole('button', { name: 'Remove claude-copy' })).toBeVisible()
+  await expect(dialog.getByLabel('Permissions')).toContainText('Auto')
+  await expect(dialog.getByRole('group', { name: 'GITHUB_TOKEN' })).toContainText(
+    "Saved. The value can't be shown again.",
+  )
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('Saved: the next Run uses it', { exact: true }).last()).toBeVisible()
+  const copied = (await (await request.get('/api/agents')).json()) as {
+    agents: { name: string; secretsSet: string[] }[]
+  }
+  const secretsOf = (name: string): string[] | undefined =>
+    copied.agents.find((a) => a.name === name)?.secretsSet.sort()
+  expect(secretsOf('claude-auto')).toHaveLength(2)
+  expect(secretsOf('claude-copy')).toEqual(secretsOf('claude-auto'))
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('menuitem', { name: 'Agents' }).click()
+  await dialog.getByRole('button', { name: 'claude-copy', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Remove claude-copy' }).click()
+  await dialog.getByRole('button', { name: 'claude-auto', exact: true }).click()
   // Taken off again, so the board tests keep running on the fake one alone.
   await dialog.getByRole('button', { name: 'Remove claude-auto' }).click()
   await dialog.getByRole('button', { name: 'Save' }).click()

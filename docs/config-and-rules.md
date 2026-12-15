@@ -11,7 +11,7 @@ config 檔旁邊有 `.env` 的話，啟動時先讀進環境變數（Node 內建
 
 ## 形狀
 
-`tracker` 用 `plugin` 加 `options` 指定（D48，見 plugins.md），存在 store、在 Tracker 頁改，表單是 plugin 自己描述的（D111）；沒存過時是 store 的那個 plugin（它也提供 tracker 的話），不然是 `@souzu/sqlite`（D1、D131）。`store` 也是 `plugin` 加 `options`，省略時是 `@souzu/sqlite`（D88）；`@souzu/postgres` 讀 `url`（連線字串，D130）與 `schema`（表放在哪個 schema，省略是 `souzu`，沒有就建，D141）。`init` 不問 store，在 Store 頁換，表單是 plugin 的 `forms.store`，選的存在 `<dataDir>/store.json`，比 config 的 `store` 優先（D131、D132）。不跑 `init` 的部署（例如 container）照樣在 config 寫 `store`，secret 用 `${VAR}` 從環境或 `.env` 讀。`agents` 的每一個 agent 也是 `plugin` 加 `options`，指定一個 runner plugin（D63），存在 store、在 Agents 頁改，表單也是 plugin 自己描述的（D107、D111）；沒存過時是 `claude` 與 `codex` 兩個（D110）。
+`tracker` 用 `plugin` 加 `options` 指定（D48，見 plugins.md），存在 store、在 Tracker 頁改，表單是 plugin 自己描述的（D111）；沒存過時是 store 的那個 plugin（它也提供 tracker 的話），不然是 `@souzu/sqlite`（D1、D131）。`store` 也是 `plugin` 加 `options`，省略時是 `@souzu/sqlite`（D88）；`@souzu/postgres` 讀 `url`（連線字串，D130）與 `schema`（表放在哪個 schema，省略是 `souzu`，沒有就建，D141）。`init` 不問 store，在 Store 頁換，表單是 plugin 的 `forms.store`，選的存在 `<dataDir>/store.json`，比 config 的 `store` 優先（D131、D132）。不跑 `init` 的部署（例如 container）照樣在 config 寫 `store`，secret 用 `${VAR}` 從環境或 `.env` 讀。`agents` 的每一個 agent 也是 `plugin` 加 `options`，指定一個 runner plugin（D63），存在 store、在 Agents 頁改，表單也是 plugin 自己描述的（D107、D111）；沒存過時是 `claude` 與 `codex` 兩個（D110）。agent 的名字是規則認它的 key，建了就不能改；要換名字就用 Duplicate 複製一份，連同 secret，再把規則改過去、刪掉舊的（D189）。
 
 ```jsonc
 {

@@ -2200,3 +2200,11 @@
 - 代價：npmjs.com 上 17 個套件要各設一次 trusted publisher，加一個套件也要記得設；ghcr 的 package 要給 repo Actions 寫入權。trusted publishing 的設定 npm 存檔時不檢查，第一次發佈才知道對不對。
 - 重新檢視：npm 的 trusted publishing 能一次設整個 scope 時，改成一次設。
 
+
+## D189 agent 不能改名，Agents 頁可以 Duplicate
+
+- 背景：2026-12-15 作者想把 `claude` 這個 agent 改名。
+- 決定：agent 不給改名，Agents 頁每個 agent 底下多一顆 Duplicate，填新名字就複製一份，表單照抄、選到新的那份，存檔才算數。頁面拿不到 secret 的值，所以存檔時那個 agent 多帶 `copyOf`（被複製的 agent 的名字）：它還沒用自己的名字存過時，留空的 secret 從 `copyOf` 那個 agent 沿用，plugin 不同就不沿用；`copyOf` 不是已存的 agent 就拒絕存檔。存過之後 `copyOf` 不再有作用，留空沿用的是它自己的。要換名字就 Duplicate、在 Workflow 頁把規則改過去、回來刪掉舊的，最後一步沿用「還有規則在用就拒絕存檔」的檢查。
+- 理由：名字是規則的 `agent` 認它的 key，規則存在每個看板各自的 flow 裡，agent 存在 `instance`，兩邊各有版本號，改名要跨好幾份設定一起存。`session: per-item` 也是用 Run 上記的 agent 名字找要接的 session。名字通常取一次就不動，前台省得少，後台要多跨 doc 的寫入與舊名的對照，不划算。麻煩的其實是把設定一格一格抄過去，Duplicate 只動 Agents 頁與它的存檔。
+- 代價：照這個流程換名字，`session: per-item` 的規則在舊的 item 上接不回舊名字的 session，從新的開始。
+- 重新檢視：改名的需求變常見，或規則改成用 id 而不是名字認 agent 時。
