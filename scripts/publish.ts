@@ -2,13 +2,14 @@
 // published package, and runs npm publish on each in dependency order, the CLI last. A
 // package already on the registry at this version is skipped, so a run cut short is picked up
 // by running it again. It then builds the container for amd64 and arm64 and pushes it, unless
-// --no-image. --dry-run packs and asks npm to check each tarball without publishing it, and
-// builds no image.
+// --no-image. Last, the tag gets a GitHub release carrying its CHANGELOG section (D175).
+// --dry-run packs and asks npm to check each tarball without publishing it, and builds no
+// image and no release.
 //
 // Run it in your own terminal: npm asks for the login and the publish in the browser, and a
 // shell without a terminal gets EOTP (D166). Usage: node scripts/publish.ts [--no-image] [--dry-run]
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -33,6 +34,7 @@ const PACKAGES = [
   'cli',
 ]
 const IMAGE = 'ghcr.io/bingeli1379/souzu'
+const REPO = 'bingeli1379/souzu'
 // What goes into the tarballs and the image: it has to be what the release tag says.
 const SHIPPED = ['packages', 'Dockerfile', 'docker', 'pnpm-lock.yaml', 'pnpm-workspace.yaml']
 
@@ -130,4 +132,41 @@ if (withImage) {
     '.',
   ])
   console.log(`image: ${IMAGE}:${version} and :${distTag}`)
+}
+
+if (!dryRun) {
+  // gh may be signed in to several accounts with the active one unable to push here, so ask
+  // for the owner's token; without it, gh uses whichever account is active.
+  const owner = spawnSync('gh', ['auth', 'token', '--user', REPO.split('/')[0]!], {
+    encoding: 'utf8',
+  })
+  const env = owner.status === 0 ? { ...process.env, GH_TOKEN: owner.stdout.trim() } : process.env
+  const exists = spawnSync('gh', ['release', 'view', tag, '--repo', REPO], { env, stdio: 'ignore' })
+  if (exists.status === 0) console.log(`github: ${tag} already has a release`)
+  else {
+    const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8')
+    const section = changelog.split(/^## /m).find((s) => s.startsWith(`[${version}]`))
+    if (section === undefined) throw new Error(`CHANGELOG.md has no section for ${version}`)
+    const notes = join(out, 'release-notes.md')
+    writeFileSync(notes, section.slice(section.indexOf('\n') + 1).trim() + '\n')
+    const done = spawnSync(
+      'gh',
+      [
+        'release',
+        'create',
+        tag,
+        '--repo',
+        REPO,
+        '--verify-tag',
+        '--title',
+        tag,
+        '--notes-file',
+        notes,
+        ...(distTag === 'latest' ? [] : ['--prerelease']),
+      ],
+      { env, stdio: 'inherit' },
+    )
+    if (done.status !== 0) throw new Error(`gh release create ${tag} failed`)
+    console.log(`github: released ${tag}`)
+  }
 }
