@@ -583,22 +583,7 @@ async function save(): Promise<void> {
               />
             </template>
           </OptionFields>
-          <!-- Enter here duplicates; left to the form around it, it would save the page. -->
-          <div
-            v-if="duplicating"
-            class="flex flex-wrap items-end gap-2"
-            @keydown.enter.prevent="duplicate"
-          >
-            <UFormField
-              :label="`Duplicate ${current.name} as`"
-              description="Lowercase; a rule picks it by this, for good. Secrets come along."
-            >
-              <UInput v-model="copyName" :placeholder="`${current.name}-copy`" autofocus />
-            </UFormField>
-            <UButton label="Duplicate" @click="duplicate" />
-            <UButton label="Cancel" color="neutral" variant="ghost" @click="duplicating = false" />
-          </div>
-          <div v-else class="flex gap-2">
+          <div class="flex gap-2">
             <UButton
               label="Duplicate"
               icon="i-lucide-copy"
@@ -617,6 +602,34 @@ async function save(): Promise<void> {
             />
           </div>
         </form>
+        <UModal
+          v-if="current"
+          v-model:open="duplicating"
+          :title="`Duplicate ${current.name}`"
+          description="Lowercase; a rule picks it by this, for good. Secrets come along."
+        >
+          <template #body>
+            <form class="flex flex-col gap-4" @submit.prevent="duplicate">
+              <UFormField label="Name">
+                <UInput
+                  v-model="copyName"
+                  :placeholder="`${current.name}-copy`"
+                  autofocus
+                  class="w-full"
+                />
+              </UFormField>
+              <div class="flex justify-end gap-2">
+                <UButton
+                  label="Cancel"
+                  color="neutral"
+                  variant="ghost"
+                  @click="duplicating = false"
+                />
+                <UButton type="submit" label="Duplicate" />
+              </div>
+            </form>
+          </template>
+        </UModal>
       </div>
     </template>
     <template #footer>
