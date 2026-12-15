@@ -35,9 +35,9 @@
     "@souzu/mysql": "workspace:*",
     "@souzu/postgres": "workspace:*",
     "@souzu/sqlite": "workspace:*",
-    "@types/node": "24.19.2",
+    "@types/node": "24.19.4",
     "typescript": "7.0.2",
-    "vite-plus": "1.7.0"
+    "vite-plus": "1.9.0"
   },
   "engines": {
     "node": ">=24"
