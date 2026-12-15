@@ -275,7 +275,7 @@ packages/
                 depends on every built-in plugin and carries the built board (D98); the official
                 ones (postgres, mysql, mssql, mongodb) are installed with `plugin add` (D146)
 Dockerfile      the container image: the CLI from its tarballs, plus the claude and codex CLIs (D100)
-docker/         compose.yaml and the config it mounts, an example to start from
+docker/         compose.yaml, an example to start from; the image needs no config file (D170)
 examples/
   tracker-memory/  third-party tracker plugin, installed from packed tarballs outside the workspace
 scripts/

@@ -20,6 +20,7 @@ interface WorkUnit {
   ref: Ref
   kind: Kind
   parent?: Ref                          // task -> item, one level only
+  epic?: { ref: Ref; title: string }    // items only: what the tracker groups it under, shown on the card (D172)
   title: string
   body: string                          // markdown
   sections?: { name: string; body: string }[]  // read-only text beside the body, e.g. Jira paragraph fields (D153)

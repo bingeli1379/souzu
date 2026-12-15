@@ -2011,7 +2011,7 @@
   - 不帶：plugin 表單標成 `secret`、`secrets` 的欄位值、SSH key、帳號、session、個人 API token、`boards.people`（userId 到別台對不上）、`board@<版子>` 的 Done 清除紀錄（D150，是資料不是設定）、啟動設定與 `store.json`。access 由對方在自己的機器上建帳號時給。
   - 匯入是勾哪幾塊、那幾塊整塊蓋掉，不做逐項比對差異（同一台裡挑站照舊用 D155 的「From another board」）。整包先驗過才寫：plugin 有裝、必填的 secret 有值、每個版子的流程對得上匯入後的 agents 與預設次數（沒勾的版子也查，拿掉它規則用的 agent 一樣擋）、留在原 tracker 的版子不會因為新流程丟下卡片（`strandedUnits`，同 Workflow 頁）、換 tracker 的版子是空的（同 Tracker 頁），最後把每個勾到的 tracker 像版子一樣打開一次，連得上而且沒有別的 engine 在接（D66）。有一項不過就整包不寫，說出是哪一塊哪一項。有任何 Run 在跑就拒絕，跟換 store 一樣（D131）。勾了版子清單時，檔案裡沒有的版子從清單拿掉，資料留在 store（D155）；同一個 id 的版子沿用這台的 `people`。站的 tracker status 照檔案寫進去，對不上的照 D148 警告、D149 一次 push。
   - secret 欄位在檔案裡是空的。匯入畫面列出勾到的那幾塊要的 secret，當場填；留空的，這台同一個 agent、版子或 key、同一個 plugin 原本有值就沿用（跟留空存檔一樣），沒有就不帶。必填的（例如 tracker 的 token）沒有值就整包拒絕：tracker 存進去前要連得上，沒有 token 的 tracker 存了也跑不動。檔案裡寫 `${VAR}`：匯入時展開、加密後存，找不到變數就整包拒絕。給容器使用者把 token 放在環境變數，不用進頁面填。
-  - 入口：看板上只給 `admin`（匯入會蓋 agents 與 tracker）。齒輪選單最下面多一組 System，放 Export settings 與 Import settings。它們帶走整套設定，不屬於上面任何一組；組名取通用的，之後整台 instance 層級的東西（版本、log 之類）也放這裡。全新的 instance 首頁上方多一條提示，「Import a file」開匯入、「Start fresh」收起來（記在這個瀏覽器）；有登入時在建完第一個 admin 之後才看得到。CLI 與容器用 `souzu start --import <檔案>` 或環境變數 `SOUZU_IMPORT`（相對路徑照下指令的資料夾），啟動時自己匯入。
+  - 入口：看板上只給 `admin`（匯入會蓋 agents 與 tracker）。齒輪選單最下面多一組 System，放 Export settings 與 Import settings。它們帶走整套設定，不屬於上面任何一組；組名取通用的，之後整台 instance 層級的東西（版本、log 之類）也放這裡。全新的 instance 首頁上方原本有一條匯入提示，D172 拿掉了。CLI 與容器用 `souzu start --import <檔案>` 或環境變數 `SOUZU_IMPORT`（相對路徑照下指令的資料夾），啟動時自己匯入。
   - 「全新」的判斷：除了 `souzu init` 或換 store 時寫的那一版預設流程（D114、D131），沒有任何設定文件存過。不能用「store 是空的」判斷，不然剛 init 完的 instance 會被當成已經在用。`--import` 與 `SOUZU_IMPORT` 只在全新時匯入，不是全新就略過並印一行，容器重開不會把頁面上改過的蓋回去。
   - 不進使用者 MCP，是 D57 的例外，理由跟流程設定一樣：讀到夾帶指令的 item 的 AI 不能拿它換掉規則與 agent（security-and-auth.md）。
   - 格式與 D147 一樣，上線前改了就直接改，不做舊版轉換；檔案帶 `version`，對不上就拒絕。
@@ -2043,3 +2043,35 @@
 - image：`ghcr.io/bingeli1379/souzu:1.0.0-beta.2` 與 `:beta`，digest `sha256:01b4638f…`，amd64 與 arm64。在容器裡跑 doctor 要寫 `docker run <image> souzu doctor --config /instance/souzu.config.jsonc`，只寫 `doctor` 會蓋掉 CMD，交給 node 去找一個叫 doctor 的檔案。
 - 驗收：乾淨的資料夾 `npm install --prefer-online @souzu/cli@beta` 裝到 `1.0.0-beta.2`，內建 plugin 跟著裝好；`doctor` 0 錯誤 0 警告；`start -d` 後 `/api/health` 回 ok、看板回 200、`/api/settings/export` 與 `/api/settings/fresh` 回 200、favicon 是竹筒；`souzu plugin add @souzu/postgres` 裝到 `1.0.0-beta.2`，Store 頁的清單不用重開就變成已安裝。`https://unpkg.com/@souzu/cli@1.0.0-beta.2/souzu.config.schema.json` 回 200。image 從 registry 拉下來，doctor 0 錯誤 0 警告，用 `docker/souzu.config.jsonc` 起容器，`/api/health` 回 ok、看板回 200。`dist-tags` 是 `beta` 指 beta.2、`latest` 照 D147 留在 beta.1。
 - 重新檢視：npm 的自動審核常常卡住、或卡很久時，考慮讓腳本最後等每份的 tarball 都拿得到才算發完。
+
+## D170 container 不用設定檔就能起來
+
+- 背景：2026-12-15 作者在自己的電腦用 image 裝 Souzu 時發現，README 要先建資料夾、寫一份 `souzu.config.jsonc` 掛到 `/instance`，但那份的內容（`dataDir: /data`、綁 `0.0.0.0`、`allowInsecure`）正好等於 `--host` 加上 `SOUZU_DATA_DIR=/data`。
+- 決定：image 設 `ENV SOUZU_DATA_DIR=/data`，CMD 改成 `souzu start --host`，拿掉 `/instance` 與 `docker/souzu.config.jsonc`。README 的容器段落剩一行 `docker run`。不顧舊寫法（D147）：照舊掛 `/instance/souzu.config.jsonc` 不會被讀到。
+- 理由：沒有設定檔時 engine 的 config 資料夾就是 `/data`，`souzu plugin add` 不帶 `--config` 也裝在那裡，看板給的安裝指令因此不帶旗標，在容器裡 `docker exec` 執行就好。plugin 跟著 volume 走，重建容器還在；原本裝在 `/instance` 的會隨容器消失。`docker run <image> souzu doctor` 也不用再寫 `--config`（D169 那條註記不再需要）。
+- 代價：`--host` 會把 `allowInsecure` 設成 true，就算 `/data` 裡放了有 auth 的設定檔也一樣。要在 proxy 後面登入使用的部署，把指令改成 `souzu start`，設定檔放 `/data/souzu.config.jsonc` 或用 `--config` 指到掛進來的檔案。衍生 image 在 build 時 `souzu plugin add` 會裝進 image 的 `/data`，只有第一次建立的 named volume 會帶到。
+- 重新檢視：要提供不靠 `--host`、預設就有登入的 image 時；或衍生 image 預裝 plugin 成為常見需求時。
+
+## D171 Tracker 頁自己查選項，查不到的欄位說查不到
+
+- 背景：2026-12-15 作者第一次在自己的電腦設 Eliz 的 Jira（SCRUM）。填完 project key 要往下捲才找得到 Look up；`More text fields to read` 查完還是寫「Look up first」，點開是一條空的選單，因為那個站沒有多行文字的自訂欄位。
+- 決定：
+  - 拿掉 Look up 按鈕。查詢要讀的欄位（表單上不是靠查詢填的必填欄位，`showWhen` 藏起來的不算）都填好、人離開其中一格時，頁面自己查。跟上次成功查的時候一樣就不再查；查失敗照舊跳錯誤，下次離開欄位再試。
+  - 靠查詢填的 `select` 依狀態顯示：還沒查是「Fill in the fields above first」，查詢中是「Looking up…」，查回來是空的是「None found」。沒有選項的 `select` 一律停用，不再點開一條空的選單。
+- 理由：前台省掉找按鈕與看不懂的空選單，後台只多一個「上次查的是什麼」的值。離開欄位才查而不是打字時查，免得 project key 打到一半就去打 Jira、跳查不到的錯；Agents 頁的 marketplace 是打字停 600ms 就查，那邊查失敗不出聲，這邊要讓人知道 token 錯了，所以時機不同。
+- 實測：`pnpm check` 0 error；E2E 在 sqlite 那組多一條，把看板切成 Jira、攔下 `/tracker/choices` 回假選項：填完前查詢欄位停用並寫 Fill in the fields above first，離開 Project key 後只查一次，只有一個選項的 sub-task type 藏起來，空的 `More text fields to read` 與 `Only items assigned to` 寫 None found 並停用，再離開沒改過的欄位不會再查。
+- 重新檢視：有 plugin 的查詢很慢或要錢，不適合每次改欄位就查時。
+
+## D172 卡片：人的頭像、epic 取代內文、每一欄自己捲
+
+- 背景：2026-12-15 作者把 SCRUM 接上看板後提了幾件事。卡片上的名字標籤只有人形 icon，Jira 有頭像；自己的卡沒有標籤，因為 D133 讓 engine 接的那個人的卡不標名字，結果分不出是自己的還是沒人的；一行內文看不了多少，Jira 在那裡放 epic；欄位一長整頁跟著捲，header 與欄位標題都捲走了；全新 instance 的匯入提示存完設定還掛著，要重新整理才消失。
+- 決定：
+  - 名字標籤用看板選人下拉同一份頭像（`/api/people` 的 `avatar`，沒有就是名字縮寫），不在清單裡的人照舊是人形 icon。每張有指派的卡都標，engine 接的那個人也標。`Board.assignee` 看板不再用來決定標不標，API 與使用者 MCP 照舊回傳（D144 那句作廢）。
+  - `WorkUnit` 多選填的 `epic`（`{ ref, title }`），只有 item 有，是 tracker 把它歸在哪一組底下，只顯示、不參與流程。`jira-cloud` 從原本就有讀的 `parent` 取，item 的 parent 就是 epic，搜尋回來的 parent 帶 summary（2026-12-15 對作者的 Jira 實測），不多打請求。其他 tracker 不填。
+  - 卡片拿掉一行內文，有 epic 時在標題下放 epic 的名字。`previewText` 沒有人用了，一起刪掉。
+  - 整頁固定一個視窗高，看板每一欄自己上下捲，欄位標題黏在欄位頂端；左右照舊由看板捲。
+  - 拿掉全新 instance 首頁的匯入提示（D167 的「Import a file / Start fresh」）與只給它用的 `GET /api/settings/fresh`。作者看過之後覺得沒什麼用：匯入在齒輪選單的 Import settings 一樣找得到，容器與 CLI 有 `SOUZU_IMPORT`、`--import`。判斷全新的 `isFresh` 留著，啟動時匯入還要用。
+- 理由：標籤與頭像是畫面上的事，後台只多一個從已讀欄位取的值。epic 的顏色 Jira 的搜尋不給，要每個 epic 再查一次，先不做，標籤用中性色。
+- 實測：`pnpm check` 0 error，`pnpm test` 74 個檔案 990 條全過；jira-cloud 多一條假 Jira 的測試（item 帶出 epic 與 summary，task 沒有）。E2E 在 sqlite 那組多一條：攔下 `/people` 與 `/board` 塞進一個人、指派與 epic，engine 的 assignee 就是那個人，卡片照樣有名字與頭像、有 epic、沒有內文，整頁高度不超過視窗。另外塞 30 張卡捲 To Do 一欄看過：欄位捲了 1500、整頁 0，標題留在上面。原本「新卡出現在 To Do」那條檢查卡片上有內文，改成檢查沒有，內文照舊對存進去的值。匯入的 E2E 改從齒輪選單的 Import settings 進去。拿掉提示之後 `pnpm e2e` 41 條全過。
+- 重新檢視：要顯示 epic 顏色時；GitHub、GitLab 要帶出 parent issue 或 epic 時。
+

@@ -54,23 +54,3 @@ export function renderMarkdown(source: string, ref: string): string {
         `<span class="embed" title="Kept from the tracker; edit it there">${label}</span>`,
     )
 }
-
-// The words of a body without its markup, for the card preview.
-export function previewText(source: string): string {
-  return md
-    .parse(source, {})
-    .filter((t) => t.type === 'inline')
-    .map((t) =>
-      (t.children ?? [])
-        .map((c) =>
-          c.type === 'text' || c.type === 'code_inline'
-            ? c.content
-            : c.type === 'softbreak' || c.type === 'hardbreak'
-              ? ' '
-              : '',
-        )
-        .join(''),
-    )
-    .join(' ')
-    .replace(EMBED_PATTERN, (_, label: string) => label)
-}

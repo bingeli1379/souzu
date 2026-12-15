@@ -10,6 +10,9 @@ export interface WorkUnit {
   kind: Kind
   // Tasks only: the item they belong to. One level, never deeper.
   parent?: Ref
+  // Items only: what the tracker groups the item under, e.g. a Jira epic. Shown on the card,
+  // never worked on (D172).
+  epic?: { ref: Ref; title: string }
   title: string
   body: string
   // More text the tracker keeps beside the body, each under its own name, as Jira's paragraph

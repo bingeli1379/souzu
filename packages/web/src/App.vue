@@ -28,7 +28,7 @@ import Settings from './components/Settings.vue'
 import SignIn from './components/SignIn.vue'
 import SouzuMark from './components/SouzuMark.vue'
 import { EDITOR_PROPS, EDITOR_TOOLBAR, MARKDOWN_OPTIONS, toStoredMarkdown } from './editor'
-import { copyCode, previewText } from './markdown'
+import { copyCode } from './markdown'
 
 interface Column {
   status: string
@@ -68,8 +68,6 @@ const waitingOn = (ref: string): Approval[] => approvals.value.filter((a) => a.i
 const loaded = ref(false)
 const holdLabel = ref('hold')
 const paused = ref(false)
-// Set when the engine takes only this person's items (D133): their cards carry no name tag.
-const assignee = ref<string>()
 // Whose cards this viewer sees (D144), kept in the browser: picked people's, and UNASSIGNED for
 // the ones nobody has. None picked: everyone's. Only the engine's own setting decides what it
 // takes. People are read on entering and after a tracker save, not with every board reload.
@@ -106,6 +104,13 @@ const pickable = computed(() => [
     },
   })),
 ])
+// A card's name tag wears the same face as the picker, so a person reads the same everywhere
+// (D172).
+const faceOf = computed(() => new Map(pickable.value.map((p) => [p.value, p.avatar])))
+const nameTag = (id: string) => {
+  const avatar = faceOf.value.get(id)
+  return avatar === undefined ? { icon: 'i-lucide-user' } : { avatar }
+}
 // One picked who is no longer on the tracker would hide cards nobody can unpick.
 const shownFor = computed(() =>
   people.value.length === 0
@@ -146,8 +151,6 @@ const generalOpen = ref(false)
 const boardsOpen = ref(false)
 const importOpen = ref(false)
 // Nothing saved here yet: the board offers to start from someone's settings export (D167).
-const fresh = ref(false)
-const FRESH_KEY = 'souzu.start-fresh'
 // The boards this person sees (D155), and the one the page shows.
 const boards = ref<Board[]>([])
 const shownBoard = computed(() => boards.value.find((b) => b.id === currentBoard()))
@@ -459,7 +462,6 @@ async function load(): Promise<void> {
     doneStatus.value = board.roles.done
     sourced.value = board.sourced
     cleared.value = board.cleared
-    assignee.value = board.assignee
     blockedAgents.value = board.blockedAgents
     unmatched.value = board.unmatched
     failed.value = board.failed
@@ -765,28 +767,6 @@ async function exportSettings(): Promise<void> {
   }
 }
 
-async function checkFresh(): Promise<void> {
-  try {
-    if (localStorage.getItem(FRESH_KEY) === 'true') return
-  } catch {
-    // No storage: the offer shows each time until something is saved.
-  }
-  try {
-    fresh.value = (await call<{ fresh: boolean }>('/api/settings/fresh')).fresh
-  } catch {
-    fresh.value = false
-  }
-}
-
-function startFresh(): void {
-  fresh.value = false
-  try {
-    localStorage.setItem(FRESH_KEY, 'true')
-  } catch {
-    // Shown again next time; nothing else depends on it.
-  }
-}
-
 // The board in the address when this person sees it, else their first (D155).
 async function openBoard(): Promise<void> {
   try {
@@ -801,7 +781,6 @@ async function openBoard(): Promise<void> {
     return
   }
   showBoard(boards.value.some((b) => b.id === currentBoard()) ? currentBoard() : first.id)
-  if (isAdmin.value) void checkFresh()
   await Promise.all([load(), loadPeople()])
 }
 
@@ -817,7 +796,7 @@ onMounted(start)
   <UApp>
     <SignIn v-if="auth && !signedIn" :state="auth" @signed-in="enter" />
     <template v-else-if="auth">
-      <div class="flex min-h-screen flex-col bg-muted">
+      <div class="flex h-screen flex-col bg-muted">
         <header class="flex items-center justify-between px-6 pt-5 pb-3">
           <h1
             class="flex items-center gap-3 text-2xl font-extrabold tracking-tight text-highlighted"
@@ -1055,19 +1034,8 @@ onMounted(start)
           </span>
         </header>
 
-        <main class="flex flex-1 flex-col px-6 pt-2 pb-2">
+        <main class="flex min-h-0 flex-1 flex-col px-6 pt-2 pb-2">
           <UAlert v-if="error" color="error" variant="subtle" :title="error" class="mb-4" />
-          <UAlert
-            v-if="fresh"
-            color="info"
-            variant="subtle"
-            title="New here? Start from the settings someone exported, or set this one up yourself."
-            :actions="[
-              { label: 'Import a file', onClick: () => (importOpen = true) },
-              { label: 'Start fresh', color: 'neutral', variant: 'ghost', onClick: startFresh },
-            ]"
-            class="mb-4"
-          />
           <UAlert
             v-if="paused"
             color="warning"
@@ -1100,14 +1068,14 @@ onMounted(start)
           </p>
           <div
             ref="boardEl"
-            class="scrollbar-always flex flex-1 items-stretch gap-4 overflow-x-auto pb-3"
+            class="scrollbar-always flex min-h-0 flex-1 items-stretch gap-4 overflow-x-auto pb-3"
             @dragover="edgeScroll"
           >
             <section
               v-for="column in columns"
               :key="column.status"
               :aria-labelledby="`column-${column.status}`"
-              class="flex w-72 shrink-0 flex-col gap-2 rounded-2xl p-2.5 transition-[background-color,box-shadow] duration-200"
+              class="flex min-h-0 w-72 shrink-0 flex-col gap-2 overflow-y-auto rounded-2xl px-2.5 pb-2.5 transition-[background-color,box-shadow] duration-200"
               :class="
                 target === column.status
                   ? 'bg-primary/10 ring-2 ring-primary ring-inset'
@@ -1118,8 +1086,9 @@ onMounted(start)
               @dragover.prevent
               @drop.prevent="drop(column.status)"
             >
+              <!-- Each column scrolls on its own under its title, so the page never does. -->
               <h2
-                class="flex items-center justify-between px-1.5 pt-1 pb-1 text-[15px] font-semibold"
+                class="sticky top-0 z-10 flex items-center justify-between bg-inherit px-1.5 pt-3.5 pb-1 text-[15px] font-semibold"
               >
                 <span class="flex items-center gap-1.5">
                   <UTooltip
@@ -1230,9 +1199,9 @@ onMounted(start)
                           />
                         </UTooltip>
                         <UBadge
-                          v-if="item.assignee !== undefined && item.assignee !== assignee"
+                          v-if="item.assignee !== undefined"
                           :label="item.assigneeName ?? item.assignee"
-                          icon="i-lucide-user"
+                          v-bind="nameTag(item.assignee)"
                           color="neutral"
                           variant="outline"
                           size="sm"
@@ -1263,14 +1232,14 @@ onMounted(start)
                     >
                       {{ item.title }}
                     </button>
-                    <!-- One line each, an empty body included, so cards line up. -->
-                    <p class="mt-1 line-clamp-1 text-sm text-muted">
-                      {{ previewText(item.body) }}
-                      <template v-if="!previewText(item.body)">
-                        <span class="text-dimmed" aria-hidden="true">—</span>
-                        <span class="sr-only">No description</span>
-                      </template>
-                    </p>
+                    <UBadge
+                      v-if="item.epic"
+                      :label="item.epic.title"
+                      color="neutral"
+                      variant="soft"
+                      size="sm"
+                      class="mt-2 flex w-fit max-w-full"
+                    />
                   </div>
                 </article>
               </TransitionGroup>

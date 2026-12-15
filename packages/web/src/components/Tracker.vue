@@ -47,6 +47,8 @@ const values = ref<Record<string, string>>({})
 const choices = ref<Record<string, { value: string; label: string }[]>>({})
 const error = ref('')
 const looking = ref(false)
+// What the last lookup that worked was read from.
+let lookedUpWith = ''
 const saving = ref(false)
 const toast = useToast()
 
@@ -73,6 +75,7 @@ function fill(view: { fields: Field[]; lookup: boolean }, options: Record<string
       ]),
   )
   lookedUpFrom = source.value
+  lookedUpWith = ''
 }
 
 // A select a lookup fills holds a value of the place it was looked up in, e.g. a Jira
@@ -86,9 +89,24 @@ let lookedUpFrom = ''
 watch(source, (now) => {
   if (!lookup.value || now === lookedUpFrom) return
   lookedUpFrom = now
+  lookedUpWith = ''
   for (const f of fields.value.filter(looksUp)) values.value[f.key] = ''
   choices.value = {}
 })
+
+// The lookup runs by itself once every field it reads is filled and the person leaves one, so
+// there is no button to find (D171). Only a lookup that worked counts: after a failed one,
+// leaving a field tries again.
+const readyToLookUp = computed(() =>
+  fields.value
+    .filter((f) => !looksUp(f) && f.required === true)
+    .filter((f) => f.showWhen === undefined || values.value[f.showWhen.key] === f.showWhen.value)
+    .every((f) => (values.value[f.key] ?? '') !== '' || isSet(f.key)),
+)
+function lookUpOnLeave(): void {
+  if (!lookup.value || looking.value || !readyToLookUp.value) return
+  if (source.value !== lookedUpWith) void lookUp()
+}
 
 async function load(): Promise<void> {
   try {
@@ -137,6 +155,7 @@ async function pickPlugin(): Promise<void> {
 
 async function lookUp(): Promise<void> {
   looking.value = true
+  const from = source.value
   try {
     choices.value = await call(
       '/api/tracker/choices',
@@ -151,6 +170,7 @@ async function lookUp(): Promise<void> {
       new Set(fields.value.filter((f) => f.required === true).map((f) => f.key)),
       new Set(fields.value.filter((f) => f.multiple === true).map((f) => f.key)),
     )
+    lookedUpWith = from
   } catch (e) {
     toast.add({ title: messageOf(e), color: 'error' })
   } finally {
@@ -217,7 +237,7 @@ async function save(): Promise<void> {
         <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
         Loading the tracker…
       </p>
-      <form v-else class="flex flex-col gap-4" @submit.prevent="save">
+      <form v-else class="flex flex-col gap-4" @submit.prevent="save" @focusout="lookUpOnLeave">
         <UFormField label="Kind">
           <USelect v-model="kind" :items="kinds" class="w-full" @update:model-value="pickPlugin" />
         </UFormField>
@@ -270,17 +290,8 @@ async function save(): Promise<void> {
           :choices="choices"
           :is-set="isSet"
           :lookup="lookup"
+          :looking="looking"
         />
-        <div v-if="lookup">
-          <UButton
-            label="Look up"
-            icon="i-lucide-search"
-            color="neutral"
-            variant="outline"
-            :loading="looking"
-            @click="lookUp"
-          />
-        </div>
       </form>
     </template>
     <template #footer>

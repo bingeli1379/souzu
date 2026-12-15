@@ -5,13 +5,11 @@ import { join } from 'node:path'
 
 // S15 (D167): an engine that starts with nothing saved takes a settings export on the board.
 
-test('a fresh instance offers an import, and starts again on the file it takes', async ({
+test('a fresh instance takes an import, and starts again on the file it takes', async ({
   page,
   request,
 }) => {
   await page.goto('/')
-  const offer = page.getByText(/^New here\?/)
-  await expect(offer).toBeVisible()
   await expect(page.getByRole('region', { name: /^Imported/ })).toHaveCount(0)
 
   // Someone's export: this one's own, with a station and a poll interval of their own.
@@ -24,7 +22,8 @@ test('a fresh instance offers an import, and starts again on the file it takes',
   const path = join(mkdtempSync(join(tmpdir(), 'souzu-import-')), 'souzu-settings.json')
   writeFileSync(path, JSON.stringify(file))
 
-  await page.getByRole('button', { name: 'Import a file' }).click()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('menuitem', { name: 'Import settings' }).click()
   const dialog = page.getByRole('dialog', { name: 'Import settings' })
   await dialog.getByLabel('Settings file').setInputFiles(path)
   await expect(dialog.getByRole('checkbox', { name: 'General' })).toBeChecked()
@@ -32,7 +31,6 @@ test('a fresh instance offers an import, and starts again on the file it takes',
   await dialog.getByRole('button', { name: 'Import' }).click()
 
   await expect(page.getByRole('region', { name: /^Imported/ })).toBeVisible({ timeout: 20_000 })
-  await expect(offer).toHaveCount(0)
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('menuitem', { name: 'General' }).click()
   await expect(

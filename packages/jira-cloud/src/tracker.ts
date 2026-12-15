@@ -89,7 +89,8 @@ interface Issue {
     issuetype: { id: string; subtask?: boolean }
     project: { key: string }
     attachment: JiraAttachment[]
-    parent?: { key: string }
+    // An item's parent is its epic, read with its summary; a sub-task's is its item.
+    parent?: { key: string; fields?: { summary?: string } }
     // Read straight off the issue, so a sub-task shows here the moment it exists; a search
     // for it may lag (D54).
     subtasks?: { key: string }[]
@@ -289,8 +290,15 @@ export function createJiraTracker(
     return {
       ref: issue.key,
       kind,
-      // An item's parent is its epic, which souzu does not track.
       ...(kind === 'task' && issue.fields.parent ? { parent: issue.fields.parent.key } : {}),
+      ...(kind === 'item' && issue.fields.parent
+        ? {
+            epic: {
+              ref: issue.fields.parent.key,
+              title: issue.fields.parent.fields?.summary ?? issue.fields.parent.key,
+            },
+          }
+        : {}),
       title: issue.fields.summary,
       body: adfToMarkdown(description, mediaMap),
       ...(sections.length === 0 ? {} : { sections }),
