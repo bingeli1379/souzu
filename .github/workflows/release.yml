@@ -28,6 +28,7 @@ jobs:
       # Moving latest through trusted publishing needs npm 11.21 or later.
       - run: npm install -g npm@11.21.3
       - run: pnpm install --frozen-lockfile
+      - run: pnpm build
       - run: pnpm check
       - run: pnpm test
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
