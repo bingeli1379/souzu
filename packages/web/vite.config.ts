@@ -37,6 +37,7 @@ export default defineConfig({
             'i-lucide-corner-up-left',
             'i-lucide-ellipsis',
             'i-lucide-eraser',
+            'i-lucide-external-link',
             'i-lucide-eye',
             'i-lucide-file',
             'i-lucide-file-up',

@@ -35,6 +35,7 @@ export function withSourcedItems(
     const { issue, comments } = found
     return {
       ...mapped,
+      url: issue.url,
       sections: [
         ...(unit.sections ?? []),
         { name: `${issue.name} · ${issue.url}`, body: issue.body },

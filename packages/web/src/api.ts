@@ -12,6 +12,8 @@ export interface Item {
   assignee?: string
   assigneeName?: string
   epic?: { ref: string; title: string }
+  // Its page outside souzu, as the Jira issue or the GitHub issue it came from.
+  url?: string
 }
 
 export interface Comment {
@@ -94,6 +96,8 @@ export interface Task {
   origin?: 'refine' | 'splitter' | 'human'
   // Refs of tasks it waits for.
   blockedBy: string[]
+  // Its page outside souzu, as the Jira sub-task.
+  url?: string
 }
 
 export interface TaskDetail {

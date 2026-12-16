@@ -282,6 +282,18 @@ const authorOf = (c: Comment): string =>
     <template #title>
       <span class="flex items-center gap-2">
         {{ task?.ref ?? taskRef }}
+        <UButton
+          v-if="task?.url"
+          :to="task.url"
+          target="_blank"
+          rel="noopener noreferrer"
+          icon="i-lucide-external-link"
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          :aria-label="`Open ${task.ref} in a new tab`"
+          class="-ms-1.5"
+        />
         <UBadge
           v-if="task"
           :label="task.statusName ?? TASK_STATUS_DISPLAY[task.status] ?? task.status"

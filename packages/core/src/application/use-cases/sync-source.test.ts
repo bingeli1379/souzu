@@ -262,7 +262,7 @@ describe('syncSource (D154)', () => {
 })
 
 describe('withSourcedItems (D154)', () => {
-  it('hands an item brought in its issue and comments as sections, and others as they are', async () => {
+  it('hands an item brought in its issue and comments as sections and its link, and others as they are', async () => {
     const w = world({
       items: [
         ['TSK-1', 'to-do'],
@@ -283,11 +283,15 @@ describe('withSourcedItems (D154)', () => {
       source,
       w.store,
     )
-    expect((await tracker.get('TSK-1')).sections).toEqual([
+    const brought = await tracker.get('TSK-1')
+    expect(brought.sections).toEqual([
       { name: `#12 · ${URL}12`, body: 'Body 12' },
       { name: 'eli on #12, 2026-12-05T03:00:00Z', body: 'Use the old API.' },
     ])
-    expect((await tracker.get('TSK-2')).sections).toBeUndefined()
+    expect(brought.url).toBe(`${URL}12`)
+    const local = await tracker.get('TSK-2')
+    expect(local.sections).toBeUndefined()
+    expect(local.url).toBeUndefined()
   })
 })
 

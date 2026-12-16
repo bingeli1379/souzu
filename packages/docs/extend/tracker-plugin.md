@@ -97,6 +97,8 @@ const view = (s: Stored): WorkUnit => ({
 
 If a key has no logical name, it falls back to the key itself, so a card in a status Souzu doesn't know still shows up.
 
+If the tracker has its own page for a card, set `url` to it. The card detail then shows a button that opens it in a new tab. Leave it out when the card only lives in Souzu.
+
 The same goes for time. Get it from `ctx.clock.now()`, never from `Date.now()`.
 
 ## The tracker contract

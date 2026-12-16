@@ -97,6 +97,8 @@ const view = (s: Stored): WorkUnit => ({
 
 key 對不到邏輯名的時候就直接回 key 本身，所以卡片停在 Souzu 不認得的 status 也還是看得到。
 
+tracker 上每張卡有自己的頁面的話，把網址放在 `url`，卡片詳情就會多一顆按鈕，另開分頁打開它。卡片只存在 Souzu 裡就不用填。
+
 時間也一樣，從 `ctx.clock.now()` 拿，不要自己呼叫 `Date.now()`。
 
 ## tracker 要做到的事

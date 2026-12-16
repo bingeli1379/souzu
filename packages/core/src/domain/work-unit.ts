@@ -21,6 +21,9 @@ export interface WorkUnit {
   epic?: Epic
   title: string
   body: string
+  // Where people open it outside souzu, e.g. the Jira issue's page. Unset when it lives only
+  // in souzu (sqlite, postgres).
+  url?: string
   // More text the tracker keeps beside the body, each under its own name, as Jira's paragraph
   // fields (D153). Read-only here: an edit writes the body alone.
   sections?: { name: string; body: string }[]
