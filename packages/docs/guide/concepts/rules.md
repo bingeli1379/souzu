@@ -11,6 +11,7 @@ Rules are set under **Workflow**, like the flow. **Add a rule** can start from a
 | **Name**                | The rule's name. Runs and records refer to it.                                                                                                                     |
 | **Watches**             | Which column to watch. The rule only acts on cards that land there.                                                                                                |
 | **Agent**               | Which agent to send, by its name on the **Agents** page.                                                                                                           |
+| **Model**, **Effort**   | Which model and effort this rule's Runs use, over the agent's own. See [Model and effort](#model-and-effort).                                                      |
 | **While working**       | Whether to park the card in another column while the agent works (claiming it). The default is **Leave it where it is**: the card stays put and shows **Running**. |
 | **Where the item goes** | Which column each result sends the card to. See below.                                                                                                             |
 | **Attempts**            | The most tries allowed. Leave it empty to use the default from the **General** page.                                                                               |
@@ -122,6 +123,23 @@ The **Review** prompt tells the agent not to add or move tasks, but that's the p
 - **Continue the last one on this item** (`per-item`): carry on the most recent conversation this agent had on this card. A new one starts only when that conversation can't be found.
 
 On a `dispatch` rule, `per-item` continues the last conversation on the same task. Parallel tasks don't share one.
+
+## Model and effort
+
+**Model** and **Effort** let one stage run on something other than its agent, say a stronger model to split the work and a faster one to carry out the tasks, without making an agent for each.
+
+Left on **The agent's**, the rule uses what the agent has on the Agents page. If the agent sets nothing either, the CLI picks. The agent's own value is shown in that choice.
+
+What's listed depends on the agent the rule picks:
+
+- Claude Code lists `fable`, `opus`, `sonnet` and `haiku`. Each always means the newest model of its kind, so the list doesn't go out of date. Effort is `low`, `medium`, `high`, `xhigh` or `max`.
+- Codex lists the models Codex itself last fetched on the machine Souzu runs on. Effort lists the levels of the model picked. If Codex hasn't run on that machine yet, the model list is empty and effort falls back to `low` through `max`.
+
+Pick **Custom…** to type a model that isn't listed. Codex takes a typed effort level too.
+
+A name the CLI doesn't know doesn't stop the work. Claude Code runs on its default model and the card's comment names the model it didn't take. Claude Code ignores an effort it doesn't know. With Codex, an effort the model doesn't support fails the Run.
+
+The same two fields are on the Agents page, where they set the agent's own.
 
 ## Two ways to run
 

@@ -230,6 +230,14 @@ describe('parseFlow', () => {
     expect(flow.holdLabel).toBe('souzu-hold')
   })
 
+  it("keeps a rule's model and effort over its agent's, and leaves them out when it sets none (D195)", () => {
+    const flow = parse(withRules([{ ...split, model: ' opus ', effort: 'high' }]))
+    expect(flow.rules[0]).toMatchObject({ model: 'opus', effort: 'high' })
+    const plain = parse(withRules([split])).rules[0]
+    expect(plain).not.toHaveProperty('model')
+    expect(plain).not.toHaveProperty('effort')
+  })
+
   it('reads its own outcomes as declared, then the ones every rule has', () => {
     const review = {
       id: 'ai-review',
@@ -281,6 +289,14 @@ describe('parseFlow', () => {
     ],
     [{ ...split, session: 'always' }, 'rules[0] (split).session must be one of fresh, per-item'],
     [{ ...split, prompt: 3 }, 'rules[0] (split).prompt must be text'],
+    [
+      { ...split, model: '  ' },
+      "rules[0] (split).model must be text; leave it out to use the agent's",
+    ],
+    [
+      { ...split, effort: 3 },
+      "rules[0] (split).effort must be text; leave it out to use the agent's",
+    ],
     // The default has no splitting: a rule claiming it needs a station for it.
     [split, 'rules[0] (split).claim: status "splitting" is not in workflow.statuses', DEFAULT_FLOW],
   ])('refuses a rule that cannot work: %j', (rule, message, base: object = { workflow }) => {

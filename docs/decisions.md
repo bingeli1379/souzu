@@ -2276,3 +2276,18 @@
 - 理由：網址是 tracker 的事，core 不能自己組 `/browse/`，那是把 Jira 的細節漏進 domain。跟著卡片一起回來不用多打一支請求，也不用在 port 多一個方法。卡片點下去就是詳情，卡片上再放一顆容易誤點、看板也變擠（作者 2026-12-16 選詳情）。
 - 實測：`pnpm check` 0 error，`pnpm test` 1004 條過；task 詳情那顆只過了型別檢查，沒有 E2E；jira-cloud 多一條（`get` 帶 `/browse/S-1`），sync-source 那條多驗拉進來的 item 有 issue 網址、本地的沒有；`issues.spec` 第一條多驗詳情裡的連結指到 issue、開新分頁，`pnpm e2e:github` 4 條過，`pnpm e2e:gitlab` 4 條過（第一次 133 行關 issue 的留言框沒出現，重跑過，跟這次改動無關）。真的 Jira 上沒有點過。
 - 重新檢視：有人想在卡片上直接跳出去時（`list` 要帶 `url`，source 那條要從同步紀錄拿網址）。
+
+## D195 規則可以蓋過 agent 的 model 與 effort，選單跟著 runner
+
+- 背景：2026-12-16 作者想讓每個階段用不同的模型，例如拆 task 用 opus、實作用 sonnet。現在要建好幾個只差 model 的 agent，各自的 plugins、MCP servers、環境變數得手動對齊。作者也發現 agent 沒有 effort 可以設。D91 的「重新檢視」寫過「先考慮讓規則多一個 model 覆寫」。
+- 決定：
+  - 規則多兩個選填欄位 `model`、`effort`，省略就照 agent 的，再沒有就是 CLI 的預設。`RunSpec` 多 `model?`、`effort?`，runner 用 `spec.x ?? options.x`。dispatch 規則底下每個 task 的 Run 也一樣。
+  - 哪些值能選是 runner 的事。規則表單讀那條規則選的 agent 的 runner 表單裡 key 叫 `model`、`effort` 的欄位，沒有就不顯示；選項是欄位自己的 `choices`，或表單的 `choices(options)` 用規則的 model 查回來的。server 存檔只檢查是非空字串，不對選項，因為 codex 的清單是查出來的、查不到時人要能自己打。新 API：`GET /api/agents/:name/overrides?model=`（流程的權限）與 `POST /api/agents/choices`（Agents 頁查 runner 表單的選項，admin）。
+  - `OptionField` 多 `custom`：下拉也能選 Custom… 自己打。model 都是 custom。
+  - claude：model 選單是 alias `fable`、`opus`、`sonnet`、`haiku`，CLI 每次解析成最新的，不用跟著改版。effort 是 `--effort` 的 low、medium、high、xhigh、max（claude 2.1.345）。
+  - codex：沒有 alias，選單讀 `CODEX_HOME/models_cache.json`（codex-cli 0.175.0 自己的快取），只列 `visibility: list` 的，effort 列選到的 model 的 `supported_reasoning_levels`，沒選就列全部 model 的聯集。讀不到就退回欄位自己的 low 到 max，model 只剩 Custom。傳給 CLI 是 `-c model_reasoning_effort=`。
+  - 預設是 Default，也就是不帶旗標（作者 2026-12-16）。
+- 理由：規則覆寫比複製 agent 少一份要對齊的設定，前台在同一張規則上就看得到這階段用什麼。值交給 runner 描述，core 就不用知道哪家有哪些 model，第三方 runner 只要表單有同名欄位就能用。codex 讀快取是因為寫死的清單一出新 model 就過期，作者自己用的 `gpt-6.2-sol` 就不在從文件抄的那份裡。
+- 代價：`models_cache.json` 不是公開格式，codex 改版換了欄位就讀不到，退回 Custom。存檔不擋錯的值：claude 的 effort 打錯只會照預設跑，codex 的 model 不支援的 effort 要到 Run 開跑才失敗。
+- 實測：`pnpm check` 0 error，`pnpm test` 1015 條過；server 多驗規則的 `model`、`effort` 解析、history 的文字、engine 把它們交給 runner、`overrides` 依規則的 model 換 effort 的選項；claude 與 codex 驗規則的值蓋過 agent 的、沒設就不帶旗標，codex 驗讀快取與讀不到的退路。E2E 新增一條：Workflow 頁的規則選 Custom 打 model、選 effort，存檔後 fake runner 的 Run 留言寫出收到的值；拿掉 engine 傳值的兩行，這條會紅。`pnpm e2e` 47 條全過。haiku 這個 alias 實際跑過一次，解析成 `claude-haiku-5-5`；`--effort bogus` 實際跑過，只印警告照預設跑。真的 codex 沒有跑過。
+- 重新檢視：codex 出了公開的 model 清單指令時改讀那個；有人要「選了 opus 只列 opus 支援的 effort」時，claude 那邊要先有一份 model 對 effort 的來源。

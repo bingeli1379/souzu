@@ -27,7 +27,8 @@ import { setTimeout as sleep } from 'node:timers/promises'
 // it reads the marker off its task's title instead and only reports, since the engine moves
 // the task. On a dispatch rule's notes ("left notes on the item"), it makes the Rework task
 // alone. Reviewing ("review the item"), or with no job it knows, it leaves a note and
-// reports the rule's first outcome.
+// reports the rule's first outcome. A rule's model or effort (D195) it only names in a note,
+// so a test can see what reached it.
 const plugin: Plugin = definePlugin({
   name: '@souzu/fake-runner',
   apiVersion: API_VERSION,
@@ -161,7 +162,18 @@ const plugin: Plugin = definePlugin({
         // A real CLI that hits an error exits non-zero; so does this one. RUN_CANCELLED is one.
         const exit = Promise.race([
           run().then(
-            (): RunExit => ({ code: 0, signal: null, ...(denials.length > 0 ? { denials } : {}) }),
+            (): RunExit => ({
+              code: 0,
+              signal: null,
+              ...(denials.length > 0 ? { denials } : {}),
+              ...(spec.model === undefined && spec.effort === undefined
+                ? {}
+                : {
+                    notes: [
+                      `ran on the rule's model ${spec.model ?? "(the agent's)"} and effort ${spec.effort ?? "(the agent's)"}`,
+                    ],
+                  }),
+            }),
             (e: unknown): RunExit => {
               console.error(`fake runner on ${spec.target}: ${String(e)}`)
               return { code: 1, signal: null }
@@ -174,6 +186,33 @@ const plugin: Plugin = definePlugin({
         return { exit, terminate: (signal) => killed({ code: null, signal }) }
       },
     }
+  },
+  forms: {
+    runner: {
+      fields: [
+        {
+          key: 'model',
+          label: 'Model',
+          type: 'select',
+          custom: true,
+          choices: [
+            { value: 'fake-small', label: 'fake-small' },
+            { value: 'fake-large', label: 'fake-large' },
+          ],
+          placeholder: 'none',
+        },
+        {
+          key: 'effort',
+          label: 'Effort',
+          type: 'select',
+          choices: [
+            { value: 'low', label: 'low' },
+            { value: 'high', label: 'high' },
+          ],
+          placeholder: 'none',
+        },
+      ],
+    },
   },
 })
 

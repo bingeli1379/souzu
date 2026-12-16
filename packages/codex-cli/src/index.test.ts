@@ -105,6 +105,20 @@ describe('codex-cli runner', () => {
     expect(call?.env['SOUZU_MCP_TOKEN']).toBe('secret-token')
   })
 
+  it("runs on the rule's model and effort over the agent's, and on the agent's when it sets none (D195)", async () => {
+    const t = setup('', { model: 'gpt-6-luna', effort: 'low' })
+    await t.runner.start(t.spec({ model: 'gpt-6.3-astra', effort: 'ultra' })).exit
+    await t.runner.start(t.spec()).exit
+    const [rule, agent] = t.calls().map((c) => c.args.join(' '))
+    expect(rule).toContain('--model gpt-6.3-astra')
+    expect(rule).toContain('model_reasoning_effort="ultra"')
+    expect(agent).toContain('--model gpt-6-luna')
+    expect(agent).toContain('model_reasoning_effort="low"')
+    const none = setup()
+    await none.runner.start(none.spec()).exit
+    expect(none.calls()[0]?.args.join(' ')).not.toContain('model_reasoning_effort')
+  })
+
   it('reports the thread codex started as the session, and resumes the one it is given', async () => {
     const t = setup()
     await t.runner.start(t.spec()).exit
@@ -206,6 +220,53 @@ describe('codex-cli runner', () => {
     expect(make({ allowedTools: ['Read'] })).toThrow('set options.permissions')
     expect(make({ permissions: 'open' })).toThrow('options.permissions must be')
     expect(make({ env: { A: 1 } })).toThrow('options.env must map names to strings')
+    expect(make({ effort: '' })).toThrow('options.effort must be an effort level')
+  })
+})
+
+describe('codex-cli form', () => {
+  const choices = plugin.forms?.runner?.choices
+  const home = (models: unknown): string => {
+    const dir = mkdtempSync(join(tmpdir(), 'souzu-codex-home-'))
+    writeFileSync(join(dir, 'models_cache.json'), JSON.stringify({ models }))
+    return dir
+  }
+  const levels = (...efforts: string[]) => efforts.map((effort) => ({ effort }))
+  const models = [
+    {
+      slug: 'gpt-6.3-astra',
+      display_name: 'GPT-6.3-Astra',
+      visibility: 'list',
+      supported_reasoning_levels: levels('low', 'ultra'),
+    },
+    {
+      slug: 'gpt-6-luna',
+      display_name: 'GPT-6-Luna',
+      visibility: 'list',
+      supported_reasoning_levels: levels('low', 'max'),
+    },
+    { slug: 'gpt-5.6-sol', visibility: 'hide', supported_reasoning_levels: levels('persistent') },
+  ]
+
+  it('lists the models codex keeps in CODEX_HOME, and the effort levels of the one picked (D195)', async () => {
+    const env = { CODEX_HOME: home(models) }
+    expect(await choices?.({ env })).toEqual({
+      model: [
+        { value: 'gpt-6.3-astra', label: 'GPT-6.3-Astra' },
+        { value: 'gpt-6-luna', label: 'GPT-6-Luna' },
+      ],
+      effort: ['low', 'ultra', 'max'].map((e) => ({ value: e, label: e })),
+    })
+    expect((await choices?.({ env, model: 'gpt-6-luna' }))?.['effort']).toEqual(
+      ['low', 'max'].map((e) => ({ value: e, label: e })),
+    )
+  })
+
+  it("leaves the form's own lists when the CLI's file is missing or not as expected", async () => {
+    expect(await choices?.({ env: { CODEX_HOME: join(tmpdir(), 'souzu-no-codex-home') } })).toEqual(
+      {},
+    )
+    expect(await choices?.({ env: { CODEX_HOME: home('not a list') } })).toEqual({})
   })
 })
 

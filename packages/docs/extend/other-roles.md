@@ -95,6 +95,7 @@ runner: (ctx, options) => ({
 | `repos`           | Where Souzu keeps its git clones, when it keeps any. The agent adds worktrees from there, so it has to be able to write to it.            |
 | `mcp`             | The URL and token of the engine's MCP endpoint for this Run. The token reaches only this Run's item, and stops working when the Run ends. |
 | `prompt`          | The rule's prompt, with its variables filled in.                                                                                          |
+| `model`, `effort` | The rule's model and effort, when it sets them. Use them over the agent's own options.                                                    |
 | `resume`          | A session of this agent on this item to pick up again.                                                                                    |
 | `logPath`         | Where to write what the agent prints. The folder exists.                                                                                  |
 | `onActivity()`    | Call it whenever the agent prints something. It tells the engine the Run isn't stuck.                                                     |
@@ -146,6 +147,8 @@ forms: {
   },
 },
 ```
+
+A form field keyed `model` or `effort` can also be set per rule. The Workflow page shows it on every rule that picks this agent, with the field's own choices or what `choices(options)` returns for the rule's model, and the rule's value comes in `spec.model` or `spec.effort`. Mark the field `custom: true` when a value that isn't listed should still be accepted.
 
 A runner's form can use two more things. `allow(call)` says how "allow always", pressed on a call the agent was asked about, gets written into the options: it returns the list field and the entry to add, like `allowedTools` and `Bash(git push)` for Claude. Without it, a call can only be allowed once. `expand(key, value, ctx)` is for a `list` field whose row holds a whole group, like a Claude marketplace. It returns the choices the person can tick to replace that row, or `undefined` for an ordinary row.
 

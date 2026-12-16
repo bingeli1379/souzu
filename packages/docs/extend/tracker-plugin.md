@@ -271,6 +271,7 @@ The page runs the lookup by itself once the required fields it reads are filled 
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `multiple` | On a `select`: pick several, stored as an array. A required one has every choice ticked after a lookup, until the person changes it.                                                               |
 | `showWhen` | `{ key, value }`: show the field, and require it, only while another field holds that value. A hidden field keeps what it had.                                                                     |
+| `custom`   | On a `select`: add a **Custom…** choice that brings a box to type a value that isn't listed, like a model newer than the list.                                                                     |
 | `add`      | On a `list`, or a `json` object of named entries: show one row per entry, with this text on the button that adds one, like `Add plugin`.                                                           |
 | `narrows`  | The field only narrows which items the engine takes, like Jira's `assignee`. Changing it doesn't need an empty board. It also gives an optional select a clear option, shown as its `placeholder`. |
 

@@ -11,6 +11,7 @@
 | **Name**                | 規則的名字，Run 跟紀錄都會引用它。                                                                                    |
 | **Watches**             | 盯哪一欄。卡片進到這一欄，規則才會動。                                                                                |
 | **Agent**               | 派哪個 agent，名字是 **Agents** 頁上設的。                                                                            |
+| **Model**、**Effort**   | 這條規則的 Run 用哪個 model、多少 effort，蓋過 agent 自己的。見 [Model 與 effort](#model-與-effort)。                 |
 | **While working**       | agent 做事期間，卡片要不要先搬去另一欄暫放（認領）。預設是 **Leave it where it is**，卡片留在原欄，掛著 **Running**。 |
 | **Where the item goes** | 每種結果對到哪一欄，下面會講。                                                                                        |
 | **Attempts**            | 最多試幾次。留空就用 **General** 頁設的預設值。                                                                       |
@@ -122,6 +123,23 @@ agent 拿到的指示有三層，後面的疊在前面的上面：
 - **Continue the last one on this item**（`per-item`）：接著這個 agent 在這張卡片上最近的一段對話。找不到那段對話的時候，才會開新的。
 
 `dispatch` 的規則選 `per-item`，接的是同一張 task 上次的對話，平行的 task 之間不共用。
+
+## Model 與 effort
+
+**Model** 跟 **Effort** 讓某一個階段用跟 agent 不一樣的設定。例如拆 task 用強一點的 model，實作用快一點的，不用為了這個多建一個 agent。
+
+選 **The agent's** 就照 Agents 頁上那個 agent 的設定。agent 也沒設的話，交給 CLI 自己決定。這個選項會顯示 agent 現在設的是什麼。
+
+選單裡有什麼，看規則選的是哪個 agent：
+
+- Claude Code 列 `fable`、`opus`、`sonnet`、`haiku`。每個都代表那一系列最新的 model，所以清單不會過期。Effort 是 `low`、`medium`、`high`、`xhigh`、`max`。
+- Codex 列的是 Souzu 那台機器上，Codex 自己最近一次抓到的 model。Effort 列選到的那個 model 支援的等級。那台機器還沒跑過 Codex 的話，model 清單是空的，effort 退回 `low` 到 `max`。
+
+清單裡沒有的 model，選 **Custom…** 自己打。Codex 的 effort 也可以自己打。
+
+名字打錯不會讓工作停下來。Claude Code 會改用預設的 model 跑，卡片的留言會寫出哪個名字沒被接受。Claude Code 不認得的 effort 會直接略過。Codex 的話，model 不支援的 effort 會讓 Run 失敗。
+
+Agents 頁也有這兩個欄位，設的是 agent 自己的。
 
 ## 兩種執行方式
 

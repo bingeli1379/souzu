@@ -64,6 +64,9 @@ export interface OptionField {
   placeholder?: string
   // The choices of a select that are known without looking anything up.
   choices?: OptionChoice[]
+  // A select that also takes a value typed in, for when the one wanted is not listed, e.g. a
+  // model newer than the list.
+  custom?: boolean
   // A select that takes several: the options hold an array of the values picked. Required, a
   // lookup ticks every choice while none is (D152).
   multiple?: boolean

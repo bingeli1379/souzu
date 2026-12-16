@@ -29,6 +29,10 @@ export interface Rule {
   // The template given to the agent, before its variables are filled in.
   prompt: string
   session: RuleSession
+  // Over the agent's own, for this rule's Runs: the runner's model and effort fields, as its
+  // form names them. Left out, the agent's.
+  model?: string
+  effort?: string
 }
 
 // The variables a prompt template can use (config-and-rules.md). Ticket content stays out:

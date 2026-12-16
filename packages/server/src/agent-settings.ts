@@ -1,4 +1,5 @@
 import {
+  assertEditsFlow,
   assertEditsInstance,
   InvalidInput,
   saveInstance,
@@ -7,6 +8,7 @@ import {
   type AgentSkill,
   type Connection,
   type FetchedPlugin,
+  type OptionChoice,
   type OptionField,
   type OptionsForm,
   type PluginContext,
@@ -60,6 +62,17 @@ export interface AgentView {
   fetched?: FetchedPlugin[]
 }
 
+// What a rule may set over its agent's own: the runner form's field of that key (D195).
+export const RULE_OVERRIDES = ['model', 'effort'] as const
+
+export interface RuleOverride {
+  // The agent's own value; left out, the CLI's default.
+  value?: string
+  choices: OptionChoice[]
+  // Anything typed is taken, as the field's own custom.
+  custom: boolean
+}
+
 export interface LiveAgents {
   // Read at each Run's start, so a save applies from the next Run; one going keeps its own.
   runners(): Readonly<Record<string, RunnerPort>>
@@ -77,6 +90,16 @@ export interface LiveAgents {
   connections(): Record<string, Record<string, Connection>>
   // The skills each agent can call on its own, for the Workflow page to complete (D126).
   skills(): Record<string, AgentSkill[]>
+  // The choices of a runner's select fields, looked up from what is filled in so far, for the
+  // Agents page; like the tracker's (D139).
+  choices(actor: Account, plugin: string, options: unknown): Promise<Record<string, OptionChoice[]>>
+  // What a rule on this agent may set over its own, with the choices for each once the rule's
+  // model is in: a runner without such a field has none of it (D195).
+  overrides(
+    actor: Account,
+    name: string,
+    model?: string,
+  ): Promise<Partial<Record<(typeof RULE_OVERRIDES)[number], RuleOverride>>>
   save(actor: Account, expected: number | undefined, raw: unknown): Promise<number>
   // Adds a call a person allowed for good to the agent's own list (D107).
   allow(actor: Account, name: string, call: { tool: string; input: unknown }): Promise<void>
@@ -205,6 +228,41 @@ export async function createLiveAgents(
       Object.fromEntries(
         Object.entries(runners).map(([name, runner]) => [name, runner.connections?.() ?? {}]),
       ),
+    async choices(actor, plugin, options) {
+      assertEditsInstance(actor)
+      const form = await formOf(plugin, ctx.configDir)
+      if (form?.choices === undefined) return {}
+      try {
+        return await form.choices(isObject(options) ? options : {})
+      } catch (e) {
+        throw new InvalidInput(e instanceof Error ? e.message : String(e))
+      }
+    },
+    async overrides(actor, name, model) {
+      assertEditsFlow(actor)
+      const agent = settings[name]
+      if (agent === undefined) throw new NotFound(`no agent ${name}`)
+      const form = await formOf(agent.plugin, ctx.configDir)
+      const looked =
+        form?.choices === undefined
+          ? {}
+          : await form
+              .choices(model === undefined ? agent.options : { ...agent.options, model })
+              // A lookup that fails leaves the field's own list.
+              .catch(() => ({}) as Record<string, OptionChoice[]>)
+      const out: Partial<Record<(typeof RULE_OVERRIDES)[number], RuleOverride>> = {}
+      for (const key of RULE_OVERRIDES) {
+        const field = form?.fields.find((f) => f.key === key)
+        if (field === undefined) continue
+        const own = getPath(agent.options, key)
+        out[key] = {
+          ...(typeof own === 'string' && own !== '' ? { value: own } : {}),
+          choices: looked[key] ?? field.choices ?? [],
+          custom: field.type !== 'select' || field.custom === true,
+        }
+      }
+      return out
+    },
     skills: () =>
       Object.fromEntries(
         Object.entries(runners).map(([name, runner]) => [name, runner.skills?.() ?? []]),

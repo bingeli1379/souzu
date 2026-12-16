@@ -8,6 +8,9 @@ import {
 } from '@souzu/core'
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createWriteStream } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 
 // What the agent may do without asking (D107). Codex has no per-tool list like claude's
 // allowedTools: allowlist is its workspace-write sandbox with nothing approved past it; auto
@@ -19,6 +22,8 @@ interface CodexOptions {
   // The CLI to run; tests point it at a stand-in.
   command: string
   model?: string
+  // Passed as model_reasoning_effort; which ones a model takes is the model's to say.
+  effort?: string
   permissions: Permissions
   // The agent's standing instructions (D77). Codex takes no system prompt on the command line,
   // so they follow the engine's prompt instead of sitting under it.
@@ -80,12 +85,16 @@ function parseOptions(raw: unknown): CodexOptions {
   const model = o['model'] ?? undefined
   if (model !== undefined && model !== null && typeof model !== 'string')
     throw new Error('options.model must be a model name')
+  const effort = o['effort'] ?? undefined
+  if (effort !== undefined && (typeof effort !== 'string' || effort === ''))
+    throw new Error('options.effort must be an effort level, e.g. high')
   const inheritSettings = o['inheritSettings'] ?? false
   if (typeof inheritSettings !== 'boolean')
     throw new Error('options.inheritSettings must be true or false')
   return {
     command: typeof o['command'] === 'string' ? o['command'] : 'codex',
     ...(typeof model === 'string' ? { model } : {}),
+    ...(effort === undefined ? {} : { effort: effort as string }),
     permissions: permissions as Permissions,
     ...(base === undefined || base === '' ? {} : { appendSystemPrompt: base }),
     // The key of the way not picked is dropped: the Agents page keeps a secret until replaced.
@@ -113,7 +122,13 @@ function codexArgs(options: CodexOptions, spec: RunSpec, resume: string | undefi
     // The clones souzu keeps, where the agent's worktrees write (D120).
     ...(spec.repos === undefined ? [] : ['--add-dir', spec.repos]),
     ...PERMISSION_ARGS[options.permissions],
-    ...(options.model === undefined ? [] : ['--model', options.model]),
+    // The rule's, over the agent's own (D195).
+    ...((spec.model ?? options.model) === undefined
+      ? []
+      : ['--model', String(spec.model ?? options.model)]),
+    ...((spec.effort ?? options.effort) === undefined
+      ? []
+      : config('model_reasoning_effort', String(spec.effort ?? options.effort))),
     ...(options.inheritSettings ? [] : ['--ignore-user-config', '--ignore-rules']),
     // The runner owns this name so it does not merge with the user's board MCP configuration.
     ...config('mcp_servers.souzu_run.url', spec.mcp.url),
@@ -124,6 +139,62 @@ function codexArgs(options: CodexOptions, spec: RunSpec, resume: string | undefi
     // The prompt comes on stdin.
     '-',
   ]
+}
+
+// What the effort list shows when the model's own levels cannot be read.
+const FALLBACK_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
+
+interface CachedModel {
+  slug?: unknown
+  display_name?: unknown
+  visibility?: unknown
+  supported_reasoning_levels?: { effort?: unknown }[]
+}
+
+// The models and each one's effort levels, from the list the CLI keeps in CODEX_HOME
+// (models_cache.json, codex-cli 0.175.0), so neither falls behind a new model (D195). The file
+// is the CLI's own and may change shape: anything unread leaves the form's own lists.
+async function cachedChoices(
+  raw: unknown,
+): Promise<Record<string, { value: string; label: string }[]>> {
+  const o = (raw ?? {}) as Record<string, unknown>
+  const env = (o['env'] ?? {}) as Record<string, unknown>
+  const home =
+    (typeof env['CODEX_HOME'] === 'string' ? env['CODEX_HOME'] : undefined) ??
+    process.env['CODEX_HOME'] ??
+    join(homedir(), '.codex')
+  let models: CachedModel[]
+  try {
+    const parsed = JSON.parse(await readFile(join(home, 'models_cache.json'), 'utf8')) as {
+      models?: unknown
+    }
+    if (!Array.isArray(parsed.models)) return {}
+    models = parsed.models as CachedModel[]
+  } catch {
+    return {}
+  }
+  const listed = models.filter(
+    (m): m is CachedModel & { slug: string } =>
+      typeof m.slug === 'string' && m.visibility === 'list',
+  )
+  const levels = (m: CachedModel): string[] =>
+    (m.supported_reasoning_levels ?? [])
+      .map((l) => l.effort)
+      .filter((e): e is string => typeof e === 'string')
+  const picked = listed.find((m) => m.slug === o['model'])
+  // No model picked, or one not listed: every level some listed model takes.
+  const efforts = picked === undefined ? [...new Set(listed.flatMap(levels))] : levels(picked)
+  return {
+    ...(listed.length === 0
+      ? {}
+      : {
+          model: listed.map((m) => ({
+            value: m.slug,
+            label: typeof m.display_name === 'string' ? m.display_name : m.slug,
+          })),
+        }),
+    ...(efforts.length === 0 ? {} : { effort: efforts.map((e) => ({ value: e, label: e })) }),
+  }
 }
 
 // Each way of permitting in codex's own flags (D107).
@@ -139,6 +210,7 @@ const INSTALL = 'npm install -g @openai/codex'
 
 // What the Agents page asks for (D111).
 const FORM: OptionsForm = {
+  choices: cachedChoices,
   defaults: { permissions: 'allowlist', auth: 'inherit-login' },
   fields: [
     {
@@ -177,7 +249,24 @@ const FORM: OptionsForm = {
       description:
         "Loads this machine's codex config and rules, MCP servers included, as codex in a terminal does. A Run then differs from machine to machine. The agent gets those servers' tools with your sign-in: a tracker's, such as Atlassian's, lets it move items itself, which the engine cannot stop.",
     },
-    { key: 'model', label: 'Model', type: 'text', placeholder: 'the CLI default' },
+    {
+      key: 'model',
+      label: 'Model',
+      type: 'select',
+      custom: true,
+      placeholder: 'the CLI default',
+      description:
+        'Listed from the models codex last fetched on this machine. One not listed can be typed in.',
+    },
+    {
+      key: 'effort',
+      label: 'Effort',
+      type: 'select',
+      custom: true,
+      choices: FALLBACK_EFFORTS.map((e) => ({ value: e, label: e })),
+      placeholder: 'the CLI default',
+      description: 'Each model takes its own levels; one it does not take fails the Run.',
+    },
     {
       key: 'appendSystemPrompt',
       label: 'Base prompt',

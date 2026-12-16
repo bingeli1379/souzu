@@ -40,7 +40,18 @@ interface RuleDraft {
   // Outcome name -> station, '' for unset.
   outcomes: Record<string, string>
   prompt: string
+  // Over the agent's own, '' for the agent's (D195).
+  model: string
+  effort: string
 }
+
+// What a rule on an agent may set over its own, from its runner's form (D195).
+interface RuleOverride {
+  value?: string
+  choices: { value: string; label: string }[]
+  custom: boolean
+}
+type Overrides = Partial<Record<'model' | 'effort', RuleOverride>>
 
 interface SettingChange {
   text: string
@@ -138,6 +149,55 @@ const unmapped = ref(AT_ENTRY)
 const taskKeys = ref<Record<string, string>>({})
 const hold = ref('hold')
 const rules = ref<RuleDraft[]>([])
+
+// Each agent's overrides, asked once per agent, and again per listed model: the effort levels
+// follow the model. A model typed in is asked nothing, since only a listed one has levels of its
+// own; so each keystroke neither asks again nor drops the row while an answer is on its way.
+const overrides = ref<Record<string, Overrides>>({})
+const asked = new Set<string>()
+const agentKey = (r: RuleDraft): string => `${r.agent}\u0000`
+const overrideKey = (r: RuleDraft): string => {
+  const model = r.model.trim()
+  const listed = overrides.value[agentKey(r)]?.model?.choices.some((c) => c.value === model)
+  return listed === true ? `${agentKey(r)}${model}` : agentKey(r)
+}
+const overridesOf = (r: RuleDraft): Overrides | undefined =>
+  overrides.value[overrideKey(r)] ?? overrides.value[agentKey(r)]
+watch(
+  () => rules.value.flatMap((r) => [agentKey(r), overrideKey(r)]),
+  (keys) => {
+    for (const key of new Set(keys)) {
+      const [agent = '', model = ''] = key.split('\u0000')
+      if (agent === '' || asked.has(key)) continue
+      asked.add(key)
+      const query = model === '' ? '' : `?model=${encodeURIComponent(model)}`
+      call<Overrides>(`/api/agents/${encodeURIComponent(agent)}/overrides${query}`)
+        .then((o) => (overrides.value[key] = o))
+        // Asked again next time it is needed.
+        .catch(() => asked.delete(key))
+    }
+  },
+)
+// The agent's own, picked to type one in, or one the list does not have.
+const CUSTOM = '\u0000custom'
+const typingOverride = ref(new Set<string>())
+const overrideItems = (o: RuleOverride): { value: string; label: string }[] => [
+  { value: NONE, label: `The agent's: ${o.value ?? 'the CLI default'}` },
+  ...o.choices,
+  ...(o.custom ? [{ value: CUSTOM, label: 'Custom…' }] : []),
+]
+const typedOverride = (i: number, key: 'model' | 'effort', r: RuleDraft, o: RuleOverride) =>
+  o.custom &&
+  (typingOverride.value.has(`${i}:${key}`) ||
+    (r[key] !== '' && !o.choices.some((c) => c.value === r[key])))
+function pickOverride(i: number, key: 'model' | 'effort', r: RuleDraft, v: unknown): void {
+  if (v === CUSTOM) {
+    typingOverride.value.add(`${i}:${key}`)
+    return
+  }
+  typingOverride.value.delete(`${i}:${key}`)
+  r[key] = v === NONE ? '' : String(v)
+}
 // One draft name per rule for an outcome of its own.
 const newOutcome = ref<Record<number, string>>({})
 const toast = useToast()
@@ -215,7 +275,12 @@ function fromFlow(res: FlowResponse): void {
       roles: { entry: string; failure: string; done?: string; unmapped?: string }
       taskStatuses?: Record<string, string>
     }
-    rules?: (Omit<RuleDraft, 'claim' | 'prompt' | 'session' | 'maxAttempts' | 'dispatch'> & {
+    rules?: (Omit<
+      RuleDraft,
+      'claim' | 'prompt' | 'session' | 'maxAttempts' | 'dispatch' | 'model' | 'effort'
+    > & {
+      model?: string
+      effort?: string
       dispatch?: boolean
       maxAttempts?: number
       claim?: string
@@ -248,6 +313,8 @@ function fromFlow(res: FlowResponse): void {
     prompt: r.prompt ?? '',
     session: r.session ?? 'fresh',
     outcomes: { ...r.outcomes },
+    model: r.model ?? '',
+    effort: r.effort ?? '',
   }))
   newOutcome.value = {}
 }
@@ -256,6 +323,9 @@ async function load(): Promise<void> {
   try {
     const res = await call<FlowResponse>('/api/flow')
     skills.value = await call<typeof skills.value>('/api/agents/skills').catch(() => ({}))
+    // An agent may have changed since the page was last open.
+    overrides.value = {}
+    asked.clear()
     loaded.value = res
     fromFlow(res)
     // Opened on a mapping the tracker lacks, land on the first field marked wrong.
@@ -380,6 +450,8 @@ function toFlow(): unknown {
       ...(r.session === 'fresh' ? {} : { session: r.session }),
       outcomes: Object.fromEntries(Object.entries(r.outcomes).filter(([, to]) => to !== '')),
       ...(r.prompt.trim() === '' ? {} : { prompt: r.prompt }),
+      ...(r.model.trim() === '' ? {} : { model: r.model.trim() }),
+      ...(r.effort.trim() === '' ? {} : { effort: r.effort.trim() }),
     })),
     labels: { hold: hold.value },
   }
@@ -571,6 +643,8 @@ function addRule(template?: RuleTemplate): void {
     session: template?.session ?? 'fresh',
     outcomes: Object.fromEntries((template?.outcomes ?? []).map((name) => [name, ''])),
     prompt: template?.prompt ?? '',
+    model: '',
+    effort: '',
   })
 }
 const addItems = computed(() => [
@@ -1005,6 +1079,38 @@ function dropOutcome(rule: RuleDraft, name: string): void {
                 <UFormField label="Agent">
                   <USelect v-model="r.agent" :items="loaded.agents" class="w-full" />
                 </UFormField>
+              </div>
+              <div
+                v-if="overridesOf(r)?.model || overridesOf(r)?.effort"
+                class="grid gap-2 sm:grid-cols-3"
+              >
+                <template v-for="key in ['model', 'effort'] as const" :key="key">
+                  <UFormField
+                    v-if="overridesOf(r)?.[key]"
+                    :label="key === 'model' ? 'Model' : 'Effort'"
+                  >
+                    <div class="flex gap-2">
+                      <USelect
+                        :model-value="
+                          typedOverride(i, key, r, overridesOf(r)![key]!) ? CUSTOM : r[key] || NONE
+                        "
+                        :items="overrideItems(overridesOf(r)![key]!)"
+                        class="min-w-0 flex-1"
+                        @update:model-value="(v) => pickOverride(i, key, r, v)"
+                      />
+                      <UInput
+                        v-if="typedOverride(i, key, r, overridesOf(r)![key]!)"
+                        v-model="r[key]"
+                        :placeholder="key === 'model' ? 'Another model' : 'Another level'"
+                        v-bind="{
+                          'aria-label': `${key === 'model' ? 'Model' : 'Effort'}, typed in`,
+                        }"
+                        autocomplete="off"
+                        class="min-w-0 flex-1 font-mono"
+                      />
+                    </div>
+                  </UFormField>
+                </template>
               </div>
               <div class="flex flex-col gap-1">
                 <span class="text-sm font-medium">Where the item goes</span>

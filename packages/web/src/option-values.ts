@@ -9,6 +9,7 @@ export interface OptionField {
   description?: string
   placeholder?: string
   choices?: { value: string; label: string }[]
+  custom?: boolean
   multiple?: boolean
   showWhen?: { key: string; value: string }
   add?: string

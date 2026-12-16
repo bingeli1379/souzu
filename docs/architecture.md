@@ -157,6 +157,8 @@ interface RunSpec {
   workspace: string                  // created by the engine, the agent's cwd
   mcp: { url: string; token: string }   // the MCP facade, bound to this Run
   prompt: string                     // the engine's contract and the rule's template, variables filled in
+  model?: string                     // the rule's, over the agent's own options (D195)
+  effort?: string                    // the rule's, over the agent's own options (D195)
   resume?: string                    // session to pick up (per-item); the runner falls back to a new one
   logPath: string                    // <dataDir>/logs/<runId>.log, named by the engine; the runner writes the agent's output here
   onActivity(): void                 // output seen: lastActivityAt (D34)

@@ -208,6 +208,8 @@ export function createEngine(deps: EngineDeps): Engine {
           },
         ),
         ...(resume === undefined ? {} : { resume }),
+        ...(rule.model === undefined ? {} : { model: rule.model }),
+        ...(rule.effort === undefined ? {} : { effort: rule.effort }),
         logPath,
         onActivity() {
           const now = clock.now().getTime()
