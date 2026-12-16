@@ -146,7 +146,7 @@ Header 的齒輪按鈕裡放的是整台 engine 的設定，只會列出你有�
 
 ## 帳號選單
 
-開了登入之後，右上角你的名字會展開一個選單，有 **Change password**（內建帳號才有）、**API tokens** 跟 **Sign out**。API token 是給你自己的 AI client 連進來用的，見[從 AI client 操作看板](/zh/guide/daily/user-mcp)。
+開了登入之後，右上角你的名字會展開一個選單，有 **Change password**（內建帳號才有）、**API tokens** 跟 **Sign out**。API token 是給你自己的 AI client 連進來用的，見[用 AI 操作看板](/zh/guide/daily/user-mcp)。
 
 ## 通知與佈景主題
 

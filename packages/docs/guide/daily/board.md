@@ -146,7 +146,7 @@ On **Store** you pick the database for the engine's own data. Switching needs no
 
 ## Your account menu
 
-With sign-in on, your name in the top right opens a menu with **Change password** (for built-in accounts), **API tokens** and **Sign out**. API tokens are for connecting your own AI client, covered in [Use the Board from Your AI Client](/guide/daily/user-mcp).
+With sign-in on, your name in the top right opens a menu with **Change password** (for built-in accounts), **API tokens** and **Sign out**. API tokens are for connecting your own AI client, covered in [From Your AI Client](/guide/daily/user-mcp).
 
 ## Notifications and theme
 

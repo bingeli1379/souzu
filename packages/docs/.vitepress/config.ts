@@ -9,6 +9,7 @@ const guide = (p: string, t: Labels): DefaultTheme.SidebarItem[] => [
     text: t.start,
     items: [
       { text: t.what, link: `${p}/guide/what-is-souzu` },
+      { text: t.useCases, link: `${p}/guide/use-cases` },
       { text: t.quick, link: `${p}/guide/quick-start` },
       { text: t.container, link: `${p}/guide/container` },
     ],
@@ -78,6 +79,7 @@ const extend = (p: string, t: Labels): DefaultTheme.SidebarItem[] => [
 const en: Labels = {
   start: 'Getting Started',
   what: 'What is Souzu?',
+  useCases: 'Which Setup Fits',
   quick: 'Quick Start',
   container: 'Docker',
   concepts: 'Core Concepts',
@@ -112,6 +114,7 @@ const en: Labels = {
 const zh: Labels = {
   start: '開始',
   what: 'Souzu 是什麼',
+  useCases: '選哪種用法',
   quick: '快速開始',
   container: 'Docker',
   concepts: '核心概念',
@@ -154,6 +157,11 @@ export default defineConfig({
   themeConfig: {
     logo: '/favicon.svg',
     socialLinks: [{ icon: 'github', link: repo }],
+    // Shown only on pages without a sidebar, which here means the home page.
+    footer: {
+      message: 'Released under the AGPL-3.0 License.',
+      copyright: 'Copyright © 2026 Eli Ye',
+    },
     search: {
       provider: 'local',
       options: {
@@ -217,6 +225,10 @@ export default defineConfig({
           text: '在 GitHub 上編輯這頁',
         },
         outline: { label: '這一頁' },
+        footer: {
+          message: '以 AGPL-3.0 授權釋出。',
+          copyright: 'Copyright © 2026 Eli Ye',
+        },
         docFooter: { prev: '上一頁', next: '下一頁' },
         darkModeSwitchLabel: '外觀',
         sidebarMenuLabel: '選單',

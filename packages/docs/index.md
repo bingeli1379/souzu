@@ -20,4 +20,6 @@ features:
     details: Built for Jira first. It also runs with no Jira at all, on built-in SQLite on your own machine, or pulls cards in from GitHub and GitLab issues.
   - title: People make the important calls
     details: The AI splits the work into tasks and waits for you to look before it starts. When it's done, the card waits in review for you instead of going straight to Done.
+  - title: Drive it from your own AI
+    details: Connect your own Claude Code or Codex over MCP, and create, move and answer cards by just asking, without opening the board.
 ---

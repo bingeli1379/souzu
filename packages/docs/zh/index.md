@@ -20,4 +20,6 @@ features:
     details: 可以接 Jira Cloud，也可以直接用內建的 SQLite 在自己電腦上跑，或是從 GitHub、GitLab 的 issue 把卡片拉進來。
   - title: 重要的決定還是人來
     details: AI 拆好 task 會先等你確認才開始做，做完也會停在 In Review 等你檢查，不會自己結案。
+  - title: 用你自己的 AI 操作
+    details: 把你的 Claude Code 或 Codex 透過 MCP 接上來，新增卡片、移動卡片、回覆 agent，用講的就好，不用開看板。
 ---

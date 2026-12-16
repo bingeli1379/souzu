@@ -109,7 +109,7 @@ Souzu also checks the `Host` header and, for requests that change something, the
 
 There are two kinds, and they aren't the same thing.
 
-**Personal API tokens** are yours, for your AI client. You create them from the account menu, and they work only on the MCP address. See [Use the Board from Your AI Client](/guide/daily/user-mcp). Souzu stores only a hash, so a lost token can't be shown again. Create a new one and revoke the old.
+**Personal API tokens** are yours, for your AI client. You create them from the account menu, and they work only on the MCP address. See [From Your AI Client](/guide/daily/user-mcp). Souzu stores only a hash, so a lost token can't be shown again. Create a new one and revoke the old.
 
 **Run tokens** are for agents. Each run gets its own, tied to that card and its tasks. The token stays in the engine's memory only and stops working the moment the run ends, is stopped or is abandoned. A restart voids them all. Agents never get your tracker's token. A Jira token only ever lives inside the engine.
 

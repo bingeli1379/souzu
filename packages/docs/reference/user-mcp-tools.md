@@ -2,11 +2,11 @@
 
 The user MCP lets your own AI client, such as Claude Code or Codex, work on the board as you. Every tool calls the same use case as the matching action on the board, so what you can do there, the client can do here. Agents that Souzu starts for a rule do not use this server and cannot change a card's status.
 
-For how to connect a client and what to use it for, see [User MCP](/guide/daily/user-mcp).
+For how to connect a client and what to use it for, see [From Your AI Client](/guide/daily/user-mcp).
 
 ## Connecting
 
-|           |                                                                                                                                                                                                                      |
+| Setting   | Value                                                                                                                                                                                                                |
 | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Address   | `/mcp` on the board's address, for example `http://127.0.0.1:8787/mcp`                                                                                                                                               |
 | Transport | Streamable HTTP with no session: every request stands on its own                                                                                                                                                     |
