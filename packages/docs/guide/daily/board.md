@@ -48,7 +48,7 @@ If the board's cards come from GitHub or GitLab issues, moving a card to the fin
 
 ## Card detail
 
-Click a card to open its detail. The header shows the ref, the current status, the epic and the assignee. Below it are the title, the body, and these buttons:
+Click a card to open its detail. The header shows the ref, the current status, the epic and the assignee. When the card lives on Jira, or came in from a GitHub or GitLab issue, an arrow icon next to the ref opens the original in a new tab. Below it are the title, the body, and these buttons:
 
 | Button                 | What it does                                                                                                                                                                             |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -71,7 +71,7 @@ In the default flow, **Split Review** has **→ Refining** and **→ In Progress
 
 ### Tasks
 
-The **Tasks** section lists the card's tasks with their status. Click one to open it. **Add task** creates one, with **Starts in** set to **To Do** or **Manual**. You can't add or edit tasks while an agent is working on the card. Press **Stop** first.
+The **Tasks** section lists the card's tasks with their status. Click one to open it. When a task is a Jira sub-task, the arrow icon next to its ref opens it in a new tab too. **Add task** creates one, with **Starts in** set to **To Do** or **Manual**. You can't add or edit tasks while an agent is working on the card. Press **Stop** first.
 
 ### Comments and Activity
 

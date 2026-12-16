@@ -411,6 +411,10 @@ describe('jira-cloud after people changed things in Jira (D153)', () => {
     expect((foreign as NotFound).foreign).toBe(true)
   })
 
+  it('links an issue to its page on Jira', async () => {
+    expect((await fake([], null).tracker.get('S-1')).url).toBe('https://x.atlassian.net/browse/S-1')
+  })
+
   it('names a status no station is keyed to as Jira does', async () => {
     const unit = await fake([], null).tracker.get('S-1')
     expect(unit.status).toBe('9')

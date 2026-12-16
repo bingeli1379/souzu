@@ -295,6 +295,7 @@ export function createJiraTracker(
         : {}),
       title: issue.fields.summary,
       body: adfToMarkdown(description, mediaMap),
+      url: `${options.baseUrl}/browse/${issue.key}`,
       ...(sections.length === 0 ? {} : { sections }),
       status: status ?? key,
       ...(status === undefined && issue.fields.status.name !== undefined

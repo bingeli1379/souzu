@@ -646,6 +646,18 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
     <template #title>
       <span class="flex items-center gap-2 text-sm">
         <span class="font-medium text-dimmed">{{ item?.ref ?? itemRef }}</span>
+        <UButton
+          v-if="item?.url"
+          :to="item.url"
+          target="_blank"
+          rel="noopener noreferrer"
+          icon="i-lucide-external-link"
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          :aria-label="`Open ${item.ref} in a new tab`"
+          class="-ms-1.5"
+        />
         <UBadge
           v-if="item"
           :label="statusName(item.status)"

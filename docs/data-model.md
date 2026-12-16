@@ -23,6 +23,7 @@ interface WorkUnit {
   epic?: { ref: Ref; title: string }    // items only: what the tracker groups it under, shown on the card (D172)
   title: string
   body: string                          // markdown
+  url?: string                          // its page outside souzu, for the board's open-in-new-tab button (D194)
   sections?: { name: string; body: string }[]  // read-only text beside the body, e.g. Jira paragraph fields (D153)
   status: string                        // logical name, validated per kind by config
   statusName?: string                   // the tracker's own name, only when status is its raw key (D153)
@@ -117,6 +118,7 @@ type Outcome =
 | Attachment | `attachment` 表，內容是 BLOB | issue 的附件 |
 | body 裡的圖 | `![x](attachment:<id>)` 原樣存 | ADF 的 media 節點，用附件的 media id（D61） |
 | version | 欄位，每次改 title、body、status 加一 | title、description、status 的 hash |
+| url | 沒有，一律空（postgres 一樣） | `<baseUrl>/browse/<issue key>`（D194） |
 | ref | `<refPrefix>-<n>`，前綴在 plugin 的 `options.refPrefix`，預設 `TSK`；n 是 `ref_counter` 發的流水號，刪掉的 task 的號碼不會再發（D52、D70） | issue key |
 | 刪 task | 同一個 transaction 刪掉它的 dependency（兩個方向）、comment、附件與它自己 | `DELETE /issue/{key}`，Jira 連 link、comment、附件一起刪 |
 | status 存什麼 | 流程設定對照的 tracker key（預設是邏輯名，改顯示名不動資料，D91） | status id（D50） |

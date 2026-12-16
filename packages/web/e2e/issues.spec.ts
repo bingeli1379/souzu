@@ -110,6 +110,9 @@ test('an open issue comes in at To Do, its thread on the card, and leaves closed
   await expect(dialog).toContainText('Use the old API.')
   await expect(dialog).toContainText('Mind the rate limit.')
   await expect(dialog).toContainText(`Brought in from #${number}.`)
+  const original = dialog.getByRole('link', { name: /^Open .+ in a new tab$/ })
+  await expect(original).toHaveAttribute('href', new RegExp(`/${number}$`))
+  await expect(original).toHaveAttribute('target', '_blank')
   await dialog.getByRole('button', { name: 'Close' }).click()
 
   await toDo

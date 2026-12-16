@@ -2264,3 +2264,15 @@
 - 代價：跟著 alpha 走，升版可能要改 config。中英兩份要一起改。
 - 實測：`pnpm docs:build` 用 vite 8.3.8 build 過，指南、參考、擴充中英各 28 頁，壞連結會讓 build 失敗，連結帶 `/souzu/`；config 欄位表由 `reference/config-schema.data.ts` 在 build 時從 `packages/server/src/config.ts` 的 `configJsonSchema` 產，乾淨的 checkout 不跑 `pnpm build` 也 build 得過；講 prompt 變數 `{{item.ref}}` 的段落要包 `::: v-pre`，不然 Vue 會拿去算；`pnpm check` 0 error（4 個 warning 是 `packages/web/e2e` 原本就有的）；`vp fmt --check` 全部通過，`docs/README.md` 仍被略過。GitHub Pages 的部署還沒跑過。
 - 重新檢視：VitePress 2 出正式版時改用正式版；要 PR 預覽或掛在作者自己的網域底下時（Cloudflare Pages 或 Pages 的自訂網域）。
+
+## D194 卡片帶自己在外面的網址，詳情可以開新分頁
+
+- 背景：2026-12-16 作者要在 item 詳情放一顆按鈕，另開分頁看 Jira、GitHub、GitLab 上原本那張。
+- 決定：
+  - `WorkUnit` 多一個選填的 `url`，tracker 讀卡片時順手填。`jira-cloud` 是 `<baseUrl>/browse/<key>`，item 與 task 都有；sqlite、postgres、MySQL、SQL Server、MongoDB 沒有外面的頁面，不填。
+  - 從 GitHub、GitLab 拉進來的 item，`withSourcedItems` 在 `get` 時用 issue 的 `url` 蓋上去。`list` 照舊不讀 source，所以看板上的卡片沒有，只有詳情有。
+  - item 詳情標題列 ref 的右邊放一顆 external-link 按鈕，`target="_blank"`，沒有 `url` 時不出現。卡片上不放。task 詳情的 ref 旁邊也放一顆，Jira 的 sub-task 才有；拉進來的 item 底下的 task 是本地建的，沒有。
+  - 使用者 MCP 的 `get_item` 回的是整個 `WorkUnit`，`url` 跟著出去，不用另外改。
+- 理由：網址是 tracker 的事，core 不能自己組 `/browse/`，那是把 Jira 的細節漏進 domain。跟著卡片一起回來不用多打一支請求，也不用在 port 多一個方法。卡片點下去就是詳情，卡片上再放一顆容易誤點、看板也變擠（作者 2026-12-16 選詳情）。
+- 實測：`pnpm check` 0 error，`pnpm test` 1004 條過；task 詳情那顆只過了型別檢查，沒有 E2E；jira-cloud 多一條（`get` 帶 `/browse/S-1`），sync-source 那條多驗拉進來的 item 有 issue 網址、本地的沒有；`issues.spec` 第一條多驗詳情裡的連結指到 issue、開新分頁，`pnpm e2e:github` 4 條過，`pnpm e2e:gitlab` 4 條過（第一次 133 行關 issue 的留言框沒出現，重跑過，跟這次改動無關）。真的 Jira 上沒有點過。
+- 重新檢視：有人想在卡片上直接跳出去時（`list` 要帶 `url`，source 那條要從同步紀錄拿網址）。
