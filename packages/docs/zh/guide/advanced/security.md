@@ -109,7 +109,7 @@ Souzu 也會檢查 `Host` 標頭，以及會改東西的請求上的 `Origin` �
 
 Token 有兩種，用途不一樣。
 
-**個人 API token** 是你的，給你的 AI client 用。在帳號選單裡產生，只能用在 MCP 的網址上，見[從 AI client 操作看板](/zh/guide/daily/user-mcp)。Souzu 只存雜湊值，所以弄丟了沒辦法再顯示，請產生新的，再把舊的撤銷。
+**個人 API token** 是你的，給你的 AI client 用。在帳號選單裡產生，只能用在 MCP 的網址上，見[用 AI 操作看板](/zh/guide/daily/user-mcp)。Souzu 只存雜湊值，所以弄丟了沒辦法再顯示，請產生新的，再把舊的撤銷。
 
 **Run token** 是給 agent 的。每次執行發一個，綁定那張卡跟它底下的 task。Token 只放在 engine 的記憶體裡，執行結束、被停止或被標成 abandoned 的當下就失效。重啟的話，全部都會作廢。Agent 拿不到 tracker 的 token，Jira 的 token 只會在 engine 裡面。
 

@@ -45,6 +45,20 @@ claude mcp add --transport http souzu "http://127.0.0.1:8787/mcp?board=main" \
 
 沒開登入就把 `--header` 那行拿掉。接著在 Claude Code 裡執行 `/mcp`，確認 `souzu` 顯示已連線。
 
+習慣直接改設定檔的話，在 `mcpServers` 底下加這段也一樣。專案的 `.mcp.json` 或是 `~/.claude.json` 都可以：
+
+```json
+"souzu": {
+  "type": "http",
+  "url": "http://127.0.0.1:8787/mcp?board=main",
+  "headers": {
+    "Authorization": "Bearer ${SOUZU_USER_MCP_TOKEN}"
+  }
+}
+```
+
+`${SOUZU_USER_MCP_TOKEN}` 會在 Claude Code 啟動時從環境變數讀進來，token 就不用寫死在檔案裡。沒開登入就把 `headers` 整段拿掉。
+
 ## Codex
 
 在 Codex 的 `config.toml` 加上這個 server：
@@ -62,6 +76,16 @@ Server 的名字請用 `souzu`，不要用 `souzu_run`。`souzu_run` 是 Souzu �
 ## 網址不同的時候
 
 Engine 跑在別台機器的話，把網址裡的 `127.0.0.1:8787` 換成它的位址，跟你打開看板用的位址一樣就行。看板前面有 HTTPS 的話，就用 `https://` 開頭的那個。
+
+## 可以怎麼叫它
+
+連上之後，直接用平常講話的方式跟你的 client 說要做什麼，它會自己挑 tool。幾個例子：
+
+- 「看板上現在有什麼？哪些卡在等我？」會用 `list_board` 讀整個看板。
+- 「開一張卡，要在報表頁加 CSV 匯出，開好送去 Ready to Split。」會先 `create_item` 再 `move_item`，那個 status 的規則接著就會派 agent。
+- 「TSK-12 在問日期要用什麼格式，跟它說用 ISO 8601。」會用 `answer_item` 回覆 agent，卡片回到原本停下來的那一步。
+- 「有沒有 agent 在等我核准？」會用 `list_approvals` 列出來，你可以一個一個核准或拒絕。
+- 「TSK-7 的 agent 方向錯了，先停掉。」會用 `stop_run`，卡片也會跟著被 hold。
 
 ## 注意事項
 

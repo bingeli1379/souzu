@@ -59,3 +59,8 @@ From there the AI works through the tasks, and the card moves to **In Review** t
 ::: tip Which sign-in to use
 On your own machine, the AI can use the account you're already signed in with. For a setup shared by several people, or one running unattended on a server, use an API key.
 :::
+
+## Next
+
+- [The Board](/guide/daily/board) covers what else you can do on the board.
+- [From Your AI Client](/guide/daily/user-mcp) connects your own Claude Code or Codex, so you can create and move cards without opening the board.

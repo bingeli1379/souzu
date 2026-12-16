@@ -45,6 +45,20 @@ claude mcp add --transport http souzu "http://127.0.0.1:8787/mcp?board=main" \
 
 Without sign-in, drop the `--header` line. Run `/mcp` inside Claude Code to check that `souzu` shows as connected.
 
+If you'd rather edit the config file, add this under `mcpServers` instead, in a project's `.mcp.json` or in `~/.claude.json`:
+
+```json
+"souzu": {
+  "type": "http",
+  "url": "http://127.0.0.1:8787/mcp?board=main",
+  "headers": {
+    "Authorization": "Bearer ${SOUZU_USER_MCP_TOKEN}"
+  }
+}
+```
+
+Claude Code reads `${SOUZU_USER_MCP_TOKEN}` from the environment when it starts, so the token stays out of the file. Without sign-in, drop the whole `headers` block.
+
 ## Codex
 
 Add the server to your Codex `config.toml`:
@@ -62,6 +76,16 @@ Name the server `souzu`, not `souzu_run`. Souzu's own runner uses `souzu_run` fo
 ## Using a different address
 
 If the engine runs on another machine, put its address in the URL instead of `127.0.0.1:8787`. Use the same address you open the board at. When the board sits behind HTTPS, use the `https://` address.
+
+## What to ask it
+
+Once it's connected, just tell your client what you want in plain words. It picks the tools. A few examples:
+
+- "What's on the board? Which cards are waiting for me?" reads the board with `list_board`.
+- "Create a card for adding CSV export to the report page, then send it to Ready to Split." uses `create_item`, then `move_item`, and the rule for that status starts an agent.
+- "TSK-12 is asking which date format to use. Tell it ISO 8601." answers the agent with `answer_item`, and the card goes back to the step it stopped at.
+- "Is any agent waiting for my approval?" lists them with `list_approvals`, and you can approve or deny each one.
+- "Stop the agent on TSK-7, it's going the wrong way." uses `stop_run`, which also puts the card on hold.
 
 ## Things to know
 
