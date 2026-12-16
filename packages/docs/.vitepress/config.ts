@@ -157,6 +157,11 @@ export default defineConfig({
   themeConfig: {
     logo: '/favicon.svg',
     socialLinks: [{ icon: 'github', link: repo }],
+    // Shown only on pages without a sidebar, which here means the home page.
+    footer: {
+      message: 'Released under the AGPL-3.0 License.',
+      copyright: 'Copyright © 2026 Eli Ye',
+    },
     search: {
       provider: 'local',
       options: {
@@ -220,6 +225,10 @@ export default defineConfig({
           text: '在 GitHub 上編輯這頁',
         },
         outline: { label: '這一頁' },
+        footer: {
+          message: '以 AGPL-3.0 授權釋出。',
+          copyright: 'Copyright © 2026 Eli Ye',
+        },
         docFooter: { prev: '上一頁', next: '下一頁' },
         darkModeSwitchLabel: '外觀',
         sidebarMenuLabel: '選單',
