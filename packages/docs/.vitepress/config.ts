@@ -9,6 +9,7 @@ const guide = (p: string, t: Labels): DefaultTheme.SidebarItem[] => [
     text: t.start,
     items: [
       { text: t.what, link: `${p}/guide/what-is-souzu` },
+      { text: t.useCases, link: `${p}/guide/use-cases` },
       { text: t.quick, link: `${p}/guide/quick-start` },
       { text: t.container, link: `${p}/guide/container` },
     ],
@@ -78,6 +79,7 @@ const extend = (p: string, t: Labels): DefaultTheme.SidebarItem[] => [
 const en: Labels = {
   start: 'Getting Started',
   what: 'What is Souzu?',
+  useCases: 'Which Setup Fits',
   quick: 'Quick Start',
   container: 'Docker',
   concepts: 'Core Concepts',
@@ -112,6 +114,7 @@ const en: Labels = {
 const zh: Labels = {
   start: '開始',
   what: 'Souzu 是什麼',
+  useCases: '選哪種用法',
   quick: '快速開始',
   container: 'Docker',
   concepts: '核心概念',
