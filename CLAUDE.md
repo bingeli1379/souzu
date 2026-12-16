@@ -42,6 +42,7 @@
 - MongoDB：根目錄 `.env` 放 `MONGODB_URL`（要加引號，網址裡有 `&`），要是 replica set，單節點就行。`mongodb` 的契約測試讀到就跑，讀不到就 skip（CI 不跑，D146）。每條開自己的 database、跑完 drop 掉。本機用的是 `souzu-mongo` container（57017，`--replSet rs0`，連線帶 `directConnection=true`）。
 - 測試分三層（D55），寫能擋住功能壞掉的，不為了覆蓋率寫：單元測 domain 與 use case，整合測 plugin 契約（`testkit`）與 server（`app.request`、plugin 載入），E2E 每個切片一條主路徑。`pnpm test` 跑前兩層，`pnpm e2e` 要先 `pnpm build`，會自己起 server 與 web（8788/5180，Jira 是 8789/5181）。
 - `pnpm check` 包含 `.vue` template 的型別檢查（D53）。`pnpm install` 會裝 pre-commit hook，對 staged 檔案跑 `vp check --fix`。
+- 發版（release）不開分支，直接在 `main` 上 commit `chore: release vX.Y.Z`。其他改動還是照平常先開分支。
 
 ## 開發之後
 
