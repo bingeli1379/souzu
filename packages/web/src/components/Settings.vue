@@ -1175,7 +1175,7 @@ function dropOutcome(rule: RuleDraft, name: string): void {
           @click="((view = 'apply'), (from = undefined), (picks = undefined))"
         />
         <UButton
-          v-else
+          v-if="view !== 'form'"
           label="Back to the form"
           icon="i-lucide-arrow-left"
           color="neutral"
