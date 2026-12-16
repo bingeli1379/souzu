@@ -34,7 +34,7 @@ agent 讀到的卡片內容、留言跟附件，都是人或別的 agent 寫的�
 
 卡片的 status 只有三種來源能動：
 
-- 人。你拖卡片、按按鈕，或是用你自己的 AI 透過[用 AI 操作看板](/zh/guide/daily/user-mcp)操作，算你。
+- 人。你拖卡片、按按鈕，或是用你自己的 AI 透過[用 AI 操作看板](/zh/guide/ai/mcp)操作，算你。
 - 規則的結果。agent 只負責回報發生了什麼，去哪一欄是 Souzu 查規則的對照表決定的。
 - 自動復原。像是 Run 中途斷掉時把卡片送回去，或是[自動接回](/zh/guide/concepts/flow)。
 

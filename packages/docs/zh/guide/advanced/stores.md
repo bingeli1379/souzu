@@ -1,4 +1,4 @@
-# 資料庫
+# Store
 
 Souzu 自己的資料預設存在 SQLite。這篇說明這些資料是什麼，還有怎麼改存到 Postgres、MySQL、SQL Server 或 MongoDB。
 
@@ -83,4 +83,4 @@ token、connection string 這類 secret，存進 store 之前會先加密。金�
 
 ## 卡片也放進資料庫
 
-Tracker 頁也可以選這四種資料庫來放卡片。**Connection string** 留空的話，會用 store 那一顆（store 也要是同一種資料庫），也可以另外填一顆。
+Tracker 頁也可以選這四種資料庫來放卡片，放在 store 那一顆或另外一顆都行，見[資料庫](/zh/guide/trackers/database#postgres、mysql、sql-server、mongodb)。

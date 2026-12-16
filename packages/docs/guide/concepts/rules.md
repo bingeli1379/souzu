@@ -85,7 +85,7 @@ Souzu doesn't check whether the agent reported honestly. If it says `succeeded`,
 
 **Attempts** is the most tries on one card under this rule. Left empty, it uses **Attempts** on the **General** page (3 by default).
 
-How the count works is in [Cards, Tasks and Runs](/guide/concepts/cards-and-tasks): only a Run cut off midway adds to it, and any Run that ended normally, failed ones included, resets the next to 1. Past the limit, Souzu stops sending agents and moves the card to the column `max_attempts` points at. It leaves a comment such as "`split` gave up after 3 attempts that never finished." and the card shows **Gave up after N tries**.
+How the count works is in [Cards, Tasks and Runs](/guide/concepts/cards): only a Run cut off midway adds to it, and any Run that ended normally, failed ones included, resets the next to 1. Past the limit, Souzu stops sending agents and moves the card to the column `max_attempts` points at. It leaves a comment such as "`split` gave up after 3 attempts that never finished." and the card shows **Gave up after N tries**.
 
 ## Prompt
 

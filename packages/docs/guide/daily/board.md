@@ -103,7 +103,7 @@ The gear button in the header holds what belongs to the whole engine. You only s
 | Work   | **Agents**                               | admin             | The agents rules run on, and how each signs in                                                   |
 | Work   | **Repositories**                         | admin             | Git repositories agents work in, and the SSH keys for them                                       |
 | Data   | **Tracker**                              | admin             | Where this board's cards live. See the pages under Trackers                                      |
-| Data   | **Store**                                | admin             | Where the engine keeps its own data. See [Stores](/guide/advanced/stores)                        |
+| Data   | **Store**                                | admin             | Where the engine keeps its own data. See [Store](/guide/advanced/stores)                         |
 | Engine | **Boards**                               | admin             | Add boards and choose who sees each                                                              |
 | Engine | **General**                              | admin             | How often the engine polls, and the limits on runs                                               |
 | People | **Accounts**                             | admin             | Accounts and their access level. Only when sign-in is on                                         |
@@ -128,11 +128,11 @@ The **General** page has the poll interval and these limits:
 
 ### Agents, Repositories, Tracker and Store
 
-On **Agents** you click **Add agent** and give it a name and what it **Runs on** (Claude Code, Codex, or another plugin). An agent's name can't be changed, because rules refer to it by name. To rename one, use **Duplicate**, which copies it with its secrets, point the rules at the copy, and remove the old one. You can't remove an agent while a rule still uses it. [Agents](/guide/concepts/agents) explains what to put in them.
+On **Agents** you click **Add agent** and give it a name and what it **Runs on** (Claude Code, Codex, or another plugin). An agent's name can't be changed, because rules refer to it by name. To rename one, use **Duplicate**, which copies it with its secrets, point the rules at the copy, and remove the old one. You can't remove an agent while a rule still uses it. [Agents](/guide/ai/agents) explains what to put in them.
 
 On **Repositories** you list the git repositories agents work in, by name and URL. Souzu keeps a clone of each and fetches it before a run. A URL like `acme/*` stands for a whole account, and each repository under it is cloned the first time an agent asks for it. SSH keys are pasted once and stored encrypted. Each repository can say which key it uses.
 
-On **Tracker** you pick where the cards live: [SQLite](/guide/trackers/sqlite), [Jira](/guide/trackers/jira), [GitHub](/guide/trackers/github) or [GitLab](/guide/trackers/gitlab). Changing to another tracker needs an empty board and no agent running.
+On **Tracker** you pick where the cards live: [a database](/guide/trackers/database), [Jira](/guide/trackers/jira), [GitHub](/guide/trackers/github), [GitLab](/guide/trackers/gitlab) or [a plugin of your own](/guide/trackers/custom). Changing to another tracker needs an empty board and no agent running.
 
 On **Store** you pick the database for the engine's own data. Switching needs no agent running.
 
@@ -146,7 +146,7 @@ On **Store** you pick the database for the engine's own data. Switching needs no
 
 ## Your account menu
 
-With sign-in on, your name in the top right opens a menu with **Change password** (for built-in accounts), **API tokens** and **Sign out**. API tokens are for connecting your own AI client, covered in [From Your AI Client](/guide/daily/user-mcp).
+With sign-in on, your name in the top right opens a menu with **Change password** (for built-in accounts), **API tokens** and **Sign out**. API tokens are for connecting your own AI client, covered in [From Your AI Client](/guide/ai/mcp).
 
 ## Notifications and theme
 

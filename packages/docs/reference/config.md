@@ -100,6 +100,6 @@ The Store page on the board can pick a store. When it did, that store wins over 
 
 ## What is not in the file
 
-The tracker, the flow and its rules, the status mapping, the agents, the repositories, the poll interval and the limits are saved in the store. You edit them on the board, under the gear menu. See [Stores](/guide/advanced/stores) and [Flow](/guide/concepts/flow).
+The tracker, the flow and its rules, the status mapping, the agents, the repositories, the poll interval and the limits are saved in the store. You edit them on the board, under the gear menu. See [Store](/guide/advanced/stores) and [Flow](/guide/concepts/flow).
 
 Secrets you enter on the board are sealed with `SOUZU_SECRET_KEY` when it is set, or with the key in `secret.key` in the data folder otherwise. See [Security](/guide/advanced/security).

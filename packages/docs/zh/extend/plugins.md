@@ -18,7 +18,7 @@ plugin 是一個普通的 npm 套件。engine 用 `import()` 載入，跟自己�
 | `auth`    | 回答「是誰在登入」，不管他能做什麼。權限放在 store。                          | `@souzu/auth-builtin`、`@souzu/auth-http`                                                                 |
 | `source`  | 從別的地方把 issue 拉進來，Souzu 做完再把它關掉。卡片還是放在本地的 tracker。 | `@souzu/github`、`@souzu/gitlab`                                                                          |
 
-一個套件可以同時提供好幾種角色。`@souzu/sqlite` 既是 tracker 也是 store，`@souzu/postgres` 也是。從使用者的角度怎麼用，看 [Tracker](/zh/guide/trackers/sqlite) 跟[資料庫](/zh/guide/advanced/stores)。
+一個套件可以同時提供好幾種角色。`@souzu/sqlite` 既是 tracker 也是 store，`@souzu/postgres` 也是。從使用者的角度怎麼用，看 [Tracker](/zh/guide/trackers/database) 跟 [Store](/zh/guide/advanced/stores)。
 
 ## Plugin 匯出什麼
 

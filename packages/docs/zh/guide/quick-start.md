@@ -63,4 +63,4 @@ souzu start
 ## 接下來
 
 - [看板](/zh/guide/daily/board)：看板上還能做哪些事。
-- [用 AI 操作看板](/zh/guide/daily/user-mcp)：把你自己的 Claude Code 或 Codex 接上來，不用開看板也能新增、移動卡片。
+- [用 AI 操作看板](/zh/guide/ai/mcp)：把你自己的 Claude Code 或 Codex 接上來，不用開看板也能新增、移動卡片。

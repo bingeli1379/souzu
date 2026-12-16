@@ -4,7 +4,7 @@ Souzu 的卡片可以放在不同的地方，看你們平常把工作單放哪�
 
 | 情境                        | 接什麼                                                                   | 卡片在哪                             |
 | --------------------------- | ------------------------------------------------------------------------ | ------------------------------------ |
-| 一個人在自己的電腦上用      | [SQLite](/zh/guide/trackers/sqlite)                                      | 這台機器的檔案                       |
+| 一個人在自己的電腦上用      | [SQLite](/zh/guide/trackers/database)                                    | 這台機器的檔案                       |
 | 好幾個人共用一個看板        | 一台大家連得到的 Souzu，卡片放 SQLite 或共用的資料庫                     | 那台機器，或是那顆資料庫             |
 | 團隊已經在用 Jira           | [Jira Cloud](/zh/guide/trackers/jira)                                    | Jira                                 |
 | issue 開在 GitHub 或 GitLab | [GitHub](/zh/guide/trackers/github)、[GitLab](/zh/guide/trackers/gitlab) | Souzu 自己的 tracker，issue 只是來源 |
@@ -19,7 +19,7 @@ Souzu 的卡片可以放在不同的地方，看你們平常把工作單放哪�
 
 把 Souzu 放在大家都連得到的機器上，[用容器跑](/zh/guide/container)也可以。然後開登入，每個人用瀏覽器開同一個看板，各自登入自己的帳號。登入跟權限的設定看[安全性](/zh/guide/advanced/security)。
 
-卡片預設還是存在那台機器的 SQLite。想把卡片放進大家連得到的資料庫，在 Tracker 頁選 Postgres、MySQL、SQL Server 或 MongoDB，這些要另外裝 plugin，裝法看[資料庫](/zh/guide/advanced/stores)。
+卡片預設還是存在那台機器的 SQLite。想把卡片放進大家連得到的資料庫，在 Tracker 頁選 Postgres、MySQL、SQL Server 或 MongoDB，見[資料庫](/zh/guide/trackers/database)。
 
 這種用法只有一個 Souzu 在派 AI，所以不會有兩邊搶同一張卡的問題。
 

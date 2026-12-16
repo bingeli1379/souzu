@@ -79,5 +79,5 @@ souzu start --import souzu-settings.json
 
 ## 相關頁面
 
-- 要把 store 換成別的資料庫，看 [Stores](/zh/guide/advanced/stores)
+- 要把 store 換成別的資料庫，看 [Store](/zh/guide/advanced/stores)
 - Secret 怎麼加密，看[登入與安全](/zh/guide/advanced/security)

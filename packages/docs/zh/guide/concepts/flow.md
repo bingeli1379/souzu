@@ -41,7 +41,7 @@
 | `failure` | **When an agent fails, the item goes to** | 規則失敗、放棄或需要回答，又沒另外指定去處時，卡片送到這裡            | **Blocked** |
 | `done`    | **Finished items are in**                 | 完成的卡片放這裡。卡片到了這欄、沒有 Run 在跑，它的工作目錄就會被刪掉 | **Done**    |
 
-`entry` 跟 `failure` 一定要設。`done` 可以不設，不設的話，完成的卡片工作目錄會留著。工作目錄是什麼，看 [Agent](/zh/guide/concepts/agents)。
+`entry` 跟 `failure` 一定要設。`done` 可以不設，不設的話，完成的卡片工作目錄會留著。工作目錄是什麼，看 [Agent](/zh/guide/ai/agents)。
 
 ## 誰處理一欄
 
@@ -75,7 +75,7 @@
 卡片上會依狀況出現這幾種標記：
 
 - **Running**，外框有繞圈的藍光：agent 正在處理這張卡。它只在卡片還在那條規則監看的欄位（或暫放的欄位）時才顯示。
-- **Waiting for you**：agent 要用一個沒預先放行的工具，等你核准。看 [Agent](/zh/guide/concepts/agents)。
+- **Waiting for you**：agent 要用一個沒預先放行的工具，等你核准。看 [Agent](/zh/guide/ai/agents)。
 - **Failed** 或 **Gave up after N tries**，外框變紅：最近一次 Run 以失敗或放棄收場，而且就是它把卡片送到現在這欄。你把卡片移走，或下一個 Run 開跑，標記就消失。滑鼠移上去會告訴你是哪條規則送來的。
 - **On hold**：卡片貼著 hold label，AI 不會碰它。
 - **N/M tasks**：底下 task 完成的進度。

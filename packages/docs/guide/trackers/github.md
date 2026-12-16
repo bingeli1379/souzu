@@ -4,7 +4,7 @@ This page covers how to pull a GitHub repo's open issues into Souzu as cards, an
 
 ## How it works
 
-Here GitHub is a source, not the place cards live. The cards sit in Souzu's own local tracker, and GitHub supplies the issues and receives the result. The default local tracker is [SQLite](/guide/trackers/sqlite). If Souzu's data is in a database such as Postgres, the cards go in that database instead. See [Databases](/guide/advanced/stores).
+Here GitHub is a source, not the place cards live. The cards sit in Souzu's own local tracker, and GitHub supplies the issues and receives the result. The default local tracker is [SQLite](/guide/trackers/database). If Souzu's data is in a database such as Postgres, the cards go in that database instead. See [Store](/guide/advanced/stores).
 
 ```
 open issue on GitHub ───each poll round───▶ new card, in the column new cards start in

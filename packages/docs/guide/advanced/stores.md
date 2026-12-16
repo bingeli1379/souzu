@@ -1,4 +1,4 @@
-# Databases
+# Store
 
 Souzu keeps its own data in SQLite by default. This page covers what that data is, and how to move it to Postgres, MySQL, SQL Server or MongoDB.
 
@@ -83,4 +83,4 @@ Back up the database itself with its own tools. For the whole picture, see [Back
 
 ## Cards in a database too
 
-The Tracker page can also keep cards in one of these four databases. If you leave **Connection string** empty, it uses the store's database (the store has to be the same kind of database). You can also give it a different one.
+The Tracker page can also keep cards in one of these four databases, in the store's database or a different one. See [Databases](/guide/trackers/database#postgres-mysql-sql-server-and-mongodb).

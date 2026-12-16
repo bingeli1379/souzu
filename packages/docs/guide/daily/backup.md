@@ -79,5 +79,5 @@ Only admins can export and import, and the settings file isn't available through
 
 ## Related
 
-- [Stores](/guide/advanced/stores) for switching the store to another database
+- [Store](/guide/advanced/stores) for switching the store to another database
 - [Sign-in and Security](/guide/advanced/security) for how secrets are encrypted

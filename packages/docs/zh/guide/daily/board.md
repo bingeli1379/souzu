@@ -103,7 +103,7 @@ Header 的齒輪按鈕裡放的是整台 engine 的設定，只會列出你有�
 | Work   | **Agents**                               | admin             | 規則用的 agent，還有它們怎麼登入                                               |
 | Work   | **Repositories**                         | admin             | Agent 要處理的 git repository，跟連它們用的 SSH key                            |
 | Data   | **Tracker**                              | admin             | 這個版子的卡片放在哪，見 Trackers 底下的各篇                                   |
-| Data   | **Store**                                | admin             | Engine 自己的資料放在哪，見 [Stores](/zh/guide/advanced/stores)                |
+| Data   | **Store**                                | admin             | Engine 自己的資料放在哪，見 [Store](/zh/guide/advanced/stores)                 |
 | Engine | **Boards**                               | admin             | 新增版子，決定誰看得到                                                         |
 | Engine | **General**                              | admin             | Poll 的間隔跟執行的上限                                                        |
 | People | **Accounts**                             | admin             | 帳號跟權限，只有開了登入才有                                                   |
@@ -128,11 +128,11 @@ Header 的齒輪按鈕裡放的是整台 engine 的設定，只會列出你有�
 
 ### Agents、Repositories、Tracker 與 Store
 
-在 **Agents** 頁按 **Add agent**，要填名稱跟 **Runs on**（Claude Code、Codex，或其他 plugin）。名稱建了就不能改，因為規則是用名稱找 agent 的。想改名的話，用 **Duplicate** 複製一份，連 secret 一起複製，把規則改指到新的，再刪掉舊的。還有規則在用的 agent 不能刪。裡面要填什麼，看 [Agents](/zh/guide/concepts/agents)。
+在 **Agents** 頁按 **Add agent**，要填名稱跟 **Runs on**（Claude Code、Codex，或其他 plugin）。名稱建了就不能改，因為規則是用名稱找 agent 的。想改名的話，用 **Duplicate** 複製一份，連 secret 一起複製，把規則改指到新的，再刪掉舊的。還有規則在用的 agent 不能刪。裡面要填什麼，看 [Agents](/zh/guide/ai/agents)。
 
 **Repositories** 頁列出 agent 會動到的 git repository，每個有名稱跟網址。Souzu 會幫每個 repository 留一份 clone，每次執行前先 fetch。網址寫成 `acme/*` 這種就代表整個帳號，底下的 repository 在 agent 第一次要用時才 clone。SSH key 只貼一次，之後加密存起來。每個 repository 可以指定用哪把 key。
 
-**Tracker** 頁選卡片放在哪：[SQLite](/zh/guide/trackers/sqlite)、[Jira](/zh/guide/trackers/jira)、[GitHub](/zh/guide/trackers/github) 或 [GitLab](/zh/guide/trackers/gitlab)。換成別的 tracker，要求看板是空的，而且沒有 agent 在跑。
+**Tracker** 頁選卡片放在哪：[資料庫](/zh/guide/trackers/database)、[Jira](/zh/guide/trackers/jira)、[GitHub](/zh/guide/trackers/github)、[GitLab](/zh/guide/trackers/gitlab)，或[自訂的 plugin](/zh/guide/trackers/custom)。換成別的 tracker，要求看板是空的，而且沒有 agent 在跑。
 
 **Store** 頁選 engine 自己的資料要放哪個資料庫。要換的話，同樣不能有 agent 在跑。
 
@@ -146,7 +146,7 @@ Header 的齒輪按鈕裡放的是整台 engine 的設定，只會列出你有�
 
 ## 帳號選單
 
-開了登入之後，右上角你的名字會展開一個選單，有 **Change password**（內建帳號才有）、**API tokens** 跟 **Sign out**。API token 是給你自己的 AI client 連進來用的，見[用 AI 操作看板](/zh/guide/daily/user-mcp)。
+開了登入之後，右上角你的名字會展開一個選單，有 **Change password**（內建帳號才有）、**API tokens** 跟 **Sign out**。API token 是給你自己的 AI client 連進來用的，見[用 AI 操作看板](/zh/guide/ai/mcp)。
 
 ## 通知與佈景主題
 

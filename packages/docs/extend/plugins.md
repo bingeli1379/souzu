@@ -18,7 +18,7 @@ Built-in and third-party plugins load the same way. SQLite, Jira Cloud, Claude C
 | `auth`    | Answers who is signing in. It doesn't decide what they may do. That lives in the store.                       | `@souzu/auth-builtin`, `@souzu/auth-http`                                                                 |
 | `source`  | Brings in issues from somewhere else and closes them when Souzu is done. The cards stay on the local tracker. | `@souzu/github`, `@souzu/gitlab`                                                                          |
 
-One package can offer several roles. `@souzu/sqlite` is a tracker and a store, and so is `@souzu/postgres`. [Trackers](/guide/trackers/sqlite) and [Stores](/guide/advanced/stores) show them from the user's side.
+One package can offer several roles. `@souzu/sqlite` is a tracker and a store, and so is `@souzu/postgres`. [Trackers](/guide/trackers/database) and [Store](/guide/advanced/stores) show them from the user's side.
 
 ## What a plugin exports
 

@@ -4,7 +4,7 @@ This page covers how to pull a GitLab project's open issues into Souzu as cards,
 
 ## How it works
 
-Here GitLab is a source, not the place cards live. The cards sit in Souzu's own local tracker, and GitLab supplies the issues and receives the result. The default local tracker is [SQLite](/guide/trackers/sqlite). If Souzu's data is in a database such as Postgres, the cards go in that database instead. See [Databases](/guide/advanced/stores).
+Here GitLab is a source, not the place cards live. The cards sit in Souzu's own local tracker, and GitLab supplies the issues and receives the result. The default local tracker is [SQLite](/guide/trackers/database). If Souzu's data is in a database such as Postgres, the cards go in that database instead. See [Store](/guide/advanced/stores).
 
 ```
 open issue on GitLab ───each poll round───▶ new card, in the column new cards start in

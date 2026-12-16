@@ -2,7 +2,7 @@
 
 使用者 MCP 讓你自己的 AI 工具，像是 Claude Code 或 Codex，用你的身分在看板上做事。每個 tool 呼叫的都是看板上對應操作的同一個 use case，所以你在看板上做得到的事，AI 工具在這裡也做得到。Souzu 依規則派出去的 agent 不走這個 server，也沒辦法改卡片的 status。
 
-怎麼連上、平常怎麼用，看[用 AI 操作看板](/zh/guide/daily/user-mcp)。
+怎麼連上、平常怎麼用，看[用 AI 操作看板](/zh/guide/ai/mcp)。
 
 ## 連線
 

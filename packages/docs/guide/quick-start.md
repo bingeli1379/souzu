@@ -63,4 +63,4 @@ On your own machine, the AI can use the account you're already signed in with. F
 ## Next
 
 - [The Board](/guide/daily/board) covers what else you can do on the board.
-- [From Your AI Client](/guide/daily/user-mcp) connects your own Claude Code or Codex, so you can create and move cards without opening the board.
+- [From Your AI Client](/guide/ai/mcp) connects your own Claude Code or Codex, so you can create and move cards without opening the board.
