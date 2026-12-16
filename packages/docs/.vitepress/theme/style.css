@@ -1,0 +1,10 @@
+/* The default footer's rules are scoped (class + data attribute), so these need one more
+   class's worth of specificity to win whatever order the stylesheets load in. */
+:root .Layout .VPFooter {
+  padding: 12px 24px;
+}
+
+:root .Layout .VPFooter .message {
+  font-size: 12px;
+  line-height: 20px;
+}

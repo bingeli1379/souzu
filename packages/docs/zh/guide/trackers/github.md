@@ -4,7 +4,7 @@
 
 ## 運作方式
 
-GitHub 在這裡是「來源」，不是卡片住的地方。卡片放在 Souzu 自己的本機 tracker，GitHub 只負責提供 issue、接收結果。預設的本機 tracker 是 [SQLite](/zh/guide/trackers/sqlite)，要是 Souzu 的資料放在 Postgres 這類資料庫，卡片就跟著放在那顆資料庫裡，見[資料庫](/zh/guide/advanced/stores)。
+GitHub 在這裡是「來源」，不是卡片住的地方。卡片放在 Souzu 自己的本機 tracker，GitHub 只負責提供 issue、接收結果。預設的本機 tracker 是 [SQLite](/zh/guide/trackers/database)，要是 Souzu 的資料放在 Postgres 這類資料庫，卡片就跟著放在那顆資料庫裡，見 [Store](/zh/guide/advanced/stores)。
 
 ```
 GitHub 的 open issue ───每輪 poll───▶ 新卡片，放在新卡進來的那一欄

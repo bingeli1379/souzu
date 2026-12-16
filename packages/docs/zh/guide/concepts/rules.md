@@ -85,7 +85,7 @@ Souzu 不會檢查 agent 回報得對不對。agent 說 `succeeded`，卡片就�
 
 **Attempts** 是同一張卡片在這條規則上最多試幾次，沒填就用 **General** 頁的 **Attempts**（預設 3）。
 
-次數怎麼算在[卡片、task 與 Run](/zh/guide/concepts/cards-and-tasks)講過：只有 Run 中途斷掉才會累計，正常結束的 Run，連失敗的也一樣，下一次都從 1 開始。超過上限，Souzu 不再派 agent，把卡片送去 `max_attempts` 對到的那一欄，留言寫 "`split` gave up after 3 attempts that never finished."，卡片標 **Gave up after N tries**。
+次數怎麼算在[卡片、task 與 Run](/zh/guide/concepts/cards)講過：只有 Run 中途斷掉才會累計，正常結束的 Run，連失敗的也一樣，下一次都從 1 開始。超過上限，Souzu 不再派 agent，把卡片送去 `max_attempts` 對到的那一欄，留言寫 "`split` gave up after 3 attempts that never finished."，卡片標 **Gave up after N tries**。
 
 ## Prompt
 

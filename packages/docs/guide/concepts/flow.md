@@ -41,7 +41,7 @@ Three columns have a special job in the flow. Souzu goes by the role, not the na
 | `failure` | **When an agent fails, the item goes to** | Where a card goes when a rule fails, gives up or needs an answer and doesn't say otherwise          | **Blocked** |
 | `done`    | **Finished items are in**                 | Where finished cards go. When a card is here and has no Run going, its working directory is deleted | **Done**    |
 
-`entry` and `failure` are required. `done` is optional. Without it, a finished card's working directory stays. Working directories are explained in [Agents](/guide/concepts/agents).
+`entry` and `failure` are required. `done` is optional. Without it, a finished card's working directory stays. Working directories are explained in [Agents](/guide/ai/agents).
 
 ## Who handles a column
 
@@ -75,7 +75,7 @@ Every action a person takes on the board (moving a card, adding hold, pressing S
 A card can show these marks:
 
 - **Running**, with a spinning blue outline: an agent is working on the card. It only shows while the card is still in the column the rule watches (or the column it parks cards in while working).
-- **Waiting for you**: the agent wants to use a tool that isn't pre-approved and is waiting for you to allow it. See [Agents](/guide/concepts/agents).
+- **Waiting for you**: the agent wants to use a tool that isn't pre-approved and is waiting for you to allow it. See [Agents](/guide/ai/agents).
 - **Failed** or **Gave up after N tries**, with a red outline: the latest Run ended in failure or gave up, and that Run is what sent the card to this column. The mark goes away when you move the card or the next Run starts. Hover it to see which rule sent the card.
 - **On hold**: the card has the hold label, so the AI leaves it alone.
 - **N/M tasks**: how many of its tasks are done.

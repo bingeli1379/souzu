@@ -4,7 +4,7 @@ Souzu can keep its cards in different places, depending on where your team alrea
 
 | Situation                           | What to connect                                                    | Where the cards live                         |
 | ----------------------------------- | ------------------------------------------------------------------ | -------------------------------------------- |
-| Just you, on your own machine       | [SQLite](/guide/trackers/sqlite)                                   | A file on this machine                       |
+| Just you, on your own machine       | [SQLite](/guide/trackers/database)                                 | A file on this machine                       |
 | Several people sharing one board    | One Souzu everyone can reach, with SQLite or a shared database     | That machine, or that database               |
 | Your team already uses Jira         | [Jira Cloud](/guide/trackers/jira)                                 | Jira                                         |
 | Your issues are on GitHub or GitLab | [GitHub](/guide/trackers/github), [GitLab](/guide/trackers/gitlab) | Souzu's own tracker. The issues are a source |
@@ -19,7 +19,7 @@ The cards are a file on this machine, and no other machine sees them. By default
 
 Put Souzu on a machine everyone can reach, or [run it in a container](/guide/container). Turn on sign-in, and everyone opens the same board in a browser with their own account. Sign-in and permissions are covered in [Security](/guide/advanced/security).
 
-The cards still live in SQLite on that machine by default. To keep them in a database everyone can reach, pick Postgres, MySQL, SQL Server or MongoDB on the Tracker page. Those need a plugin, installed the same way as in [Databases](/guide/advanced/stores).
+The cards still live in SQLite on that machine by default. To keep them in a database everyone can reach, pick Postgres, MySQL, SQL Server or MongoDB on the Tracker page. See [Databases](/guide/trackers/database).
 
 Only one Souzu starts agents in this setup, so two of them never race for the same card.
 

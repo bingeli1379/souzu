@@ -34,7 +34,7 @@ The most important one: the agent has no tool that changes a card's status.
 
 A card's status can be changed from only three sources:
 
-- A person. Dragging a card, pressing a button, or using your own AI through the [From Your AI Client](/guide/daily/user-mcp) counts as you.
+- A person. Dragging a card, pressing a button, or using your own AI through the [From Your AI Client](/guide/ai/mcp) counts as you.
 - A rule's result. The agent only reports what happened, and Souzu looks up the column in the rule's table.
 - Automatic recovery, such as putting a card back after a Run was cut off, or [auto-resume](/guide/concepts/flow).
 
