@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.0-beta.9] - 2026-12-16
+
+### Added
+
+- Pick a model and effort for each rule on the Workflow page, so one stage can run on a stronger model and another on a faster one without making an agent for each. Left as it is, a rule uses its agent's.
+- Set an agent's effort on the Agents page. Claude Code lists the opus, sonnet, haiku and fable aliases, which always mean the newest model of their kind; Codex lists the models it last fetched on this machine, with the effort levels each one takes. Pick Custom to type a model that isn't listed.
+- Find every database tracker on one Databases page of the docs, and a new page on connecting a tracker plugin of your own.
+
+### Fixed
+
+- Show Back to the form on the Workflow page only away from the form. With a single board it showed on the form itself.
+
 ## [1.0.0-beta.8] - 2026-12-16
 
 ### Added
