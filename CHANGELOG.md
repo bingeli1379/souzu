@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.0-beta.8] - 2026-12-16
+
+### Added
+
+- Open an item or task on its tracker straight from its detail. A link button next to the ref takes you to the Jira issue, or the GitHub or GitLab issue it came from, in a new tab. Trackers with no page of their own show no button.
+- Read the new user docs site, in English and Traditional Chinese: a guide to follow in order, a reference to look things up in, a page matching common use cases to a setup, and a section for plugin authors.
+- Tracker plugins can give each card a `url`, and the board shows the link button for it.
+
 ## [1.0.0-beta.7] - 2026-12-15
 
 ### Fixed
