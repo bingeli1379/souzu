@@ -52,6 +52,8 @@ const RULE_FIELDS = [
   'outcomes',
   'prompt',
   'session',
+  'model',
+  'effort',
 ]
 const SESSIONS: readonly RuleSession[] = ['fresh', 'per-item']
 const ROLES: readonly (keyof Roles)[] = ['entry', 'failure']
@@ -265,6 +267,16 @@ function parseRules(
     }
     const session = (raw['session'] ?? 'fresh') as RuleSession
     if (!SESSIONS.includes(session)) fail(`${path}.session must be one of ${SESSIONS.join(', ')}`)
+    // Over the agent's own; which names and levels there are is the runner's to say (D195).
+    const override = (key: 'model' | 'effort'): string | undefined => {
+      const v = raw[key]
+      if (v === undefined) return undefined
+      if (typeof v !== 'string' || v.trim() === '')
+        fail(`${path}.${key} must be text; leave it out to use the agent's`)
+      return v.trim()
+    }
+    const model = override('model')
+    const effort = override('effort')
     return {
       id,
       watch,
@@ -276,6 +288,8 @@ function parseRules(
       // Left out or empty, the agent gets the engine's contract alone (D109).
       prompt: prompt(),
       session,
+      ...(model === undefined ? {} : { model }),
+      ...(effort === undefined ? {} : { effort }),
     }
   })
   for (const [i, rule] of rules.entries()) {

@@ -24,10 +24,18 @@ import { callableSkills, createPluginSet, marketplaceOf } from './plugin-sources
 const PERMISSIONS = ['allowlist', 'auto', 'bypass'] as const
 type Permissions = (typeof PERMISSIONS)[number]
 
+// What --effort takes (claude 2.1.345). Left out, the CLI's own.
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+type Effort = (typeof EFFORTS)[number]
+
+// The aliases the CLI turns into the newest model of each kind, so the list keeps up by itself.
+const MODEL_ALIASES = ['fable', 'opus', 'sonnet', 'haiku']
+
 interface ClaudeOptions {
   // The CLI to run; tests point it at a stand-in.
   command: string
   model?: string
+  effort?: Effort
   permissions: Permissions
   // Tools allowed on top of the souzu MCP tools, in Claude Code's own syntax, e.g.
   // "Read", "Bash(git:*)". Under allowlist anything else waits for a person on the board.
@@ -160,12 +168,16 @@ function parseOptions(raw: unknown, configDir: string): ClaudeOptions {
   const model = o['model'] ?? undefined
   if (model !== undefined && model !== null && typeof model !== 'string')
     throw new Error('options.model must be a model name')
+  const effort = o['effort'] ?? undefined
+  if (effort !== undefined && !EFFORTS.includes(effort as Effort))
+    throw new Error(`options.effort must be one of ${EFFORTS.join(', ')}`)
   const inheritSettings = o['inheritSettings'] ?? false
   if (typeof inheritSettings !== 'boolean')
     throw new Error('options.inheritSettings must be true or false')
   return {
     command: typeof o['command'] === 'string' ? o['command'] : 'claude',
     ...(typeof model === 'string' ? { model } : {}),
+    ...(effort === undefined ? {} : { effort: effort as Effort }),
     permissions: permissions as Permissions,
     allowedTools: strings('allowedTools'),
     ...(settings === undefined ? {} : { settings: settings as Record<string, unknown> }),
@@ -212,6 +224,9 @@ function claudeArgs(
     JSON.stringify(mcp),
     ...('resume' in session ? ['--resume', session.resume] : ['--session-id', session.id]),
     ...(model === undefined ? [] : ['--model', model]),
+    ...((spec.effort ?? options.effort) === undefined
+      ? []
+      : ['--effort', String(spec.effort ?? options.effort)]),
     // The clones souzu keeps, where the agent's worktrees write (D120).
     ...(spec.repos === undefined ? [] : ['--add-dir', spec.repos]),
     ...loading(options),
@@ -309,10 +324,19 @@ const FORM: OptionsForm = {
     {
       key: 'model',
       label: 'Model',
-      type: 'text',
+      type: 'select',
+      custom: true,
+      choices: MODEL_ALIASES.map((m) => ({ value: m, label: m })),
       placeholder: 'the CLI default',
       description:
-        'An alias for the latest one, e.g. fable, opus or sonnet, or a full name such as claude-opus-5-5.',
+        'An alias runs the newest model of its kind. Another name, such as claude-opus-5-5, can be typed in.',
+    },
+    {
+      key: 'effort',
+      label: 'Effort',
+      type: 'select',
+      choices: EFFORTS.map((e) => ({ value: e, label: e })),
+      placeholder: 'the CLI default',
     },
     {
       key: 'appendSystemPrompt',
@@ -649,22 +673,24 @@ const plugin: Plugin = definePlugin({
             proc.on('close', (code, signal) => resolve({ exit: { code, signal }, stderr }))
           })
 
+        // The rule's, over the agent's own (D195).
+        const model = spec.model ?? options.model
         const exit = (async (): Promise<RunExit> => {
           let result = await once(
             spec.resume === undefined ? { id: randomUUID() } : { resume: spec.resume },
-            options.model,
+            model,
           )
           // The session is gone (cleared, another machine): start over rather than fail,
           // since the tracker holds what the agent needs (data-model.md).
           if (!stopped && spec.resume !== undefined && result.stderr.includes(NO_SESSION))
-            result = await once({ id: randomUUID() }, options.model)
+            result = await once({ id: randomUUID() }, model)
           // A model name the CLI does not know runs on its default instead of failing the Run:
           // the names are the CLI's to keep, not souzu's. The log says so.
           let notes: string[] | undefined
-          if (!stopped && badModel && options.model !== undefined) {
-            log.write(`model ${options.model} was not accepted; running on the CLI default\n`)
+          if (!stopped && badModel && model !== undefined) {
+            log.write(`model ${model} was not accepted; running on the CLI default\n`)
             notes = [
-              `the model "${options.model}" is not one the CLI knows, so this ran on its default model. Fix the name on the Agents page.`,
+              `the model "${model}" is not one the CLI knows, so this ran on its default model. Fix the name ${spec.model === undefined ? 'on the Agents page' : "in the rule's Model on the Workflow page"}.`,
             ]
             result = await once(
               spec.resume === undefined ? { id: randomUUID() } : { resume: spec.resume },

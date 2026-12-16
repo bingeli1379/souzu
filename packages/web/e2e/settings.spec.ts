@@ -557,6 +557,65 @@ test('a rule added from a template is an ordinary rule, and runs', async ({ page
   expect(detail.runs[0]).toMatchObject({ rule: id, outcome: 'succeeded' })
 })
 
+// D195: a rule picks its own model and effort over its agent's, and its Runs get them.
+test("a rule's model and effort reach its Runs over the agent's", async ({ page, request }) => {
+  // KAN has no status to spare for a station of this test's own.
+  test.skip(test.info().project.name === 'jira')
+  test.setTimeout(120_000)
+  const stamp = Date.now()
+  const station = `Model Check ${stamp}`
+  const id = `mdl-${stamp}`
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('menuitem', { name: 'Workflow' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Workflow' })
+  await dialog.getByRole('button', { name: 'Add a status' }).click()
+  await dialog.getByRole('listitem', { name: 'New status' }).getByLabel('Name').fill(station)
+  await dialog.getByRole('button', { name: 'Add a rule' }).click()
+  await page.getByRole('menuitem', { name: /^Blank/ }).click()
+  await dialog.getByRole('listitem', { name: 'New rule' }).getByLabel('Name').fill(id)
+  const named = dialog.getByRole('listitem', { name: id })
+  await named.getByLabel('Watches').click()
+  await page.getByRole('option', { name: station }).click()
+  await named.getByLabel(`${id} succeeded`).click()
+  await page.getByRole('option', { name: 'Split Review' }).click()
+  // Left as it is, the agent's; one not listed is typed in.
+  await expect(named.getByLabel('Model')).toContainText("The agent's")
+  await named.getByLabel('Model').click()
+  await page.getByRole('option', { name: 'Custom…' }).click()
+  // Key by key, as a person types: the box stays put while it is typed in.
+  await named.getByLabel('Model, typed in').pressSequentially('fake-huge')
+  await named.getByLabel('Effort').click()
+  await page.getByRole('option', { name: 'high', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toBeHidden()
+
+  const { flow } = (await (await request.get('/api/boards/main/flow')).json()) as {
+    flow: {
+      rules: Record<string, unknown>[]
+      workflow: { statuses: { id: string; name: string }[] }
+    }
+  }
+  expect(flow.rules.find((r) => r['id'] === id)).toMatchObject({
+    model: 'fake-huge',
+    effort: 'high',
+  })
+  const watch = flow.workflow.statuses.find((s) => s.name === station)?.id
+  const created = await request.post('/api/boards/main/items', {
+    data: { title: `e2e ${id}`, body: '' },
+  })
+  const { ref } = (await created.json()) as { ref: string }
+  const moved = await request.post(`/api/boards/main/items/${ref}/transition`, {
+    data: { from: 'to-do', to: watch },
+  })
+  expect(moved.ok()).toBe(true)
+  await expect(
+    page.getByRole('region', { name: /^Split Review/ }).getByRole('article', { name: `e2e ${id}` }),
+  ).toBeVisible({ timeout: 60_000 })
+  const detail = await (await request.get(`/api/boards/main/items/${ref}`)).text()
+  expect(detail).toContain("Note: ran on the rule's model fake-huge and effort high")
+})
+
 // B1 (D155): a board added on the Boards page has cards of its own, switched to from the
 // header. Taken off again at the end, so the other tests see one board.
 test('a board added on the Boards page has its own cards, and the header switches to it', async ({

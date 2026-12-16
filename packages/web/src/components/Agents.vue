@@ -123,6 +123,39 @@ async function updatePlugins(a: Agent, source?: string): Promise<void> {
 
 const pluginOf = (a: Agent): string => (a.kind === OTHER ? a.otherPlugin.trim() : a.kind)
 const current = computed(() => agents.value.find((a) => a.name === picked.value))
+
+// The choices the runner looks up for its selects, e.g. the models codex last fetched and the
+// effort levels of the one picked (D195). Asked again as the agent or its model changes.
+const looked = ref<Record<string, { value: string; label: string }[]>>({})
+watch(
+  () => [
+    current.value?.name,
+    current.value && pluginOf(current.value),
+    current.value?.values['model'],
+  ],
+  async () => {
+    const a = current.value
+    const plugin = a === undefined ? '' : pluginOf(a)
+    if (a === undefined || plugin === '' || !a.fields.some((f) => f.type === 'select')) {
+      looked.value = {}
+      return
+    }
+    const model = a.values['model']
+    let found: typeof looked.value
+    try {
+      found = await call<typeof looked.value>(
+        '/api/agents/choices',
+        sendJson('POST', { plugin, options: toOptions(a.fields, a.values) }),
+      )
+    } catch {
+      // The fields' own lists stay.
+      found = {}
+    }
+    // An answer for an agent left meanwhile, or a model since changed, is not this form's.
+    if (current.value !== a || pluginOf(a) !== plugin || a.values['model'] !== model) return
+    looked.value = found
+  },
+)
 // What the form starts from: saved under its name, or the agent a duplicate copies.
 const baseOf = (a: Agent): AgentView | undefined => a.saved ?? a.copied
 
@@ -458,7 +491,12 @@ async function save(): Promise<void> {
               @change="pickPlugin(current)"
             />
           </UFormField>
-          <OptionFields v-model="current.values" :fields="current.fields" :is-set="isSet">
+          <OptionFields
+            v-model="current.values"
+            :fields="current.fields"
+            :choices="looked"
+            :is-set="isSet"
+          >
             <template #row-plugins="{ value }">
               <div
                 v-if="markets[value]"

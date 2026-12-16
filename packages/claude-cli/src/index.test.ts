@@ -359,6 +359,26 @@ describe('claude-cli runner', () => {
     expect(exit.notes?.[0]).toContain('"hiku" is not one the CLI knows')
   })
 
+  it("runs on the rule's model and effort over the agent's, and on the agent's when it sets none (D195)", async () => {
+    const t = setup('', { model: 'haiku', effort: 'low' })
+    await t.runner.start(t.spec({ model: 'opus', effort: 'max' })).exit
+    await t.runner.start(t.spec()).exit
+    const [rule, agent] = t.calls()
+    expect(t.arg(rule?.args ?? [], '--model')).toBe('opus')
+    expect(t.arg(rule?.args ?? [], '--effort')).toBe('max')
+    expect(t.arg(agent?.args ?? [], '--model')).toBe('haiku')
+    expect(t.arg(agent?.args ?? [], '--effort')).toBe('low')
+    const none = setup('')
+    await none.runner.start(none.spec()).exit
+    expect(none.calls()[0]?.args).not.toContain('--effort')
+  })
+
+  it("sends a model the CLI turned down to be fixed where it was set: the rule's on the Workflow page", async () => {
+    const t = setup('bad-model', { model: 'haiku' })
+    const exit = await t.runner.start(t.spec({ model: 'hiku' })).exit
+    expect(exit.notes?.[0]).toContain("in the rule's Model on the Workflow page")
+  })
+
   it('keeps the model when the work only reads about a model the CLI turned down', async () => {
     const t = setup('quotes-bad-model', { model: 'haiku' })
     const exit = await t.runner.start(t.spec()).exit
@@ -454,6 +474,7 @@ describe('claude-cli runner', () => {
     expect(make({ auth: 'oauth-token', env: { CLAUDE_CODE_OAUTH_TOKEN: 't' } })).not.toThrow()
     expect(make({ allowedTools: 'Read' })).toThrow('options.allowedTools must be a list')
     expect(make({ permissions: 'all' })).toThrow('options.permissions must be')
+    expect(make({ effort: 'extreme' })).toThrow('options.effort must be one of low, medium')
     expect(make({ settings: [] })).toThrow('options.settings must be an object')
     expect(make({ env: { A: 1 } })).toThrow('options.env must map names to strings')
     expect(make({ env: { 'GH TOKEN': 'x' } })).toThrow('GH TOKEN is not a variable name')

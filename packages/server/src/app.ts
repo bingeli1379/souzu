@@ -650,6 +650,23 @@ export function createApp({
     assertEditsFlow(c.var.actor)
     return c.json(agentSettings.skills())
   })
+  // What a rule on the agent may set over its own, for the Workflow page, so with the flow's
+  // rights (D195). model: the rule's, for the levels that model takes.
+  app.get('/api/agents/:name/overrides', async (c) => {
+    const model = c.req.query('model')
+    return c.json(
+      await agentSettings.overrides(
+        c.var.actor,
+        c.req.param('name'),
+        model === undefined || model === '' ? undefined : model,
+      ),
+    )
+  })
+  app.post('/api/agents/choices', async (c) => {
+    const body = await c.req.json<{ plugin?: unknown; options?: unknown }>()
+    const plugin = typeof body.plugin === 'string' ? body.plugin : ''
+    return c.json(await agentSettings.choices(c.var.actor, plugin, body.options))
+  })
   // Each agent's CLI probed, which may take a while, so the page asks for it on its own.
   app.get('/api/agents/check', async (c) => {
     assertEditsInstance(c.var.actor)

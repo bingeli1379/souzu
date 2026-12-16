@@ -39,11 +39,14 @@ const KEYED_RUNNER = `export default {
     runner: {
       fields: [
         { key: 'model', label: 'Model', type: 'text', required: true },
+        { key: 'effort', label: 'Effort', type: 'select', choices: [{ value: 'some', label: 'some' }] },
         { key: 'env.KEY', label: 'Key', type: 'secret' },
         { key: 'env', label: 'Environment', type: 'secrets' },
         { key: 'tools', label: 'Tools', type: 'list' },
       ],
       allow: ({ tool }) => ({ key: 'tools', entry: tool }),
+      choices: async (options) =>
+        options.model === 'm2' ? { effort: [{ value: 'deep', label: 'deep' }] } : {},
     },
   },
 }
@@ -295,6 +298,26 @@ describe('the agents settings (D107, D110)', () => {
     await expect(
       live.allow(actor('member'), 'main', { tool: 'Read', input: {} }),
     ).rejects.toBeInstanceOf(Forbidden)
+  })
+
+  it("offers a rule what its agent's runner lets it set, the levels following the rule's model (D195)", async () => {
+    const { live } = await setup()
+    expect(await live.overrides(actor('maintainer'), 'main')).toEqual({
+      model: { value: 'm1', choices: [], custom: true },
+      effort: { choices: [{ value: 'some', label: 'some' }], custom: false },
+    })
+    expect((await live.overrides(actor('maintainer'), 'main', 'm2')).effort?.choices).toEqual([
+      { value: 'deep', label: 'deep' },
+    ])
+    await expect(live.overrides(actor('member'), 'main')).rejects.toBeInstanceOf(Forbidden)
+  })
+
+  it('looks up the choices of a runner form for the Agents page, for an admin only', async () => {
+    const { live } = await setup()
+    expect(await live.choices(admin, RUNNER, { model: 'm2' })).toEqual({
+      effort: [{ value: 'deep', label: 'deep' }],
+    })
+    await expect(live.choices(actor('maintainer'), RUNNER, {})).rejects.toBeInstanceOf(Forbidden)
   })
 
   it('only an admin changes it', async () => {

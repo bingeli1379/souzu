@@ -95,6 +95,7 @@ runner: (ctx, options) => ({
 | `repos`           | Souzu 放 git clone 的地方，有放才會有。agent 會從那裡開 worktree，所以也要能寫入。      |
 | `mcp`             | engine 給這次 Run 的 MCP 網址跟 token。token 只碰得到這次 Run 的 item，Run 結束就失效。 |
 | `prompt`          | 規則的 prompt，變數已經填好。                                                           |
+| `model`、`effort` | 規則設了的話，是規則的 model 跟 effort。有的話用它，不用 agent 自己 options 裡的。      |
 | `resume`          | 這個 agent 在這張 item 上之前的 session，可以接回去。                                   |
 | `logPath`         | agent 印出來的東西要寫到哪裡。資料夾已經存在。                                          |
 | `onActivity()`    | agent 印出任何東西就呼叫一次，告訴 engine 這次 Run 沒有卡住。                           |
@@ -146,6 +147,8 @@ forms: {
   },
 },
 ```
+
+表單裡 key 叫 `model` 或 `effort` 的欄位，每條規則也可以自己設。Workflow 頁上選了這個 agent 的規則都會出現這兩欄，選項是欄位自己的 `choices`，或是 `choices(options)` 用規則的 model 查回來的。規則設的值會放在 `spec.model`、`spec.effort`。清單裡沒有的值也要收的話，欄位加上 `custom: true`。
 
 runner 的表單還有兩個可以用的東西。`allow(call)` 決定人對 agent 問的某個動作按「一律允許」時，要怎麼寫進 options：它回傳要加進哪個 list 欄位、加什麼內容，像 Claude 的 `allowedTools` 加上 `Bash(git push)`。沒有它的話，動作只能允許一次。`expand(key, value, ctx)` 給「一列裝的是一整組東西」的 `list` 欄位用，像 Claude 的 marketplace。它回傳可以勾來換掉那一列的選項，普通的一列就回 `undefined`。
 

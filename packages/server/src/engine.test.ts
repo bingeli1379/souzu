@@ -2079,6 +2079,24 @@ describe('what the engine hands a runner (S8)', () => {
     expect(existsSync(join(u.workspaceRoot, 'X-99'))).toBe(false)
   })
 
+  it("hands the runner the rule's model and effort, and neither when the rule sets none (D195)", async () => {
+    const t = setup()
+    t.scripts.push(report('failed'), report('failed'))
+    const item = await t.readyItem()
+    const engine = t.engine([{ ...split, model: 'opus', effort: 'high' }])
+    await engine.tick()
+    await engine.settled()
+    await t.tracker.transition(item.ref, 'blocked', 'ready-to-split')
+    const plain = t.engine([split])
+    await plain.tick()
+    await plain.settled()
+
+    expect(t.started.map((s) => [s.model, s.effort])).toEqual([
+      ['opus', 'high'],
+      [undefined, undefined],
+    ])
+  })
+
   it('per-item resumes the session this agent last had on the item; fresh never does', async () => {
     const t = setup()
     const inSession =

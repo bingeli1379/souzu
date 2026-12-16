@@ -15,6 +15,9 @@ export interface RunSpec {
   mcp: { url: string; token: string }
   // The rule's template with its variables filled in.
   prompt: string
+  // The rule's model and effort, over the agent's own options; left out, the agent's (D195).
+  model?: string
+  effort?: string
   // A session of this agent on this item to pick up again (rule session per-item). When it
   // cannot be resumed the runner starts a new one instead of failing.
   resume?: string

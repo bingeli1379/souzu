@@ -26,11 +26,32 @@ const replacing = ref(new Set<string>())
 // An optional select can go back to empty: a select item cannot carry an empty value, so
 // that choice has one of its own, named by the field's placeholder (D133).
 const NONE = '\u0000none'
+// A select that takes a typed value too ends on this, which brings a box to type it in.
+const CUSTOM = '\u0000custom'
+const listedOf = (f: OptionField): { value: string; label: string }[] =>
+  props.choices?.[f.key] ?? f.choices ?? []
 const selectItems = (f: OptionField): { value: string; label: string }[] => {
-  const listed = props.choices?.[f.key] ?? f.choices ?? []
-  return f.required || f.multiple || listed.length === 0
-    ? listed
-    : [{ value: NONE, label: f.placeholder ?? 'None' }, ...listed]
+  const listed = listedOf(f)
+  const items =
+    f.required || f.multiple || (listed.length === 0 && f.custom !== true)
+      ? listed
+      : [{ value: NONE, label: f.placeholder ?? 'None' }, ...listed]
+  return f.custom === true ? [...items, { value: CUSTOM, label: 'Custom…' }] : items
+}
+// Typing one in: picked Custom, or holding a value the list does not have.
+const typing = ref(new Set<string>())
+const isTyped = (f: OptionField): boolean =>
+  f.custom === true &&
+  (typing.value.has(f.key) ||
+    ((values.value[f.key] ?? '') !== '' &&
+      !listedOf(f).some((c) => c.value === values.value[f.key])))
+function pick(f: OptionField, v: unknown): void {
+  if (v === CUSTOM) {
+    typing.value.add(f.key)
+    return
+  }
+  typing.value.delete(f.key)
+  values.value[f.key] = v === NONE ? '' : String(v)
 }
 
 // A select the lookup fills says where it stands instead of opening an empty list: waiting for
@@ -147,6 +168,24 @@ const rows = (f: OptionField): number =>
       class="w-full"
       @update:model-value="(v) => (values[f.key] = (v as string[]).join('\n'))"
     />
+    <div v-else-if="f.type === 'select' && f.custom === true" class="flex gap-2">
+      <USelect
+        :model-value="isTyped(f) ? CUSTOM : values[f.key] || NONE"
+        :items="selectItems(f)"
+        :placeholder="placeholderOf(f)"
+        class="min-w-0 flex-1"
+        @update:model-value="(v) => pick(f, v)"
+      />
+      <UInput
+        v-if="isTyped(f)"
+        :model-value="values[f.key] ?? ''"
+        :placeholder="`Another ${f.label.toLowerCase()}`"
+        v-bind="{ 'aria-label': `${f.label}, typed in` }"
+        autocomplete="off"
+        class="min-w-0 flex-1 font-mono"
+        @update:model-value="(v) => (values[f.key] = String(v))"
+      />
+    </div>
     <USelect
       v-else-if="f.type === 'select'"
       :model-value="values[f.key] || (selectItems(f)[0]?.value === NONE ? NONE : '')"
