@@ -18,12 +18,12 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@souzu/core": "1.0.0-beta.10",
-    "@souzu/testkit": "1.0.0-beta.10",
+    "@souzu/core": "1.0.0-beta.11",
+    "@souzu/testkit": "1.0.0-beta.11",
     "typescript": "7.0.2",
     "vitest": "5.1.0"
   },
   "peerDependencies": {
-    "@souzu/core": "1.0.0-beta.10"
+    "@souzu/core": "1.0.0-beta.11"
   }
 }

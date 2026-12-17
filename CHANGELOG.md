@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.0-beta.11] - 2026-12-17
+
+### Added
+
+- Paste a screenshot or drop an image file straight into a card's or a task's body or comment box. It's uploaded as an attachment and shows up where you put it.
+- Drag a corner of an image while you edit to make it smaller or larger. It keeps its proportions, and the size is saved with the text, so Jira shows it at that size too.
+- Click an image in a body or a comment to see it full size over the board instead of in a new tab. Hold Cmd (Ctrl on Windows) or middle-click to open it in a tab.
+- See people's faces next to their comments. A comment shows the board's picture of the person with that name, or their initials.
+
 ## [1.0.0-beta.10] - 2026-12-17
 
 ### Added
