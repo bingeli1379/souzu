@@ -77,7 +77,7 @@ The **Tasks** section lists the card's tasks with their status. Click one to ope
 
 The two sections are different on purpose.
 
-**Comments** holds what people and agents said to each other: your notes, the agent's questions, a review. The box for a new comment is at the top. Below it a line like **3 comments · Show** opens the list, newest first. A comment that isn't a plain note carries a small label such as `question`. You can delete a comment with the bin icon, after a confirmation.
+**Comments** holds what people and agents said to each other: your notes, the agent's questions, a review. The box for a new comment is at the top. Below it a line like **3 comments · Show** opens the list, newest first. Each comment shows who wrote it. A person's comment wears their face from the tracker when their name matches someone the board lists, and their initials otherwise. An agent's comment has a robot icon, and the engine's a gear. A comment that isn't a plain note carries a small label such as `question`. You can delete a comment with the bin icon, after a confirmation.
 
 **Activity** is the log of what happened, newest first. It mixes the agent runs (which rule ran, which attempt, how it ended, which status it moved the card from and to) with records of your own actions and the engine's, such as moving the card, deleting an attachment or resuming a blocked card automatically.
 
@@ -88,6 +88,12 @@ To send work back from review, leave a comment saying what to change and drag th
 ### Attachments
 
 The right side of the detail lists the attachments. Click **Attach** to upload a file, up to 10 MB. Images show a thumbnail and open in a preview. Every other type downloads instead of opening in the browser. While you edit the body, **Insert** puts an image attachment into the text.
+
+You can also paste an image, such as a screenshot, or drop an image file straight into the body or a comment box. It's uploaded as an attachment and shows up where you pasted it. This works in a task's body and comments too, and the image belongs to the task. It doesn't work in the box for a new card or a new task, because there's nothing to attach it to yet. The attachment stays even if you cancel the edit or never send the comment. Delete it from the list if you don't want it.
+
+While you edit, drag a corner of an image to make it smaller or larger. It keeps its proportions, and the width you chose is saved with the text, so it shows at that size on the card and, for a Jira card, in Jira too.
+
+Clicking an image in the body or a comment shows it full size on the same page, over a dimmed board. Click the dimmed part or press Esc to close it. To open it in a new tab instead, hold Cmd (Ctrl on Windows) while you click, or middle-click it.
 
 ### Approvals
 

@@ -21,7 +21,7 @@
 | outcomes（站上的） | 人在這站能把 item 送去哪些站，一站一顆按鈕，最後一個是主按鈕。按鈕字是「→ 目標站的顯示名」，不寫在設定裡（D87）。規則上給 agent 的 `outcomes` 是結果名到站的 map（D84）。 |
 | logical name / display name | 邏輯名是設定與程式用的 key（`ready-to-split`），顯示名是 UI 用的 Title Case（`Ready to Split`）。 |
 | manual task | status 為 `manual` 的 task，等人做。 |
-| attachment | item 上的附件。body 用 `![說明](attachment:<id>)` 引用。 |
+| attachment | item 上的附件。body 用 `![說明](attachment:<id>)` 引用，拉過大小的後面接 `{width=N}`。 |
 | embed token | body 或 comment 裡的 `[[embed:<標籤>\|<內容>]]`，代表 tracker 有但 markdown 表達不了的內容（Jira 的 mention、表格），存回去時原樣放回（D61）。 |
 | version | work unit 的不透明版本，title、body、status 改了就變。編輯帶著開始時的 version，被別人改過就是 `EditConflict`。 |
 | origin | task 是誰建立的，`refine`、`splitter`、`human` 三種。 |

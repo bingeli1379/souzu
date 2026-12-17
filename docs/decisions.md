@@ -2323,3 +2323,32 @@
 - 實測：`settings-export.test.ts` 多一條：預覽列出 `targets`、每塊帶 `board`、token 的 `keptOn` 是 `['main']`；`flow@main` 寫進 ops 後 ops 是檔案的流程、main 的版本沒變；目標不存在、`into` 指到檔案沒有的版子、兩個版子的流程進同一個版子都被拒。`app.test.ts` 驗 `into` 的傳遞與形狀錯誤回 400。E2E `fresh` 的檔案多一個 Ops 版子，沒勾 Boards 時 Into 選不到 Ops，勾了之後把 Main 的流程送進 Ops：重開後 Main 沒有 Imported 欄、Ops 有，再匯出時 `flows.ops` 有、`flows.main` 沒有；畫面不送 `into` 時這條會紅。`pnpm test` 1017 條過（1 skip），`pnpm check` 0 error，`pnpm e2e` 47 條全過。
 - 重新檢視：有人要匯入時新增一個檔案裡沒有、也不在這台的版子當目標時；有人要 CLI 的 `--import` 也能指定目標時。
 
+
+## D198 編輯器可以貼上、拖進圖片；留言掛寫的人的頭像
+
+- 背景：2026-12-17 作者在 Midas 的 Jira 看板上留言，貼截圖沒反應；留言的頭也只是一個人形 icon，不是 Jira 頭像。原本圖片只能先 Attach，再在編輯內文時按 Insert；留言框連圖片節點都沒有。D172 補頭像時只做了卡片與篩人下拉。
+- 決定（作者 2026-12-17）：
+  - item 與 task 的內文、留言框，貼上或拖進圖片檔時，先上傳成那張 work unit 的附件，再在游標（拖的話是放下的位置）插 `![檔名](attachment:<id>)`。一次好幾張就各傳各的。留言的顯示與 jira-cloud 寫留言本來就認 `attachment:`，不用改。
+  - 新增 item、新增 task 的輸入框不支援：東西還沒建立，圖片沒有地方掛。新增 task 的 Details 因此不再跟 item 留言共用 extensions。
+  - 貼了又取消編輯、沒送出留言，附件留著，跟按 Attach 傳的一樣，不要就自己刪。不做「取消時自動刪」：要追蹤這次編輯貼了哪些、貼了又復原怎麼算，為了少數情況多一堆特例。
+  - 留言的頭：`human` 且有 `authorName` 時，拿名字比看板已經讀到的人員清單（`/api/people`），對到就用他的頭像，對不到用名字縮寫（跟卡片同一個 `avatarOf`）。沒有名字的（沒開登入時的 You）、agent、engine 照舊是 icon。
+- 理由：頭像不從 tracker 的留言作者拿：souzu 寫的留言在 Jira 上全掛在 engine 的帳號下（D89），拿 `author.avatarUrls` 會讓每個人的留言都是 token 主人的臉。改成 Comment 帶頭像欄位要每個 tracker plugin 與契約測試都改，換到的只是名字對不上的少數情況；比名字只改看板，不多打請求，對不上時退回縮寫，不會掛錯人。
+- 實作：`editor.ts` 的 `withImageUpload(props, upload)` 在 editor props 加 `handlePaste`、`handleDrop`，只接圖片檔，其他照 ProseMirror 預設；不寫成 ProseMirror plugin，因為 `web` 沒有直接依賴 `@tiptap/pm`，多一份會踩到 D61 記的兩份 ProseMirror 問題。上傳完 editor 已經關掉（dialog 收起來）就不插，附件照樣在。item 的上傳中狀態改成計數，一次貼好幾張時按鈕等最後一張。`person.ts` 多 `faceByName`。
+- 實測：E2E `sqlite` 多一條：item 留言貼上、內文拖進、task 留言與內文貼上，四個都出現在附件（item 的）或內文裡，存完圖片載得出來；人員清單與留言作者用 route 塞成 Eli Ye，留言頭的 img 是他的頭像。舊程式第一次貼上就紅。`pnpm test` 1017 條過（1 skip），`pnpm check` 0 error，`pnpm e2e` 48 條全過，`pnpm docs:build` 過。
+- 未驗：Jira 上 task（sub-task）留言帶圖片、GitHub／GitLab 來源的卡片貼圖，都沒有實際打過。
+- 後續（作者 2026-12-17）：點內文、段落、留言裡的圖片，在同一頁放大，跟附件的縮圖用同一個預覽視窗，不再開新分頁。圖片外面那層指向自己的連結留著，按著修飾鍵點或中鍵點照樣開新分頁；圖片在別人寫的連結裡時，照連結走。task 詳情有自己的預覽視窗，疊在 task 上面。預覽改成 lightbox（作者選的，跟 Jira、Notion、Slack 一樣）：全螢幕、背景壓暗，圖片盡量撐滿視窗，上面一條檔名、開新分頁與關閉，點暗處或按 Esc 關掉；附件縮圖也用同一個 `ImageLightbox.vue`。沒有開場的縮放動畫：Nuxt UI 的 modal 從 0.95 放大，播放時畫面外圈不在視窗裡，點那裡關不掉。沒做左右切換與放大縮小，一張卡通常只有一兩張圖。E2E 的貼圖那條多驗 item 與 task 留言的圖點了是同一頁的預覽、分頁數沒變；拿掉 item 那邊的點擊處理就紅。
+- 重新檢視：人員清單的名字跟登入的 displayName 常常對不上時（改成比 id）；有人要新增 item 時也能貼圖時。
+
+## D199 圖片可以拉大小，寬度存成 `{width=N}`
+
+- 背景：2026-12-17，D198 做完作者本機試貼圖，要可以拉大小，並說貼進去的圖會變形。變形只發生在編輯器裡：Nuxt UI 的編輯區是 flex 直排，圖片被撐到 `.markdown img` 的寬度上限 576px，高度又被 24rem（384px）卡住，一張 1600×2400 的直圖變成 576×384。顯示畫面不是 flex，比例本來就對。
+- 決定（作者 2026-12-17）：
+  - 編輯器裡的圖片四個角可以拉，比例固定，最小 48px。這用的是 TipTap Image 本身的 `resize`，圖片外面多包一層，flex 撐不到它，變形也跟著沒了。
+  - 拉好的寬度用 Pandoc／kramdown 的屬性寫法存在 markdown：`![shot.png](attachment:10023){width=320}`。只存寬度，高度照比例。沒拉過的照舊，沒有這段。
+  - 看板顯示時，`{width=N}` 變成 `<img width>`，不顯示成字。拉過的圖不受 24rem 高度上限限制，只受欄寬限制。
+  - jira-cloud 寫進 Jira 時，寬度放在外層 `mediaSingle` 的 `width`，`widthType: pixel`；讀回來時 `widthType: pixel` 的寬度變回 `{width=N}`，有人直接在 Jira 上調大小也會帶回來。百分比寬度（沒有 `widthType`）沒有 markdown 寫法，略過。
+- 理由：markdown 的圖片語法沒有大小。用 `<img width>` 要把看板 markdown 的 HTML 打開（D61 為了安全關的），不划算。`{width=N}` 是現成的寫法，agent 讀原文也看得懂，各 tracker 認不得時也只是多一小段字。
+- 實作：`AttachmentImage` 開 `resize`；`src` 換成下載網址的邏輯從節點的 `renderHTML` 移到 `src` 屬性的 `renderHTML`，因為 resize 的 node view 只讀屬性。markdown 多一個叫 `image` 的 tokenizer，只認後面帶 `{width=N}` 的，比 marked 內建的先跑；`renderMarkdown` 寫回 `{width=N}`。`markdown.ts` 的圖片規則吃掉緊接著的 `{width=N}` 文字。`adf.ts` 在 marklassian 解析前把寬度塞進網址的 `#width=N`，`resolveMedia` 碰到 `mediaSingle` 時搬到它的 attrs。把手的樣式在 `main.css`：滑過或選取時出現，拖曳中與拉過的圖高度照寬度算。選取時只有圖片外框：包住圖片的那層撐滿整行，Nuxt UI 給選取節點的 `bg-primary/20` 會塗滿整行（作者 2026-12-17 試用時看到），那層的底色改成透明。
+- 實測：E2E `sqlite` 多一條：貼一張 1600×2400 的圖，編輯器裡比例是 2:3，存檔後顯示也是；拉右下角縮小後比例不變，存下的 body 有 `{width=N}` 且跟拉到的寬度差不到 1px，顯示的寬度就是 N，再按 Edit 從同一個寬度開始。把 resize 關掉時，第一個比例檢查量到 1.5（就是作者看到的變形）而紅。jira-cloud 單元測試多兩條（寬度寫進 `mediaSingle` 並讀回同一段 markdown、百分比寬度略過），`markdown.test.ts` 多一條（`{width=320}` 變成 `width` 屬性、不顯示成字）。`pnpm test` 1020 條過（1 skip），`pnpm check` 0 error，`pnpm e2e` 49 條全過，`pnpm docs:build` 過。
+- 未驗：沒有實際打 Jira 看 `widthType: pixel` 的圖在 issue 頁上的大小；Jira 編輯器裡拉大小存下來的是不是 `pixel`，也只照 ADF 文件寫。
+- 重新檢視：Jira 上的圖常常只有百分比寬度，帶不回看板時；有人要不照比例、另外存高度時。

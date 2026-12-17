@@ -1272,3 +1272,206 @@ test('a person adds tasks to an item by hand', async ({ page, request }) => {
   )
   await expect(dialog.getByRole('listitem', { name: /^Task / })).toHaveCount(2)
 })
+
+const DOT_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC'
+
+// Playwright cannot put a file on the system clipboard, so the event carries one, the way the
+// browser's own does for a screenshot.
+const putImage = (editor: Locator, type: 'paste' | 'drop', name: string): Promise<void> =>
+  editor.evaluate(
+    (el, [type, name, png]) => {
+      const data = new DataTransfer()
+      const bytes = Uint8Array.from(atob(png!), (ch) => ch.charCodeAt(0))
+      data.items.add(new File([bytes], name!, { type: 'image/png' }))
+      // A drop lands where the pointer is; ProseMirror ignores one outside the text.
+      const box = el.getBoundingClientRect()
+      const init = {
+        bubbles: true,
+        cancelable: true,
+        clientX: box.left + box.width / 2,
+        clientY: box.top + 10,
+      }
+      el.dispatchEvent(
+        type === 'paste'
+          ? new ClipboardEvent('paste', { ...init, clipboardData: data })
+          : new DragEvent('drop', { ...init, dataTransfer: data }),
+      )
+    },
+    [type, name, DOT_PNG],
+  )
+
+const loaded = (image: Locator): Promise<void> =>
+  expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1)
+
+test("an image pasted or dropped into an item's or a task's editor is attached and shown, and a comment wears its writer's face", async ({
+  page,
+  request,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'stubs a signed-in writer onto a SQLite board')
+  test.setTimeout(60_000)
+  const title = `e2e paste ${Date.now()}`
+  const ref = await createThroughApi(request, title)
+  const added = await request.post(`/api/boards/main/items/${ref}/tasks`, {
+    data: { title: 'Pasted task', body: '', status: 'to-do' },
+  })
+  expect(added.ok()).toBe(true)
+  // Without sign-in a comment has no writer's name; give the people's ones the board's person.
+  const face = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="teal"/></svg>')}`
+  await page.route('**/api/boards/*/people', (route) =>
+    route.fulfill({ json: [{ id: 'acc-1', name: 'Eli Ye', avatar: face }] }),
+  )
+  type Said = { author: string; authorName?: string }
+  await page.route(/\/api\/boards\/[^/]+\/(items|tasks)\/[^/]+(\/comments)?$/, async (route) => {
+    const method = route.request().method()
+    if (method !== 'GET' && !route.request().url().endsWith('/comments')) return route.fallback()
+    const res = await route.fetch()
+    const read = (await res.json()) as Said & { comments?: Said[] }
+    for (const c of read.comments ?? [read]) if (c.author === 'human') c.authorName = 'Eli Ye'
+    await route.fulfill({ response: res, json: read })
+  })
+  await page.goto('/')
+  const card = page.getByRole('button', { name: title, exact: true })
+  await reloadUntilVisible(page, card)
+  await card.click()
+  const dialog = page.getByRole('dialog')
+  const attachments = dialog.getByRole('region', { name: 'Attachments' })
+
+  // A screenshot pasted into a comment goes up as an attachment and lands in the text.
+  const comment = dialog.getByLabel('Add a comment')
+  await comment.click()
+  await page.keyboard.type('See this:')
+  await putImage(comment, 'paste', 'shot.png')
+  await expect(attachments.getByRole('link', { name: 'shot.png' })).toBeVisible()
+  await expect(comment.locator('img')).toHaveCount(1)
+  await dialog.getByRole('button', { name: 'Comment', exact: true }).click()
+  const said = dialog.getByRole('article', { name: 'Comment by Eli Ye' })
+  await loaded(said.locator('.markdown img'))
+  await expect(said.getByRole('img', { name: 'Eli Ye' })).toHaveAttribute('src', face)
+  // A click shows it full size in the page rather than in a new tab.
+  const tabs = page.context().pages().length
+  const src = String(await said.locator('.markdown img').getAttribute('src'))
+  await said.locator('.markdown img').click()
+  const full = page.getByRole('dialog', { name: 'shot.png' })
+  await loaded(full.getByRole('img', { name: 'shot.png' }))
+  expect(page.context().pages()).toHaveLength(tabs)
+  await expect(full.getByRole('link', { name: 'Open in a new tab' })).toHaveAttribute('href', src)
+  // The dimmed page around it closes it, as Esc does.
+  await page.mouse.click(5, (page.viewportSize()?.height ?? 600) - 5)
+  await expect(full).toBeHidden()
+  await expect(dialog).toBeVisible()
+
+  // Dropped into the body while editing, the same.
+  await dialog.getByRole('button', { name: 'Edit' }).click()
+  await putImage(dialog.getByLabel('Body'), 'drop', 'dropped.png')
+  await expect(attachments.getByRole('link', { name: 'dropped.png' })).toBeVisible()
+  await expect(dialog.getByLabel('Body').locator('img')).toHaveCount(1)
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog.getByRole('button', { name: 'Edit' })).toBeVisible()
+  await loaded(dialog.locator('.markdown img').first())
+
+  // A task's comment and body attach to the task itself.
+  await dialog.getByRole('listitem', { name: 'Task Pasted task' }).getByRole('button').click()
+  const task = page.getByRole('dialog').last()
+  const taskComment = task.getByLabel('Add a comment')
+  await taskComment.click()
+  await putImage(taskComment, 'paste', 'task-shot.png')
+  await expect(taskComment.locator('img')).toHaveCount(1)
+  await task.getByRole('button', { name: 'Comment', exact: true }).click()
+  const taskSaid = task.getByRole('article', { name: 'Comment by Eli Ye' })
+  await loaded(taskSaid.locator('.markdown img'))
+  await expect(taskSaid.getByRole('img', { name: 'Eli Ye' })).toHaveAttribute('src', face)
+  await taskSaid.locator('.markdown img').click()
+  const taskFull = page.getByRole('dialog', { name: 'task-shot.png' })
+  await loaded(taskFull.getByRole('img', { name: 'task-shot.png' }))
+  expect(page.context().pages()).toHaveLength(tabs)
+  await page.keyboard.press('Escape')
+  await expect(taskFull).toBeHidden()
+  await expect(task).toBeVisible()
+  await task.getByRole('button', { name: 'Edit' }).click()
+  await task.getByLabel('Body').click()
+  await putImage(task.getByLabel('Body'), 'paste', 'task-body.png')
+  await expect(task.getByLabel('Body').locator('img')).toHaveCount(1)
+  await task.getByRole('button', { name: 'Save' }).click()
+  await expect(task.getByRole('button', { name: 'Edit' })).toBeVisible()
+  await loaded(task.locator('.markdown img').first())
+})
+
+// A tall screenshot keeps its shape in the editor, whose flex column once stretched it to the
+// width cap while the height cap squashed it, and on the page; dragging its corner resizes it
+// in proportion, and the width is saved after it as {width=N}.
+test('an image keeps its proportions and can be dragged to a size that is saved', async ({
+  page,
+  request,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'reads the stored body back from SQLite')
+  const title = `e2e resize ${Date.now()}`
+  const ref = await createThroughApi(request, title)
+  await page.goto('/')
+  const card = page.getByRole('button', { name: title, exact: true })
+  await reloadUntilVisible(page, card)
+  await card.click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Edit' }).click()
+  const body = dialog.getByLabel('Body')
+  await body.click()
+  await body.evaluate((el) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 1600
+    canvas.height = 2400
+    const bin = atob(canvas.toDataURL('image/png').split(',')[1]!)
+    const data = new DataTransfer()
+    const bytes = Uint8Array.from(bin, (ch) => ch.charCodeAt(0))
+    data.items.add(new File([bytes], 'tall.png', { type: 'image/png' }))
+    el.dispatchEvent(
+      new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }),
+    )
+  })
+  const image = body.locator('img')
+  await expect.poll(() => image.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1600)
+  const ratio = async (img: Locator): Promise<number> => {
+    const box = (await img.boundingBox())!
+    return box.width / box.height
+  }
+  expect(await ratio(image)).toBeCloseTo(2 / 3, 1)
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  const shown = dialog.locator('.markdown img')
+  await expect.poll(() => shown.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1600)
+  expect(await ratio(shown)).toBeCloseTo(2 / 3, 1)
+
+  await dialog.getByRole('button', { name: 'Edit' }).click()
+  await expect.poll(() => image.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1600)
+  const before = (await image.boundingBox())!
+  // Selected, the image is outlined and the rest of its line stays clear.
+  await image.click()
+  const box = body.locator('[data-resize-container]')
+  await expect(box).toHaveClass(/ProseMirror-selectednode/)
+  await expect(box).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await image.hover()
+  const corner = body.locator('[data-resize-handle="bottom-right"]')
+  await expect(corner).toBeVisible()
+  const grip = (await corner.boundingBox())!
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(grip.x - 100, grip.y - 150, { steps: 5 })
+  await page.mouse.up()
+  await expect.poll(async () => (await image.boundingBox())!.width).toBeLessThan(before.width - 50)
+  expect(await ratio(image)).toBeCloseTo(2 / 3, 1)
+  const dragged = Math.round((await image.boundingBox())!.width)
+
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog.getByRole('button', { name: 'Edit' })).toBeVisible()
+  const stored = await request.get(`/api/boards/main/items/${ref}`)
+  const { item } = (await stored.json()) as { item: { body: string } }
+  const width = Number(/\{width=(\d+)\}/.exec(item.body)?.[1])
+  expect(Math.abs(width - dragged)).toBeLessThanOrEqual(1)
+
+  await expect.poll(() => shown.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1600)
+  expect(Math.round((await shown.boundingBox())!.width)).toBe(width)
+  expect(await ratio(shown)).toBeCloseTo(2 / 3, 1)
+
+  // Editing again starts from the saved size.
+  await dialog.getByRole('button', { name: 'Edit' }).click()
+  await expect.poll(() => image.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1600)
+  expect(Math.round((await image.boundingBox())!.width)).toBe(width)
+})

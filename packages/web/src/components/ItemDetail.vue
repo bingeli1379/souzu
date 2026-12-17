@@ -2,7 +2,7 @@
 import { runReport, TASK_STATUS_DISPLAY } from '@souzu/core'
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { epicColour } from '../epic'
-import { avatarOf, UNASSIGNED_AVATAR, type Person } from '../person'
+import { avatarOf, faceByName, UNASSIGNED_AVATAR, type Person } from '../person'
 import {
   ApiError,
   attachmentUrl,
@@ -28,11 +28,13 @@ import {
   MARKDOWN_OPTIONS,
   ITEM_COMMENT_PROPS,
   toStoredMarkdown,
+  withImageUpload,
 } from '../editor'
-import { renderMarkdown } from '../markdown'
+import { clickedImage, renderMarkdown } from '../markdown'
 import { SPEAKER } from '../speaker'
 import { TASK_COLOR } from '../task-status'
 import ActivityLine from './ActivityLine.vue'
+import ImageLightbox from './ImageLightbox.vue'
 import TaskDetail from './TaskDetail.vue'
 
 const props = defineProps<{
@@ -90,7 +92,9 @@ function toggleComments(): void {
   }
 }
 const commenting = ref(false)
-const uploading = ref(false)
+// Pasted images go up side by side, so the button waits for the last of them.
+const uploads = ref(0)
+const uploading = computed(() => uploads.value > 0)
 const moving = ref(false)
 const controlling = ref(false)
 const confirmingDelete = ref(false)
@@ -104,8 +108,12 @@ const taskOpen = computed({
 const toast = useToast()
 const bodyEditor = useTemplateRef('bodyEditor')
 const fileInput = useTemplateRef('fileInput')
-// The image attachment shown full size.
-const preview = ref<Attachment>()
+// The image shown full size: an attachment, or an image in the text.
+const preview = ref<{ src: string; alt: string }>()
+function showImage(e: MouseEvent): void {
+  const image = clickedImage(e)
+  if (image) preview.value = image
+}
 
 // Passed to UEditor once: a new object on each render makes it rebuild the editor and
 // register its plugins twice ("Adding different instances of a keyed plugin").
@@ -118,7 +126,11 @@ const editorUi = {
 }
 // What a person types is what the comment shows: a plain box saved as markdown turned a typed
 // ">=22" into a quote.
-const commentExtensions = [Embed]
+const commentExtensions = [Embed, AttachmentImage.configure({ itemRef: props.itemRef })]
+// The task does not exist yet, so an image has nothing to be attached to.
+const newTaskExtensions = [Embed]
+const bodyProps = withImageUpload(EDITOR_PROPS, attach)
+const commentProps = withImageUpload(ITEM_COMMENT_PROPS, attach)
 const commentUi = {
   content: 'markdown h-auto [&_.ProseMirror]:min-h-24 [&_.ProseMirror]:px-3 [&_.ProseMirror]:py-2',
 }
@@ -221,6 +233,8 @@ const comments = computed(() =>
     .map((c) => ({
       ...c,
       html: renderMarkdown(c.body, props.itemRef),
+      face:
+        c.author === 'human' && c.authorName ? faceByName(c.authorName, props.people) : undefined,
     }))
     .reverse(),
 )
@@ -453,28 +467,33 @@ async function removeAttachment(a: Attachment): Promise<void> {
   }
 }
 
-async function upload(event: Event): Promise<void> {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  const current = detail.value
-  if (!file || !current) return
-  uploading.value = true
+async function attach(file: File): Promise<Attachment | undefined> {
+  uploads.value++
   try {
     const form = new FormData()
     form.append('file', file)
     const attachment = await call<Attachment>(
-      `/api/items/${encodeURIComponent(current.item.ref)}/attachments`,
+      `/api/items/${encodeURIComponent(props.itemRef)}/attachments`,
       { method: 'POST', body: form },
     )
     detail.value?.attachments.push(attachment)
     edits++
     error.value = ''
+    return attachment
   } catch (e) {
     toast.add({ title: messageOf(e), color: 'error' })
+    return undefined
   } finally {
-    uploading.value = false
-    input.value = ''
+    uploads.value--
   }
+}
+
+async function upload(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file || !detail.value) return
+  await attach(file)
+  input.value = ''
 }
 
 function insert(attachment: Attachment): void {
@@ -706,7 +725,7 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
       </span>
     </template>
     <template #body>
-      <div class="flex flex-col gap-8">
+      <div class="flex flex-col gap-8" @click="showImage">
         <UAlert v-if="error" color="error" variant="subtle" :title="error" />
         <UAlert
           v-if="confirmingDelete"
@@ -812,7 +831,7 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                 :image="false"
                 :mention="false"
                 :extensions="extensions"
-                :editor-props="EDITOR_PROPS"
+                :editor-props="bodyProps"
                 class="rounded-md border border-default"
                 :ui="editorUi"
               >
@@ -900,7 +919,7 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                       :markdown="MARKDOWN_OPTIONS"
                       :image="false"
                       :mention="false"
-                      :extensions="commentExtensions"
+                      :extensions="newTaskExtensions"
                       :editor-props="NEW_TASK_PROPS"
                       class="rounded-md border border-default"
                       :ui="commentUi"
@@ -985,7 +1004,7 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                     :image="false"
                     :mention="false"
                     :extensions="commentExtensions"
-                    :editor-props="ITEM_COMMENT_PROPS"
+                    :editor-props="commentProps"
                     class="rounded-md border border-default"
                     :ui="commentUi"
                   >
@@ -1042,7 +1061,8 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                       :class="SPEAKER[c.author].card"
                     >
                       <p class="mb-2 flex items-center gap-2 text-xs text-muted">
-                        <UIcon :name="SPEAKER[c.author].icon" class="size-4 shrink-0" />
+                        <UAvatar v-if="c.face" v-bind="c.face" size="3xs" class="shrink-0" />
+                        <UIcon v-else :name="SPEAKER[c.author].icon" class="size-4 shrink-0" />
                         <span class="text-sm font-semibold text-highlighted">{{
                           authorOf(c)
                         }}</span>
@@ -1130,7 +1150,9 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                       type="button"
                       :aria-label="`Preview ${a.filename}`"
                       class="size-11 shrink-0 cursor-zoom-in overflow-hidden rounded-md bg-elevated ring-1 ring-(--ui-border-muted) focus-visible:outline-2 focus-visible:outline-primary"
-                      @click="preview = a"
+                      @click="
+                        preview = { src: attachmentUrl(detail.item.ref, a.id), alt: a.filename }
+                      "
                     >
                       <img
                         :src="attachmentUrl(detail.item.ref, a.id)"
@@ -1355,24 +1377,11 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
             :agent-working="detail.runs[0]?.state === 'running'"
             :task-title="taskTitle"
             :initial="detail.tasks.find((t) => t.ref === openTask)"
+            :people="people"
             @changed="load"
           />
 
-          <UModal
-            :open="preview !== undefined"
-            :title="preview?.filename ?? ''"
-            :ui="{ content: 'sm:max-w-4xl' }"
-            @update:open="(v) => !v && (preview = undefined)"
-          >
-            <template #body>
-              <img
-                v-if="preview"
-                :src="attachmentUrl(detail.item.ref, preview.id)"
-                :alt="preview.filename"
-                class="mx-auto max-h-[75vh] rounded-lg object-contain"
-              />
-            </template>
-          </UModal>
+          <ImageLightbox v-model="preview" />
         </template>
       </div>
     </template>
