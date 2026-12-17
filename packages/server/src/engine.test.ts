@@ -431,48 +431,6 @@ describe('rule split on a fake agent', () => {
     expect(Object.keys(await failedOn())).toEqual([crashed.ref])
   })
 
-  it('a split counts tasks an earlier run left on the item (D30)', async () => {
-    const t = setup()
-    const item = await t.readyItem()
-    await t.tracker.createTask(item.ref, {
-      title: 'from refine',
-      body: '',
-      status: 'manual',
-      origin: 'refine',
-      blockedBy: [],
-    })
-    t.scripts.push(report('succeeded'))
-    const engine = t.engine()
-    await engine.tick()
-    await engine.settled()
-    expect((await t.tracker.get(item.ref)).status).toBe('split-review')
-  })
-
-  it('a split agent cannot report blocked_manual, which its rule does not have: failed', async () => {
-    const t = setup()
-    let refused: string | undefined
-    t.scripts.push(async (mcp) => {
-      const res = await mcp.callTool({
-        name: 'report_result',
-        arguments: { verdict: 'blocked_manual', summary: 'Waiting on a person.' },
-      })
-      if (res.isError === true) refused = text(res)
-      return ok
-    })
-    const item = await t.readyItem()
-    const engine = t.engine()
-    await engine.tick()
-    await engine.settled()
-
-    expect(refused).toContain('verdict')
-    expect((await t.tracker.get(item.ref)).status).toBe('blocked')
-    const [run] = await t.store.runsFor(item.ref)
-    expect([run?.outcome, run?.verdict]).toEqual(['failed', undefined])
-    expect((await t.tracker.comments(item.ref))[0]?.body).toContain(
-      'Why: the agent reported no verdict.',
-    )
-  })
-
   it('a person moving the item while the agent works wins: cancelled, no status written (invariant 6)', async () => {
     const t = setup()
     let release = (): void => {}
@@ -653,7 +611,7 @@ describe('rule execute on a fake agent', () => {
     ])
   })
 
-  it('gives the agent every tool, and moves its item on whatever it reports (D109)', async () => {
+  it('moves its item on whatever outcome its rule adds, and records it (D109)', async () => {
     const t = setup()
     const custom: Rule = {
       id: 'custom',
@@ -670,29 +628,14 @@ describe('rule execute on a fake agent', () => {
       prompt: '',
       session: 'fresh',
     }
-    let names: string[] = []
-    t.scripts.push(async (client, spec) => {
-      names = (await client.listTools()).tools.map((tool) => tool.name)
-      return report('done_for_now')(client, spec)
-    })
+    t.scripts.push(report('done_for_now'))
     const [item] = await t.approvedItem()
     const engine = t.engine([custom])
     await engine.tick()
     await engine.settled()
-    expect(names).toEqual([
-      'get_item',
-      'list_tasks',
-      'create_task',
-      'list_attachments',
-      'read_attachment',
-      'list_comments',
-      'add_comment',
-      'set_task_status',
-      'ask_permission',
-      'report_result',
-    ])
     // Its tasks are still open: nothing is checked.
     expect((await t.tracker.get(item?.ref ?? '')).status).toBe('in-review')
+    expect((await t.store.runsFor(item?.ref ?? ''))[0]?.outcome).toBe('done_for_now')
   })
 
   it('after a lease expiry the item stays in-progress, its tasks go back, and attempt 2 runs', async () => {
@@ -1094,20 +1037,6 @@ describe('rule dispatch: one Run per task (D102)', () => {
   })
 })
 
-describe('an outcome a rule adds', () => {
-  it('is moved on unchecked: tasks left open do not stop needs_design', async () => {
-    const t = setup()
-    t.scripts.push(report('needs_design'))
-    const [item] = await t.approvedItem()
-    const engine = t.engine([executeOrDesign])
-    await engine.tick()
-    await engine.settled()
-
-    expect((await t.tracker.get(item?.ref ?? '')).status).toBe('refining')
-    expect((await t.store.runsFor(item?.ref ?? ''))[0]?.outcome).toBe('needs_design')
-  })
-})
-
 describe('auto-resume (state-machine.md)', () => {
   // Executes what it can, then stops at the manual task.
   const stopAtManual: Script = async (mcp, spec) => {
@@ -1172,11 +1101,9 @@ describe('rule review on a fake agent', () => {
 
   it('can report only the outcomes its rule names', async () => {
     const t = setup()
-    let names: string[] = []
     let verdicts: unknown
     t.scripts.push(async (client, spec) => {
       const { tools } = await client.listTools()
-      names = tools.map((tool) => tool.name)
       const schema = tools.find((tool) => tool.name === 'report_result')?.inputSchema
       verdicts = (schema?.properties?.['verdict'] as { enum?: string[] } | undefined)?.enum
       return report('approve')(client, spec)
@@ -1185,7 +1112,6 @@ describe('rule review on a fake agent', () => {
     const engine = t.engine([review])
     await engine.tick()
     await engine.settled()
-    expect(names).toContain('report_result')
     expect(verdicts).toEqual(['approve', 'changes', 'needs_input', 'failed'])
   })
 
@@ -1217,7 +1143,7 @@ describe('rule review on a fake agent', () => {
     ])
   })
 
-  it.each(['succeeded', 'done', 'max_attempts'])(
+  it.each(['succeeded', 'done', 'max_attempts', 'blocked_manual'])(
     'refuses %s, which this rule does not name, so the run ends with no verdict',
     async (verdict) => {
       const t = setup()

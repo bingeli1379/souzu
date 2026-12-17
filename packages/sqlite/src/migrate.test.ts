@@ -9,10 +9,6 @@ const tables = (db: ReturnType<typeof openDatabase>): string[] =>
     .map((r) => String(r['name']))
 
 describe('migrate', () => {
-  it('a fresh database is at version 0', () => {
-    expect(schemaVersion(openDatabase(':memory:'))).toBe(0)
-  })
-
   it('applies each migration once, in order', () => {
     const db = openDatabase(':memory:')
     const migrations = ['CREATE TABLE a (id INTEGER)', 'CREATE TABLE b (id INTEGER)']

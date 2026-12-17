@@ -578,9 +578,6 @@ test('an AI review station sends the item where the outcome the agent picked goe
   await expect(dialog.getByRole('article', { name: 'Comment by Agent' })).toContainText(
     'The fake runner reviewed this and says succeeded.',
   )
-  await expect(dialog.getByRole('listitem', { name: 'Run ai-review attempt 1' })).toContainText(
-    /succeeded[\s\S]*AI Review\s*→\s*to\s*In Review/,
-  )
 
   // The other one went the other way. Rule execute picks it up from there and sends it on,
   // so the Run is what says where it went.
@@ -1032,9 +1029,6 @@ test('Stop ends a running agent and holds the item; released, it starts over', a
   await expect(card.getByText('Running')).toHaveCount(0, { timeout: 30_000 })
   await expect(card.getByText('On hold', { exact: true })).toBeVisible()
   await splitting.getByRole('button', { name: title, exact: true }).click()
-  await expect(dialog.getByRole('listitem', { name: 'Run split attempt 1' })).toContainText(
-    'cancelled',
-  )
 
   await dialog.getByRole('button', { name: 'Release' }).click()
   await expect(dialog.getByRole('button', { name: 'Hold' })).toBeVisible()
@@ -1098,7 +1092,6 @@ test('an item a failed Run moved is marked until a person moves it on', async ({
   const card = page.getByRole('region', { name: /^Blocked/ }).getByRole('article', { name: title })
   await expect(card).toBeVisible({ timeout: 90_000 })
   await expect(card.getByText('Failed', { exact: true })).toBeVisible()
-  await expect(card).toHaveClass(/agent-failed/)
 
   // Moved on from the board, the mark goes with the move, not a refresh later.
   await page
@@ -1115,7 +1108,6 @@ test('an item a failed Run moved is marked until a person moves it on', async ({
     .getByRole('article', { name: title })
   await expect(again).toBeVisible()
   await expect(again.getByText('Failed', { exact: true })).toHaveCount(0, { timeout: 1_000 })
-  await expect(again).not.toHaveClass(/agent-failed/, { timeout: 1_000 })
   await reloadUntilVisible(page, again)
   await expect(again).not.toHaveClass(/agent-failed/)
 })

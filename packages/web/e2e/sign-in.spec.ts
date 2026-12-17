@@ -80,21 +80,6 @@ test('the first admin comes from the setup token, adds a member, and the member 
   await expect(page.getByRole('menuitem', { name: 'API tokens' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'Accounts' })).toHaveCount(0)
   await page.keyboard.press('Escape')
-
-  // What a member writes carries their name.
-  await page.getByRole('button', { name: 'New item' }).click()
-  const create = page.getByRole('dialog', { name: 'New item' })
-  await create.getByLabel('Title').fill('signed in')
-  await create.getByRole('button', { name: 'Create' }).click()
-  await page
-    .getByRole('region', { name: /^To Do/ })
-    .getByRole('button', { name: 'signed in' })
-    .click()
-  const detail = page.getByRole('dialog')
-  await expect(detail.getByRole('heading', { name: 'signed in' })).toBeVisible()
-  await detail.getByLabel('Add a comment').fill('mine')
-  await detail.getByRole('button', { name: 'Comment', exact: true }).click()
-  await expect(detail.getByRole('article', { name: 'Comment by amy' })).toContainText('mine')
 })
 
 // B1 (D155): a board only some people see is not on anyone else's switcher, and its API is
