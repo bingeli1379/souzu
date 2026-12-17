@@ -33,6 +33,7 @@ import {
 } from './tracker-settings'
 import {
   applyImport,
+  exportParts,
   exportSettings,
   isFresh,
   previewImport,
@@ -288,17 +289,18 @@ async function boot(
   boards = live
   importDeps.boards = live
   printFindings(await agents.check())
+  const exportDeps = {
+    store,
+    secrets,
+    configDir: config.configDir,
+    storePlugin: config.store.plugin,
+  }
   const settingsIO: SettingsIO = {
-    export: () =>
-      exportSettings({
-        store,
-        secrets,
-        configDir: config.configDir,
-        storePlugin: config.store.plugin,
-      }),
+    exportParts: () => exportParts(exportDeps),
+    export: (picks) => exportSettings(exportDeps, picks),
     preview: (raw) => previewImport(importDeps, raw),
-    async apply(actor, raw, picks, given) {
-      const done = await applyImport(importDeps, actor, raw, picks, given)
+    async apply(actor, raw, picks, given, into) {
+      const done = await applyImport(importDeps, actor, raw, picks, given, into)
       // Every page reads what it saved again, as after a store switch (D131).
       setTimeout(restart, 200)
       return done

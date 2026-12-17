@@ -35,6 +35,7 @@ export default defineConfig({
             'i-lucide-copy',
             'i-lucide-corner-down-right',
             'i-lucide-corner-up-left',
+            'i-lucide-download',
             'i-lucide-ellipsis',
             'i-lucide-eraser',
             'i-lucide-external-link',

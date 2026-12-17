@@ -11,6 +11,7 @@ import { readRepoSettings } from './repos'
 import { loadSecrets, type Secrets } from './secrets'
 import {
   applyImport,
+  exportParts,
   exportSettings,
   isFresh,
   previewImport,
@@ -123,20 +124,23 @@ async function setUp(i: Instance): Promise<void> {
   await main.saveSettings('flow', undefined, defaultFlow('fake'), 'Eli')
 }
 
-const exported = (i: Instance): Promise<SettingsExport> =>
-  exportSettings({
-    store: i.store,
-    secrets: i.secrets,
-    configDir: i.deps.configDir,
-    storePlugin: STORE_PLUGIN,
-  })
+const exportDeps = (i: Instance) => ({
+  store: i.store,
+  secrets: i.secrets,
+  configDir: i.deps.configDir,
+  storePlugin: STORE_PLUGIN,
+})
+
+const exported = (i: Instance, picks?: string[]): Promise<SettingsExport> =>
+  exportSettings(exportDeps(i), picks)
 
 const everything = (file: SettingsExport): string[] => [
   'instance',
   'agents',
   'repos',
   'boards',
-  ...file.boards.flatMap((b) => [`flow@${b.id}`, `tracker@${b.id}`]),
+  ...Object.keys(file.flows ?? {}).map((id) => `flow@${id}`),
+  ...Object.keys(file.trackers ?? {}).map((id) => `tracker@${id}`),
 ]
 
 const trackerOf = async (i: Instance) =>
@@ -167,19 +171,16 @@ describe('the settings export', () => {
     for (const secret of ['sk-1', 'gh-1', 't-1', 'PRIVATE KEY', 'enc:v1:'])
       expect(text).not.toContain(secret)
     expect(text).not.toContain('"username"')
-    expect(file.agents['claude']?.options).toEqual({
+    expect(file.agents?.['claude']?.options).toEqual({
       permissions: 'allowlist',
       auth: 'api-key',
       env: { ANTHROPIC_API_KEY: '', GITHUB_TOKEN: '' },
     })
-    expect(file.boards).toEqual([
-      {
-        id: 'main',
-        name: 'Main',
-        flow: defaultFlow('fake'),
-        tracker: { plugin: TRACKER, options: { site: 'acme', token: '' } },
-      },
-    ])
+    expect(file.boards).toEqual([{ id: 'main', name: 'Main' }])
+    expect(file.flows).toEqual({ main: { name: 'Main', flow: defaultFlow('fake') } })
+    expect(file.trackers).toEqual({
+      main: { name: 'Main', plugin: TRACKER, options: { site: 'acme', token: '' } },
+    })
     expect(file.repos).toEqual({
       keys: { deploy: '' },
       repos: { app: { url: 'git@github.com:acme/app.git', key: 'deploy' } },
@@ -250,7 +251,7 @@ describe('the settings export', () => {
 
     process.env['MEM_TOKEN'] = 't-env'
     const withVar = structuredClone(file)
-    withVar.boards[0]!.tracker.options['token'] = '${MEM_TOKEN}'
+    withVar.trackers!['main']!.options['token'] = '${MEM_TOKEN}'
     await applyImport(i.deps, admin, withVar, ['tracker@main'], {})
     expect((await trackerOf(i)).options['token']).toBe('t-env')
     delete process.env['MEM_TOKEN']
@@ -263,7 +264,7 @@ describe('the settings export', () => {
     const i = instance()
     await setUp(i)
     const file = await exported(i)
-    delete file.agents['fake']
+    delete file.agents!['fake']
     await expect(applyImport(i.deps, admin, file, ['agents'], {})).rejects.toThrow('Main workflow')
     expect((await i.store.latestSettings('agents'))?.version).toBe(1)
   })
@@ -278,7 +279,7 @@ describe('the settings export', () => {
     )
 
     const elsewhere = structuredClone(file)
-    elsewhere.boards[0]!.tracker.plugin = '@souzu/not-there'
+    elsewhere.trackers!['main']!.plugin = '@souzu/not-there'
     elsewhere.plugins.push('@souzu/not-there')
     const to = instance()
     const preview = await previewImport(to.deps, elsewhere)
@@ -319,7 +320,9 @@ describe('the settings export', () => {
     const from = instance()
     await setUp(from)
     const file = await exported(from)
-    file.boards.push({ ...structuredClone(file.boards[0]!), id: 'ops', name: 'Ops' })
+    file.boards!.push({ id: 'ops', name: 'Ops' })
+    file.flows!['ops'] = { name: 'Ops', flow: structuredClone(file.flows!['main']!.flow) }
+    file.trackers!['ops'] = { ...structuredClone(file.trackers!['main']!), name: 'Ops' }
     const i = instance()
     await expect(applyImport(i.deps, admin, file, ['flow@ops'], {})).rejects.toThrow(
       'there is no board Ops here: pick Boards too',
@@ -332,5 +335,104 @@ describe('the settings export', () => {
     expect((await scopedStore(i.store, 'ops').latestSettings('flow'))?.value).toEqual(
       defaultFlow('fake'),
     )
+  })
+
+  it('exports only the parts picked, and an import offers only those', async () => {
+    const from = instance()
+    await setUp(from)
+    expect((await exportParts(exportDeps(from))).map((p) => p.pick)).toEqual([
+      'instance',
+      'agents',
+      'repos',
+      'boards',
+      'flow@main',
+      'tracker@main',
+    ])
+    const file = await exported(from, ['flow@main', 'tracker@main'])
+    expect(Object.keys(file)).toEqual(['souzu', 'version', 'plugins', 'flows', 'trackers'])
+    expect(file.plugins).toEqual([TRACKER])
+    await expect(exported(from, [])).rejects.toThrow('pick at least one part to export')
+    await expect(exported(from, ['flow@ops'])).rejects.toThrow('flow@ops is not a part')
+
+    // One board's parts without the list: this instance keeps its boards.
+    const to = instance()
+    await to.store.saveSettings(
+      'boards',
+      undefined,
+      [
+        { id: 'main', name: 'Main' },
+        { id: 'ops', name: 'Ops' },
+      ],
+      'Eli',
+    )
+    await to.store.saveSettings(
+      'agents',
+      undefined,
+      { fake: { plugin: '@souzu/fake-runner', options: { seconds: 0 } } },
+      'Eli',
+    )
+    const preview = await previewImport(to.deps, file)
+    expect(preview.parts.map((p) => p.pick)).toEqual(['flow@main', 'tracker@main'])
+    expect(preview.secrets.map((s) => s.id)).toEqual(['tracker@main:token'])
+    await expect(applyImport(to.deps, admin, file, ['agents'], {})).rejects.toThrow(
+      'agents is not in this file',
+    )
+    const { written } = await applyImport(to.deps, admin, file, ['flow@main', 'tracker@main'], {
+      'tracker@main:token': 't-2',
+    })
+    expect(written).toEqual(['tracker@main', 'flow@main'])
+    expect((await to.store.latestSettings('boards'))?.value).toHaveLength(2)
+    expect(await trackerOf(to)).toEqual({
+      plugin: TRACKER,
+      options: { site: 'acme', token: 't-2' },
+    })
+  })
+
+  it("puts a board's parts into another board when asked, one source to a board", async () => {
+    const from = instance()
+    await setUp(from)
+    const file = await exported(from, ['flow@main', 'tracker@main'])
+    const i = instance()
+    await setUp(i)
+    await i.store.saveSettings(
+      'boards',
+      undefined,
+      [
+        { id: 'main', name: 'Main' },
+        { id: 'ops', name: 'Ops' },
+      ],
+      'Eli',
+    )
+    const preview = await previewImport(i.deps, file)
+    expect(preview.targets).toEqual({
+      here: [
+        { id: 'main', name: 'Main' },
+        { id: 'ops', name: 'Ops' },
+      ],
+    })
+    expect(preview.parts.map((p) => p.board)).toEqual([
+      { id: 'main', name: 'Main' },
+      { id: 'main', name: 'Main' },
+    ])
+    expect(preview.secrets.find((s) => s.id === 'tracker@main:token')?.keptOn).toEqual(['main'])
+
+    const ops = scopedStore(i.store, 'ops')
+    expect((await ops.latestSettings('flow'))?.value).toBeUndefined()
+    const { written } = await applyImport(i.deps, admin, file, ['flow@main'], {}, { main: 'ops' })
+    expect(written).toEqual(['flow@ops'])
+    expect((await ops.latestSettings('flow'))?.value).toEqual(defaultFlow('fake'))
+    expect((await scopedStore(i.store, 'main').latestSettings('flow'))?.version).toBe(1)
+
+    await expect(
+      applyImport(i.deps, admin, file, ['flow@main'], {}, { main: 'qa' }),
+    ).rejects.toThrow('there is no board qa here to take Main')
+    await expect(
+      applyImport(i.deps, admin, file, ['flow@main'], {}, { elsewhere: 'ops' }),
+    ).rejects.toThrow('elsewhere is not a board in this file')
+    const two = structuredClone(file)
+    two.flows!['ops'] = { name: 'Ops', flow: defaultFlow('fake') }
+    await expect(
+      applyImport(i.deps, admin, two, ['flow@main', 'flow@ops'], {}, { main: 'ops' }),
+    ).rejects.toThrow('Main and Ops both put their flow into Ops')
   })
 })

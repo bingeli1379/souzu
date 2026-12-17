@@ -54,16 +54,21 @@ If a secret can't be opened because the key is wrong, Souzu says so when it star
 
 **Export settings** in the gear menu downloads a JSON file of your setup. **Import settings** loads it into another instance.
 
-It carries:
+It can carry:
 
 - the General settings
 - the agents
 - the repository list
+- the board list
 - each board's workflow and tracker settings
+
+Every part starts ticked, and the file has only the ones you leave ticked. The import then offers only the parts the file has. A file with one board's workflow but no board list leaves the target's boards as they are.
 
 It doesn't carry secrets, accounts, sessions, API tokens, SSH keys or cards.
 
 On import, you tick the parts you want. Each one replaces what the target has, as a whole, and the old version stays in its history. Then the page asks for the secrets those parts need, with the same password boxes as the settings pages. Leave one blank to keep the value already set on the target, if it has the same plugin. A secret written as `${NAME}` in the file is read from the environment when you import, then encrypted and stored.
+
+A board's workflow and tracker go into the board with the same ID on the target, unless you pick another one in the **Into** menu beside the board's name.
 
 This is the way to share a setup with a teammate, or to carry it over when you change what the store uses. It isn't a backup, since it leaves out the cards and the accounts.
 

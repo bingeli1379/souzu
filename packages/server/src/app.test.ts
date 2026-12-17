@@ -1004,11 +1004,16 @@ describe('instance settings (D105)', () => {
 
 describe('the settings export (D167)', () => {
   const io = {
-    export: async () => ({ souzu: 'settings' }),
+    exportParts: async () => [{ pick: 'agents', label: 'Agents: claude' }],
+    export: async (picks?: readonly string[]) => ({ souzu: 'settings', picks }),
     preview: async () => ({ fresh: true, parts: [], missing: [], secrets: [] }),
-    apply: async (_actor: unknown, _raw: unknown, picks: readonly string[]) => ({
-      written: [...picks],
-    }),
+    apply: async (
+      _actor: unknown,
+      _raw: unknown,
+      picks: readonly string[],
+      _given: unknown,
+      into: Record<string, string>,
+    ) => ({ written: [...picks], into }),
   } as unknown as SettingsIO
   const app = () =>
     createApp({
@@ -1033,19 +1038,29 @@ describe('the settings export (D167)', () => {
       body: JSON.stringify(body),
     })
 
-  it('downloads the export as a file', async () => {
-    const res = await app().request('/api/settings/export')
+  it('lists the parts to export, and downloads the ones picked as a file', async () => {
+    const a = app()
+    expect(await (await a.request('/api/settings/export/parts')).json()).toEqual({
+      parts: [{ pick: 'agents', label: 'Agents: claude' }],
+    })
+    const res = await a.request('/api/settings/export?pick=agents&pick=flow%40main')
     expect(res.headers.get('Content-Disposition')).toBe(
       'attachment; filename="souzu-settings.json"',
     )
-    expect(await res.json()).toEqual({ souzu: 'settings' })
+    expect(await res.json()).toEqual({ souzu: 'settings', picks: ['agents', 'flow@main'] })
+    expect(await (await a.request('/api/settings/export')).json()).toEqual({ souzu: 'settings' })
   })
 
   it('imports the parts picked, and refuses picks or secrets of the wrong shape', async () => {
     const a = app()
     expect(await (await post(a, { file: {}, picks: ['agents'], secrets: {} })).json()).toEqual({
       written: ['agents'],
+      into: {},
     })
+    expect(
+      await (await post(a, { file: {}, picks: ['flow@ops'], into: { ops: 'main' } })).json(),
+    ).toEqual({ written: ['flow@ops'], into: { ops: 'main' } })
+    expect((await post(a, { file: {}, picks: [], into: { ops: 1 } })).status).toBe(400)
     expect((await post(a, { file: {}, picks: 'agents' })).status).toBe(400)
     expect((await post(a, { file: {}, picks: [], secrets: { x: 1 } })).status).toBe(400)
   })

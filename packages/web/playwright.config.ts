@@ -380,9 +380,9 @@ writeFileSync(
     instance: { poll: { intervalSeconds: 9 } },
     agents: { fake: { plugin: '@souzu/fake-runner', options: { seconds: 1 } } },
     repos: { keys: {}, repos: {} },
-    boards: [
-      {
-        id: 'main',
+    boards: [{ id: 'main', name: 'Main' }],
+    flows: {
+      main: {
         name: 'Main',
         flow: {
           workflow: {
@@ -391,9 +391,9 @@ writeFileSync(
           },
           rules: [],
         },
-        tracker: { plugin: '@souzu/sqlite', options: {} },
       },
-    ],
+    },
+    trackers: { main: { name: 'Main', plugin: '@souzu/sqlite', options: {} } },
   }),
 )
 const importing = [
