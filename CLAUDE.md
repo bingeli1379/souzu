@@ -43,6 +43,8 @@
 - 測試分三層（D55），寫能擋住功能壞掉的，不為了覆蓋率寫：單元測 domain 與 use case，整合測 plugin 契約（`testkit`）與 server（`app.request`、plugin 載入），E2E 每個切片一條主路徑。`pnpm test` 跑前兩層，`pnpm e2e` 要先 `pnpm build`，會自己起 server 與 web（8788/5180，Jira 是 8789/5181）。
 - `pnpm check` 包含 `.vue` template 的型別檢查（D53）。`pnpm install` 會裝 pre-commit hook，對 staged 檔案跑 `vp check --fix`。
 - 發版（release）不開分支，直接在 `main` 上 commit `chore: release vX.Y.Z`。其他改動還是照平常先開分支。
+- 功能做完、自己驗過（`pnpm check`、`pnpm test`、碰到這次改動的 E2E），「開發之後」的文件與 `souzu.config.jsonc` 也改好之後，不用等作者開口就起本機給他試：`pnpm dev` 讀的就是根目錄那份 config，格式沒跟上會起不來。起之前先確認 8787 與 5173 沒有程式在聽，有的話問作者，那可能是他自己在用的 engine，不要關掉它，也不要把它當成剛起的本機。沒人在聽就在背景跑根目錄的 `pnpm dev`，確認兩個 port 都回應了，把看板網址給作者，然後停下來等他，這時還不 commit。作者要改的就改，改完本機會自己熱更新，告訴他重新整理就好。
+- 作者試完說沒問題，就關掉本機、確認 port 都放掉了，再跑一次 `pnpm check` 與 `pnpm test`；試用期間改過的地方，加跑碰到那些改動的 E2E。都過了，就用 commit skill commit 在目前的分支上。合回 `main` 與發版等作者自己說。
 
 ## 開發之後
 
