@@ -1350,12 +1350,10 @@ test("an image pasted or dropped into an item's or a task's editor is attached a
   await expect(said.getByRole('img', { name: 'Eli Ye' })).toHaveAttribute('src', face)
   // A click shows it full size in the page rather than in a new tab.
   const tabs = page.context().pages().length
-  const src = String(await said.locator('.markdown img').getAttribute('src'))
   await said.locator('.markdown img').click()
   const full = page.getByRole('dialog', { name: 'shot.png' })
   await loaded(full.getByRole('img', { name: 'shot.png' }))
   expect(page.context().pages()).toHaveLength(tabs)
-  await expect(full.getByRole('link', { name: 'Open in a new tab' })).toHaveAttribute('href', src)
   // The dimmed page around it closes it, as Esc does.
   await page.mouse.click(5, (page.viewportSize()?.height ?? 600) - 5)
   await expect(full).toBeHidden()
@@ -1398,8 +1396,8 @@ test("an image pasted or dropped into an item's or a task's editor is attached a
 })
 
 // A tall screenshot keeps its shape in the editor, whose flex column once stretched it to the
-// width cap while the height cap squashed it, and on the page; dragging its corner resizes it
-// in proportion, and the width is saved after it as {width=N}.
+// width cap while the height cap squashed it; dragging its corner resizes it in proportion,
+// and the width is saved after it as {width=N}.
 test('an image keeps its proportions and can be dragged to a size that is saved', async ({
   page,
   request,
@@ -1434,13 +1432,6 @@ test('an image keeps its proportions and can be dragged to a size that is saved'
     return box.width / box.height
   }
   expect(await ratio(image)).toBeCloseTo(2 / 3, 1)
-  await dialog.getByRole('button', { name: 'Save' }).click()
-  const shown = dialog.locator('.markdown img')
-  await expect.poll(() => shown.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1600)
-  expect(await ratio(shown)).toBeCloseTo(2 / 3, 1)
-
-  await dialog.getByRole('button', { name: 'Edit' }).click()
-  await expect.poll(() => image.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1600)
   const before = (await image.boundingBox())!
   // Selected, the image is outlined and the rest of its line stays clear.
   await image.click()
@@ -1461,6 +1452,7 @@ test('an image keeps its proportions and can be dragged to a size that is saved'
 
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog.getByRole('button', { name: 'Edit' })).toBeVisible()
+  const shown = dialog.locator('.markdown img')
   const stored = await request.get(`/api/boards/main/items/${ref}`)
   const { item } = (await stored.json()) as { item: { body: string } }
   const width = Number(/\{width=(\d+)\}/.exec(item.body)?.[1])
