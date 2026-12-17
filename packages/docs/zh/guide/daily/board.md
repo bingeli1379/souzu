@@ -138,9 +138,11 @@ Header 的齒輪按鈕裡放的是整台 engine 的設定，只會列出你有�
 
 ### 匯出與匯入設定
 
-**Export settings** 會下載 `souzu-settings.json`，裡面有 General 設定、agent、repository 清單，還有每個版子的流程跟 tracker。不含 secret、帳號跟卡片。
+**Export settings** 會列出設定的每一塊：General 設定、agent、repository 清單、版子清單，還有每個版子的流程跟 tracker。一開始全部都勾著，把不要的取消，按 **Download** 就會下載只有那幾塊的 `souzu-settings.json`。不含 secret、帳號跟卡片。
 
 **Import settings** 讀這種檔案，列出裡面有哪幾塊，讓你勾要的。勾的每一塊，都會整塊蓋掉這台原本的，舊的還留在歷史裡。檔案裡沒有 secret，所以畫面會列出這幾塊需要你補填的 secret。留空的話，就沿用這台已經設好的值。匯入完 engine 會用新設定重開。檔案用到這台沒裝的 plugin 時，畫面會告訴你要先裝哪些。
+
+每個版子的流程跟 tracker 會列在版子名字底下，旁邊有一個 **Into** 選單。一開始選的是這台同一個 ID 的版子，改選別的版子，那幾塊就會寫進那個版子，例如拿 A 版的流程套到 B 版。選單列的是這台的版子；有勾 **Boards** 的話，列的是檔案裡的版子，因為這台的清單會被換成那一份。檔案裡兩個版子不能把同一塊寫進同一個版子。
 
 檔案沒帶什麼，看[備份與搬家](/zh/guide/daily/backup)。
 

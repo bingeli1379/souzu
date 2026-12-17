@@ -138,9 +138,11 @@ On **Store** you pick the database for the engine's own data. Switching needs no
 
 ### Export and import settings
 
-**Export settings** downloads `souzu-settings.json`. It has the General settings, the agents, the repository list, and each board's workflow and tracker. It has no secrets, no accounts and no cards.
+**Export settings** lists the parts of your settings: the General settings, the agents, the repository list, the board list, and each board's workflow and tracker. All of them start ticked. Untick the ones you don't want and click **Download** to save `souzu-settings.json` with the rest. It has no secrets, no accounts and no cards.
 
 **Import settings** reads such a file and shows its parts, so you tick the ones you want. Every part you take replaces the one here as a whole, and the old one stays in its history. The page asks for the secrets those parts need, since the file carries none. Leave one blank to keep the value already set here. The engine starts again on the new settings. If the file needs a plugin this machine doesn't have, the page tells you what to install first.
+
+Each board's workflow and tracker are listed under the board's name, with an **Into** menu beside it. It starts on the board with the same ID here. Pick another board to put that board's parts there instead, for example to use one board's workflow on another. The menu lists the boards here, or the boards in the file when **Boards** is ticked, since that list then replaces this one. Two boards in the file can't put the same part into one board.
 
 [Backup and Moving](/guide/daily/backup) covers what the file leaves out.
 

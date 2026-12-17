@@ -605,8 +605,11 @@ export function createApp({
     if (settingsIO === undefined) throw new InvalidInput('this engine takes no settings import')
     return settingsIO
   }
+  app.get('/api/settings/export/parts', async (c) =>
+    c.json({ parts: await io(c.var.actor).exportParts() }),
+  )
   app.get('/api/settings/export', async (c) => {
-    const file = await io(c.var.actor).export()
+    const file = await io(c.var.actor).export(c.req.queries('pick'))
     c.header('Content-Disposition', 'attachment; filename="souzu-settings.json"')
     return c.json(file)
   })
@@ -615,7 +618,12 @@ export function createApp({
     return c.json(await io(c.var.actor).preview(body.file))
   })
   app.post('/api/settings/import', async (c) => {
-    const body = await c.req.json<{ file?: unknown; picks?: unknown; secrets?: unknown }>()
+    const body = await c.req.json<{
+      file?: unknown
+      picks?: unknown
+      secrets?: unknown
+      into?: unknown
+    }>()
     const picks = body.picks
     if (!Array.isArray(picks) || !picks.every((p) => typeof p === 'string'))
       throw new InvalidInput('picks must list the parts to import')
@@ -626,12 +634,20 @@ export function createApp({
       !Object.values(given).every((v) => typeof v === 'string')
     )
       throw new InvalidInput('secrets must map each secret to its value')
+    const into = body.into ?? {}
+    if (
+      into === null ||
+      typeof into !== 'object' ||
+      !Object.values(into).every((v) => typeof v === 'string')
+    )
+      throw new InvalidInput('into must map boards in the file to boards here')
     return c.json(
       await io(c.var.actor).apply(
         c.var.actor,
         body.file,
         picks as string[],
         given as Record<string, string>,
+        into as Record<string, string>,
       ),
     )
   })

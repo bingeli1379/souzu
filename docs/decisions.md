@@ -2026,6 +2026,7 @@
 - 實作（S15，2026-12-14）：`packages/server/src/settings-export.ts`。驗過之後直接把勾到的文件寫進 store，每份是它歷史裡的新版本，存檔人是匯入的人（`--import` 時是 `souzu start --import`），然後 engine 在同一個 process 裡重開，跟換 store 一樣（D131），每一頁都從 store 重讀。不走各設定頁的存檔：agents 頁擋「拿掉規則還在用的 agent」、流程擋「指到不存在的 agent」，一個一個存會互相卡住，整包驗完一次寫比較直。`--import` 只在第一次開機讀，存檔觸發的重開不再讀。tracker 不重查 Jira 查得到的選項（D139）：檔案來自同一個 Jira 時一定對，換 project 的人照樣在 Tracker 頁看得到。
 - 實測：`settings-export.test.ts` 8 條（匯出不帶任何 secret 而 Environment 的名字留著、全新的 instance 填完 secret 整包匯入、缺必填 secret 什麼都不寫、沿用這台的 secret 與 `${VAR}`、拿掉規則用的 agent 整包拒絕、有 Run 在跑或 plugin 沒裝或 tracker 打不開都拒絕、「全新」的判斷、新的版子要勾 Boards），`app.test.ts` 2 條（下載的檔名、picks 與 secrets 的形狀）。E2E 兩台自己的 engine，因為匯入會重開 engine：`fresh` 從首頁提示匯入一份改過的匯出檔，重開後多一欄、General 是新的間隔、提示不見，再從選單匯出下載回來比對；`seeded` 用 `--import` 起來，第一頁就有檔案裡的站。`pnpm test` 989 條（1 skip）、`pnpm check` 0 error、`pnpm e2e` 39 條全過。auth 那台也是全新的，提示裡的按鈕原本叫 Import settings，撞到測試找的 Settings 按鈕，改叫 Import a file。
 - 推翻：D78 的「不做匯出匯入」。
+- 修改：匯出原本一律整套，D196 改成匯出也能勾，檔案格式跟著改；匯入原本只寫進同 id 的版子，D197 加了 Into 可以換目標。
 - 重新檢視：有人要卡片也跟著跨 store 搬時；有人要設定持續跟 git 同步（GitOps，匯入不只在全新時）時；要帶帳號搬家時。
 
 ## D168 logo 換成斜放的竹筒
@@ -2291,3 +2292,34 @@
 - 代價：`models_cache.json` 不是公開格式，codex 改版換了欄位就讀不到，退回 Custom。存檔不擋錯的值：claude 的 effort 打錯只會照預設跑，codex 的 model 不支援的 effort 要到 Run 開跑才失敗。
 - 實測：`pnpm check` 0 error，`pnpm test` 1015 條過；server 多驗規則的 `model`、`effort` 解析、history 的文字、engine 把它們交給 runner、`overrides` 依規則的 model 換 effort 的選項；claude 與 codex 驗規則的值蓋過 agent 的、沒設就不帶旗標，codex 驗讀快取與讀不到的退路。E2E 新增一條：Workflow 頁的規則選 Custom 打 model、選 effort，存檔後 fake runner 的 Run 留言寫出收到的值；拿掉 engine 傳值的兩行，這條會紅。`pnpm e2e` 47 條全過。haiku 這個 alias 實際跑過一次，解析成 `claude-haiku-5-5`；`--effort bogus` 實際跑過，只印警告照預設跑。真的 codex 沒有跑過。
 - 重新檢視：codex 出了公開的 model 清單指令時改讀那個；有人要「選了 opus 只列 opus 支援的 effort」時，claude 那邊要先有一份 model 對 effort 的來源。
+
+## D196 設定匯出也能勾要帶哪幾塊
+
+- 背景：2026-12-17 作者發現匯入可以勾、匯出不行，想要只匯出其中幾塊。D167 定的是匯出一律整套，要什麼由匯入那邊勾。
+- 決定（作者 2026-12-17）：
+  - Export settings 從直接下載改成先開一個視窗，勾選清單跟匯入同一套：General、Agents、Repositories、Boards（版子清單），以及每個版子的 workflow 與 tracker。預設全勾，按 Download 下載勾到的那幾塊。
+  - 檔案格式改成一塊一個 key，沒勾的就沒有那個 key：`instance`、`agents`、`repos`、`boards`（只有 `{ id, name }` 的清單）、`flows` 與 `trackers`（以版子 id 為 key，帶版子名字給畫面顯示）。原本 `boards` 陣列把清單跟每個版子的流程、tracker 綁在一起，只匯出一個版子的流程時，對方勾 Boards 會把清單蓋成只剩那個版子，所以拆開。照 D147 直接改，`version` 不動。
+  - `plugins` 只列勾到的 agents 與 tracker 用到的。
+  - 匯入只列檔案裡有的那幾塊。檔案只帶某個版子的流程或 tracker、沒帶清單時，那個版子要已經在這台，不然照舊要你連 Boards 一起勾。
+  - 匯出時不檢查各塊之間的依賴，例如只帶流程不帶它規則用的 agent。匯入本來就整包先驗、說出是哪一塊哪一項（D167），匯出再擋一次是重工。
+  - API：`GET /api/settings/export/parts` 列出這台有的幾塊；`GET /api/settings/export?pick=...` 可重複帶 `pick`，不帶就是整套，給用 curl 抓的人。跟 D167 一樣只給 `admin`、不進使用者 MCP。
+- 理由：分享時常常只想給對方某個版子的流程，或只給 agents。整套給再叫對方自己挑，檔案裡多出不相關的 tracker 設定與 repo 清單，對方也得知道哪些該取消。勾選清單直接沿用匯入那套，前台多一個視窗，後台只多一層過濾。
+- 實作：`packages/server/src/settings-export.ts` 的 `exportAll` 讀出整套，`exportSettings(deps, picks?)` 依 picks 過濾，`exportParts` 用匯入那邊同一個 `partsOf` 列出可勾的幾塊。看板是 `packages/web/src/components/ExportSettings.vue`。
+- 實測：`pnpm test` 1016 條過（1 skip），`settings-export.test.ts` 多一條：列出六塊、只匯出 `flow@main` 與 `tracker@main` 時檔案只有 `flows`、`trackers` 與只含那個 tracker plugin 的 `plugins`，空的 picks 與不存在的 pick 被拒；這份檔案在另一台只列出那兩塊、要的 secret 只有 tracker 的 token、勾 agents 被拒，匯入後那台原本的兩個版子還在。`app.test.ts` 驗 parts、重複的 `pick` 與不帶 `pick`。E2E `fresh` 從齒輪選單開 Export settings，General 預設勾著，取消 Agents 後下載，檔案沒有 `agents`；`seeded` 的種子檔換成新格式。`pnpm check` 0 error，`pnpm e2e` 47 條全過。
+- 重新檢視：有人要匯出時就擋掉缺依賴的組合時；有人要從 CLI 匯出時。
+
+## D197 匯入時可以把一個版子的流程與 tracker 寫進另一個版子
+
+- 背景：2026-12-17 作者想拿 A 版的流程套到 B 版。D196 之後檔案裡每個版子的那幾塊以版子 id 為 key，匯入只會寫進同 id 的版子，要換只能手改檔案。
+- 決定（作者 2026-12-17）：
+  - 匯出與匯入的勾選清單都改成分組：實例那幾塊在上面，每個版子的 Workflow 與 Tracker 列在版子名字底下。label 只寫那一塊，版子名字是組名。
+  - 匯入每組旁邊多一個 Into 下拉，預設是同 id 的版子。選項是這台的版子；勾了 Boards 時是檔案裡的清單，因為匯入後這台的清單就是那一份。
+  - 檔案裡兩個版子把同一塊（都是流程或都是 tracker）寫進同一個版子，整包拒絕。一個的流程、另一個的 tracker 進同一個版子可以。
+  - 驗證照舊，對象換成目標版子：卡片會不會被新流程丟下、換 tracker 的版子要是空的、tracker 打得開而且沒有別人在接（D66）。tracker 的 secret 留空時沿用目標版子同一個 plugin 的值。
+  - API：`POST /api/settings/import` 多選填的 `into`（檔案版子 id 對這台版子 id），picks 與 secret 的 id 照舊用檔案裡的版子 id。`souzu start --import` 不帶 `into`，一律同 id。
+- 理由：同一台裡 A 到 B 有 From another board（D155），逐項挑、不帶 status 對照，比較好用；跨台就只能手改 JSON。前台多一個下拉、預設不動就跟以前一樣，後台是把「同 id」換成一張對照表，驗證全部沿用。
+- 已知：把 A 的 tracker 寫進同一台的 B，兩個版子會接同一個 tracker project，probe 會因 D66 擋下來，所以同一台實際上只會搬流程。
+- 實作：`applyImport` 多 `into`，先算出每個目標版子的流程與 tracker 來自檔案哪個版子，後面的驗證與寫入都照那張表。`previewImport` 多回 `targets`（`here`、`listed`），tracker 的 secret 多 `keptOn`，讓畫面依選到的目標判斷能不能留空。`Part` 多 `board`。勾選清單抽成 `SettingsParts.vue`，匯出與匯入共用。
+- 實測：`settings-export.test.ts` 多一條：預覽列出 `targets`、每塊帶 `board`、token 的 `keptOn` 是 `['main']`；`flow@main` 寫進 ops 後 ops 是檔案的流程、main 的版本沒變；目標不存在、`into` 指到檔案沒有的版子、兩個版子的流程進同一個版子都被拒。`app.test.ts` 驗 `into` 的傳遞與形狀錯誤回 400。E2E `fresh` 的檔案多一個 Ops 版子，沒勾 Boards 時 Into 選不到 Ops，勾了之後把 Main 的流程送進 Ops：重開後 Main 沒有 Imported 欄、Ops 有，再匯出時 `flows.ops` 有、`flows.main` 沒有；畫面不送 `into` 時這條會紅。`pnpm test` 1017 條過（1 skip），`pnpm check` 0 error，`pnpm e2e` 47 條全過。
+- 重新檢視：有人要匯入時新增一個檔案裡沒有、也不在這台的版子當目標時；有人要 CLI 的 `--import` 也能指定目標時。
+

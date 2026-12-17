@@ -31,9 +31,9 @@ import { parseRepos, readRepoSettings, type ReposSettings } from './repos'
 import type { Secrets } from './secrets'
 import { readTrackerSettings, type TrackerSettings } from './tracker-settings'
 
-// The settings export (D167): one JSON file with the settings of a whole instance, its
-// secrets left blank, for handing them to someone else or carrying them to another store.
-// Accounts, sessions, tokens, cards and the startup settings never go in it.
+// The settings export (D167): one JSON file with the parts of an instance's settings its admin
+// picked (D196), its secrets left blank, for handing them to someone else or carrying them to
+// another store. Accounts, sessions, tokens, cards and the startup settings never go in it.
 
 const VERSION = 1
 
@@ -42,22 +42,35 @@ interface PluginSettings {
   options: Raw
 }
 
+// Each part is there only when it was picked on export; one key per part.
 export interface SettingsExport {
   souzu: 'settings'
   version: typeof VERSION
   // Every plugin the agents and trackers in it run on, for the other side to install first.
   plugins: string[]
-  // As the General page saved it; left out when it never was.
+  // As the General page saved it; never offered when it never was.
   instance?: unknown
-  agents: Record<string, PluginSettings>
+  agents?: Record<string, PluginSettings>
   // A key's name with its private key blank; a ${VAR} there is read at import.
-  repos: { keys: Record<string, string>; repos: ReposSettings['repos'] }
-  boards: { id: string; name: string; flow: unknown; tracker: PluginSettings }[]
+  repos?: { keys: Record<string, string>; repos: ReposSettings['repos'] }
+  // The board list, which replaces this instance's whole. Kept apart from each board's flow
+  // and tracker, so a file with one board's flow does not carry a list of that board alone.
+  boards?: { id: string; name: string }[]
+  // By board id, with the board's name to show it by.
+  flows?: Record<string, { name: string; flow: unknown }>
+  trackers?: Record<string, { name: string } & PluginSettings>
 }
 
-// What an import can take, one of each in the file: the instance's own documents, the board
-// list, and each board's flow and tracker as the store names them.
+// A part of the settings, the same on export and import: the instance's own documents, the
+// board list, and each board's flow and tracker as the store names them.
 type Pick = string
+
+export interface Part {
+  pick: Pick
+  label: string
+  // The board in the file a flow or tracker belongs to; its label then names only the part.
+  board?: { id: string; name: string }
+}
 
 export interface ImportSecret {
   // What the import is sent back under: `<pick>:<where>`.
@@ -67,15 +80,21 @@ export interface ImportSecret {
   required: boolean
   // This instance has one to keep: the same agent, board or key on the same plugin.
   kept: boolean
+  // A tracker's: the boards here whose tracker on the same plugin has one, for when it goes
+  // into a board other than its own.
+  keptOn?: string[]
 }
 
 export interface ImportPreview {
   // Nothing saved here yet beyond the default flow init writes: what the first page offers.
   fresh: boolean
-  parts: { pick: Pick; label: string }[]
+  parts: Part[]
   // Plugins the file needs that this instance does not have, with the command adding each.
   missing: { plugin: string; install: string }[]
   secrets: ImportSecret[]
+  // What a board in the file can go into: this instance's boards, or the file's list when
+  // Boards is picked, since that list then replaces this one.
+  targets: { here: { id: string; name: string }[]; listed?: { id: string; name: string }[] }
 }
 
 export interface ImportDeps {
@@ -113,29 +132,34 @@ async function flowOf(store: StorePort, agents: AgentsSettings): Promise<unknown
   return (await store.latestSettings('flow'))?.value ?? defaultFlow(Object.keys(agents)[0])
 }
 
-export async function exportSettings(deps: {
+interface ExportDeps {
   store: StorePort
   secrets: Secrets
   configDir: string
   storePlugin: string
-}): Promise<SettingsExport> {
+}
+
+// Every part this instance has, as one file.
+async function exportAll(deps: ExportDeps): Promise<SettingsExport> {
   const { store, secrets, configDir } = deps
   const agents = (await readAgentSettings(store, secrets, configDir)).settings
   const repos = (await readRepoSettings(store, secrets)).settings
-  const boards: SettingsExport['boards'] = []
-  for (const b of (await readBoards(store)).boards) {
+  const boards = (await readBoards(store)).boards
+  const flows: NonNullable<SettingsExport['flows']> = {}
+  const trackers: NonNullable<SettingsExport['trackers']> = {}
+  for (const b of boards) {
     const scoped = scopedStore(store, b.id)
     const tracker = (await readTrackerSettings(scoped, secrets, configDir, deps.storePlugin))
       .settings
     const form = await formOf('tracker', tracker.plugin, configDir)
-    boards.push({
-      id: b.id,
+    flows[b.id] = { name: b.name, flow: await flowOf(scoped, agents) }
+    trackers[b.id] = {
       name: b.name,
-      flow: await flowOf(scoped, agents),
-      tracker: { plugin: tracker.plugin, options: blanked(tracker.options, form) },
-    })
+      plugin: tracker.plugin,
+      options: blanked(tracker.options, form),
+    }
   }
-  const exported: SettingsExport['agents'] = {}
+  const exported: NonNullable<SettingsExport['agents']> = {}
   for (const [name, agent] of Object.entries(agents))
     exported[name] = {
       plugin: agent.plugin,
@@ -145,19 +169,57 @@ export async function exportSettings(deps: {
   return {
     souzu: 'settings',
     version: VERSION,
-    plugins: [
-      ...new Set([
-        ...Object.values(exported).map((a) => a.plugin),
-        ...boards.map((b) => b.tracker.plugin),
-      ]),
-    ],
+    plugins: [],
     ...(instance === undefined ? {} : { instance }),
     agents: exported,
     repos: {
       keys: Object.fromEntries(Object.keys(repos.keys).map((name) => [name, ''])),
       repos: repos.repos,
     },
-    boards,
+    boards: boards.map((b) => ({ id: b.id, name: b.name })),
+    flows,
+    trackers,
+  }
+}
+
+// What Export settings offers to pick: every part this instance has.
+export async function exportParts(deps: ExportDeps): Promise<Part[]> {
+  return partsOf(await exportAll(deps))
+}
+
+// The picked parts as a file; with no picks given, all of them.
+export async function exportSettings(
+  deps: ExportDeps,
+  picks?: readonly string[],
+): Promise<SettingsExport> {
+  const all = await exportAll(deps)
+  const offered = partsOf(all).map((p) => p.pick)
+  const chosen = picks ?? offered
+  for (const p of chosen) if (!offered.includes(p)) fail(`${p} is not a part of these settings`)
+  if (chosen.length === 0) fail('pick at least one part to export')
+  const picked = (p: string) => chosen.includes(p)
+  const pickedOf = <T>(part: string, byBoard: Record<string, T>): Record<string, T> | undefined => {
+    const kept = Object.entries(byBoard).filter(([id]) => picked(`${part}@${id}`))
+    return kept.length === 0 ? undefined : Object.fromEntries(kept)
+  }
+  const agents = picked('agents') ? all.agents : undefined
+  const flows = pickedOf('flow', all.flows ?? {})
+  const trackers = pickedOf('tracker', all.trackers ?? {})
+  return {
+    souzu: 'settings',
+    version: VERSION,
+    plugins: [
+      ...new Set([
+        ...Object.values(agents ?? {}).map((a) => a.plugin),
+        ...Object.values(trackers ?? {}).map((t) => t.plugin),
+      ]),
+    ],
+    ...(picked('instance') ? { instance: all.instance } : {}),
+    ...(agents === undefined ? {} : { agents }),
+    ...(picked('repos') ? { repos: all.repos } : {}),
+    ...(picked('boards') ? { boards: all.boards } : {}),
+    ...(flows === undefined ? {} : { flows }),
+    ...(trackers === undefined ? {} : { trackers }),
   }
 }
 
@@ -170,44 +232,75 @@ export function parseExport(raw: unknown): SettingsExport {
     return fail('not a souzu settings export: it has no "souzu": "settings"')
   if (raw['version'] !== VERSION)
     return fail(`settings export version ${String(raw['version'])}: this souzu reads ${VERSION}`)
+  const plugins = raw['plugins']
+  if (!Array.isArray(plugins) || !plugins.every((p) => typeof p === 'string'))
+    return fail('plugins must list plugin names')
   const agents = raw['agents']
-  if (!isObject(agents) || !Object.values(agents).every(isPluginSettings))
+  if (agents !== undefined && (!isObject(agents) || !Object.values(agents).every(isPluginSettings)))
     return fail('agents must map names to { plugin, options }')
   const repos = raw['repos']
-  if (!isObject(repos) || !isObject(repos['keys']) || !isObject(repos['repos']))
-    return fail('repos must be { keys, repos }')
-  if (!Object.values(repos['keys']).every((k) => typeof k === 'string'))
-    return fail('repos.keys must map names to a private key, blank or ${VAR}')
+  if (repos !== undefined) {
+    if (!isObject(repos) || !isObject(repos['keys']) || !isObject(repos['repos']))
+      return fail('repos must be { keys, repos }')
+    if (!Object.values(repos['keys']).every((k) => typeof k === 'string'))
+      return fail('repos.keys must map names to a private key, blank or ${VAR}')
+  }
   const boards = raw['boards']
   if (
-    !Array.isArray(boards) ||
-    !boards.every(
-      (b) =>
-        isObject(b) &&
-        typeof b['id'] === 'string' &&
-        typeof b['name'] === 'string' &&
-        isPluginSettings(b['tracker']),
-    )
+    boards !== undefined &&
+    (!Array.isArray(boards) ||
+      !boards.every(
+        (b) => isObject(b) && typeof b['id'] === 'string' && typeof b['name'] === 'string',
+      ))
   )
-    return fail('boards must list { id, name, flow, tracker }')
+    return fail('boards must list { id, name }')
+  const named = (v: unknown): v is Raw => isObject(v) && typeof v['name'] === 'string'
+  const flows = raw['flows']
+  if (flows !== undefined && (!isObject(flows) || !Object.values(flows).every(named)))
+    return fail('flows must map board ids to { name, flow }')
+  const trackers = raw['trackers']
+  if (
+    trackers !== undefined &&
+    (!isObject(trackers) || !Object.values(trackers).every((t) => named(t) && isPluginSettings(t)))
+  )
+    return fail('trackers must map board ids to { name, plugin, options }')
   return raw as unknown as SettingsExport
 }
 
-const BOARD_PARTS = ['flow', 'tracker'] as const
+// The boards the file has a flow or a tracker for, in the order it lists them.
+const partBoards = (file: SettingsExport): string[] => [
+  ...new Set([...Object.keys(file.flows ?? {}), ...Object.keys(file.trackers ?? {})]),
+]
 
-function partsOf(file: SettingsExport): ImportPreview['parts'] {
+function partsOf(file: SettingsExport): Part[] {
+  const { agents, repos, boards, flows, trackers } = file
   return [
     ...(file.instance === undefined ? [] : [{ pick: 'instance', label: 'General' }]),
-    { pick: 'agents', label: `Agents: ${Object.keys(file.agents).join(', ') || 'none'}` },
-    {
-      pick: 'repos',
-      label: `Repositories: ${Object.keys(file.repos.repos).join(', ') || 'none'}`,
-    },
-    { pick: 'boards', label: `Boards: ${file.boards.map((b) => b.name).join(', ')}` },
-    ...file.boards.flatMap((b) => [
-      { pick: `flow@${b.id}`, label: `${b.name}: workflow` },
-      { pick: `tracker@${b.id}`, label: `${b.name}: tracker (${b.tracker.plugin})` },
-    ]),
+    ...(agents === undefined
+      ? []
+      : [{ pick: 'agents', label: `Agents: ${Object.keys(agents).join(', ') || 'none'}` }]),
+    ...(repos === undefined
+      ? []
+      : [
+          {
+            pick: 'repos',
+            label: `Repositories: ${Object.keys(repos.repos).join(', ') || 'none'}`,
+          },
+        ]),
+    ...(boards === undefined
+      ? []
+      : [{ pick: 'boards', label: `Boards: ${boards.map((b) => b.name).join(', ')}` }]),
+    ...partBoards(file).flatMap((id) => {
+      const flow = flows?.[id]
+      const tracker = trackers?.[id]
+      const board = { id, name: flow?.name ?? tracker?.name ?? id }
+      return [
+        ...(flow === undefined ? [] : [{ pick: `flow@${id}`, label: 'Workflow', board }]),
+        ...(tracker === undefined
+          ? []
+          : [{ pick: `tracker@${id}`, label: `Tracker (${tracker.plugin})`, board }]),
+      ]
+    }),
   ]
 }
 
@@ -328,7 +421,7 @@ export async function previewImport(deps: ImportDeps, raw: unknown): Promise<Imp
     }))
   const installed = (p: string) => !missing.some((m) => m.plugin === p)
   const secrets: ImportSecret[] = []
-  for (const [name, agent] of Object.entries(file.agents)) {
+  for (const [name, agent] of Object.entries(file.agents ?? {})) {
     if (!installed(agent.plugin)) continue
     const form = await formOf('runner', agent.plugin, deps.configDir)
     secrets.push(
@@ -343,7 +436,7 @@ export async function previewImport(deps: ImportDeps, raw: unknown): Promise<Imp
       ),
     )
   }
-  for (const [name, key] of Object.entries(file.repos.keys))
+  for (const [name, key] of Object.entries(file.repos?.keys ?? {}))
     if (key === '')
       secrets.push({
         id: `repos:${name}`,
@@ -352,33 +445,56 @@ export async function previewImport(deps: ImportDeps, raw: unknown): Promise<Imp
         required: true,
         kept: now.repos.settings.keys[name] !== undefined,
       })
-  for (const b of file.boards) {
-    if (!installed(b.tracker.plugin)) continue
-    const form = await formOf('tracker', b.tracker.plugin, deps.configDir)
+  for (const [id, tracker] of Object.entries(file.trackers ?? {})) {
+    if (!installed(tracker.plugin)) continue
+    const form = await formOf('tracker', tracker.plugin, deps.configDir)
+    const pick = `tracker@${id}`
     secrets.push(
       ...secretsOf(
-        `tracker@${b.id}`,
+        pick,
         '',
-        `${b.name} tracker`,
-        b.tracker.options,
+        `${tracker.name} tracker`,
+        tracker.options,
         form,
-        now.perBoard.get(b.id)?.tracker.settings,
-        b.tracker.plugin,
-      ),
+        now.perBoard.get(id)?.tracker.settings,
+        tracker.plugin,
+      ).map((secret) => {
+        const key = secret.id.slice(pick.length + 1)
+        const keptOn = [...now.perBoard]
+          .filter(
+            ([, b]) =>
+              b.tracker.settings.plugin === tracker.plugin &&
+              getPath(b.tracker.settings.options, key) !== undefined,
+          )
+          .map(([board]) => board)
+        return { ...secret, keptOn }
+      }),
     )
   }
-  return { fresh: await isFresh(deps.store), parts: partsOf(file), missing, secrets }
+  const named = (b: { id: string; name: string }) => ({ id: b.id, name: b.name })
+  return {
+    fresh: await isFresh(deps.store),
+    parts: partsOf(file),
+    missing,
+    secrets,
+    targets: {
+      here: now.boards.boards.map(named),
+      ...(file.boards === undefined ? {} : { listed: file.boards.map(named) }),
+    },
+  }
 }
 
 // Checks the whole import against this instance before writing any of it, then writes the
-// picked parts as new versions of their documents (D167). The engine has to read them again
-// after: start.ts restarts it, as for a store switch.
+// picked parts as new versions of their documents (D167). A board's flow and tracker go into
+// the board of the same id here, or the one `into` names for it (D197). The engine has to read
+// them again after: start.ts restarts it, as for a store switch.
 export async function applyImport(
   deps: ImportDeps,
   actor: Account | undefined,
   raw: unknown,
   picks: readonly string[],
   given: Readonly<Record<string, string>>,
+  into: Readonly<Record<string, string>> = {},
 ): Promise<{ written: string[] }> {
   const { store, secrets, configDir } = deps
   const file = parseExport(raw)
@@ -390,8 +506,10 @@ export async function applyImport(
   if ((await store.liveRuns()).length > 0)
     fail('agents are running: stop them before importing settings')
   const needed = [
-    ...(picked('agents') ? Object.values(file.agents).map((a) => a.plugin) : []),
-    ...file.boards.filter((b) => picked(`tracker@${b.id}`)).map((b) => b.tracker.plugin),
+    ...(picked('agents') ? Object.values(file.agents ?? {}).map((a) => a.plugin) : []),
+    ...Object.entries(file.trackers ?? {})
+      .filter(([id]) => picked(`tracker@${id}`))
+      .map(([, t]) => t.plugin),
   ]
   const absent = [...new Set(needed)].filter((p) => !pluginInstalled(p, configDir))
   if (absent.length > 0)
@@ -401,7 +519,7 @@ export async function applyImport(
 
   // The agents rules end up choosing from.
   let agents: AgentsSettings = now.agents.settings
-  if (picked('agents')) {
+  if (picked('agents') && file.agents !== undefined) {
     agents = {}
     for (const [name, agent] of Object.entries(file.agents)) {
       if (!/^[a-z0-9][a-z0-9-]*$/.test(name))
@@ -423,7 +541,7 @@ export async function applyImport(
   const agentNames = Object.keys(agents)
 
   let repos = now.repos.settings
-  if (picked('repos')) {
+  if (picked('repos') && file.repos !== undefined) {
     const keys: Record<string, { key: string }> = {}
     for (const [name, key] of Object.entries(file.repos.keys)) {
       const value = typed(`repos:${name}`) ?? (key === '' ? '' : expanded(key, `SSH key ${name}`))
@@ -435,7 +553,7 @@ export async function applyImport(
 
   // Boards: the file's list when picked, people kept from a board of the same id here.
   let boards: Board[] = now.boards.boards
-  if (picked('boards')) {
+  if (picked('boards') && file.boards !== undefined) {
     boards = file.boards.map((b) => {
       const here = now.boards.boards.find((h) => h.id === b.id)
       return {
@@ -447,28 +565,52 @@ export async function applyImport(
     const problems = boardProblems(boards)
     if (problems.length > 0) fail(problems.join('; '))
   }
-  for (const b of file.boards)
-    for (const part of BOARD_PARTS)
-      if (picked(`${part}@${b.id}`) && !boards.some((h) => h.id === b.id))
-        fail(`there is no board ${b.name} here: pick Boards too to add it`)
+  // Which board in the file each board here takes its flow and tracker from.
+  const inFileName = (id: string) => file.flows?.[id]?.name ?? file.trackers?.[id]?.name ?? id
+  for (const from of Object.keys(into))
+    if (!partBoards(file).includes(from)) fail(`${from} is not a board in this file`)
+  const flowFrom = new Map<string, string>()
+  const trackerFrom = new Map<string, string>()
+  for (const id of partBoards(file)) {
+    const to = into[id] ?? id
+    const name = inFileName(id)
+    for (const [part, from] of [
+      ['flow', flowFrom],
+      ['tracker', trackerFrom],
+    ] as const) {
+      if (!picked(`${part}@${id}`)) continue
+      const target = boards.find((h) => h.id === to)
+      if (target === undefined)
+        fail(
+          to === id
+            ? `there is no board ${name} here: pick Boards too to add it`
+            : `there is no board ${to} here to take ${name}`,
+        )
+      const taken = from.get(to)
+      if (taken !== undefined)
+        fail(`${inFileName(taken)} and ${name} both put their ${part} into ${target?.name}`)
+      from.set(to, id)
+    }
+  }
 
   const trackers = new Map<string, TrackerSettings>()
   for (const b of boards) {
-    const inFile = file.boards.find((f) => f.id === b.id)
+    const source = trackerFrom.get(b.id)
+    const inFile = source === undefined ? undefined : file.trackers?.[source]
     const before = now.perBoard.get(b.id)?.tracker.settings
-    if (inFile !== undefined && picked(`tracker@${b.id}`)) {
-      const form = await formOf('tracker', inFile.tracker.plugin, configDir)
+    if (inFile !== undefined) {
+      const form = await formOf('tracker', inFile.plugin, configDir)
       const options = filled(
-        inFile.tracker.options,
+        inFile.options,
         form,
-        (key) => typed(`tracker@${b.id}:${key}`),
+        (key) => typed(`tracker@${source}:${key}`),
         before,
-        inFile.tracker.plugin,
+        inFile.plugin,
         `${b.name} tracker`,
       )
       const missing = checkRequired(options, form)
       if (missing !== undefined) fail(`${b.name} tracker: ${missing}`)
-      trackers.set(b.id, { plugin: inFile.tracker.plugin, options })
+      trackers.set(b.id, { plugin: inFile.plugin, options })
     } else if (before !== undefined) trackers.set(b.id, before)
   }
 
@@ -484,10 +626,10 @@ export async function applyImport(
   // imported too: dropping an agent their rules use is refused as on the Agents page.
   const flows = new Map<string, unknown>()
   for (const b of boards) {
-    const inFile = file.boards.find((f) => f.id === b.id)
+    const source = flowFrom.get(b.id)
+    const inFile = source === undefined ? undefined : file.flows?.[source]
     const scoped = scopedStore(store, b.id)
-    const flow =
-      inFile !== undefined && picked(`flow@${b.id}`) ? inFile.flow : await flowOf(scoped, agents)
+    const flow = inFile !== undefined ? inFile.flow : await flowOf(scoped, agents)
     try {
       const parsed = parseFlow(flow, {
         agents: agentNames,
@@ -495,7 +637,7 @@ export async function applyImport(
       })
       // On a board running now with its tracker staying, the flow must not strand its cards.
       const runtime = deps.boards?.all().find((r) => r.board.id === b.id)
-      if (runtime !== undefined && picked(`flow@${b.id}`) && !picked(`tracker@${b.id}`)) {
+      if (runtime !== undefined && inFile !== undefined && !trackerFrom.has(b.id)) {
         const left = await strandedUnits(
           runtime.tracker.port,
           runtime.flow.current().statuses,
@@ -507,13 +649,13 @@ export async function applyImport(
     } catch (e) {
       fail(`${b.name} workflow: ${e instanceof Error ? e.message : String(e)}`)
     }
-    if (picked(`flow@${b.id}`)) flows.set(b.id, flow)
+    if (inFile !== undefined) flows.set(b.id, flow)
   }
 
   // A tracker that changes needs an empty board, as on the Tracker page; then it has to open
   // and be nobody else's.
   for (const [id, settings] of trackers) {
-    if (!picked(`tracker@${id}`)) continue
+    if (!trackerFrom.has(id)) continue
     const name = boards.find((b) => b.id === id)?.name ?? id
     const runtime = deps.boards?.all().find((r) => r.board.id === id)
     if (runtime !== undefined) {
@@ -579,7 +721,7 @@ export async function applyImport(
   for (const b of boards) {
     const scoped = scopedStore(store, b.id)
     const tracker = trackers.get(b.id)
-    if (tracker !== undefined && picked(`tracker@${b.id}`)) {
+    if (tracker !== undefined && trackerFrom.has(b.id)) {
       await scoped.saveSettings(
         'tracker',
         await version(scoped, 'tracker'),
@@ -598,7 +740,9 @@ export async function applyImport(
 
 // What the board's Export and Import call, bound to the engine that is up (start.ts).
 export interface SettingsIO {
-  export(): Promise<SettingsExport>
+  exportParts(): Promise<Part[]>
+  // With no picks, every part.
+  export(picks?: readonly string[]): Promise<SettingsExport>
   preview(raw: unknown): Promise<ImportPreview>
   // Writes, then has the engine start again on what it wrote.
   apply(
@@ -606,5 +750,6 @@ export interface SettingsIO {
     raw: unknown,
     picks: readonly string[],
     given: Readonly<Record<string, string>>,
+    into: Readonly<Record<string, string>>,
   ): Promise<{ written: string[] }>
 }

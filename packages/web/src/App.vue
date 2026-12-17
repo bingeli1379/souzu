@@ -19,6 +19,7 @@ import Boards from './components/Boards.vue'
 import Accounts from './components/Accounts.vue'
 import Agents from './components/Agents.vue'
 import General from './components/General.vue'
+import ExportSettings from './components/ExportSettings.vue'
 import ImportSettings from './components/ImportSettings.vue'
 import Repositories from './components/Repositories.vue'
 import Store from './components/Store.vue'
@@ -160,6 +161,7 @@ const unmatched = ref<string[]>([])
 const settingsOpen = ref(false)
 const generalOpen = ref(false)
 const boardsOpen = ref(false)
+const exportOpen = ref(false)
 const importOpen = ref(false)
 // Nothing saved here yet: the board offers to start from someone's settings export (D167).
 // The boards this person sees (D155), and the one the page shows.
@@ -233,7 +235,7 @@ const settingsItems = computed(() =>
       label: 'System',
       items: isAdmin.value
         ? [
-            { label: 'Export settings', onSelect: () => void exportSettings() },
+            { label: 'Export settings', onSelect: () => (exportOpen.value = true) },
             { label: 'Import settings', onSelect: () => (importOpen.value = true) },
           ]
         : [],
@@ -765,22 +767,6 @@ async function start(): Promise<void> {
   if (signedIn.value) await openBoard()
 }
 
-// The settings export as a file to save (D167).
-async function exportSettings(): Promise<void> {
-  try {
-    const file = await call<unknown>('/api/settings/export')
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(
-      new Blob([`${JSON.stringify(file, null, 2)}\n`], { type: 'application/json' }),
-    )
-    link.download = 'souzu-settings.json'
-    link.click()
-    URL.revokeObjectURL(link.href)
-  } catch (e) {
-    error.value = messageOf(e)
-  }
-}
-
 // The board in the address when this person sees it, else their first (D155).
 async function openBoard(): Promise<void> {
   try {
@@ -1031,6 +1017,7 @@ onMounted(start)
             <Agents v-if="isAdmin" v-model:open="agentsOpen" />
             <Repositories v-if="isAdmin" v-model:open="reposOpen" />
             <General v-if="isAdmin" v-model:open="generalOpen" />
+            <ExportSettings v-if="isAdmin" v-model:open="exportOpen" />
             <ImportSettings v-if="isAdmin" v-model:open="importOpen" />
             <Boards
               v-if="isAdmin"
