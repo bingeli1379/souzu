@@ -116,7 +116,11 @@ function media(node: AdfNode, mediaMap: MediaMap): string | undefined {
   const target = mediaMap.get(String(m.attrs['id']))
   if (!target) return undefined
   const alt = typeof m.attrs['alt'] === 'string' ? m.attrs['alt'] : target.filename
-  return `![${escapeText(alt)}](${ATTACHMENT_SCHEME}${target.id})`
+  // A width set in pixels, by dragging in Jira or on the board, is kept; a percentage one has
+  // no markdown form and is dropped.
+  const width = node.attrs?.['widthType'] === 'pixel' ? Number(node.attrs['width']) : NaN
+  const sized = width > 0 ? `{width=${Math.round(width)}}` : ''
+  return `![${escapeText(alt)}](${ATTACHMENT_SCHEME}${target.id})${sized}`
 }
 
 function block(node: AdfNode, mediaMap: MediaMap): string | undefined {
@@ -281,7 +285,29 @@ function restoreEmbeds(nodes: AdfNode[], embeds: string[], inCode: boolean): Adf
   })
 }
 
+// The width after an attachment image rides in its URL through the parser, which would
+// otherwise leave {width=320} behind as text, and lands on the mediaSingle around it.
+const SIZED_ATTACHMENT = /(\]\(attachment:[^)\s]+)\)\{width=(\d+)\}/g
+const WIDTH_IN_URL = /#width=(\d+)$/
+
 async function resolveMedia(node: AdfNode, resolve: MediaResolver): Promise<AdfNode> {
+  if (node.type === 'mediaSingle') {
+    const url = str(node.content?.[0]?.attrs?.['url'])
+    const width = WIDTH_IN_URL.exec(url)
+    if (width) {
+      const [media] = node.content!
+      return {
+        ...node,
+        attrs: { ...node.attrs, width: Number(width[1]), widthType: 'pixel' },
+        content: [
+          await resolveMedia(
+            { ...media!, attrs: { ...media!.attrs, url: url.slice(0, width.index) } },
+            resolve,
+          ),
+        ],
+      }
+    }
+  }
   if (node.type === 'media' && node.attrs?.['type'] === 'external') {
     const url = str(node.attrs['url'])
     if (url.startsWith(ATTACHMENT_SCHEME)) {
@@ -307,7 +333,9 @@ export async function markdownToAdf(markdown: string, resolve: MediaResolver): P
     embeds.push(token)
     return `SOUZUEMBED${embeds.length - 1}X`
   })
-  const doc = parseMarkdown(hardenLineBreaks(withPlaceholders)) as AdfDoc
+  const doc = parseMarkdown(
+    hardenLineBreaks(withPlaceholders.replace(SIZED_ATTACHMENT, '$1#width=$2)')),
+  ) as AdfDoc
   const content = restoreEmbeds(doc.content, embeds, false)
   return {
     type: 'doc',

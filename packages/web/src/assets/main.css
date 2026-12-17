@@ -312,6 +312,45 @@ html.theme-switch::view-transition-new(root) {
   max-height: 24rem;
   border-radius: 0.375rem;
 }
+/* Dragged to a size (editor.ts), or being dragged: that width, only the column's width
+   capping it, and the height its proportion. */
+.markdown img[width],
+.markdown [data-resize-wrapper] img[style*='width'] {
+  max-width: 100%;
+  max-height: none;
+  height: auto !important;
+}
+/* The corners an image in the editor is dragged by, shown on hover and while selected. */
+.markdown [data-resize-handle] {
+  width: 0.75rem;
+  height: 0.75rem;
+  margin: -0.375rem;
+  border: 2px solid var(--ui-primary);
+  border-radius: 2px;
+  background: var(--ui-bg);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.markdown [data-resize-handle='top-left'],
+.markdown [data-resize-handle='bottom-right'] {
+  cursor: nwse-resize;
+}
+.markdown [data-resize-handle='top-right'],
+.markdown [data-resize-handle='bottom-left'] {
+  cursor: nesw-resize;
+}
+.markdown [data-resize-wrapper]:hover [data-resize-handle],
+.markdown .ProseMirror-selectednode [data-resize-handle] {
+  opacity: 1;
+}
+/* Selected, only the image is outlined: the box around it spans the line, and the editor's
+   tint for a selected block would fill all of it. */
+.markdown .ProseMirror-selectednode[data-resize-container] {
+  background: transparent;
+}
+.markdown .ProseMirror-selectednode[data-resize-container] img {
+  outline: 2px solid var(--ui-primary);
+}
 .markdown .embed {
   border-radius: 0.25rem;
   background: var(--ui-bg-accented);

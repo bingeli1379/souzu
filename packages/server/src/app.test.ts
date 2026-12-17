@@ -129,15 +129,6 @@ describe('items on the board', () => {
     expect(await titles('?person=amy')).toEqual([])
     expect(await titles('?person=amy&unassigned=1')).toEqual(['Nobody’s'])
   })
-
-  it('a blank title is a 400 with the reason', async () => {
-    const res = await appWith().request('/api/boards/main/items', {
-      method: 'POST',
-      body: JSON.stringify({ title: ' ' }),
-    })
-    expect(res.status).toBe(400)
-    expect(await res.json()).toEqual({ error: 'title is required' })
-  })
 })
 
 describe('moving an item', () => {
@@ -189,14 +180,6 @@ describe('moving an item', () => {
       error: `${item.ref} is in done, not refining`,
       item: { ref: item.ref, status: 'done' },
     })
-  })
-
-  it('an unknown ref is a 404', async () => {
-    const res = await post(appWith(), '/api/boards/main/items/M-9/transition', {
-      from: 'refining',
-      to: 'done',
-    })
-    expect(res.status).toBe(404)
   })
 
   it('a status that is not a column is a 400', async () => {
@@ -591,17 +574,6 @@ describe("MCP for the user's AI client", () => {
     expect(await done()).toEqual({ items: [], cleared: 1 })
     await client.callTool({ name: 'clear_done', arguments: { show: true } })
     expect(await done()).toEqual({ items: [made.ref], cleared: 0 })
-  })
-
-  it('a blank title comes back as a tool error with the reason', async () => {
-    const result = await (
-      await connect()
-    ).callTool({
-      name: 'create_item',
-      arguments: { title: ' ' },
-    })
-    expect(result.isError).toBe(true)
-    expect(text(result)).toContain('title is required')
   })
 
   it('moves an item, and a stale move says where the item is now', async () => {

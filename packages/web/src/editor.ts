@@ -1,8 +1,8 @@
 import type { EditorToolbarItem } from '@nuxt/ui'
 import { ATTACHMENT_SCHEME, formatEmbed } from '@souzu/core'
-import { mergeAttributes, Node } from '@tiptap/core'
+import { Node, type EditorOptions } from '@tiptap/core'
 import Image, { type ImageOptions } from '@tiptap/extension-image'
-import { attachmentUrl } from './api'
+import { attachmentUrl, type Attachment } from './api'
 
 // Shared by every UEditor, and module constants on purpose: a new object on each render
 // makes UEditor rebuild the editor.
@@ -94,23 +94,120 @@ export const Embed: Node = Node.create({
     formatEmbed(String(node.attrs?.['label'] ?? ''), String(node.attrs?.['payload'] ?? '')),
 })
 
+// A width a person dragged an image to, after it: ![alt](src){width=320}. Markdown has no
+// size of its own; this is the attribute form Pandoc and kramdown read.
+const SIZED_IMAGE = /^!\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"([^"\n]*)")?\)\{width=(\d+)\}/
+
 // Keeps src as attachment:<id> so markdown saves unchanged; only the page loads the real URL.
+// Dragged to a size, it keeps its proportions and saves the width.
 export const AttachmentImage: Node = Image.extend<ImageOptions & { itemRef: string }>({
   addOptions() {
-    return { ...this.parent!(), itemRef: '' }
+    return {
+      ...this.parent!(),
+      itemRef: '',
+      resize: { enabled: true, alwaysPreserveAspectRatio: true, minWidth: 48, minHeight: 48 },
+    }
   },
-  renderHTML({ HTMLAttributes }) {
-    const src = String(HTMLAttributes['src'] ?? '')
-    return [
-      'img',
-      mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, {
-        src: src.startsWith(ATTACHMENT_SCHEME)
-          ? attachmentUrl(this.options.itemRef, src.slice(ATTACHMENT_SCHEME.length))
-          : src,
-      }),
-    ]
+  addAttributes() {
+    const itemRef = (): string => this.options.itemRef
+    return {
+      ...this.parent!(),
+      // On the attribute rather than the node: the resizable view draws from attributes.
+      src: {
+        default: null,
+        renderHTML: ({ src }) => {
+          const value = String(src ?? '')
+          return {
+            src: value.startsWith(ATTACHMENT_SCHEME)
+              ? attachmentUrl(itemRef(), value.slice(ATTACHMENT_SCHEME.length))
+              : value,
+          }
+        },
+      },
+    }
+  },
+
+  markdownTokenizer: {
+    name: 'image',
+    level: 'inline',
+    start: (src) => src.indexOf('!['),
+    tokenize(src) {
+      const m = SIZED_IMAGE.exec(src)
+      return m
+        ? {
+            type: 'image',
+            raw: m[0],
+            text: m[1] ?? '',
+            href: m[2] ?? '',
+            title: m[3] ?? null,
+            width: Number(m[4]),
+          }
+        : undefined
+    },
+  },
+  parseMarkdown: (token, helpers) =>
+    helpers.createNode('image', {
+      src: token['href'],
+      title: token['title'],
+      alt: token['text'],
+      width: typeof token['width'] === 'number' ? token['width'] : null,
+    }),
+  renderMarkdown: (node) => {
+    const src = String(node.attrs?.['src'] ?? '')
+    const alt = String(node.attrs?.['alt'] ?? '')
+    const title = node.attrs?.['title'] ? ` "${String(node.attrs['title'])}"` : ''
+    const width = Number(node.attrs?.['width'])
+    return `![${alt}](${src}${title})${width > 0 ? `{width=${Math.round(width)}}` : ''}`
   },
 })
+
+type EditorProps = EditorOptions['editorProps']
+
+// An image pasted or dropped into an editor becomes an attachment of the work unit, then a
+// reference to it where it landed. Upload reports its own failure and resolves to nothing.
+// Built once per editor, for the same reason as the extensions.
+export function withImageUpload(
+  props: EditorProps,
+  upload: (file: File) => Promise<Attachment | undefined>,
+): EditorProps {
+  const imagesIn = (data: DataTransfer | null): File[] =>
+    [...(data?.files ?? [])].filter((f) => f.type.startsWith('image/'))
+  type View = Parameters<NonNullable<EditorProps['handlePaste']>>[0]
+  const place = (view: View, files: File[], at?: number): void => {
+    for (const file of files)
+      void upload(file).then((attachment) => {
+        const image = view.state.schema.nodes['image']
+        // The dialog may have closed while the file went up; it stays in the attachments.
+        if (!attachment || !image || view.isDestroyed) return
+        const node = image.create({
+          src: `${ATTACHMENT_SCHEME}${attachment.id}`,
+          alt: attachment.filename,
+        })
+        const { tr, doc } = view.state
+        view.dispatch(
+          at === undefined
+            ? tr.replaceSelectionWith(node)
+            : tr.insert(Math.min(at, doc.content.size), node),
+        )
+      })
+  }
+  return {
+    ...props,
+    handlePaste(view, event) {
+      const files = imagesIn(event.clipboardData)
+      if (files.length === 0) return false
+      place(view, files)
+      return true
+    },
+    handleDrop(view, event, _slice, moved) {
+      const files = moved ? [] : imagesIn(event.dataTransfer)
+      if (files.length === 0) return false
+      event.preventDefault()
+      place(view, files, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos)
+      return true
+    },
+  }
+}
 
 // Undoes two habits of the editor's serializer that stored markdown does not share, outside
 // code: a line break written as two trailing spaces (a plain newline is a line break here),

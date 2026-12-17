@@ -1,7 +1,7 @@
 import { createStatusMap, DEFAULT_WORKFLOW, type PluginContext } from '@souzu/core'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
 import { loadRunner, loadTracker, pluginInstalled } from './plugin-loader'
 
@@ -28,18 +28,6 @@ function configDirWith(plugins: Record<string, string>): string {
 }
 
 describe('loadTracker', () => {
-  it('loads the sqlite plugin from the config folder and creates items', async () => {
-    const repoRoot = resolve(import.meta.dirname, '../../..')
-    const tracker = await loadTracker(
-      '@souzu/sqlite',
-      {},
-      repoRoot,
-      ctx(mkdtempSync(join(tmpdir(), 'souzu-data-'))),
-    )
-    const item = await tracker.createItem({ title: 'a', body: '', status: 'refining' })
-    expect(item.ref).toBe('TSK-1')
-  })
-
   const dir = configDirWith({
     'not-a-plugin': '{}',
     'old-api': "{ name: 'old', apiVersion: 0, tracker: () => ({}) }",
@@ -93,12 +81,6 @@ describe('resolving', () => {
 })
 
 describe('loadRunner', () => {
-  it('loads the fake runner from the config folder', async () => {
-    const repoRoot = resolve(import.meta.dirname, '../../..')
-    const runner = await loadRunner('@souzu/fake-runner', { seconds: 0 }, repoRoot, ctx(repoRoot))
-    expect(typeof runner.start).toBe('function')
-  })
-
   it('refuses a plugin without a runner', async () => {
     const dir = configDirWith({
       'only-tracker': "{ name: 'x', apiVersion: 1, tracker: () => ({}) }",

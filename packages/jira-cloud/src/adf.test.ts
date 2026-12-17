@@ -46,6 +46,31 @@ describe('markdown <-> ADF', () => {
     )
   })
 
+  it("an image's dragged width goes on its Jira media node and comes back", async () => {
+    const markdown = 'see\n\n![shot.png](attachment:7){width=320}\n\nafter'
+    const adf = await markdownToAdf(markdown, (id) => Promise.resolve(`media-${id}`))
+    expect(adf.content[1]).toEqual({
+      type: 'mediaSingle',
+      attrs: { layout: 'center', width: 320, widthType: 'pixel' },
+      content: [{ type: 'media', attrs: { type: 'file', id: 'media-7', collection: '' } }],
+    })
+    expect(adf.content).toHaveLength(3)
+    expect(adfToMarkdown(adf, new Map([['media-7', { id: '7', filename: 'shot.png' }]]))).toBe(
+      markdown,
+    )
+  })
+
+  it('a width Jira keeps as a percentage is left out', () => {
+    const adf = doc({
+      type: 'mediaSingle',
+      attrs: { layout: 'center', width: 50 },
+      content: [{ type: 'media', attrs: { type: 'file', id: 'm', collection: '' } }],
+    })
+    expect(adfToMarkdown(adf, new Map([['m', { id: '9', filename: 'a.png' }]]))).toBe(
+      '![a.png](attachment:9)',
+    )
+  })
+
   it('an image Jira wrote without alt text takes the attachment filename', () => {
     const adf = doc({
       type: 'mediaSingle',

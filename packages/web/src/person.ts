@@ -20,3 +20,9 @@ export const avatarOf = (p: Person): { alt: string; text: string; src?: string }
 })
 
 export const UNASSIGNED_AVATAR = { icon: 'i-lucide-user' }
+
+// A comment knows only the name of who wrote it, not their id: the face is the person of that
+// name on the board's list, else the initials. Not the tracker's own author, since Jira files
+// every comment souzu writes under the engine's account.
+export const faceByName = (name: string, people: Person[]): ReturnType<typeof avatarOf> =>
+  avatarOf(people.find((p) => p.name === name) ?? { id: '', name })

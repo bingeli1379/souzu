@@ -6,6 +6,7 @@ import {
   call,
   messageOf,
   sendJson,
+  type Attachment,
   type Comment,
   type Task,
   type TaskDetail,
@@ -18,10 +19,13 @@ import {
   MARKDOWN_OPTIONS,
   TASK_COMMENT_PROPS,
   toStoredMarkdown,
+  withImageUpload,
 } from '../editor'
-import { renderMarkdown } from '../markdown'
+import { clickedImage, renderMarkdown } from '../markdown'
+import { faceByName, type Person } from '../person'
 import { SPEAKER } from '../speaker'
 import ActivityLine from './ActivityLine.vue'
+import ImageLightbox from './ImageLightbox.vue'
 import { TASK_COLOR } from '../task-status'
 
 const props = defineProps<{
@@ -31,6 +35,8 @@ const props = defineProps<{
   taskTitle: (ref: string) => string
   // The task as the item's list has it: shown at once, while the rest is read.
   initial?: Task | undefined
+  // Who the board lists, for the faces of the people who commented.
+  people: Person[]
 }>()
 // The item detail reads its task list again after any change made here.
 const emit = defineEmits<{ changed: [] }>()
@@ -48,13 +54,35 @@ const commentDraft = ref('')
 // The comment whose delete waits for a second click.
 const confirmingComment = ref<string>()
 const toast = useToast()
+// An image in the text, shown full size.
+const preview = ref<{ src: string; alt: string }>()
+function showImage(e: MouseEvent): void {
+  const image = clickedImage(e)
+  if (image) preview.value = image
+}
 
 const extensions = [Embed, AttachmentImage.configure({ itemRef: props.taskRef })]
 const editorUi = {
   content:
     'markdown h-auto [&_.ProseMirror]:min-h-[30vh] [&_.ProseMirror]:px-3 [&_.ProseMirror]:py-2',
 }
-const commentExtensions = [Embed]
+const commentExtensions = [Embed, AttachmentImage.configure({ itemRef: props.taskRef })]
+const bodyProps = withImageUpload(EDITOR_PROPS, attach)
+const commentProps = withImageUpload(TASK_COMMENT_PROPS, attach)
+
+async function attach(file: File): Promise<Attachment | undefined> {
+  try {
+    const form = new FormData()
+    form.append('file', file)
+    return await call<Attachment>(`/api/items/${encodeURIComponent(props.taskRef)}/attachments`, {
+      method: 'POST',
+      body: form,
+    })
+  } catch (e) {
+    toast.add({ title: messageOf(e), color: 'error' })
+    return undefined
+  }
+}
 const commentUi = {
   content: 'markdown h-auto [&_.ProseMirror]:min-h-20 [&_.ProseMirror]:px-3 [&_.ProseMirror]:py-2',
 }
@@ -76,6 +104,8 @@ const comments = computed(() =>
     .map((c) => ({
       ...c,
       html: renderMarkdown(c.body, props.taskRef),
+      face:
+        c.author === 'human' && c.authorName ? faceByName(c.authorName, props.people) : undefined,
     }))
     .reverse(),
 )
@@ -304,7 +334,7 @@ const authorOf = (c: Comment): string =>
       </span>
     </template>
     <template #body>
-      <div class="flex flex-col gap-6">
+      <div class="flex flex-col gap-6" @click="showImage">
         <UAlert v-if="error" color="error" variant="subtle" :title="error" />
 
         <template v-if="!detail && !error">
@@ -423,7 +453,7 @@ const authorOf = (c: Comment): string =>
                 :image="false"
                 :mention="false"
                 :extensions="extensions"
-                :editor-props="EDITOR_PROPS"
+                :editor-props="bodyProps"
                 class="rounded-md border border-default"
                 :ui="editorUi"
               >
@@ -460,7 +490,7 @@ const authorOf = (c: Comment): string =>
                 :image="false"
                 :mention="false"
                 :extensions="commentExtensions"
-                :editor-props="TASK_COMMENT_PROPS"
+                :editor-props="commentProps"
                 class="rounded-md border border-default"
                 :ui="commentUi"
               >
@@ -487,7 +517,8 @@ const authorOf = (c: Comment): string =>
               :class="SPEAKER[c.author].card"
             >
               <p class="mb-2 flex items-center gap-2 text-xs text-muted">
-                <UIcon :name="SPEAKER[c.author].icon" class="size-4 shrink-0" />
+                <UAvatar v-if="c.face" v-bind="c.face" size="3xs" class="shrink-0" />
+                <UIcon v-else :name="SPEAKER[c.author].icon" class="size-4 shrink-0" />
                 <span class="text-sm font-semibold text-highlighted">{{ authorOf(c) }}</span>
                 <UBadge v-if="c.kind !== 'note'" :label="c.kind" size="sm" variant="subtle" />
                 <time :datetime="c.createdAt">{{ new Date(c.createdAt).toLocaleString() }}</time>
@@ -532,6 +563,8 @@ const authorOf = (c: Comment): string =>
             </ul>
           </section>
         </template>
+
+        <ImageLightbox v-model="preview" />
       </div>
     </template>
   </UModal>

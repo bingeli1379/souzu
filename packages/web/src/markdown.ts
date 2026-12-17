@@ -10,6 +10,14 @@ const md = new MarkdownIt({ html: false, linkify: false, breaks: true })
 const renderImage = md.renderer.rules.image!
 md.renderer.rules.image = (tokens, idx, options, env, self) => {
   const token = tokens[idx]!
+  // A dragged width follows the image as text, {width=320} (editor.ts): it becomes the
+  // image's width instead of showing.
+  const next = tokens[idx + 1]
+  const sized = next?.type === 'text' ? /^\{width=(\d+)\}/.exec(next.content) : null
+  if (next && sized) {
+    token.attrSet('width', sized[1]!)
+    next.content = next.content.slice(sized[0].length)
+  }
   const src = String(token.attrGet('src') ?? '')
   if (src.startsWith(ATTACHMENT_SCHEME))
     token.attrSet(
@@ -32,6 +40,19 @@ for (const rule of ['fence', 'code_block'] as const) {
   const render = md.renderer.rules[rule]!
   md.renderer.rules[rule] = (tokens, idx, options, env, self) =>
     `<div class="code-block"><button type="button" class="copy-code">Copy</button>${render(tokens, idx, options, env, self)}</div>`
+}
+
+// An image in rendered markdown sits in a link to itself, so it can still open in a tab of its
+// own with a modifier key or a middle click. A plain click shows it in the page instead: the
+// image the click landed on, or nothing for a click anywhere else, or on an image inside a link
+// someone wrote, which goes where they pointed it.
+export function clickedImage(e: MouseEvent): { src: string; alt: string } | undefined {
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return undefined
+  const img = (e.target as Element | null)?.closest?.('.markdown img')
+  if (!(img instanceof HTMLImageElement) || img.closest('.ProseMirror')) return undefined
+  if (img.parentElement?.getAttribute('href') !== img.getAttribute('src')) return undefined
+  e.preventDefault()
+  return { src: img.getAttribute('src') ?? '', alt: img.alt }
 }
 
 // One listener for the whole page, since the blocks come in through v-html.

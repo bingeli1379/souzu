@@ -18,4 +18,10 @@ describe('renderMarkdown', () => {
     const linked = renderMarkdown('[![shot](https://x.test/a.png)](https://y.test)', 'T-1')
     expect(linked.match(/<a /g)).toHaveLength(1)
   })
+  it('gives an image the width it was dragged to, instead of showing it as text', () => {
+    const html = renderMarkdown('![shot](https://x.test/a.png){width=320} after', 'T-1')
+    expect(html).toContain('<img src="https://x.test/a.png" alt="shot" width="320">')
+    expect(html).not.toContain('{width')
+    expect(html).toContain('</a> after')
+  })
 })

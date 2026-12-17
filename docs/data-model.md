@@ -88,7 +88,7 @@ type Outcome =
 ## 刻意的設計
 
 - body 與 comment 都是 markdown，單一換行就是換行（跟 GitHub issue、Jira 一樣，不是 CommonMark 的併成一行）。markdown 表達不了的 tracker 內容（Jira 的 mention、表格、panel）寫成 embed token `[[embed:<標籤>|<內容>]]`，裡面帶著原本的節點，存回去時原樣放回；刪掉 token 就是刪掉那段內容。底線、文字顏色、上下標、對齊沒有對應的 markdown，存回 Jira 時會掉，字留著（D61）。
-- body 用 `![說明](attachment:<id>)` 引用同一張 item 的附件，各 tracker 自己換成它的嵌入方式。
+- body 用 `![說明](attachment:<id>)` 引用同一張 item 的附件，各 tracker 自己換成它的嵌入方式。圖片拉過大小的，後面接 `{width=寬度}`（像素，高度照比例，D199）。
 
 - 手動步驟就是預先建好的 manual task。refine 階段（人在互動 session 裡）直接把手動步驟建成 `manual` task，`origin=refine`。Jira 上看得到，人也能直接改，不需要額外欄位。
 - 沒有 `mode` 欄位。task 一建出來是 `manual`，它就是手動的。想把 auto task 搶去自己做，把它改成 `manual`。
@@ -116,7 +116,7 @@ type Outcome =
 | sections | 沒有 | Tracker 頁勾的 Paragraph 欄位（`paragraphFields`，欄位 id），各自轉成 markdown，名字讀 Jira 的欄位清單。唯讀，不進 version（D153） |
 | 沒對到的 status | 收任何 key，沒有這種 unit | item 讀成 `unmapped` 那站（D134）；task 的 status 是 Jira 的 id，`statusName` 帶 Jira 的名字（D153） |
 | Attachment | `attachment` 表，內容是 BLOB | issue 的附件 |
-| body 裡的圖 | `![x](attachment:<id>)` 原樣存 | ADF 的 media 節點，用附件的 media id（D61） |
+| body 裡的圖 | `![x](attachment:<id>)` 原樣存 | ADF 的 media 節點，用附件的 media id（D61）；`{width=N}` 是外層 `mediaSingle` 的 `width`、`widthType: pixel`（D199） |
 | version | 欄位，每次改 title、body、status 加一 | title、description、status 的 hash |
 | url | 沒有，一律空（postgres 一樣） | `<baseUrl>/browse/<issue key>`（D194） |
 | ref | `<refPrefix>-<n>`，前綴在 plugin 的 `options.refPrefix`，預設 `TSK`；n 是 `ref_counter` 發的流水號，刪掉的 task 的號碼不會再發（D52、D70） | issue key |
