@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.0-beta.10] - 2026-12-17
+
+### Added
+
+- Pick which parts go into Export settings. The dialog lists the General settings, the agents, the repository list, the board list, and each board's workflow and tracker, all ticked to begin with, and the file carries only the ones you leave ticked.
+- Put a board's workflow or tracker into another board when you import. Each board in the file has an Into menu beside its name, so you can use one board's workflow on a different board.
+
+### Changed
+
+- Export again any settings file you saved before this version. Older files no longer import.
+
 ## [1.0.0-beta.9] - 2026-12-16
 
 ### Added
