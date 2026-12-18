@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { defineConfig, type DefaultTheme } from 'vitepress'
 
 const repo = 'https://github.com/bingeli1379/souzu'
+const siteUrl = 'https://bingeli1379.github.io/souzu/'
 
 type Labels = Record<string, string>
 
@@ -162,8 +165,64 @@ export default defineConfig({
   base: '/souzu/',
   cleanUrls: true,
   lastUpdated: true,
-  sitemap: { hostname: 'https://bingeli1379.github.io/souzu/' },
+  sitemap: { hostname: siteUrl },
   head: [['link', { rel: 'icon', type: 'image/svg+xml', href: '/souzu/favicon.svg' }]],
+  transformPageData(pageData, { siteConfig }) {
+    const zh = pageData.relativePath.startsWith('zh/')
+    const home = pageData.frontmatter.layout === 'home'
+    const siteDescription = siteConfig.site.locales[zh ? 'zh' : 'root'].description
+
+    // Every page opens with a paragraph that sums it up, so the description is taken
+    // from there instead of being written twice and drifting from the page.
+    if (!home && !pageData.frontmatter.description) {
+      const source = readFileSync(join(siteConfig.srcDir, pageData.relativePath), 'utf8')
+        .replace(/^---\n[\s\S]*?\n---\n/, '')
+        .replace(/<script[\s\S]*?<\/script>/g, '')
+      const lines: string[] = []
+      for (const line of source.split('\n')) {
+        const text = line.trim()
+        if (!text) {
+          if (lines.length) break
+          continue
+        }
+        if (/^(#|:::|```|<|\||-|>|!|\d+\.)/.test(text)) {
+          if (lines.length) break
+          continue
+        }
+        lines.push(text)
+      }
+      const paragraph = lines
+        .join(' ')
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/`([^`]+)`/g, '$1')
+        .replace(/:$/, '.')
+        .replace(/：$/, '。')
+      // Search results cut off around 160 Latin characters or about half that in CJK.
+      const limit = zh ? 90 : 160
+      let description = ''
+      for (const sentence of paragraph.split(/(?<=\.)\s+|(?<=。)/)) {
+        if (description && (description + sentence).length > limit) break
+        description += (description && !zh ? ' ' : '') + sentence
+      }
+      pageData.description = description
+    }
+    if (home) pageData.titleTemplate = siteDescription
+
+    const url =
+      siteUrl + pageData.relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')
+    pageData.frontmatter.head ??= []
+    pageData.frontmatter.head.push(
+      ['link', { rel: 'canonical', href: url }],
+      ['meta', { property: 'og:type', content: 'website' }],
+      ['meta', { property: 'og:site_name', content: 'Souzu' }],
+      ['meta', { property: 'og:locale', content: zh ? 'zh_TW' : 'en_US' }],
+      ['meta', { property: 'og:url', content: url }],
+      ['meta', { property: 'og:title', content: home ? 'Souzu' : `${pageData.title} | Souzu` }],
+      ['meta', { property: 'og:description', content: pageData.description || siteDescription }],
+      ['meta', { name: 'twitter:card', content: 'summary' }],
+    )
+  },
   themeConfig: {
     logo: '/favicon.svg',
     socialLinks: [{ icon: 'github', link: repo }],
