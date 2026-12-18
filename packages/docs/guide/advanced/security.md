@@ -1,6 +1,6 @@
 # Security
 
-This page covers who can use the board, how the first admin gets in, how Souzu keeps secrets, and what to think about when you choose how Claude and Codex sign in.
+Who can use the board, how the first admin gets in, how Souzu keeps secrets, and what to think about when you choose how Claude and Codex sign in.
 
 ## Why it matters
 

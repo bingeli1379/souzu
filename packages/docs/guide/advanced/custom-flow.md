@@ -1,6 +1,6 @@
 # Custom Flow
 
-The default flow is a starting point. This page shows how to change it on the **Workflow** page: add or remove statuses, decide who handles each one, write rules for agents, and wire it all together.
+Change the default flow on the **Workflow** page: add or remove statuses, decide who handles each one, write rules for agents, and wire it all together. The default flow is only a starting point.
 
 If you haven't read [Flow](/guide/concepts/flow) and [Rules](/guide/concepts/rules), start there. This page assumes you know what a status and a rule are.
 

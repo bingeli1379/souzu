@@ -1,6 +1,6 @@
 # Tracker Plugins
 
-This page builds a tracker plugin by walking through [`examples/tracker-memory`](https://github.com/bingeli1379/souzu/tree/main/examples/tracker-memory), a tracker that keeps its cards in memory. Copy that folder as your starting point. Read [What Is a Plugin](/extend/plugins) first if you haven't.
+Build a tracker plugin by walking through [`examples/tracker-memory`](https://github.com/bingeli1379/souzu/tree/main/examples/tracker-memory), a tracker that keeps its cards in memory. Copy that folder as your starting point. Read [What Is a Plugin](/extend/plugins) first if you haven't.
 
 ## Package shape
 

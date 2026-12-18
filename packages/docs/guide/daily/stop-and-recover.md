@@ -1,6 +1,6 @@
 # Stop and Recover
 
-This page covers the ways to stop an agent or the whole engine, and what Souzu does by itself after a crash.
+Stop an agent or the whole engine, and see what Souzu does by itself after a crash.
 
 ## Stop one card
 

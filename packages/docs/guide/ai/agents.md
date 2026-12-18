@@ -1,6 +1,6 @@
 # Agents
 
-This page covers what an agent Souzu sends out has in its hands and what it can't touch, where its working directory and repositories come from, and how to stop it. Read it before you tighten permissions or decide whether to put the agent in a container.
+What an agent Souzu sends out has in its hands and what it can't touch, where its working directory and repositories come from, and how to stop it. Read this before you tighten permissions or decide whether to put the agent in a container.
 
 Each time Souzu sends work out, it starts a Claude Code or Codex process on this machine. That's a Run. Which agent to use, how it signs in and what tools it may use are set on the **Agents** page.
 

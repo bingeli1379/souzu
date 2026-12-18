@@ -1,6 +1,6 @@
 # GitHub Issues
 
-This page covers how to pull a GitHub repo's open issues into Souzu as cards, and have the issue closed once the work is done.
+Pull a GitHub repo's open issues into Souzu as cards, and have the issue closed once the work is done.
 
 ## How it works
 

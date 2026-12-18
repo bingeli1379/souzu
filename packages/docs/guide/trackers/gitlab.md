@@ -1,6 +1,6 @@
 # GitLab Issues
 
-This page covers how to pull a GitLab project's open issues into Souzu as cards, and have the issue closed once the work is done. It works with gitlab.com and with a GitLab you host yourself.
+Pull a GitLab project's open issues into Souzu as cards, and have the issue closed once the work is done. It works with gitlab.com and with a GitLab you host yourself.
 
 ## How it works
 

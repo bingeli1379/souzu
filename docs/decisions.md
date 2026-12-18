@@ -2352,3 +2352,15 @@
 - 實測：E2E `sqlite` 多一條：貼一張 1600×2400 的圖，編輯器裡比例是 2:3（顯示畫面不是 flex，舊的 CSS 下比例本來就對，所以不驗）；拉右下角縮小後比例不變，存下的 body 有 `{width=N}` 且跟拉到的寬度差不到 1px，顯示的寬度就是 N，再按 Edit 從同一個寬度開始。把 resize 關掉時，第一個比例檢查量到 1.5（就是作者看到的變形）而紅。jira-cloud 單元測試多兩條（寬度寫進 `mediaSingle` 並讀回同一段 markdown、百分比寬度略過），`markdown.test.ts` 多一條（`{width=320}` 變成 `width` 屬性、不顯示成字）。`pnpm test` 1020 條過（1 skip），`pnpm check` 0 error，`pnpm e2e` 49 條全過，`pnpm docs:build` 過。
 - 未驗：沒有實際打 Jira 看 `widthType: pixel` 的圖在 issue 頁上的大小；Jira 編輯器裡拉大小存下來的是不是 `pixel`，也只照 ADF 文件寫。
 - 重新檢視：Jira 上的圖常常只有百分比寬度，帶不回看板時；有人要不照比例、另外存高度時。
+
+## D200 使用者文件的 SEO：description 取每頁第一段，加 canonical 與 Open Graph
+
+- 背景：2026-12-18 作者請小夏看 `packages/docs`（GitHub Pages 上的 bingeli1379.github.io/souzu/）的 SEO。build 出來的 60 頁 meta description 全部是 locale 那一句，沒有 canonical，首頁 title 只有 `Souzu`，沒有 `og:`／`twitter:` tag。`cleanUrls` 下 GitHub Pages 的 `/guide/quick-start` 與 `/guide/quick-start.html` 都回 200，同一頁有兩個網址。
+- 決定：
+  - 每頁的 description 在 `transformPageData` 從原始 markdown 的第一段取：跳過 frontmatter、`<script>`、標題、清單、表格、容器、程式碼區塊，拿掉連結、粗體、行內 code 的語法，取到英文約 160 字、中文約 90 字為止的完整句子；第一句就超過時整句留著。frontmatter 有寫 `description` 的照它。首頁照舊用 locale 的 description。
+  - 每頁加 `canonical`（不帶 `.html` 的網址）、`og:type`、`og:site_name`、`og:locale`、`og:url`、`og:title`、`og:description` 與 `twitter:card: summary`。
+  - 首頁的 title 改成 `Souzu | <locale 的 description>`。
+- 理由：每頁開頭本來就有一段在講這頁做什麼，另外在 frontmatter 寫 60 句會跟內文分岔。hreflang 已經由 VitePress 寫進 sitemap，head 不再放一份。
+- 實測：`pnpm docs:build` 過；60 頁有 60 種 description、60 個 canonical；`pnpm check` 過。
+- 未做：沒有 `og:image`，連結分享時沒有圖，要另外做一張 1200×630 的圖。`robots.txt` 只認網域根目錄（`bingeli1379.github.io/robots.txt`），project site 放不了，sitemap 要在 Search Console 手動送。
+- 重新檢視：換成自己的網域時（`siteUrl`、robots.txt 都要跟著換）；有一頁開頭不是摘要段落、抓出來的 description 不對時，先在那頁的 frontmatter 寫 `description`。

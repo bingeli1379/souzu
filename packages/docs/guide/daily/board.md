@@ -1,6 +1,6 @@
 # The Board
 
-This page walks through the board you work in every day: the columns, the cards, the card detail, and the gear menu where everything else is set.
+A tour of the board you work in every day: the columns, the cards, the card detail, and the gear menu where everything else is set.
 
 ## Boards
 

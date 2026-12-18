@@ -1,6 +1,6 @@
 # Other Roles
 
-[Write a Tracker Plugin](/extend/tracker-plugin) covers the tracker role in detail. This page covers the other four: store, runner, auth and source. For each one it says what the plugin has to provide and points to a built-in plugin worth reading.
+Besides tracking cards, a plugin can take four other roles: store, runner, auth and source. For each one this page says what the plugin has to provide and points to a built-in plugin worth reading. The tracker role is covered in detail in [Write a Tracker Plugin](/extend/tracker-plugin).
 
 Every role is a factory in the plugin's `definePlugin` call, and every factory gets `(ctx, options)` as described in [What Is a Plugin](/extend/plugins). The type definitions in `@souzu/core` carry the full contract, with a comment on every method.
 

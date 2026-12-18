@@ -95,6 +95,7 @@
 - 中英兩份放在同一個 change 裡一起改，標題與內容要對得上。
 - 只寫對過程式碼的行為。不放 D 編號、草稿或待驗證的標記、port 或 use case 這類內部名稱。
 - 中文照 `packages/docs/zh/guide/what-is-souzu.md` 的口吻：台灣工程師平常會用的詞，一句講一件事，不用粗體開頭的條列，段落結尾不收口號句。
+- 每頁標題下面第一段寫成這頁的摘要，它會變成搜尋結果裡的 description（D200）。開頭不適合當摘要時，在 frontmatter 寫 `description`。
 - 圖用 code block 裡的 ASCII，網站沒有裝 mermaid。
 - 內文出現 `{{ }}` 要包進 `::: v-pre`，不然 Vue 會拿去算。
 - 改完跑 `pnpm docs:build`，壞掉的連結會讓它失敗。
