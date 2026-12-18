@@ -1,6 +1,6 @@
 # Quick Start
 
-This page gets Souzu running on your machine and has the AI take one card all the way through. It uses built-in SQLite, so there's no Jira or database to set up first.
+Get Souzu running on your machine and have the AI take one card all the way through. It uses built-in SQLite, so there's no Jira or database to set up first.
 
 ## Before you start
 

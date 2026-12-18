@@ -1,6 +1,6 @@
 # Cards
 
-This page covers the three things you meet most on the board: cards, the tasks under a card, and the Runs an agent leaves behind each time it works. By the end you'll know where the marks and records on a card come from.
+Cards, the tasks under a card, and the Runs an agent leaves behind each time it works are the three things you meet most on the board. By the end of this page you'll know where the marks and records on a card come from.
 
 ## Cards
 

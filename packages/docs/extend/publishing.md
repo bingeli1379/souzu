@@ -1,6 +1,6 @@
 # Publishing
 
-This page is for when your plugin works and you want other people to install it from npm: what to name it, what to put in `package.json`, and what to say about versions and licences.
+Once your plugin works, publish it to npm so other people can install it. Here's what to name it, what to put in `package.json`, and what to say about versions and licences.
 
 ## Name it
 

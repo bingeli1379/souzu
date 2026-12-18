@@ -1,6 +1,6 @@
 # Backup
 
-This page says what to copy to back Souzu up or move it to another machine, and what the settings export file does and doesn't carry. Souzu is still in beta, so back up before you upgrade.
+What to copy to back Souzu up or move it to another machine, and what the settings export file does and doesn't carry. Souzu is still in beta, so back up before you upgrade.
 
 ## What lives where
 

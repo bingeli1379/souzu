@@ -1,6 +1,6 @@
 # Jira Cloud
 
-This page covers how to point Souzu at one Jira Cloud project: what to fill in on the Tracker page, how Souzu's flow maps to Jira statuses, and what happens when two Souzu instances work the same project.
+Point Souzu at one Jira Cloud project: fill in the Tracker page, map Souzu's flow to Jira statuses, and know what happens when two Souzu instances work the same project.
 
 Jira ships with the CLI, so there's no plugin to install.
 
