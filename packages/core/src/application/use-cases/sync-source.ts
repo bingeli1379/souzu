@@ -26,9 +26,13 @@ export async function syncSource(
   stations: readonly string[],
 ): Promise<void> {
   const { tracker, store, source } = deps
+  const open = await source.list()
+  // The items before the links: a person moving one into done saves what goes on its issue
+  // first, so links read after the items never lag them. The other way round, a move landing
+  // in between closed the issue without the person's words.
+  const items = new Map((await tracker.list('item', stations)).map((i) => [i.ref, i]))
   const links = await store.sourceLinks()
   const linked = new Set(links.map((l) => l.issue))
-  const open = await source.list()
   for (const issue of open) {
     if (linked.has(issue.key)) continue
     const item = await tracker.createItem({ title: issue.title, body: '', status: roles.entry })
@@ -45,8 +49,6 @@ export async function syncSource(
       body: `Brought in from ${issue.name}.`,
     })
   }
-  if (links.length === 0) return
-  const items = new Map((await tracker.list('item', stations)).map((i) => [i.ref, i]))
   const openKeys = new Set(open.map((i) => i.key))
   const listed = new Map(open.map((i) => [i.key, i.assignees]))
   for (const known of links) {
