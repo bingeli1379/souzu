@@ -40,7 +40,7 @@ When the engine is paused, a banner at the top says so. [Pause, Stop and Recover
 
 ## Create a card
 
-Click **New item** in the header. Give it a **Title** and, if you want, a **Body** written in Markdown, then click **Create**. The card starts in the flow's first status, which is **To Do** in the default flow.
+Click **New item** at the top of the column new cards start in, which is **To Do** in the default flow (**New items start in** in the flow settings picks another). It stays in view however far you scroll that column. Give it a **Title** and, if you want, a **Body** written in Markdown, then click **Create**. The card lands in that column.
 
 With Jira as the tracker, a new card can take a few seconds to appear on the board.
 

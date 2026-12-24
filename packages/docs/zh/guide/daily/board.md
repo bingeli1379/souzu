@@ -40,7 +40,7 @@ Engine 暫停時，最上面會有一條提示。怎麼暫停跟恢復，看[暫
 
 ## 新增卡片
 
-按 header 上的 **New item**，填 **Title**，需要的話再用 Markdown 寫 **Body**，然後按 **Create**。新卡片會放在流程的第一個 status，預設流程是 **To Do**。
+新卡片從哪一欄開始，那一欄的標題下面就有 **New item**，欄位往下捲也一直看得到。預設流程是 **To Do**，流程設定的 **New items start in** 可以換成別欄。按 **New item**，填 **Title**，需要的話再用 Markdown 寫 **Body**，然後按 **Create**，卡片就會出現在那一欄。
 
 用 Jira 當 tracker 的話，新卡片可能要幾秒才會出現在看板上。
 

@@ -79,11 +79,10 @@ test('a local board keeps a backlog, turns to sprints keeping its cards, and sta
     const plan = page.getByRole('main')
     const backlog = plan.getByRole('region', { name: 'Backlog' })
     await expect(plan.getByRole('button', { name: 'New sprint' })).toHaveCount(0)
-    // New item in the header, made from the Backlog page, lands in the backlog.
-    await page.getByRole('button', { name: 'New item' }).click()
-    const made = page.getByRole('dialog', { name: 'New item' })
-    await made.getByLabel('Title').fill('Docs')
-    await made.getByRole('button', { name: 'Create' }).click()
+    // The board's New item lives on its entry column; the Backlog page adds in place.
+    await expect(page.getByRole('button', { name: 'New item' })).toHaveCount(0)
+    await backlog.getByLabel('Title of the new item').fill('Docs')
+    await backlog.getByRole('button', { name: 'Add' }).click()
     await expect(backlog.getByText('Docs')).toBeVisible()
     await backlog.getByLabel('Title of the new item').fill('Reports')
     await backlog.getByRole('button', { name: 'Add' }).click()

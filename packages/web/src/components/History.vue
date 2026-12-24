@@ -121,12 +121,7 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-3">
-    <div class="flex flex-col gap-1 px-1">
-      <h2 class="text-lg font-semibold">History</h2>
-      <p class="text-sm text-muted">
-        What is done. Archive what you no longer need to see; it can be restored.
-      </p>
-    </div>
+    <h2 class="px-1 text-lg font-semibold">History</h2>
     <UAlert v-if="error" color="error" variant="subtle" :title="error" />
     <p v-else-if="completed === undefined" class="flex items-center gap-2 text-sm text-muted">
       <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
@@ -162,7 +157,11 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
           :aria-label="sprint.name"
           class="flex flex-col gap-2 rounded-xl bg-(--lane) p-3"
         >
-          <header class="flex flex-wrap items-center gap-2">
+          <!-- The whole row opens it; the chevron's own click reaches here too, keys included. -->
+          <header
+            class="flex cursor-pointer flex-wrap items-center gap-2 select-none"
+            @click="toggle(sprint.id)"
+          >
             <UButton
               :icon="
                 opened.has(sprint.id) || searching
@@ -174,7 +173,6 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
               color="neutral"
               variant="ghost"
               class="-ms-2 font-semibold"
-              @click="toggle(sprint.id)"
             />
             <span class="text-sm text-muted">
               {{ day(sprint.startDate) }} – {{ day(sprint.endDate) }}
@@ -190,7 +188,7 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
               variant="ghost"
               size="sm"
               class="ms-auto"
-              @click="archive(items.map((i) => i.ref))"
+              @click.stop="archive(items.map((i) => i.ref))"
             />
           </header>
           <p v-if="sprint.goal && (opened.has(sprint.id) || searching)" class="text-sm text-muted">
@@ -262,7 +260,10 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
         aria-label="Archived"
         class="flex flex-col gap-2 rounded-xl border border-dashed border-default p-3"
       >
-        <header class="flex items-center gap-2">
+        <header
+          class="flex cursor-pointer items-center gap-2 select-none"
+          @click="showArchived = !showArchived"
+        >
           <UButton
             :icon="showArchived || searching ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
             label="Archived"
@@ -270,7 +271,6 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
             color="neutral"
             variant="ghost"
             class="-ms-2 font-semibold"
-            @click="showArchived = !showArchived"
           />
           <span class="text-sm text-dimmed">
             {{ searching ? `${archivedShown.length} of ${archived.length}` : archived.length }}

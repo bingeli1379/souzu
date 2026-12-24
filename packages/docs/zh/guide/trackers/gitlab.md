@@ -7,7 +7,7 @@
 GitLab 在這裡是「來源」，不是卡片住的地方。卡片放在 Souzu 自己的本機 tracker，GitLab 只負責提供 issue、接收結果。預設的本機 tracker 是 [SQLite](/zh/guide/trackers/database)，要是 Souzu 的資料放在 Postgres 這類資料庫，卡片就跟著放在那顆資料庫裡，見 [Store](/zh/guide/advanced/stores)。
 
 ```
-GitLab 的 open issue ───每輪 poll───▶ 新卡片，放在新卡進來的那一欄
+GitLab 的 open issue ───每輪 poll───▶ 新卡片，放在 backlog
 卡片拖到 Done ───────────────────▶ 關掉 issue（可以附一則留言）
 issue 在 GitLab 被關掉 ───────────▶ 卡片移到 Done
 ```
@@ -16,6 +16,7 @@ issue 在 GitLab 被關掉 ───────────▶ 卡片移到 Don
 
 - 只拉 open 的 issue。
 - 每個 issue 變成一張卡，標題照抄。issue 的內文跟留言不會寫進卡片的描述，而是以唯讀的段落顯示在卡片上，AI 開工時也會讀到整串討論。GitLab 自己產生的紀錄，像「changed the description」，不會算進去。卡片會多一則系統留言，寫著「Brought in from #12.」。
+- 新卡片會先放在 backlog，status 是新卡進來的那一欄。要讓 AI 做的，到 [Backlog 頁](/zh/guide/daily/sprints)拖上看板。這個功能出現之前就在看板上的卡，會留在看板上。
 - 看板上自己建的卡只存在 Souzu，不會建到 GitLab 去。看板上刪掉一張拉進來的卡，它不會再回來，GitLab 上的 issue 也不會被動到。
 
 ### 完成的時候
@@ -26,7 +27,7 @@ issue 在 GitLab 被關掉 ───────────▶ 卡片移到 Don
 
 兩邊互相跟著動：
 
-- issue 在 GitLab 被關掉，卡片會自己移到 Done，並留一則系統留言說明。
+- issue 在 GitLab 被關掉，卡片會自己移到 Done，並留一則系統留言說明。還在 backlog 的卡也一樣會移到 Done，然後跟其他做完的卡一樣，不再列在 backlog。
 - 卡片在 Done 的時候，issue 被重新打開，卡片就回到新卡進來的那一欄。
 - 卡片從 Done 拖走，issue 也會重新打開。
 
@@ -34,7 +35,7 @@ issue 在 GitLab 被關掉 ───────────▶ 卡片移到 Don
 
 ### 誰的 issue
 
-所有 open issue 都會進看板，但 AI 只做指派給你在 **Assignee** 選的那個人的。空著就是大家的 issue 都做。issue 的指派人每輪都會跟著更新。
+所有 open issue 都會拉進來，但 AI 只做看板上、指派給你在 **Assignee** 選的那個人的卡。空著就是大家的 issue 都做。issue 的指派人每輪都會跟著更新。
 
 ## 設定
 

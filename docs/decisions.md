@@ -2387,7 +2387,7 @@
   - Jira：sprint 的資料全部在 Jira，souzu 透過 agile API 建、改、開始、完成，卡的進出也打 Jira。看板沒開 sprint 功能（Jira 查 sprint 回 400，D140）時，這整塊都不出現。改 sprint 用 `POST /sprint/{id}`（只改帶的欄位），不用 `PUT`（沒帶的會被清掉）。
   - Jira 不擋第二個 `active`，一個版子只有一個是 souzu 自己守的：已經有 sprint 在跑時開始按鈕鎖住。有人在 Jira 上同時開了兩個以上時，看板照 D140 全列，完成時選要完成哪一個。
   - 本地的 tracker（sqlite、postgres、MySQL、SQL Server、MongoDB）：sprint 與「哪張卡在哪個 sprint」由 core 記在 store，跟 D104 記卡在哪一站同一招，五個 tracker plugin 都不用改。版子的 Tracker 頁多一格 sprint 週期（以週為單位，空著是不開 sprint、跟現在一樣全部都看）。建下一個 sprint 時日期照週期從上一個的 `endDate` 往後排好，人可以改。（D202 改了：週期只是開始時的預設長度，新的 sprint 沒有日期）
-  - GitHub、GitLab 的版子（D154）不開：卡片雖然放在本地的 tracker，但沒有這個設定。
+  - GitHub、GitLab 的版子（D154）不開：卡片雖然放在本地的 tracker，但沒有這個設定。（D204 推翻：issue 版子也有）
   - 打開本地的 sprint 時，souzu 建好 Sprint 1：從今天開始，長度照週期，不在 `done` 那站的卡全部放進去，馬上開始。打開前後看板與 engine 看到的都一樣。關掉週期時 sprint 的紀錄留在 store，看板回到全部都看；再打開時接著用原本的 sprint，不會再建一個 Sprint 1，關掉那段時間建的卡在 backlog。（D202 改了：Sprint 1 拿看板上的卡，不是全部沒做完的卡；切回不跑 sprint 時看板留著進行中那個 sprint 的卡）
   - 權限：把卡搬進搬出 sprint 給 `member`；建、改、開始、完成 sprint 給 `maintainer` 以上（同改流程設定，D89）。sprint 週期跟 tracker 一起存在版子的 `tracker` 文件，只有 `admin` 在 Tracker 頁改（D105）。
   - 關掉的 sprint 不在 souzu 列，Jira 那邊照樣看得到。（D203 推翻：History 頁列關掉的 sprint）
@@ -2441,7 +2441,7 @@
   - Backlog 頁從 modal 改成一頁（作者 2026-12-24：卡多時 modal 太擠）：header 的按鈕在 Board 與 Backlog 之間切換，網址帶 `?view=backlog`，重新整理還在同一頁；sprint 那一行與 Complete sprint 兩頁都在。按鈕的名字是「Show the board」與「Show the backlog」，因為有多個版子時切換版子的選單也叫 Board。新建、Edit、Start 還是跳框，它們是要填的表單。
   - 作者試用後的調整（2026-12-24）：
     - New sprint 的表單先填好日期：開始日是最後一個有結束日的 sprint 的隔天（沒有就是今天），長度照週數，可以改也可以清掉。這樣可以先排好接下來兩三個 sprint；按 Start 時框裡預設帶這組日期。
-    - 在 Backlog 頁按 header 的 New item，卡建在 backlog，Backlog 頁重讀；在看板頁按照舊。之前建在看板上，Backlog 頁又不知道要重讀，看起來像沒建。
+    - 在 Backlog 頁按 header 的 New item，卡建在 backlog，Backlog 頁重讀；在看板頁按照舊。之前建在看板上，Backlog 頁又不知道要重讀，看起來像沒建。（D204 推翻：header 的 New item 拿掉了）
     - Backlog 頁的卡可以上下拖排順序：放在另一張卡的上半部就排它前面、下半部就排它後面，走看板同一支 `rank`（D115）；拖到別的段也落在放的位置。
     - Backlog 最下面新增卡的欄位一直都在，但做成透明底、前面一個加號，打了字才出現 Add：原本白底整條，看起來像多一張卡；改成先按一下才展開，作者嫌多一步。
     - 日期改用 Nuxt UI 的 `UCalendar` 區間模式（`SprintDates.vue`）：一個按鈕顯示「起訖・幾天」，點開是月曆，桌機兩個月、手機一個月，先點第一天再點最後一天；Start、New sprint、Edit 三個表單共用，New sprint 與 Edit 可以清掉日期。原生的 `type="date"` 作者嫌醜。web 因此多一個直接依賴 `@internationalized/date`（Nuxt UI 本來就帶的同一版，pnpm 要列出來才能 import）。加了之後 Nuxt UI 的 peer 雜湊會變，git 忽略的 `components.d.ts` 要刪掉重新產生，不然整個專案的 Nuxt UI 元件型別都會變成 `{}`。
@@ -2449,7 +2449,7 @@
     - Backlog 頁的 sprint 順序：進行中的永遠在最上面，接著是還沒開始的、照開始日排，沒有日期的在最後（`inPlanOrder`，use case 排，Jira 也照這個）。原本照建立的先後排，先建的 Sprint2 會排在進行中的 Sprint 3 上面。
     - 從不跑 sprint 切到跑 sprint、沒有 sprint 在跑時，已經排好的 future sprint 裡最早的那個直接開始（從現在開始，長度照它原本排的），看板的卡放進去；一個都沒排才新開。原本一律新開，旁邊已經排在 12/30 的 Sprint2 就跟新開、從今天開始的 Sprint 3 編號與日期倒過來。
     - 月曆並排兩個月時，不屬於該月的日子藏起來：原本 12 月那格畫了 1 月初、1 月那格又畫了 12 月底，選起來的範圍出現兩次。
-    - 看板上方的 sprint 改成一條跟欄位同色的圓角帶（旗子、名字、日期、剩幾天、目標、Complete sprint），原本那行字太小、按鈕孤零零在最右邊；Backlog 頁不顯示這條，Complete sprint 放在進行中那個 sprint 的段落裡，跟 Edit 一起。
+    - 看板上方的 sprint 改成一條跟欄位同色的圓角帶（旗子、名字、日期、剩幾天、目標、Complete sprint），原本那行字太小、按鈕孤零零在最右邊；Backlog 頁不顯示這條，Complete sprint 放在進行中那個 sprint 的段落裡，跟 Edit 一起。（D204 改成主色淡底）
     - 版子名字在手機上截斷，讓多出來的 Board／Backlog 按鈕排得下。360、390、430 寬、長名字的版子，看板與 Backlog 頁都沒有橫向捲動（實測 `scrollWidth` 等於視窗寬）。
   - Tracker 頁換 tracker 時，檢查「看板上還有卡」改用沒有包過的 tracker 數，backlog 的卡也算，不然會被默默留在舊的 tracker。
 - 實測：`pnpm check` 0 error；`pnpm test` 1058 條過、1 條 skip（core 的 sprint 測試改成 12＋9 條，多了看板模式與兩個方向的切換；server 改了 Tracker 頁的兩條、多一條換 tracker 時算 backlog；web 多一條 `lastDay`）。第一次整套時 mysql 的「takes the store's connection」又在整套一起跑時超時，重跑全過。`pnpm e2e` 50 條過，sprints.spec 改成：新版子一開始就有 Backlog、卡在 Board 與 backlog 間搬、Tracker 頁切到一週、看板的卡留在 Sprint 1、建沒有日期的 Sprint 2、完成 Sprint 1 帶過去、Start 框把開始日改到三天後並選兩週，存下來的日期是那兩天。
@@ -2479,3 +2479,19 @@
 - 代價：Jira Kanban 開了 backlog 時，每次 `list` 多一支讀 backlog 的請求；每個版子每次 `list` 多讀一次封存表（沒有自己封存的 tracker 才濾，但都要讀）；store 多一張表；封存區每張卡一支 `get`。
 - 重新檢視：company-managed 的 Kanban 看板要 backlog 時；Jira 網頁上封存的卡也要列時（得用匯出的 API）；封存的卡多到一張一張讀太慢時；要 sprint 報表時。
 
+## D204 GitHub、GitLab 的版子也有 backlog 與 sprint；New item 從 header 移到 entry 那欄
+
+- 背景：2026-12-24 作者試 backlog 時提了兩件事。一是 header 的 New item 是只有看板那時留下的，現在 Backlog 頁自己能建卡，看板上要建卡的地方只剩新卡進來的那一欄。二是 D201 說 GitHub、GitLab 的版子不用 backlog，因為卡都是 issue 拉進來的；想想不對，不在 issue 上的事也會想開卡追蹤，issue 多的 repo 全部倒上看板也沒辦法專心。
+- 決定（作者 2026-12-24）：
+  - header 的 New item 拿掉。看板上 `entry` 那站的欄位標題下面一條虛線框的 New item（跟 Backlog 頁新增卡的欄位同一種樣子），跟標題一起黏在欄位最上面，卡再多往下捲也看得到。按下去還是原本那個有 Body 編輯器的大視窗，因為看板上建的卡常常一建好就要派 agent，body 是給它讀的。Backlog 頁只留頁內那格輸入框。按鈕跟著 `roles.entry` 走，不認欄位名字。
+  - 看板上方的 sprint 那條從跟欄位同色改成主色淡底、主色的細框，旗子跟名字也是主色（作者 2026-12-24：放在灰底上整條融進背景，比上面的 paused 提示還不起眼）。跟 New item 的虛線框同一個顏色，看板上跟計畫有關的東西都是這個色。另外考慮過白底（像一張超寬的卡，會跟卡片搞混）與加一條時間進度（是加功能，不是換顏色）。
+  - Backlog 與 History 頁標題下的說明小字拿掉（作者 2026-12-24：不需要）。Backlog 頁的標題跟 New sprint 按鈕改成垂直置中。
+  - History 頁的 sprint 與 Archived 整條都能點開收合，不只左邊那顆箭頭（作者 2026-12-24）。click 掛在整條上，箭頭按鈕留著給鍵盤與 `aria-expanded`，點它冒泡上來只切一次；條上的 Archive all 擋掉冒泡，按了不會順便收起來。
+  - issue 版子跟本地的版子一樣：一律有 backlog，Tracker 頁可以開 sprint（`localSprints` 不再看有沒有 source）。
+  - 新拉進來的 issue 進 backlog，不上看板（作者選的，跟 Jira Kanban 開了 backlog 時新 issue 先進 backlog 一樣）。要做的自己拖上看板。第一次打開時已經在看板上的卡照 D202 全部留在看板。
+  - issue 關掉、重開時只改卡的 status，卡在看板還是 backlog 不動，跟人手動改 status 一樣。在 backlog 裡被關掉的卡進 `done`，照 Backlog 頁的規矩不再列在 backlog。
+- 做法：
+  - 沒有 backlog 的那層 tracker 一樣包上 ranking、共用 status、沒對到的 status、封存這幾層，叫 `whole`，給 `syncSource` 用。原本 sync 拿的是看板用的那條，`list` 只列看板上的卡，backlog 的卡會被當成「在看板上刪掉了」，issue 關了也不會跟著動；`createItem` 也會把新卡放上看板。這幾層都沒有自己的狀態（都存在 store），包兩條不會分岔。
+  - 順手修的（不是這次要的）：`syncSource` 原本先讀 link、再打 source 的 list、最後才列卡。人在這段空檔把卡移進 Done，存的字（`closing`）在讀 link 之後、移卡在列卡之前，這一輪就看到卡在 Done、link 卻沒有字，issue 被關掉、人寫的留言沒送出去。E2E 打 `test-souzu-sdd` 三次有兩次這樣（#73、#81 只有一則留言），main 上的順序也是這樣。改成先列卡再讀 link：存字一定在移卡前面，讀的順序反過來就不會漏。core 多一條測試，在 source 的 list 進行中模擬人存字再移卡。代價是沒有任何 link 的 issue 版子每輪也列一次卡。
+- 實測：`pnpm check` 0 error；`pnpm test` 1078 條過、1 條 skip（server 多 2 條：issue 版子新 issue 進 backlog、在 backlog 被關掉照樣進 done，換回看板那條 tracker 就紅；Tracker 頁能開 sprint。core 多 1 條：人在 source 的 list 進行中存字再移卡，改之前紅）。E2E：board、sprints、settings 45 條過；`e2e:github` 跑兩次各 4 條過，`e2e:gitlab` 4 條過（issue 先到 Backlog 頁等，搬上看板再照舊走）。改順序之前 `e2e:github` 三次有兩次漏留言。
+- 重新檢視：issue 多到 Backlog 頁一次列不完時；要讓某些 label 的 issue 直接上看板時。

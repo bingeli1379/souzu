@@ -311,17 +311,8 @@ const searching = computed(() => query.value.trim() !== '')
 <template>
   <!-- A page of its own beside the board: the backlog holds more than a dialog shows. -->
   <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-3">
-    <div class="flex flex-wrap items-start gap-3 px-1">
-      <div class="flex flex-col gap-1">
-        <h2 class="text-lg font-semibold">Backlog</h2>
-        <p class="text-sm text-muted">
-          {{
-            backlogOnly
-              ? 'What waits off the board. Agents work only on the items on the board.'
-              : 'Plan the sprints to come. The board shows the one under way, and agents work only on its items.'
-          }}
-        </p>
-      </div>
+    <div class="flex flex-wrap items-center gap-3 px-1">
+      <h2 class="text-lg font-semibold">Backlog</h2>
       <UButton
         v-if="plans && loaded && !backlogOnly"
         label="New sprint"

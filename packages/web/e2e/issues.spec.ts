@@ -91,7 +91,24 @@ const reloadUntilVisible = async (page: Page, card: Locator): Promise<void> => {
   }).toPass({ timeout: 45_000 })
 }
 
-test('an open issue comes in at To Do, its thread on the card, and leaves closed with what the person wrote (D158)', async ({
+// An issue comes into the backlog (D204): wait for it there, then put it on the board.
+const bringOn = async (page: Page, title: string): Promise<void> => {
+  await page.goto('/?view=backlog')
+  const waiting = page
+    .getByRole('region', { name: 'Backlog' })
+    .getByRole('listitem')
+    .filter({ hasText: title })
+  await expect(async () => {
+    await page.reload()
+    await expect(waiting).toBeVisible({ timeout: 1_000 })
+  }).toPass({ timeout: 45_000 })
+  await waiting.getByRole('button', { name: /^Move / }).click()
+  await page.getByRole('menuitem', { name: 'Board' }).click()
+  await expect(waiting).toHaveCount(0)
+  await page.goto('/')
+}
+
+test('an open issue comes into the backlog at To Do, its thread on the card, and leaves closed with what the person wrote (D158)', async ({
   page,
 }) => {
   // An issue to come in, a split to run, and GitHub to show the issue closed.
@@ -99,9 +116,9 @@ test('an open issue comes in at To Do, its thread on the card, and leaves closed
   const issues = remote()
   const title = `e2e issue ${Date.now()}`
   const number = await issues.open(title, 'Use the **old** API.', 'Mind the rate limit.')
-  await page.goto('/')
+  await bringOn(page, title)
   const toDo = page.getByRole('region', { name: /^To Do/ })
-  await reloadUntilVisible(page, toDo.getByRole('article', { name: title }))
+  await expect(toDo.getByRole('article', { name: title })).toBeVisible()
 
   // What the agent reads: the issue and its comments, as they are over there.
   await toDo.getByRole('button', { name: title, exact: true }).click()
@@ -154,10 +171,11 @@ test('every open issue comes in, and the board shows whose each is (D158)', asyn
   await issues.open(mine, 'a', undefined, true)
   await issues.open(nobodys, 'b')
   const me = await issues.me()
-  await page.goto('/')
+  await bringOn(page, mine)
+  await bringOn(page, nobodys)
   const toDo = page.getByRole('region', { name: /^To Do/ })
-  await reloadUntilVisible(page, toDo.getByRole('article', { name: mine }))
-  await reloadUntilVisible(page, toDo.getByRole('article', { name: nobodys }))
+  await expect(toDo.getByRole('article', { name: mine })).toBeVisible()
+  await expect(toDo.getByRole('article', { name: nobodys })).toBeVisible()
 
   await page.getByRole('button', { name: 'Everyone' }).click()
   await page.getByRole('option', { name: me }).click()
@@ -170,11 +188,10 @@ test('an issue closed over there moves its card to Done', async ({ page }) => {
   const issues = remote()
   const title = `e2e closed elsewhere ${Date.now()}`
   const number = await issues.open(title, 'b')
-  await page.goto('/')
-  await reloadUntilVisible(
-    page,
+  await bringOn(page, title)
+  await expect(
     page.getByRole('region', { name: /^To Do/ }).getByRole('article', { name: title }),
-  )
+  ).toBeVisible()
   await issues.close(number)
   await reloadUntilVisible(
     page,

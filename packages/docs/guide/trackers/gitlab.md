@@ -7,7 +7,7 @@ Pull a GitLab project's open issues into Souzu as cards, and have the issue clos
 Here GitLab is a source, not the place cards live. The cards sit in Souzu's own local tracker, and GitLab supplies the issues and receives the result. The default local tracker is [SQLite](/guide/trackers/database). If Souzu's data is in a database such as Postgres, the cards go in that database instead. See [Store](/guide/advanced/stores).
 
 ```
-open issue on GitLab ───each poll round───▶ new card, in the column new cards start in
+open issue on GitLab ───each poll round───▶ new card, in the backlog
 card dragged to Done ──────────────────────▶ issue closed (with an optional comment)
 issue closed on GitLab ────────────────────▶ card moves to Done
 ```
@@ -16,6 +16,7 @@ The sync runs at the start of every poll round. You never pull by hand.
 
 - Only open issues come in.
 - Each issue becomes one card, with the same title. The issue's body and comments don't go into the card's description. They appear on the card as read-only sections, and the AI reads the whole thread when it starts. Notes GitLab writes itself, like "changed the description", are left out. The card also gets a system comment saying "Brought in from #12."
+- New cards wait in the backlog, in the column new cards start in. Drag the ones you want worked on onto the board on the [Backlog page](/guide/daily/sprints). Cards already on the board when the backlog arrived stay on the board.
 - A card you create on the board exists only in Souzu. It's never created on GitLab. If you delete a card that came from an issue, it stays gone and the issue isn't touched.
 
 ### When the card is done
@@ -26,7 +27,7 @@ Souzu then posts the comment and closes the issue on the next sync round.
 
 The two sides follow each other:
 
-- If the issue is closed on GitLab, the card moves to Done on its own and leaves a system comment saying why.
+- If the issue is closed on GitLab, the card moves to Done on its own and leaves a system comment saying why. A card still in the backlog goes to Done too, and drops off the backlog as done cards do.
 - If the issue is reopened while the card is in Done, the card goes back to the column new cards start in.
 - If you drag the card out of Done, the issue is reopened.
 
@@ -34,7 +35,7 @@ Closing issues needs a Done column in the flow. You set it on the **Workflow** p
 
 ### Whose issues
 
-Every open issue comes onto the board, but the AI only works on those assigned to the person you pick in **Assignee**. Left empty, it works on everyone's. Each issue's assignee is refreshed every round.
+Every open issue comes in, but the AI only works on cards on the board that are assigned to the person you pick in **Assignee**. Left empty, it works on everyone's. Each issue's assignee is refreshed every round.
 
 ## Set it up
 

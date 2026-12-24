@@ -163,6 +163,26 @@ describe('syncSource (D154)', () => {
     expect(w.said).toHaveLength(2)
   })
 
+  it('keeps what a person chose when they move the item to done while the issues are being read', async () => {
+    const w = world({
+      items: [['TSK-1', 'to-do']],
+      links: [link(12, 'TSK-1')],
+      issues: [issue(12)],
+    })
+    const listed = w.source.list
+    // The person's move lands while the round waits on the source: the words are saved, then
+    // the item moves, as the board's move does.
+    w.source.list = async () => {
+      const open = await listed()
+      w.links.set(`${URL}12`, link(12, 'TSK-1', false, { closing: 'Fixed by hand.' }))
+      const item = w.items.get('TSK-1')
+      if (item !== undefined) item.status = 'done'
+      return open
+    }
+    await w.sync()
+    expect(w.said).toEqual([`${URL}12: Fixed by hand.`, `${URL}12: closed`])
+  })
+
   it('closes without a word when nobody chose one, whatever the agents said (D158)', async () => {
     const w = world({
       items: [['TSK-1', 'done']],
