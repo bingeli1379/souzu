@@ -44,7 +44,8 @@ test('a new item shows up in To Do and is still there after a reload', async ({
   const toDo = page.getByRole('region', { name: /^To Do/ })
   await expect(toDo).toBeVisible()
 
-  await page.getByRole('button', { name: 'New item' }).click()
+  // New item sits on the column new items start in.
+  await toDo.getByRole('button', { name: 'New item' }).click()
   const dialog = page.getByRole('dialog', { name: 'New item' })
   await dialog.getByLabel('Title').fill(title)
   // The same editor as in the item detail, so formatting is markdown from the start.

@@ -184,6 +184,9 @@ export async function createLiveTracker(
     localSprints: boolean
     // The tracker under the backlog, which lists every item (D201).
     unplanned?: TrackerPort
+    // The board's tracker without the backlog cut, for a source to match its issues against
+    // and to bring new ones into the backlog.
+    whole: TrackerPort
   }> => {
     const opened = await openTracker(settings, {
       configDir: ctx.configDir,
@@ -191,32 +194,32 @@ export async function createLiveTracker(
       store,
       storePlugin: deps.storePlugin,
     })
-    const localSprints = opened.source === undefined && opened.tracker.sprints === undefined
+    const localSprints = opened.tracker.sprints === undefined
     if (!localSprints && settings.sprintWeeks !== undefined)
-      throw new InvalidInput(
-        opened.source === undefined
-          ? 'this tracker runs its own sprints'
-          : 'a board fed by issues runs no sprints',
-      )
-    // A local board always has a backlog; sprints only when it runs them (D201).
+      throw new InvalidInput('this tracker runs its own sprints')
+    // A local board, issue-fed ones included, always has a backlog; sprints only when it runs
+    // them (D201, D204).
     const inner = localSprints
       ? withLocalSprints(opened.tracker, store, ctx.clock, settings.sprintWeeks !== undefined, () =>
           flow.current().workflow.statuses.map((s) => s.id),
         )
       : opened.tracker
-    return {
-      ...opened,
-      localSprints,
-      ...(localSprints ? { unplanned: opened.tracker } : {}),
-      tracker: withRanking(
+    const layered = (t: TrackerPort): TrackerPort =>
+      withRanking(
         withSharedStatuses(
-          withUnkeyedItems(withArchive(inner, store, ctx.clock), flow.statuses, () =>
+          withUnkeyedItems(withArchive(t, store, ctx.clock), flow.statuses, () =>
             unkeyedStation(flow.current().workflow.roles),
           ),
           store,
           flow.statuses,
         ),
-      ),
+      )
+    return {
+      ...opened,
+      localSprints,
+      ...(localSprints ? { unplanned: opened.tracker } : {}),
+      tracker: layered(inner),
+      whole: layered(opened.tracker),
     }
   }
   // The store in line with the board's setting, keeping the board's cards (D201).
@@ -241,6 +244,7 @@ export async function createLiveTracker(
   let localSprints = first.localSprints
   // Every item, the backlog's too, for what a switch would leave behind.
   let unplanned = first.unplanned
+  let whole = first.whole
   await settle(first, settings)
   const port = new Proxy({} as TrackerPort, {
     get: (_, key) => {
@@ -285,7 +289,7 @@ export async function createLiveTracker(
       if (source === undefined) return
       const { workflow } = flow.current()
       await syncSource(
-        { tracker: port, store, source, named: itemStatusNames(workflow) },
+        { tracker: whole, store, source, named: itemStatusNames(workflow) },
         workflow.roles,
         workflow.statuses.map((s) => s.id).filter((id) => !flow.unmatched.includes(id)),
       )
@@ -399,6 +403,7 @@ export async function createLiveTracker(
       source = built.source
       localSprints = built.localSprints
       unplanned = built.unplanned
+      whole = built.whole
       settings = next
       await settle(built, next)
       version = saved.version

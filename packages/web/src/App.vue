@@ -422,6 +422,8 @@ function notifyChanges(before: Map<string, string>, board: Column[], asked: Appr
 // The done column can be cleared: its cards leave the board and stay in the tracker, until
 // someone shows them again (D150).
 const doneStatus = ref<string>()
+// Where a new item starts: its column carries the New item button.
+const entryStatus = ref<string>()
 const cleared = ref(0)
 // On a board with sprints, the ones under way: what the columns hold (D201). Unset on a board
 // without sprints.
@@ -503,7 +505,7 @@ async function load(): Promise<void> {
       tasks: Record<string, { done: number; total: number }>
       holdLabel: string
       paused: boolean
-      roles: { done?: string }
+      roles: { entry: string; done?: string }
       cleared: number
       sourced: boolean
       unmatched: string[]
@@ -541,6 +543,7 @@ async function load(): Promise<void> {
     holdLabel.value = board.holdLabel
     paused.value = board.paused
     doneStatus.value = board.roles.done
+    entryStatus.value = board.roles.entry
     sourced.value = board.sourced
     cleared.value = board.cleared
     planning.value = board.planning
@@ -608,24 +611,10 @@ watch(open, (isOpen) => {
 async function create(): Promise<void> {
   saving.value = true
   try {
-    // Made on the Backlog page, it lands in the backlog, which reads itself again (D201).
-    const backlog = onBacklog.value
     const item = await call<Item>(
       '/api/items',
-      sendJson('POST', {
-        title: title.value,
-        body: toStoredMarkdown(body.value),
-        ...(backlog ? { backlog: true } : {}),
-      }),
+      sendJson('POST', { title: title.value, body: toStoredMarkdown(body.value) }),
     )
-    if (backlog) {
-      backlogRound.value++
-      title.value = ''
-      body.value = ''
-      error.value = ''
-      open.value = false
-      return
-    }
     // Not a reload: the board may lag behind writes (Jira search index). A read of the board
     // can also land while the create is still on its way and list the item already.
     put(item)
@@ -998,7 +987,6 @@ onMounted(start)
               :dismissible="false"
               :ui="{ content: 'sm:max-w-3xl' }"
             >
-              <UButton label="New item" icon="i-lucide-plus" :ui="NARROW_ICON" />
               <template #body>
                 <!-- Only the title is a form, so Enter there creates the item; the editor toolbar
                  buttons would submit a form around them. -->
@@ -1183,15 +1171,16 @@ onMounted(start)
             "
             class="mb-4"
           />
-          <!-- The sprint the columns hold, as a strip of the board's own colour above them. The
-               Backlog page shows it in its own section instead. -->
+          <!-- The sprint the columns hold, as a strip in the primary tint above them, the colour of
+               the board's planning (New item wears it too). The Backlog page shows it in its own
+               section instead. -->
           <div
             v-for="sprint in shownView === 'board' ? (sprints ?? []) : []"
             :key="sprint.id"
-            class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-(--lane) px-4 py-2.5"
+            class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-primary/20 bg-primary/10 px-4 py-2.5"
           >
-            <UIcon name="i-lucide-flag" class="size-4 shrink-0 text-muted" />
-            <span class="text-[15px] font-semibold">{{ sprint.name }}</span>
+            <UIcon name="i-lucide-flag" class="size-4 shrink-0 text-primary" />
+            <span class="text-[15px] font-semibold text-primary">{{ sprint.name }}</span>
             <span v-if="sprint.startDate && sprint.endDate" class="text-sm text-muted">
               {{ new Date(sprint.startDate).toLocaleDateString() }} –
               {{ new Date(sprint.endDate).toLocaleDateString() }}
@@ -1252,59 +1241,71 @@ onMounted(start)
               @dragover.prevent
               @drop.prevent="drop(column.status)"
             >
-              <!-- Each column scrolls on its own under its title, so the page never does. -->
-              <h2
-                class="sticky top-0 z-10 flex items-center justify-between bg-inherit px-1.5 pt-3.5 pb-1 text-[15px] font-semibold"
-              >
-                <span class="flex items-center gap-1.5">
-                  <UTooltip
-                    v-if="column.handledBy"
-                    :text="HANDLED_BY[column.handledBy].hint"
-                    :delay-duration="100"
-                  >
-                    <span
-                      role="img"
-                      :aria-label="HANDLED_BY[column.handledBy].hint"
-                      class="flex cursor-help"
+              <!-- Each column scrolls on its own under its title, so the page never does. New item
+                   stays up there with the title, however far the cards are scrolled. -->
+              <div class="sticky top-0 z-10 bg-inherit">
+                <h2
+                  class="flex items-center justify-between bg-inherit px-1.5 pt-3.5 pb-1 text-[15px] font-semibold"
+                >
+                  <span class="flex items-center gap-1.5">
+                    <UTooltip
+                      v-if="column.handledBy"
+                      :text="HANDLED_BY[column.handledBy].hint"
+                      :delay-duration="100"
                     >
-                      <UIcon
-                        :name="HANDLED_BY[column.handledBy].icon"
-                        class="size-4"
-                        :class="HANDLED_BY[column.handledBy].color"
-                      />
-                    </span>
-                  </UTooltip>
-                  <span :id="`column-${column.status}`">{{ column.displayName }}</span>
-                </span>
-                <span class="flex items-center gap-1">
-                  <UModal
-                    v-if="column.status === doneStatus && column.items.length > 0"
-                    v-model:open="clearOpen"
-                    :title="`Clear ${column.displayName}?`"
-                    :description="`The ${column.items.length} cards in it leave the board for everyone. They stay in the tracker, and Show brings them back.`"
-                  >
-                    <UButton
-                      icon="i-lucide-eraser"
-                      :aria-label="`Clear ${column.displayName}`"
-                      color="neutral"
-                      variant="ghost"
-                      size="xs"
-                    />
-                    <template #footer>
-                      <span class="ms-auto flex gap-2">
-                        <UButton
-                          label="Cancel"
-                          color="neutral"
-                          variant="ghost"
-                          @click="clearOpen = false"
+                      <span
+                        role="img"
+                        :aria-label="HANDLED_BY[column.handledBy].hint"
+                        class="flex cursor-help"
+                      >
+                        <UIcon
+                          :name="HANDLED_BY[column.handledBy].icon"
+                          class="size-4"
+                          :class="HANDLED_BY[column.handledBy].color"
                         />
-                        <UButton label="Clear" @click="clearDone(false)" />
                       </span>
-                    </template>
-                  </UModal>
-                  <span class="text-sm font-medium text-dimmed">{{ column.items.length }}</span>
-                </span>
-              </h2>
+                    </UTooltip>
+                    <span :id="`column-${column.status}`">{{ column.displayName }}</span>
+                  </span>
+                  <span class="flex items-center gap-1">
+                    <UModal
+                      v-if="column.status === doneStatus && column.items.length > 0"
+                      v-model:open="clearOpen"
+                      :title="`Clear ${column.displayName}?`"
+                      :description="`The ${column.items.length} cards in it leave the board for everyone. They stay in the tracker, and Show brings them back.`"
+                    >
+                      <UButton
+                        icon="i-lucide-eraser"
+                        :aria-label="`Clear ${column.displayName}`"
+                        color="neutral"
+                        variant="ghost"
+                        size="xs"
+                      />
+                      <template #footer>
+                        <span class="ms-auto flex gap-2">
+                          <UButton
+                            label="Cancel"
+                            color="neutral"
+                            variant="ghost"
+                            @click="clearOpen = false"
+                          />
+                          <UButton label="Clear" @click="clearDone(false)" />
+                        </span>
+                      </template>
+                    </UModal>
+                    <span class="text-sm font-medium text-dimmed">{{ column.items.length }}</span>
+                  </span>
+                </h2>
+                <!-- The same dashed outline as the Backlog page's add field: a place to add, not a card. -->
+                <UButton
+                  v-if="column.status === entryStatus"
+                  label="New item"
+                  icon="i-lucide-plus"
+                  variant="ghost"
+                  class="mb-2 w-full rounded-lg border border-dashed border-primary/40 hover:border-primary/70"
+                  @click="open = true"
+                />
+              </div>
               <TransitionGroup name="card" tag="div" class="flex flex-col gap-2">
                 <article
                   v-for="item in column.items"

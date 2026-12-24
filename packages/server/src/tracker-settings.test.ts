@@ -338,3 +338,54 @@ describe('sprints of souzu’s own on the Tracker page (D201)', () => {
     expect(await live.view()).toMatchObject({ localSprints: false })
   })
 })
+
+describe('a board fed by issues plans like any local board (D204)', () => {
+  const ISSUES = `
+const issue = (n, closed) => ({ key: 'https://example.test/' + n, name: '#' + n, url: 'https://example.test/' + n, title: 'Issue ' + n, body: '', closed, assignees: [] })
+export default {
+  name: 'issues',
+  apiVersion: 1,
+  source: () => ({
+    list: async () => (globalThis.openIssues ?? []).map((n) => issue(n, false)),
+    get: async (key) => {
+      const n = Number(key.split('/').pop())
+      return { issue: issue(n, !(globalThis.openIssues ?? []).includes(n)), comments: [] }
+    },
+    comment: async () => {},
+    close: async () => {},
+    reopen: async () => {},
+  }),
+}
+`
+  const open = (numbers: number[]) => {
+    ;(globalThis as { openIssues?: number[] }).openIssues = numbers
+  }
+
+  it('brings new issues into the backlog, and still follows one closed while it sits there', async () => {
+    const { dir, live } = await setup()
+    writeFileSync(join(dir, 'issues.mjs'), ISSUES)
+    await live.save(admin, undefined, './issues.mjs', {})
+    expect(await live.view()).toMatchObject({ localSprints: true })
+    open([1])
+    await live.sync()
+    const all = ['to-do', 'done']
+    expect(await live.port.list('item', all)).toEqual([])
+    const backlog = ((await live.port.plan?.('done')) ?? []).at(-1)
+    expect(backlog?.sprint).toBeUndefined()
+    expect(backlog?.items.map((i) => i.title)).toEqual(['Issue 1'])
+    const ref = backlog?.items[0]?.ref ?? ''
+    // Closed over there while it waits in the backlog: it still goes to done, and off the
+    // backlog with it, as a done item does.
+    open([])
+    await live.sync()
+    expect((await live.port.get(ref)).status).toBe('done')
+    expect(((await live.port.plan?.('done')) ?? []).at(-1)?.items).toEqual([])
+  })
+
+  it('runs sprints when the Tracker page turns them on', async () => {
+    const { dir, live } = await setup()
+    writeFileSync(join(dir, 'issues.mjs'), ISSUES)
+    await live.save(admin, undefined, './issues.mjs', {}, 2)
+    expect(await live.view()).toMatchObject({ sprintWeeks: 2 })
+  })
+})

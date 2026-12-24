@@ -26,7 +26,7 @@
 | version | work unit 的不透明版本，title、body、status 改了就變。編輯帶著開始時的 version，被別人改過就是 `EditConflict`。 |
 | origin | task 是誰建立的，`refine`、`splitter`、`human` 三種。 |
 | hold | item 上的 label（名稱可設定）。貼上後 AI 不碰這張 item。 |
-| sprint | 一段有開始與結束的工作週期，`future`、`active`、`closed` 三態，一個版子同時只有一個 `active`。看板就是 `active` 那個 sprint。Jira 的存在 Jira，本地的 tracker 由 core 記在 store；GitHub、GitLab 的版子沒有（D201）。 |
+| sprint | 一段有開始與結束的工作週期，`future`、`active`、`closed` 三態，一個版子同時只有一個 `active`。看板就是 `active` 那個 sprint。Jira 的存在 Jira，本地的 tracker 由 core 記在 store，GitHub、GitLab 的版子也一樣（D201、D204）。 |
 | backlog | 不在看板上的 item：看板不列、engine 不碰，status 不變。跑 sprint 時是不在進行中 sprint 裡的；本地的版子不跑 sprint 時是不在看板上的（D201、D202）。 |
 | History 頁 | 回顧做完的工作：關掉的 sprint 一段一段，沒有 sprint 的版子是完成那站的卡，可以搜尋與封存（D203）。 |
 | 封存 | 把 item 從看板、backlog 與 History 拿掉、engine 不碰，之後可以還原。Jira 的版子同時在 Jira 封存；souzu 在 store 記封存了哪些（D203）。 |

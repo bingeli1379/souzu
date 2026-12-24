@@ -6,7 +6,7 @@
 
 - SQLite、Postgres、MySQL、SQL Server、MongoDB：一定有 backlog，sprint 可以開也可以不開。
 - Jira：看板有開 sprint 功能就有 sprint 跟 backlog。Sprint 存在 Jira 上，在 Souzu 建立、開始、完成，都會寫回 Jira。Jira 帳號要有 Manage sprints 權限，沒有的話 [`souzu doctor`](/zh/reference/doctor) 會提醒你。沒開 sprint、但在 Jira 看板設定打開 backlog 的 Kanban 看板，也有 backlog，在 Souzu 把卡搬上看板或搬回 backlog 都會寫回 Jira。兩個都沒開的 Jira 看板沒有 backlog。
-- GitHub、GitLab Issues：沒有。
+- GitHub、GitLab Issues：跟資料庫一樣，因為卡片放在 Souzu 自己的 store。拉進來的 issue 會先放在 backlog。
 
 ## Backlog 頁
 
@@ -14,12 +14,12 @@
 
 - 上面的搜尋框可以用標題或編號找卡，每一段只留對得上的。
 - 卡片可以拖到別段，也可以按每列右邊的按鈕選要搬去哪裡。上下拖可以排先後順序，放在另一張卡的上半部就排在它前面。
-- Backlog 最下面有一格可以直接輸入標題新增卡片。在這頁按 header 的 **New item** 也會建在 backlog。這些卡不會出現在看板上。
+- Backlog 最下面有一格可以直接輸入標題新增卡片。這些卡不會出現在看板上。
 - 已經在完成那一站的卡不會列在 backlog。
 
 Agent 只會做看板上的卡。把正在做的卡搬到 backlog，它會從看板消失，agent 也會停下來。
 
-## 開或關 sprint（資料庫 tracker）
+## 開或關 sprint（資料庫、GitHub、GitLab）
 
 打開齒輪選單的 **Tracker**，**Sprints** 選一到四週，按 **Save**。週數是開始 sprint 時預設的長度。
 

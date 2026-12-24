@@ -6,7 +6,7 @@ How to split the cards between the board and the backlog: the board holds what y
 
 - SQLite, Postgres, MySQL, SQL Server and MongoDB: always a backlog, with sprints turned on or off as you choose.
 - Jira: sprints and a backlog when its board has sprints turned on. The sprints live in Jira, and creating, starting or completing one in Souzu writes it back to Jira. The Jira account needs the Manage sprints permission; [`souzu doctor`](/reference/doctor) warns you when it is missing. A Jira kanban board with its backlog turned on in Jira has a backlog too, and moving cards onto the board or back to the backlog in Souzu writes it to Jira. A Jira board with neither has no backlog.
-- GitHub and GitLab Issues: neither.
+- GitHub and GitLab Issues: the same as the databases, since their cards are kept in Souzu's own store. Issues brought in land in the backlog.
 
 ## The Backlog page
 
@@ -14,12 +14,12 @@ Pick **Backlog** in the **View** menu in the header to switch to it, and **Board
 
 - The search field at the top finds cards by title or ref, leaving in each section only the ones that match.
 - Drag a card to another section, or use the button at the end of its row to pick where it goes. Drag cards up and down to order them: dropped on the top half of another card, it goes just before it.
-- Type a title in the field at the bottom to add a card straight into the backlog. **New item** in the header puts it in the backlog too while you are on this page. These cards stay off the board.
+- Type a title in the field at the bottom to add a card straight into the backlog. These cards stay off the board.
 - Cards already in the done station are not listed in the backlog.
 
 Agents work only on the cards on the board. Move a card an agent is working on into the backlog and it leaves the board, and the agent stops.
 
-## Turning sprints on or off for a database tracker
+## Turning sprints on or off for a database or issue tracker
 
 Open **Tracker** from the gear menu, pick one to four weeks under **Sprints**, and press **Save**. The weeks are the length a sprint is offered when it starts.
 
