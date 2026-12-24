@@ -29,11 +29,28 @@
 | `list_board`  | 讀整個看板：依序列出每一欄跟欄裡的 item、每欄由誰處理（`handledBy`：`engine` 或 `person`）、人可以從那一欄把 item 送去哪些 status（`outcomes`）、`roles`（entry、failure、done）、現在有 agent 在做的 ref（`running`）、task 的完成進度、hold 用的 label，還有 engine 是不是 `paused`。 | `people?`：只看這些人的 item。`unassigned?`：連沒人負責的 item 也列出來。 |
 | `clear_done`  | 把 done 欄裡的 item 從看板上收起來，它們還留在 tracker 裡。回傳收了幾張。                                                                                                                                                                                                               | `show?`：填 true 會把收起來的全部放回來。                                 |
 
+## Sprint
+
+有 backlog 的版子都能用，其他版子會回錯誤；沒跑 sprint 的版子只能搬卡跟列出。建立、修改、開始、完成 sprint 只有 admin 跟 maintainer 能做。說明看 [Sprint 與 backlog](/zh/guide/daily/sprints)。
+
+| Tool              | 作用                                                                                                                                                                               | 輸入                                                                                          |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `list_sprints`    | 列出還沒完成的 sprint，以及每張 item 排在哪：每個 sprint 一組，backlog 在最後，backlog 不列在 done 的 item。資料庫 tracker 沒跑 sprint 時只有一組標著 `board` 的，代表看板上的卡。 | 無                                                                                            |
+| `create_sprint`   | 建一個還沒開始的 sprint，回傳這個 sprint。                                                                                                                                         | `name?`：留空會自動編號。`goal?`。`startDate?`、`endDate?`：ISO 8601 時間。                   |
+| `update_sprint`   | 改 sprint 的名稱、目標或日期，沒填的欄位不變。                                                                                                                                     | `id`，其他同 `create_sprint`                                                                  |
+| `start_sprint`    | 開始一個 sprint，看板跟 agent 從此看這個 sprint。要有開始跟結束日期（可以在這裡一起給），而且沒有別的 sprint 在進行。                                                              | `id`。`startDate?`、`endDate?`：先寫進 sprint 再開始。                                        |
+| `complete_sprint` | 完成進行中的 sprint。在 done 的 item 跟著結束，其他的先搬到 `to` 指的地方，上面在做事的 agent 會停下來。回傳搬走的 ref 跟停掉 agent 的 ref。                                       | `id`。`to`：`backlog`、`sprint` 或 `new`。`sprint?`：`to` 是 `sprint` 時填目標 sprint 的 id。 |
+| `move_to_sprint`  | 把 item 搬進某個 sprint（沒跑 sprint 的版子，id `board` 是看板），沒填 `sprint` 就是搬進 backlog。離開看板的 item 上的 agent 會停下來。回傳停掉 agent 的 ref。                     | `refs`：item 的 ref 清單。`sprint?`：sprint 的 id。                                           |
+| `list_completed`  | 回顧做完的工作。有 sprint 的版子：沒填 `sprint` 列出關掉的 sprint，最後完成的在前；填了就列那個 sprint 完成的 item。沒有 sprint 的版子：完成那站的所有 item。                      | `sprint?`：關掉的 sprint 的 id。                                                              |
+| `archive_items`   | 封存 item：離開看板、backlog 跟 History，直到還原；上面在做事的 agent 會停下來。Jira 的版子同時在 Jira 封存。回傳停掉 agent 的 ref。                                               | `refs`：item 的 ref 清單。                                                                    |
+| `restore_items`   | 把封存的 item 還原。                                                                                                                                                               | `refs`：item 的 ref 清單。                                                                    |
+| `list_archived`   | 列出在 Souzu 封存的 item 跟封存時間，最早封存的在前。在 Jira 網頁上直接封存的不在裡面。                                                                                            | 無                                                                                            |
+
 ## Item
 
 | Tool           | 作用                                                                                                                                                                                       | 輸入                                    |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
-| `create_item`  | 在 entry status 建立一個 item。                                                                                                                                                            | `title`、`body?`                        |
+| `create_item`  | 在 entry status 建立一個 item。有 sprint 的版子會放進進行中的 sprint，`backlog` 填 true 就放進 backlog。                                                                                   | `title`、`body?`、`backlog?`            |
 | `get_item`     | 讀一個 item：欄位、留言、附件、task，還有 Run（新的在前）。會回傳 `update_item` 要用的 `version`。                                                                                         | `ref`                                   |
 | `update_item`  | 改標題或內文。如果你拿到 `version` 之後有人改過，這次會失敗，並回傳現在的樣子。                                                                                                            | `ref`、`version`、`title?`、`body?`     |
 | `move_item`    | 把 item 移到另一個 status。item 已經不在 `from` 的話會失敗。移進有規則在看的 status，就會派 agent 去做。                                                                                   | `ref`、`from`、`to`、`closing_comment?` |

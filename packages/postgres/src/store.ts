@@ -12,6 +12,7 @@ import {
   type Outcome,
   type Run,
   type SettingsVersion,
+  type Sprint,
   type StorePort,
   type Verdict,
 } from '@souzu/core'
@@ -314,6 +315,73 @@ export function createPostgresStore(pool: pg.Pool, clock: Clock): StorePort {
          assignees = excluded.assignees, closing = excluded.closing`,
         [link.issue, link.ref, link.closed, JSON.stringify(link.assignees), link.closing ?? null],
       )
+    },
+    async sprints() {
+      return (
+        await rows(
+          'SELECT id, name, goal, state, start_date, end_date, completed_at FROM sprint ORDER BY seq',
+          [],
+        )
+      ).map((r): Sprint => ({
+        id: String(r['id']),
+        name: String(r['name']),
+        goal: String(r['goal']),
+        state: String(r['state']) as Sprint['state'],
+        ...optional('startDate', r['start_date']),
+        ...optional('endDate', r['end_date']),
+        ...optional('completedAt', r['completed_at']),
+      }))
+    },
+    async saveSprint(s) {
+      await rows(
+        `INSERT INTO sprint (id, name, goal, state, start_date, end_date, completed_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (id) DO UPDATE SET name = excluded.name, goal = excluded.goal,
+         state = excluded.state, start_date = excluded.start_date, end_date = excluded.end_date,
+         completed_at = excluded.completed_at`,
+        [
+          s.id,
+          s.name,
+          s.goal,
+          s.state,
+          s.startDate ?? null,
+          s.endDate ?? null,
+          s.completedAt ?? null,
+        ],
+      )
+    },
+    async itemSprints(refs) {
+      if (refs.length === 0) return {}
+      const found = await rows('SELECT ref, sprint FROM sprint_item WHERE ref = ANY($1)', [
+        [...refs],
+      ])
+      return Object.fromEntries(found.map((r) => [String(r['ref']), String(r['sprint'])]))
+    },
+    async archivedItems() {
+      return (
+        await rows('SELECT ref, archived_at FROM archived_item ORDER BY archived_at, ref', [])
+      ).map((r) => ({ ref: String(r['ref']), at: String(r['archived_at']) }))
+    },
+    async setArchived(refs, at) {
+      if (refs.length === 0) return
+      if (at === undefined) await rows('DELETE FROM archived_item WHERE ref = ANY($1)', [[...refs]])
+      else
+        await rows(
+          `INSERT INTO archived_item (ref, archived_at) SELECT unnest($1::text[]), $2
+           ON CONFLICT (ref) DO NOTHING`,
+          [[...refs], at],
+        )
+    },
+    async setItemSprint(refs, sprint) {
+      if (refs.length === 0) return
+      if (sprint === undefined)
+        await rows('DELETE FROM sprint_item WHERE ref = ANY($1)', [[...refs]])
+      else
+        await rows(
+          `INSERT INTO sprint_item (ref, sprint) SELECT unnest($1::text[]), $2
+           ON CONFLICT (ref) DO UPDATE SET sprint = excluded.sprint`,
+          [[...refs], sprint],
+        )
     },
     // Each case is one statement, so two engines setting the same ref cannot both win.
     async setUnitStatus(ref, expected, next) {

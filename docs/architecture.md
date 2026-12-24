@@ -75,6 +75,8 @@ tracker 上有 status 沒對到任何一站的 item 時（D134），最裡面再
 
 Tracker 頁選的是 source（GitHub、GitLab Issues，D154）時，最裡面那層不是 source 的 plugin，是 store 那個 plugin 的 tracker 角色，options 全部留空（store 的 plugin 沒有 tracker 時用內建的 sqlite）。core 先包一層 `withSourcedItems`：`get` 一張拉進來的 item 時現場讀它的 issue，issue 內文與每則留言各變成一段 `sections`，`url` 是 issue 的網址（D194）；`list` 不讀 source，只從 store 的同步紀錄套上 issue 的指派人（本地的 tracker 沒有人可以指派），engine 照 source 的 `assignee` 認領，看板照它篩人（D158）。上面那幾層照舊包在外面。每輪 poll 開頭（狀態都對上之後、復原之前）engine 跑一次 `syncSource`，走最外層包好的 tracker：拉進新的 open issue、抄下每張的指派人、進 `done` 的關 issue（只留人移進 `done` 時選的那段字，沒選就不留，D158）、issue 那邊關或重開時移卡。source 的 `list` 跟 Jira 一樣會落後寫入幾秒（GitHub 實測新 issue 約 5 秒才列出、關掉的約 3 秒才消失），所以 `list` 暗示的變化都先用 `get` 讀過 issue 本身才動。
 
+版子開了 sprint 時（D201），範圍由 sprint 決定。Jira 的 tracker 自己做：`list` 只撈進行中的 sprint（D140），sprint 方法打 agile API。本地的 tracker 沒有 sprint，core 一律在最裡面那層外面包 `withLocalSprints`（不跑 sprint 時看板是一個看不見的 `board` sprint，D202）：sprint 與「哪張卡在哪個 sprint」讀寫 store，`list` 濾掉不在進行中 sprint 裡的 item（task 跟著 item），`inScope` 照同一份回答；沒有 sprint 在跑時 `list` 是空的。GitHub、GitLab 的版子不包。use case（`listSprints`、`createSprint`、`startSprint`、`completeSprint`、`moveToSprint`）只看 port，兩種一樣走。封存（D203）由 core 的 `withArchive` 包在每個版子 tracker 的最裡面幾層：store 記封存了哪些，tracker 自己會封存的（Jira）交給它，不會的由這層從 `list`、`plan`、`sprintItems` 濾掉。
+
 tracker 設了 assignee 時（D133），engine 認領與接回 item 用的是再包一層的 tracker（`assignedOnly`），每次 `list` 都照當下的 assignee 濾掉不是那個人的 item，task 不濾；看板、REST、使用者 MCP 拿到的是沒濾的那個，自己決定列哪些。
 
 ```ts
@@ -109,6 +111,14 @@ interface TrackerPort {
   // The settings page picks keys from it, and a save is refused on a key outside it (D91).
   listStatuses?(kind: Kind): Promise<{ key: string; name: string; column?: string }[]>  // column: the board column it sits in (D139)
   lastStatusChange?(ref: Ref): Promise<string | undefined>  // on the tracker's clock, as WorkUnit.updatedAt (D140)
+  // D201. Optional: a tracker that runs sprints itself (Jira); a local one gets them from core (withLocalSprints).
+  sprints?(): Promise<Sprint[] | undefined>    // not closed, in board order; undefined when the board runs none
+  plan?(done: string | undefined): Promise<SprintGroup[]>  // every item by sprint not closed, the backlog last without done
+  createSprint?(s: SprintPatch): Promise<Sprint>   // lands in future
+  updateSprint?(id: string, patch: SprintPatch): Promise<Sprint>   // name, goal, dates; NotFound when closed
+  startSprint?(id: string): Promise<Sprint>     // future -> active; needs both dates
+  completeSprint?(id: string): Promise<void>    // active -> closed; the caller moves the unfinished items out first
+  moveToSprint?(refs: readonly Ref[], sprint: string | undefined): Promise<void>  // undefined is the backlog; Jira takes 50 a call
 }
 
 interface Clock {
@@ -141,6 +151,11 @@ interface StorePort {
   // is the first. from is set only while the engine moves it to another group.
   unitStatuses(refs: readonly Ref[]): Promise<Record<Ref, { status: string; from?: string; at?: string }>>
   setUnitStatus(ref: Ref, expected: UnitStation | undefined, next: UnitStation | undefined): Promise<boolean>  // compare-and-set on the whole entry; undefined clears
+  // D201: a local tracker's sprints, in the order first saved, and which sprint each item is in; no entry is the backlog.
+  sprints(): Promise<Sprint[]>
+  saveSprint(s: Sprint): Promise<void>        // replaces the one with its id
+  itemSprints(refs: readonly Ref[]): Promise<Record<Ref, string>>
+  setItemSprint(refs: readonly Ref[], sprint: string | undefined): Promise<void>
 }
 
 interface RunnerPort {

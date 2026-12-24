@@ -58,6 +58,10 @@ const emit = defineEmits<{
   updated: [item: Item]
   move: [to: string]
   deleted: [ref: string]
+  // Off the board until restored from History (D203).
+  archived: [ref: string]
+  // An archive undone from its toast.
+  restored: []
   answered: []
 }>()
 const open = defineModel<boolean>('open', { required: true })
@@ -211,10 +215,17 @@ const more = computed(() => [
       .map((c) => ({ label: c.displayName, onSelect: () => emit('move', c.status) })),
   },
   {
+    label: 'Archive',
+    icon: 'i-lucide-archive',
+    onSelect: (): void => void archive(),
+  },
+  {
     label: 'Delete item',
     icon: 'i-lucide-trash-2',
     color: 'error' as const,
-    onSelect: () => (confirmingDelete.value = true),
+    onSelect: (): void => {
+      confirmingDelete.value = true
+    },
   },
 ])
 
@@ -529,6 +540,35 @@ async function control(action: 'stop' | 'hold' | 'release'): Promise<void> {
     if (run?.state !== 'running' || run.cancelMode !== 'hard') break
     await new Promise((resolve) => setTimeout(resolve, 1000))
     await load()
+  }
+}
+
+// Out of the way rather than gone: History keeps it to restore, as does the toast's Undo.
+async function archive(): Promise<void> {
+  const ref = props.itemRef
+  try {
+    const { stopped } = await call<{ stopped: string[] }>(
+      '/api/archived',
+      sendJson('POST', { refs: [ref] }),
+    )
+    toast.add({
+      title: `Archived ${ref}`,
+      ...(stopped.length > 0 ? { description: 'Its agent stopped.' } : {}),
+      color: 'success',
+      actions: [
+        {
+          label: 'Undo',
+          onClick: () =>
+            void call('/api/archived/restore', sendJson('POST', { refs: [ref] })).then(() =>
+              emit('restored'),
+            ),
+        },
+      ],
+    })
+    emit('archived', ref)
+    open.value = false
+  } catch (e) {
+    toast.add({ title: messageOf(e), color: 'error' })
   }
 }
 

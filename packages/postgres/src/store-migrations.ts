@@ -91,4 +91,24 @@ export const STORE_MIGRATIONS: readonly string[] = [
   // D158: who the issue is assigned to, and what a person chose to leave on it at done.
   `ALTER TABLE source_link ADD COLUMN assignees text NOT NULL DEFAULT '[]';
   ALTER TABLE source_link ADD COLUMN closing text;`,
+  // D201: a local tracker's sprints, and which one each item is in; no row is the backlog.
+  `CREATE TABLE sprint (
+    seq          bigserial UNIQUE,
+    id           text PRIMARY KEY,
+    name         text NOT NULL,
+    goal         text NOT NULL,
+    state        text NOT NULL,
+    start_date   text,
+    end_date     text,
+    completed_at text
+  );
+  CREATE TABLE sprint_item (
+    ref    text PRIMARY KEY,
+    sprint text NOT NULL
+  );`,
+  // D203: the items a person archived, and when.
+  `CREATE TABLE archived_item (
+    ref         text PRIMARY KEY,
+    archived_at text NOT NULL
+  );`,
 ]

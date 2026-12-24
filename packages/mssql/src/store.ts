@@ -12,6 +12,7 @@ import {
   type Outcome,
   type Run,
   type SettingsVersion,
+  type Sprint,
   type StorePort,
   type Verdict,
 } from '@souzu/core'
@@ -352,6 +353,84 @@ export function createMssqlStore(
           closing: link.closing ?? null,
         },
       )
+    },
+    async sprints() {
+      return (
+        await rows(
+          `SELECT id, name, goal, state, start_date, end_date, completed_at FROM ${s}.sprint
+           ORDER BY seq`,
+        )
+      ).map((r): Sprint => ({
+        id: String(r['id']),
+        name: String(r['name']),
+        goal: String(r['goal']),
+        state: String(r['state']) as Sprint['state'],
+        ...optional('startDate', r['start_date']),
+        ...optional('endDate', r['end_date']),
+        ...optional('completedAt', r['completed_at']),
+      }))
+    },
+    async saveSprint(sprint) {
+      await rows(
+        `MERGE ${s}.sprint WITH (HOLDLOCK) AS t USING (SELECT @id AS id) AS n ON t.id = n.id
+         WHEN MATCHED THEN UPDATE SET name = @name, goal = @goal, state = @state,
+           start_date = @start, end_date = @end, completed_at = @completed
+         WHEN NOT MATCHED THEN INSERT (id, name, goal, state, start_date, end_date, completed_at)
+           VALUES (@id, @name, @goal, @state, @start, @end, @completed);`,
+        {
+          id: sprint.id,
+          name: sprint.name,
+          goal: sprint.goal,
+          state: sprint.state,
+          start: sprint.startDate ?? null,
+          end: sprint.endDate ?? null,
+          completed: sprint.completedAt ?? null,
+        },
+      )
+    },
+    async itemSprints(refs) {
+      if (refs.length === 0) return {}
+      const found = await rows(
+        `SELECT ref, sprint FROM ${s}.sprint_item WHERE ref IN (SELECT value FROM OPENJSON(@refs))`,
+        { refs: JSON.stringify(refs) },
+      )
+      return Object.fromEntries(found.map((r) => [String(r['ref']), String(r['sprint'])]))
+    },
+    async archivedItems() {
+      return (
+        await rows(`SELECT ref, archived_at FROM ${s}.archived_item ORDER BY archived_at, ref`)
+      ).map((r) => ({ ref: String(r['ref']), at: String(r['archived_at']) }))
+    },
+    async setArchived(refs, at) {
+      if (refs.length === 0) return
+      if (at === undefined)
+        await rows(
+          `DELETE FROM ${s}.archived_item WHERE ref IN (SELECT value FROM OPENJSON(@refs))`,
+          { refs: JSON.stringify(refs) },
+        )
+      else
+        await rows(
+          `MERGE ${s}.archived_item WITH (HOLDLOCK) AS t
+           USING (SELECT value AS ref FROM OPENJSON(@refs)) AS n ON t.ref = n.ref
+           WHEN NOT MATCHED THEN INSERT (ref, archived_at) VALUES (n.ref, @at);`,
+          { refs: JSON.stringify(refs), at },
+        )
+    },
+    async setItemSprint(refs, sprint) {
+      if (refs.length === 0) return
+      if (sprint === undefined)
+        await rows(
+          `DELETE FROM ${s}.sprint_item WHERE ref IN (SELECT value FROM OPENJSON(@refs))`,
+          { refs: JSON.stringify(refs) },
+        )
+      else
+        await rows(
+          `MERGE ${s}.sprint_item WITH (HOLDLOCK) AS t
+           USING (SELECT value AS ref FROM OPENJSON(@refs)) AS n ON t.ref = n.ref
+           WHEN MATCHED THEN UPDATE SET sprint = @sprint
+           WHEN NOT MATCHED THEN INSERT (ref, sprint) VALUES (n.ref, @sprint);`,
+          { refs: JSON.stringify(refs), sprint },
+        )
     },
     async setUnitStatus(ref, expected, next) {
       if (expected === undefined && next === undefined)

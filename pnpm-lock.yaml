@@ -448,9 +448,12 @@ importers:
       '@fontsource-variable/bricolage-grotesque':
         specifier: 5.3.1
         version: 5.3.1
+      '@internationalized/date':
+        specifier: ^3.12.4
+        version: 3.12.4
       '@nuxt/ui':
         specifier: 4.13.1
-        version: 4.13.1(20f93ae179c0e141386057b33ffb839a)
+        version: 4.13.1(52397f8693007ad3dcfd9550293c7ae3)
       '@souzu/core':
         specifier: workspace:*
         version: link:../core
@@ -921,6 +924,7 @@ packages:
     engines: {node: ^20.19.0 || >=22.12.0}
     peerDependencies:
       '@inertiajs/vue3': ^2.0.7 || ^3
+      '@internationalized/date': ^3
       '@nuxt/content': ^3
       '@tanstack/charts': ^1
       '@tiptap/core': ^3
@@ -952,6 +956,8 @@ packages:
       zod: ^3.24.0 || ^4
     peerDependenciesMeta:
       '@inertiajs/vue3':
+        optional: true
+      '@internationalized/date':
         optional: true
       '@nuxt/content':
         optional: true
@@ -5027,11 +5033,10 @@ snapshots:
       pkg-types: 2.4.0
       std-env: 4.3.0
 
-  '@nuxt/ui@4.13.1(20f93ae179c0e141386057b33ffb839a)':
+  '@nuxt/ui@4.13.1(52397f8693007ad3dcfd9550293c7ae3)':
     dependencies:
       '@floating-ui/dom': 1.8.0
       '@iconify/vue': 5.0.5(vue@3.5.47(typescript@6.0.3))
-      '@internationalized/date': 3.12.4
       '@internationalized/number': 3.6.9
       '@nuxt/fonts': 1.2.0(@azure/identity@4.14.1)(@nuxt/schema@4.6.4)(@types/node@24.19.4)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(confbox@0.3.2)(esbuild@0.27.7)(jiti@2.7.0)(lightningcss@1.33.0)(magic-string@1.4.5)(mlly@1.8.2)(postcss@8.5.33)(srvx@1.0.8)(typescript@6.0.3)(vue-tsc@3.4.1(typescript@6.0.3))
       '@nuxt/icon': 2.6.3(@nuxt/schema@4.6.4)(@voidzero-dev/vite-plus-core@8.3.8000(@types/node@24.19.4)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.27.7)(jiti@2.7.0)(typescript@6.0.3)(vue-tsc@3.4.1(typescript@6.0.3)))(confbox@0.3.2)(jiti@2.7.0)(magic-string@1.4.5)(unplugin@3.7.0(@types/node@24.19.4)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.27.7)(jiti@2.7.0)(typescript@6.0.3)(vue-tsc@3.4.1(typescript@6.0.3)))(vue@3.5.47(typescript@6.0.3))
@@ -5096,6 +5101,7 @@ snapshots:
       vaul-vue: 0.4.1(reka-ui@2.11.0(vue@3.5.47(typescript@6.0.3)))(vue@3.5.47(typescript@6.0.3))
       vue-component-type-helpers: 3.3.14
     optionalDependencies:
+      '@internationalized/date': 3.12.4
       zod: 4.6.7
     transitivePeerDependencies:
       - '@arethetypeswrong/core'

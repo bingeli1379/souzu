@@ -1,5 +1,6 @@
 import type { Attachment } from '../../domain/attachment'
 import type { Comment, CommentAuthor, CommentKind } from '../../domain/comment'
+import type { Sprint, SprintGroup, SprintPatch } from '../../domain/sprint'
 import type { Transition } from '../../domain/transition'
 import type { Dependency, Epic, Kind, Origin, Ref, WorkUnit } from '../../domain/work-unit'
 import type { DoctorFinding } from './doctor'
@@ -182,4 +183,38 @@ export interface TrackerPort {
   // Written where heartbeats of the same assignee go; undefined clears that one, so the next
   // engine need not wait for it to go stale.
   writeHeartbeat?(beat: Heartbeat | undefined): Promise<void>
+
+  // Sprints (D201), all left out by a tracker without them. Jira runs its own; a local
+  // tracker gets them from core (withLocalSprints). With them, list shows only the items of
+  // the active sprint, and none while no sprint is active.
+  // The sprints not closed, in board order; undefined when the board runs none, as a Jira
+  // board with sprints turned off.
+  sprints?(): Promise<Sprint[] | undefined>
+  // Every item, grouped by the sprint not closed it is in, the backlog last. The backlog leaves
+  // out items in done, the station finished items are in: they were never planned.
+  plan?(done: string | undefined): Promise<SprintGroup[]>
+  // What a new sprint is called when given no name: the next number (D202).
+  nextSprintName?(): Promise<string>
+  // Lands in future. Throws InvalidInput on a date that does not parse.
+  createSprint?(sprint: SprintPatch): Promise<Sprint>
+  // Throws NotFound for an unknown or closed sprint.
+  updateSprint?(id: string, patch: SprintPatch): Promise<Sprint>
+  // future -> active. Throws InvalidInput when the sprint is not future or lacks a date.
+  startSprint?(id: string): Promise<Sprint>
+  // active -> closed. Whatever is still in it stays there, done or not: the caller moves the
+  // unfinished items out first.
+  completeSprint?(id: string): Promise<void>
+  // Into a sprint not closed, or with undefined into the backlog. Tasks go with their item.
+  moveToSprint?(refs: readonly Ref[], sprint: string | undefined): Promise<void>
+  // Archiving (D203). archive and restore are the tracker's own, e.g. Jira's, which then keeps
+  // archived issues out of every search; left out, core keeps them out instead (withArchive).
+  // archived is core's: what was archived here, the first archived first.
+  archive?(refs: readonly Ref[]): Promise<void>
+  restore?(refs: readonly Ref[]): Promise<void>
+  archived?(): Promise<{ item: WorkUnit; at: string }[]>
+  // The sprints closed, the last completed first, for looking back (D203).
+  closedSprints?(): Promise<Sprint[]>
+  // Every item a sprint held, closed or not, in rank order. Jira counts an item carried over
+  // from it as held too. Throws NotFound for an unknown sprint.
+  sprintItems?(id: string): Promise<WorkUnit[]>
 }

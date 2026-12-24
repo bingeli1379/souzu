@@ -1,5 +1,16 @@
 import {
   clearDone,
+  listSprints,
+  listCompleted,
+  completedIn,
+  archiveItems,
+  restoreItems,
+  listArchived,
+  createSprint,
+  updateSprint,
+  startSprint,
+  completeSprint,
+  moveToSprint,
   addAttachment,
   deleteAttachment,
   deleteComment,
@@ -129,13 +140,170 @@ export function createMcpServer({
   server.registerTool(
     'create_item',
     {
-      description: `Create an item. It starts in the ${entry} status. Returns the created item.`,
+      description:
+        `Create an item. It starts in the ${entry} status, in the sprint under way on a board ` +
+        'with sprints, or in the backlog with backlog true. Returns the created item.',
       inputSchema: {
         title: z.string().describe('One line; must not be blank'),
         body: z.string().optional().describe('Plain text, may span lines'),
+        backlog: z
+          .boolean()
+          .optional()
+          .describe('On a board with sprints, put it in the backlog (default false)'),
       },
     },
-    async ({ title, body }) => json(await createItem(tracker, entry, { title, body: body ?? '' })),
+    async ({ title, body, backlog }) =>
+      json(
+        await createItem(tracker, entry, { title, body: body ?? '', backlog: backlog === true }),
+      ),
+  )
+  const sprintFields = {
+    name: z.string().optional().describe('Left out on a new sprint, it is numbered'),
+    goal: z.string().optional(),
+    startDate: z.string().optional().describe('ISO 8601, e.g. 2027-01-04T09:00:00Z'),
+    endDate: z
+      .string()
+      .optional()
+      .describe('ISO 8601; a plan only, nothing closes the sprint then'),
+  }
+  server.registerTool(
+    'list_sprints',
+    {
+      description:
+        'On a board with sprints: the sprints not closed, and every item by where it is planned, ' +
+        'one group per sprint and the backlog last (items in the done status are left out of ' +
+        'the backlog). The board shows only the active sprint; the engine works on nothing else. ' +
+        'A local board without sprints keeps a backlog alone: its one group marked board is what ' +
+        'the board shows, and move_to_sprint with that id puts items on it. Fails on a board ' +
+        'with neither.',
+      inputSchema: {},
+    },
+    async () => json(await listSprints(tracker, flow.current().workflow)),
+  )
+  server.registerTool(
+    'list_completed',
+    {
+      description:
+        'Done work to look back on. On a board with sprints, without sprint: the closed sprints, ' +
+        'the last completed first; with sprint: the items that sprint finished. On a board ' +
+        'without sprints: every item in the done status, those cleared off the board too.',
+      inputSchema: {
+        sprint: z.string().optional().describe('A closed sprint id from this tool'),
+      },
+    },
+    async ({ sprint }) =>
+      json(
+        sprint === undefined
+          ? await listCompleted(tracker, flow.current().workflow)
+          : await completedIn(tracker, flow.current().workflow, sprint),
+      ),
+  )
+  server.registerTool(
+    'archive_items',
+    {
+      description:
+        'Archive items: they leave the board, the backlog and the history until restored, and ' +
+        'agents at work on them stop. On Jira they are archived there too. Returns the refs ' +
+        'whose agent was stopped.',
+      inputSchema: { refs: z.array(z.string()).describe('Item refs') },
+    },
+    async ({ refs }) => json(await archiveItems({ tracker, store }, refs)),
+  )
+  server.registerTool(
+    'restore_items',
+    {
+      description: 'Restore archived items to where they were.',
+      inputSchema: { refs: z.array(z.string()).describe('Item refs from list_archived') },
+    },
+    async ({ refs }) => {
+      await restoreItems(tracker, refs)
+      return json({ ok: true })
+    },
+  )
+  server.registerTool(
+    'list_archived',
+    {
+      description:
+        'The items archived from souzu, each with when, the first archived first. Items ' +
+        'archived straight in Jira are not among them.',
+      inputSchema: {},
+    },
+    async () => json(await listArchived(tracker)),
+  )
+  server.registerTool(
+    'create_sprint',
+    {
+      description:
+        'Create a sprint, not started. Only an admin or a maintainer. Returns the sprint.',
+      inputSchema: sprintFields,
+    },
+    async (patch) => json(await createSprint(tracker, actor, patch)),
+  )
+  server.registerTool(
+    'update_sprint',
+    {
+      description:
+        "Change a sprint's name, goal or dates; fields left out stay. Only an admin or a " +
+        'maintainer. Returns the sprint.',
+      inputSchema: { id: z.string().describe('The sprint id from list_sprints'), ...sprintFields },
+    },
+    async ({ id, ...patch }) => json(await updateSprint(tracker, actor, id, patch)),
+  )
+  server.registerTool(
+    'start_sprint',
+    {
+      description:
+        'Start a sprint: the board then shows its items and the engine works on them. It needs ' +
+        'a start and an end date, given here or set before, and no other sprint under way. ' +
+        'Only an admin or a maintainer.',
+      inputSchema: {
+        id: z.string().describe('The sprint id from list_sprints'),
+        startDate: sprintFields.startDate,
+        endDate: sprintFields.endDate,
+      },
+    },
+    async ({ id, startDate, endDate }) =>
+      json(await startSprint(tracker, actor, id, { startDate, endDate })),
+  )
+  server.registerTool(
+    'complete_sprint',
+    {
+      description:
+        'Complete the sprint under way. Its items in the done status stay with it; the others ' +
+        'move to where `to` says first, and agents at work on them stop. Only an admin or a ' +
+        'maintainer. Returns the refs moved and those whose agent was stopped.',
+      inputSchema: {
+        id: z.string().describe('The sprint id from list_sprints'),
+        to: z
+          .enum(['backlog', 'sprint', 'new'])
+          .describe('Where unfinished items go: the backlog, a sprint not started, or a new one'),
+        sprint: z.string().optional().describe('With to sprint: that sprint id'),
+      },
+    },
+    async ({ id, to, sprint }) =>
+      json(
+        await completeSprint(
+          { tracker, store },
+          flow.current().workflow,
+          actor,
+          id,
+          to === 'sprint' ? { to, sprint: sprint ?? '' } : { to },
+        ),
+      ),
+  )
+  server.registerTool(
+    'move_to_sprint',
+    {
+      description:
+        'Move items into a sprint (or onto the board of a board with a backlog alone, id board), ' +
+        'or into the backlog with sprint left out. Items leaving the board stop being worked ' +
+        'on: agents at work on them stop. Returns the refs whose agent was stopped.',
+      inputSchema: {
+        refs: z.array(z.string()).describe('Item refs'),
+        sprint: z.string().optional().describe('The sprint id; left out, the backlog'),
+      },
+    },
+    async ({ refs, sprint }) => json(await moveToSprint({ tracker, store }, refs, sprint)),
   )
   server.registerTool(
     'move_item',

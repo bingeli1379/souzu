@@ -90,12 +90,13 @@ Reported as `tracker <plugin> on <board>`.
 
 Jira adds more checks when the flow's rules use transitions:
 
-| Message                                                                                         | Level   | What to do                                                                                                                        |
-| ----------------------------------------------------------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `no workflow for <kind> issue type <ids>`                                                       | error   | The Jira project has no workflow for that issue type.                                                                             |
-| `<kind> <from> → <to>: workflow "<name>" has no transition from status <id> to <id>`            | error   | A rule moves a card between two statuses and the Jira workflow does not allow it. Add the transition in Jira, or change the rule. |
-| `board "<name>" has no column for <kind> status <status> (<id>): those cards do not show on it` | warning | No column on the Jira board holds that status, so the cards are invisible there. Add it to a column.                              |
-| `board "<name>" does not show the statuses in their order (...)`                                | warning | The first Jira board's columns are in a different order than the flow's stations. The Workflow page can push the order.           |
+| Message                                                                                         | Level   | What to do                                                                                                                                                                               |
+| ----------------------------------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `no workflow for <kind> issue type <ids>`                                                       | error   | The Jira project has no workflow for that issue type.                                                                                                                                    |
+| `<kind> <from> → <to>: workflow "<name>" has no transition from status <id> to <id>`            | error   | A rule moves a card between two statuses and the Jira workflow does not allow it. Add the transition in Jira, or change the rule.                                                        |
+| `board "<name>" has no column for <kind> status <status> (<id>): those cards do not show on it` | warning | No column on the Jira board holds that status, so the cards are invisible there. Add it to a column.                                                                                     |
+| `board "<name>" does not show the statuses in their order (...)`                                | warning | The first Jira board's columns are in a different order than the flow's stations. The Workflow page can push the order.                                                                  |
+| `the Jira account cannot manage sprints in <project>: ...`                                      | warning | The board has sprints but the account lacks Jira's Manage sprints permission. Cards still run; creating, starting and completing sprints from Souzu fails. Grant the permission in Jira. |
 
 The GitHub, GitLab and SQLite trackers have no checks beyond opening and the unmatched statuses.
 

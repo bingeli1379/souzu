@@ -52,6 +52,10 @@ MongoDB 要是 replica set，單一節點就夠。
 
 要是把 [store](/zh/guide/advanced/stores) 換成這四種之一，看板會改用那顆資料庫自己的 tracker，裡面沒有卡片。
 
+## Sprint
+
+這幾種 tracker 一定有 backlog，看板只放你放上去的卡，其他的收在 backlog。想跑 sprint 的話，在 Tracker 頁的 **Sprints** 選一到四週，看板就改成只放進行中的 sprint。怎麼用看 [Sprint 與 backlog](/zh/guide/daily/sprints)。
+
 ## 換到別的 tracker
 
 在 Tracker 頁改成別的 tracker，或是改了 **Ref prefix**，看板要是空的，而且沒有 AI 在跑，才存得下去。卡片不會跟著搬過去，Souzu 只是改去讀另一邊。所以要換之前，先把不要的卡刪掉，AI 還在跑的就先停掉。

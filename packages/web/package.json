@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "5.3.1",
+    "@internationalized/date": "^3.12.4",
     "@nuxt/ui": "4.13.1",
     "@souzu/core": "workspace:*",
     "@tiptap/core": "3.35.2",

@@ -26,7 +26,7 @@
 - item 帶有 `hold`，或
 - item 目前的 status 不是這個 Run 預期的（有 claim status 時是 claim status，沒有時是 watch status）
 - item 被改指派給 engine 接的人以外的人（D133）
-- item 不在 tracker 看得到的範圍裡了，例如 Jira 被移出進行中的 sprint。沒有 sprint 在跑的時候不算：sprint 剛結束、下一個還沒開始，不是人把卡拿掉（D153）
+- item 不在 tracker 看得到的範圍裡了，例如 Jira 被移出進行中的 sprint。沒有 sprint 在跑的時候不算：sprint 剛結束、下一個還沒開始，不是人把卡拿掉（D153）。本地的 tracker 一樣，卡被丟回 backlog 就是出範圍，不跑 sprint 時也是（D202）。在 souzu 完成 sprint、把卡搬進 backlog 或封存時，那些卡上跑著的 Run 由 use case 當場 soft cancel，不等這裡（D201、D203）
 - `dispatch` 的 task Run：那張 task 已經不是 `in-progress`，或它的 item 符合上面幾條
 
 符合任一個就 `requestCancel(soft, by)`，`by` 是 `hold` 或 `moved`。

@@ -90,12 +90,13 @@ warning: agent claude-main: ...
 
 流程的規則有用到轉移的話，Jira 還多這幾項檢查：
 
-| 訊息                                                                                            | 等級    | 怎麼處理                                                                                               |
-| ----------------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------ |
-| `no workflow for <kind> issue type <ids>`                                                       | error   | Jira project 沒有那個 issue type 的 workflow。                                                         |
-| `<kind> <from> → <to>: workflow "<name>" has no transition from status <id> to <id>`            | error   | 有規則要把卡片從一個 status 移到另一個，但 Jira 的 workflow 不允許。到 Jira 加上這個轉移，或是改規則。 |
-| `board "<name>" has no column for <kind> status <status> (<id>): those cards do not show on it` | warning | Jira 看板上沒有任何一欄放這個 status，卡片在那裡看不到。把它加進某一欄。                               |
-| `board "<name>" does not show the statuses in their order (...)`                                | warning | 第一個 Jira 看板的欄位順序，跟流程裡各站的順序不一樣。Workflow 頁可以 push 順序。                      |
+| 訊息                                                                                            | 等級    | 怎麼處理                                                                                                                                         |
+| ----------------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `no workflow for <kind> issue type <ids>`                                                       | error   | Jira project 沒有那個 issue type 的 workflow。                                                                                                   |
+| `<kind> <from> → <to>: workflow "<name>" has no transition from status <id> to <id>`            | error   | 有規則要把卡片從一個 status 移到另一個，但 Jira 的 workflow 不允許。到 Jira 加上這個轉移，或是改規則。                                           |
+| `board "<name>" has no column for <kind> status <status> (<id>): those cards do not show on it` | warning | Jira 看板上沒有任何一欄放這個 status，卡片在那裡看不到。把它加進某一欄。                                                                         |
+| `board "<name>" does not show the statuses in their order (...)`                                | warning | 第一個 Jira 看板的欄位順序，跟流程裡各站的順序不一樣。Workflow 頁可以 push 順序。                                                                |
+| `the Jira account cannot manage sprints in <project>: ...`                                      | warning | 看板有用 sprint，但帳號沒有 Jira 的 Manage sprints 權限。卡片照樣會跑，只是在 Souzu 建立、開始、完成 sprint 會失敗。到 Jira 把權限開給這個帳號。 |
 
 GitHub、GitLab 跟 SQLite 的 tracker，除了能不能打開，還有 status 對不對得上之外，沒有別的檢查。
 

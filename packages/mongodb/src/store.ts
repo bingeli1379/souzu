@@ -12,6 +12,7 @@ import {
   type Outcome,
   type Run,
   type SettingsVersion,
+  type Sprint,
   type StorePort,
   type Verdict,
 } from '@souzu/core'
@@ -124,6 +125,9 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
   const tokens = db.collection<ByString>('api_tokens')
   const statuses = db.collection<ByString>('unit_status')
   const links = db.collection<ByString>('source_links')
+  const sprintDocs = db.collection<ByString>('sprints')
+  const sprintItems = db.collection<ByString>('sprint_items')
+  const archived = db.collection<ByString>('archived_items')
   const settings = db.collection<Document>('settings')
   const later = (seconds: number): string =>
     new Date(clock.now().getTime() + seconds * 1000).toISOString()
@@ -353,6 +357,65 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
             },
         { upsert: true },
       )
+    },
+    async sprints() {
+      return (await sprintDocs.find({}).sort({ seq: 1 }).toArray()).map((d): Sprint => ({
+        id: String(d['_id']),
+        name: String(d['name']),
+        goal: String(d['goal']),
+        state: String(d['state']) as Sprint['state'],
+        ...optional('startDate', d['startDate']),
+        ...optional('endDate', d['endDate']),
+        ...optional('completedAt', d['completedAt']),
+      }))
+    },
+    async saveSprint(s) {
+      await sprintDocs.updateOne(
+        { _id: s.id },
+        {
+          $set: {
+            name: s.name,
+            goal: s.goal,
+            state: s.state,
+            startDate: s.startDate ?? null,
+            endDate: s.endDate ?? null,
+            completedAt: s.completedAt ?? null,
+          },
+          $setOnInsert: { seq: await next(db, 'sprint') },
+        },
+        { upsert: true },
+      )
+    },
+    async itemSprints(refs) {
+      if (refs.length === 0) return {}
+      const found = await sprintItems.find({ _id: { $in: [...refs] } }).toArray()
+      return Object.fromEntries(found.map((d) => [String(d['_id']), String(d['sprint'])]))
+    },
+    async archivedItems() {
+      return (await archived.find({}).sort({ at: 1, _id: 1 }).toArray()).map((d) => ({
+        ref: String(d['_id']),
+        at: String(d['at']),
+      }))
+    },
+    async setArchived(refs, at) {
+      if (refs.length === 0) return
+      if (at === undefined) await archived.deleteMany({ _id: { $in: [...refs] } })
+      else
+        await archived.bulkWrite(
+          refs.map((ref) => ({
+            updateOne: { filter: { _id: ref }, update: { $setOnInsert: { at } }, upsert: true },
+          })),
+        )
+    },
+    async setItemSprint(refs, sprint) {
+      if (refs.length === 0) return
+      if (sprint === undefined) await sprintItems.deleteMany({ _id: { $in: [...refs] } })
+      else
+        await sprintItems.bulkWrite(
+          refs.map((ref) => ({
+            updateOne: { filter: { _id: ref }, update: { $set: { sprint } }, upsert: true },
+          })),
+        )
     },
     // Each case is one write, so two engines setting the same ref cannot both win.
     async setUnitStatus(ref, expected, entry) {

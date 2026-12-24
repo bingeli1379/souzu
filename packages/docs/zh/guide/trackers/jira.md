@@ -45,6 +45,8 @@ Souzu 看的是這個 project 的第一個看板：
 
 所以卡片「明明在 Jira 上卻沒出現在 Souzu」，先確認它在不在進行中的 sprint。
 
+Sprint 也可以在 Souzu 裡管：在 Backlog 頁排卡、建 sprint、開始，在看板上完成，都會寫回 Jira。Jira 帳號要有 Manage sprints 權限。怎麼用看 [Sprint 與 backlog](/zh/guide/daily/sprints)。
+
 ## 流程怎麼對到 Jira 的 status
 
 Souzu 的流程是一串 status，每個 status 是看板上的一欄。每個 status 要對到一個 Jira 的 status，對法在齒輪選單的 **Workflow** 頁，每個 status 底下的 **Tracker status** 選單。

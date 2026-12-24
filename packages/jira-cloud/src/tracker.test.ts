@@ -1,4 +1,4 @@
-import { createStatusMap, NotFound, type TrackerPort } from '@souzu/core'
+import { createStatusMap, InvalidInput, NotFound, type TrackerPort } from '@souzu/core'
 import { describeTrackerContract } from '@souzu/testkit'
 import { existsSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vite-plus/test'
@@ -42,6 +42,8 @@ describe('jira-cloud reads on the way to a start', () => {
     const jira = (async (method: string, path: string) => {
       asked.push(`${method} ${path}`)
       if (path === '/project/S') return { id: '100' }
+      if (path.startsWith('/mypermissions'))
+        return { permissions: { MANAGE_SPRINTS_PERMISSION: { havePermission: true } } }
       if (path === '/project/S/statuses')
         return [
           { id: '10', statuses: [{ id: '1', name: 'To Do' }] },
@@ -132,6 +134,8 @@ describe('jira-cloud doctor on the board order (D159)', () => {
       if (path === '/project/S') return { id: '100' }
       if (path === '/project/S/statuses')
         return [{ id: '10', statuses: ['1', '2', '3'].map((id) => ({ id, name: id })) }]
+      if (path.startsWith('/mypermissions'))
+        return { permissions: { MANAGE_SPRINTS_PERMISSION: { havePermission: true } } }
       if (path.startsWith('/rest/agile/1.0/board?'))
         return {
           values: [
@@ -256,8 +260,10 @@ describe('jira-cloud on a board with sprints (D140)', () => {
       if (path.startsWith('/rest/agile/1.0/board?')) return { values: [{ id: 7 }] }
       if (path.startsWith('/rest/agile/1.0/board/7/sprint')) {
         if (active === 'none') throw new JiraHttpError('此看板不支援衝刺', 400)
-        return { values: active.map((id) => ({ id })) }
+        return { values: active.map((id) => ({ id, name: `S${id}`, state: 'active' })) }
       }
+      if (path === '/rest/agile/1.0/board/7/features')
+        return { features: [{ feature: 'jsw.agility.backlog', state: 'DISABLED' }] }
       if (path === '/search/jql') {
         searched.push((body as { jql: string }).jql)
         return { issues: [issue] }
@@ -328,6 +334,303 @@ describe('jira-cloud on a board with sprints (D140)', () => {
   })
 })
 
+describe('jira-cloud sprints from souzu (D201)', () => {
+  // A fake Jira: board 7 with the sprints given, keeping every write; S-1 is any search's hit.
+  const fake = (open: Record<string, unknown>[] | 'none', rights = true) => {
+    const calls: { method: string; path: string; body?: unknown }[] = []
+    const sprints = open === 'none' ? [] : open.map((s) => ({ ...s }))
+    const jira = (async (method: string, path: string, body?: unknown) => {
+      calls.push({ method, path, body })
+      if (path.startsWith('/rest/agile/1.0/board?')) return { values: [{ id: 7, name: 'S board' }] }
+      if (path.startsWith('/rest/agile/1.0/board/7/sprint')) {
+        if (open === 'none') throw new JiraHttpError('此看板不支援衝刺', 400)
+        return { values: sprints, total: 3, isLast: true }
+      }
+      const one = /^\/rest\/agile\/1\.0\/sprint\/(\d+)$/.exec(path)
+      if (one !== null) {
+        const sprint = sprints.find((x) => x['id'] === Number(one[1]))
+        if (sprint === undefined) throw new JiraHttpError('nope', 404)
+        if (method === 'POST') Object.assign(sprint, body)
+        return sprint
+      }
+      if (method === 'POST' && path === '/rest/agile/1.0/sprint')
+        return { id: 50, state: 'future', ...(body as object) }
+      if (path === '/search/jql')
+        return {
+          issues: [
+            {
+              key: 'S-1',
+              fields: {
+                summary: 's',
+                description: null,
+                status: { id: '1' },
+                labels: [],
+                issuetype: { id: '10' },
+                project: { key: 'S' },
+              },
+            },
+          ],
+        }
+      if (path === '/project/S') return { id: '100' }
+      if (path === '/project/S/statuses') return []
+      if (path === '/rest/agile/1.0/board/7/configuration') return { columnConfig: { columns: [] } }
+      if (path.startsWith('/mypermissions'))
+        return { permissions: { MANAGE_SPRINTS_PERMISSION: { havePermission: rights } } }
+      return {}
+    }) as JiraRequest
+    const tracker = createJiraTracker(
+      {
+        clock: { now: () => new Date(0) },
+        configDir: '',
+        dataDir: '',
+        statuses: createStatusMap({ item: { todo: '1', done: '3' }, task: { 'to-do': '1' } }),
+      },
+      parseOptions({
+        baseUrl: 'https://x.atlassian.net',
+        email: 'e',
+        apiToken: 't',
+        project: 'S',
+        issueTypes: { items: ['10'], task: '11' },
+        dependencyLinkType: '1',
+      }),
+      jira,
+      (() => Promise.reject(new Error('not used'))) as JiraFetch,
+    )
+    const writes = () => calls.filter((c) => c.method !== 'GET' && c.path !== '/search/jql')
+    const searched = () =>
+      calls.filter((c) => c.path === '/search/jql').map((c) => (c.body as { jql: string }).jql)
+    return { tracker, calls, writes, searched }
+  }
+  const S41 = { id: 41, name: 'S Sprint 1', state: 'active', startDate: 'a', endDate: 'b' }
+  const S42 = { id: 42, name: 'S Sprint 2', state: 'future', goal: 'g' }
+
+  it('lists the sprints not closed, and none on a board without them', async () => {
+    expect(await fake([S41, S42]).tracker.sprints?.()).toEqual([
+      { id: '41', name: 'S Sprint 1', goal: '', state: 'active', startDate: 'a', endDate: 'b' },
+      { id: '42', name: 'S Sprint 2', goal: 'g', state: 'future' },
+    ])
+    expect(await fake('none').tracker.sprints?.()).toBeUndefined()
+  })
+
+  it('plans with a search per sprint and one for the backlog that leaves out done', async () => {
+    const { tracker, searched } = fake([S41, S42])
+    const groups = await tracker.plan?.('done')
+    // S-1 is every search's hit, as an issue carried over from a closed sprint is the backlog
+    // search's: in a sprint, it is not in the backlog.
+    expect(groups?.map((g) => [g.sprint, g.items.map((i) => i.ref)])).toEqual([
+      ['41', ['S-1']],
+      ['42', ['S-1']],
+      [undefined, []],
+    ])
+    expect(searched()).toEqual([
+      'project = "S" AND issuetype in (10) AND sprint = 41 ORDER BY Rank ASC',
+      'project = "S" AND issuetype in (10) AND sprint = 42 ORDER BY Rank ASC',
+      'project = "S" AND issuetype in (10) AND (sprint is EMPTY OR sprint not in openSprints()) AND status != 3 ORDER BY Rank ASC',
+    ])
+  })
+
+  it('names a new sprint after the board count, and asks for the sprints again after', async () => {
+    const { tracker, writes, calls } = fake([S41])
+    await tracker.sprints?.()
+    const made = await tracker.createSprint?.({ goal: 'go', startDate: '2026-12-24T08:00:00Z' })
+    expect(made).toMatchObject({ id: '50', name: 'S Sprint 4', state: 'future' })
+    expect(writes()).toEqual([
+      {
+        method: 'POST',
+        path: '/rest/agile/1.0/sprint',
+        body: {
+          name: 'S Sprint 4',
+          originBoardId: 7,
+          goal: 'go',
+          startDate: '2026-12-24T08:00:00.000Z',
+        },
+      },
+    ])
+    const asked = calls.length
+    await tracker.sprints?.()
+    expect(calls.slice(asked).map((c) => c.path)).toContain(
+      '/rest/agile/1.0/board/7/sprint?state=active,future&startAt=0',
+    )
+  })
+
+  it('changes only the fields given, with a POST: a PUT would clear the rest', async () => {
+    const { tracker, writes } = fake([S41, S42])
+    await tracker.updateSprint?.('42', { name: ' Launch ' })
+    expect(writes()).toEqual([
+      { method: 'POST', path: '/rest/agile/1.0/sprint/42', body: { name: 'Launch' } },
+    ])
+  })
+
+  it('starts a sprint with both dates, and refuses one without them', async () => {
+    const { tracker, writes } = fake([
+      { id: 42, name: 'S Sprint 2', state: 'future', startDate: 'a', endDate: 'b' },
+      { id: 43, name: 'S Sprint 3', state: 'future' },
+    ])
+    await tracker.startSprint?.('42')
+    expect(writes()).toEqual([
+      {
+        method: 'POST',
+        path: '/rest/agile/1.0/sprint/42',
+        body: { state: 'active', startDate: 'a', endDate: 'b' },
+      },
+    ])
+    await expect(tracker.startSprint?.('43')).rejects.toThrow('needs a start and an end')
+  })
+
+  it('completes an active sprint only, and moves issues 50 a call', async () => {
+    const { tracker, writes } = fake([S41, S42])
+    await expect(tracker.completeSprint?.('42')).rejects.toBeInstanceOf(InvalidInput)
+    await tracker.completeSprint?.('41')
+    const refs = Array.from({ length: 51 }, (_, i) => `S-${i + 1}`)
+    await tracker.moveToSprint?.(refs, '42')
+    await tracker.moveToSprint?.(['S-1'], undefined)
+    expect(writes().map((w) => [w.path, (w.body as { issues?: string[] }).issues?.length])).toEqual(
+      [
+        ['/rest/agile/1.0/sprint/41', undefined],
+        ['/rest/agile/1.0/sprint/42/issue', 50],
+        ['/rest/agile/1.0/sprint/42/issue', 1],
+        ['/rest/agile/1.0/backlog/issue', 1],
+      ],
+    )
+    await expect(tracker.moveToSprint?.(['S-1'], '99')).rejects.toBeInstanceOf(NotFound)
+  })
+
+  it('looks back at the closed sprints, the last completed first, and searches one for its items (D203)', async () => {
+    const { tracker, searched } = fake([S41])
+    const closed = [
+      { id: 30, name: 'S Sprint 1', state: 'closed', completeDate: '2026-12-01T00:00:00Z' },
+      { id: 31, name: 'S Sprint 2', state: 'closed', completeDate: '2026-12-15T00:00:00Z' },
+    ]
+    const closedFake = fake(closed)
+    expect((await closedFake.tracker.closedSprints?.())?.map((s) => s.name)).toEqual([
+      'S Sprint 2',
+      'S Sprint 1',
+    ])
+    expect(
+      closedFake.calls.some((c) =>
+        c.path.startsWith('/rest/agile/1.0/board/7/sprint?state=closed'),
+      ),
+    ).toBe(true)
+    expect((await tracker.sprintItems?.('41'))?.map((i) => i.ref)).toEqual(['S-1'])
+    expect(searched()).toEqual([
+      'project = "S" AND issuetype in (10) AND sprint = 41 ORDER BY Rank ASC',
+    ])
+    await expect(tracker.sprintItems?.('nope')).rejects.toBeInstanceOf(NotFound)
+  })
+
+  it('archives and restores in Jira, saying what it could not (D203)', async () => {
+    const { tracker, writes } = fake([S41])
+    await tracker.archive?.(['S-1', 'S-2'])
+    await tracker.restore?.(['S-1'])
+    expect(writes()).toEqual([
+      { method: 'PUT', path: '/issue/archive', body: { issueIdsOrKeys: ['S-1', 'S-2'] } },
+      { method: 'PUT', path: '/issue/unarchive', body: { issueIdsOrKeys: ['S-1'] } },
+    ])
+  })
+
+  it('doctor warns when the account cannot manage the sprints the board has', async () => {
+    const warned = async (open: Record<string, unknown>[] | 'none', rights: boolean) =>
+      ((await fake(open, rights).tracker.doctor?.([])) ?? []).some((f) =>
+        f.message.includes('cannot manage sprints'),
+      )
+    expect(await warned([S41], false)).toBe(true)
+    expect(await warned([S41], true)).toBe(false)
+    expect(await warned('none', false)).toBe(false)
+  })
+})
+
+describe('jira-cloud on a kanban board with a backlog (D203)', () => {
+  // A fake Jira: board 7 without sprints, its backlog turned on and holding K-2; K-1 and K-2 are
+  // every search's hits, K-3 a task of K-2.
+  const fake = () => {
+    const calls: { method: string; path: string; body?: unknown }[] = []
+    const issue = (key: string, type = '10', parent?: string) => ({
+      key,
+      fields: {
+        summary: key,
+        description: null,
+        status: { id: '1' },
+        labels: [],
+        issuetype: { id: type, ...(parent === undefined ? {} : { subtask: true }) },
+        project: { key: 'S' },
+        ...(parent === undefined ? {} : { parent: { key: parent } }),
+      },
+    })
+    const jira = (async (method: string, path: string, body?: unknown) => {
+      calls.push({ method, path, body })
+      if (path.startsWith('/rest/agile/1.0/board?')) return { values: [{ id: 7 }] }
+      if (path.startsWith('/rest/agile/1.0/board/7/sprint')) throw new JiraHttpError('no', 400)
+      if (path === '/rest/agile/1.0/board/7/features')
+        return { features: [{ feature: 'jsw.agility.backlog', state: 'ENABLED' }] }
+      if (path.startsWith('/rest/agile/1.0/board/7/backlog'))
+        return { issues: [{ key: 'K-2' }], total: 1 }
+      if (path === '/search/jql') {
+        const jql = (body as { jql: string }).jql
+        return {
+          issues: jql.includes('subTaskIssueTypes')
+            ? [issue('K-3', '11', 'K-2')]
+            : [issue('K-1'), issue('K-2')],
+        }
+      }
+      if (method === 'POST' && path === '/issue') return { key: 'K-9' }
+      if (method === 'GET' && path.startsWith('/issue/K-9')) return issue('K-9')
+      return {}
+    }) as JiraRequest
+    const tracker = createJiraTracker(
+      {
+        clock: { now: () => new Date(0) },
+        configDir: '',
+        dataDir: '',
+        statuses: createStatusMap({ item: { todo: '1', done: '3' }, task: { 'to-do': '1' } }),
+      },
+      parseOptions({
+        baseUrl: 'https://x.atlassian.net',
+        email: 'e',
+        apiToken: 't',
+        project: 'S',
+        issueTypes: { items: ['10'], task: '11' },
+        dependencyLinkType: '1',
+      }),
+      jira,
+      (() => Promise.reject(new Error('not used'))) as JiraFetch,
+    )
+    const posts = () => calls.filter((c) => c.method === 'POST' && c.path !== '/search/jql')
+    return { tracker, posts }
+  }
+
+  it('shows the board alone, with the backlog kept off it, tasks going with their item', async () => {
+    const { tracker } = fake()
+    expect(await tracker.sprints?.()).toEqual([
+      { id: 'board', name: 'Board', goal: '', state: 'active', board: true },
+    ])
+    expect((await tracker.list('item', ['todo'])).map((u) => u.ref)).toEqual(['K-1'])
+    expect(await tracker.list('task', ['to-do'])).toEqual([])
+    expect(await tracker.inScope?.('K-1')).toBe(true)
+    expect(await tracker.inScope?.('K-2')).toBe(false)
+    expect(
+      (await tracker.plan?.('done'))?.map((g) => [g.sprint, g.items.map((i) => i.ref)]),
+    ).toEqual([
+      ['board', ['K-1']],
+      [undefined, ['K-2']],
+    ])
+  })
+
+  it('moves items with the board-scoped calls, and keeps one made on the board there', async () => {
+    const { tracker, posts } = fake()
+    await tracker.moveToSprint?.(['K-2'], 'board')
+    await tracker.moveToSprint?.(['K-1'], undefined)
+    await tracker.createItem({ title: 'k', body: '', status: 'todo' })
+    expect(posts().map((c) => [c.path, (c.body as { issues?: string[] }).issues])).toEqual([
+      ['/rest/agile/1.0/board/7/issue', ['K-2']],
+      ['/rest/agile/1.0/backlog/7/issue', ['K-1']],
+      ['/issue', undefined],
+      ['/rest/agile/1.0/board/7/issue', ['K-9']],
+    ])
+    await expect(tracker.moveToSprint?.(['K-1'], '41')).rejects.toBeInstanceOf(NotFound)
+    expect(await tracker.closedSprints?.()).toEqual([])
+  })
+})
+
 describe('jira-cloud after people changed things in Jira (D153)', () => {
   const adf = (text: string) => ({
     type: 'doc',
@@ -355,7 +658,7 @@ describe('jira-cloud after people changed things in Jira (D153)', () => {
       asked.push(`${method} ${path}`)
       if (path.startsWith('/rest/agile/1.0/board?')) return { values: [{ id: 7 }] }
       if (path.startsWith('/rest/agile/1.0/board/7/sprint'))
-        return { values: active.map((id) => ({ id })) }
+        return { values: active.map((id) => ({ id, name: `S${id}`, state: 'active' })) }
       if (path.startsWith('/rest/agile/1.0/issue/S-1'))
         return { fields: { sprint: sprintOf === null ? null : { id: sprintOf } } }
       if (path === '/field')

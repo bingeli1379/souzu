@@ -13,6 +13,7 @@ import {
   type Outcome,
   type Run,
   type SettingsVersion,
+  type Sprint,
   type StorePort,
   type UnitStation,
   type Verdict,
@@ -32,6 +33,18 @@ function toUnitStation(row: Row): UnitStation {
     status: String(row['status']),
     ...(typeof from === 'string' ? { from } : {}),
     ...(typeof at === 'string' ? { at } : {}),
+  }
+}
+
+function toSprint(row: Row): Sprint {
+  return {
+    id: String(row['id']),
+    name: String(row['name']),
+    goal: String(row['goal']),
+    state: String(row['state']) as Sprint['state'],
+    ...optional('startDate', row['start_date']),
+    ...optional('endDate', row['end_date']),
+    ...optional('completedAt', row['completed_at']),
   }
 }
 
@@ -316,6 +329,81 @@ export function createSqliteStore(db: DatabaseSync, clock: Clock): StorePort {
         JSON.stringify(link.assignees),
         link.closing ?? null,
       )
+    },
+    async sprints() {
+      return db
+        .prepare(
+          'SELECT id, name, goal, state, start_date, end_date, completed_at FROM sprint ORDER BY seq',
+        )
+        .all()
+        .map(toSprint)
+    },
+    async saveSprint(s) {
+      db.prepare(
+        `INSERT INTO sprint (id, name, goal, state, start_date, end_date, completed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, goal = excluded.goal,
+         state = excluded.state, start_date = excluded.start_date, end_date = excluded.end_date,
+         completed_at = excluded.completed_at`,
+      ).run(
+        s.id,
+        s.name,
+        s.goal,
+        s.state,
+        s.startDate ?? null,
+        s.endDate ?? null,
+        s.completedAt ?? null,
+      )
+    },
+    async itemSprints(refs) {
+      if (refs.length === 0) return {}
+      const rows = db
+        .prepare(`SELECT ref, sprint FROM sprint_item WHERE ref IN (${refs.map(() => '?').join()})`)
+        .all(...refs)
+      return Object.fromEntries(rows.map((r) => [String(r['ref']), String(r['sprint'])]))
+    },
+    async archivedItems() {
+      return db
+        .prepare('SELECT ref, archived_at FROM archived_item ORDER BY archived_at, ref')
+        .all()
+        .map((r) => ({ ref: String(r['ref']), at: String(r['archived_at']) }))
+    },
+    async setArchived(refs, at) {
+      const put =
+        at === undefined
+          ? db.prepare('DELETE FROM archived_item WHERE ref = ?')
+          : db.prepare(
+              'INSERT INTO archived_item (ref, archived_at) VALUES (?, ?) ON CONFLICT(ref) DO NOTHING',
+            )
+      db.exec('BEGIN')
+      try {
+        for (const ref of refs)
+          if (at === undefined) put.run(ref)
+          else put.run(ref, at)
+        db.exec('COMMIT')
+      } catch (e) {
+        db.exec('ROLLBACK')
+        throw e
+      }
+    },
+    async setItemSprint(refs, sprint) {
+      const put =
+        sprint === undefined
+          ? db.prepare('DELETE FROM sprint_item WHERE ref = ?')
+          : db.prepare(
+              `INSERT INTO sprint_item (ref, sprint) VALUES (?, ?)
+               ON CONFLICT(ref) DO UPDATE SET sprint = excluded.sprint`,
+            )
+      db.exec('BEGIN')
+      try {
+        for (const ref of refs)
+          if (sprint === undefined) put.run(ref)
+          else put.run(ref, sprint)
+        db.exec('COMMIT')
+      } catch (e) {
+        db.exec('ROLLBACK')
+        throw e
+      }
     },
     async createAccount(a) {
       const userId = a.userId ?? randomUUID()

@@ -1643,7 +1643,7 @@
   - JQL 只有 project、issue type、status，不看 sprint。沒做完的卡 status 沒變，照常跑；可是 souzu 的 Done 欄留著有史以來每一張完成的卡，看板每次刷新都要分頁撈完（描述有圖的每張還多一次 Jira），backlog 裡沒排進 sprint 的卡也出現在 To Do。
   - 共用 key 的紀錄只有在「讀到時卡在別組」才會清（D104）。人把卡拖出去又拖回來、中間沒人讀到，Jira 看起來跟沒動一樣，舊的站就復活。暫停時 engine 不 list 有規則盯著的站，整段暫停都是這個窗口：例如卡在 Ready to Split，人在 Jira 拖去進行中再拖回待辦事項想放回 To Do，Resume 後又被 split。
 - 決定：
-  - `jira-cloud` 的範圍直接跟專案第一個看板（D134 排欄位也是讀它）：看板有 sprint 時，item 的 JQL 多一句 `sprint in (進行中的 sprint id)`，不用 `openSprints()`，因為它連還沒開始的 sprint 都算；沒有 sprint 在跑時一張都不看，跟 Jira 看板一樣；看板沒有 sprint（Jira 回 400）時全部都看。task 不加，跟著 item 走。進行中的 sprint 每分鐘最多問一次。查 sprint 時 400 以外的錯直接丟出去，不當成「全部都看」，免得 engine 碰到 backlog。在 souzu 建的 item 放進第一個進行中的 sprint，不然一建好就進 backlog、從看板消失。不加選項：作者要的是跟看板一樣，不用選。
+  - `jira-cloud` 的範圍直接跟專案第一個看板（D134 排欄位也是讀它）：看板有 sprint 時，item 的 JQL 多一句 `sprint in (進行中的 sprint id)`，不用 `openSprints()`，因為它連還沒開始的 sprint 都算；沒有 sprint 在跑時一張都不看，跟 Jira 看板一樣；看板沒有 sprint（Jira 回 400）時全部都看。task 不加，跟著 item 走。進行中的 sprint 每分鐘最多問一次。查 sprint 時 400 以外的錯直接丟出去，不當成「全部都看」，免得 engine 碰到 backlog。在 souzu 建的 item 放進第一個進行中的 sprint，不然一建好就進 backlog、從看板消失。（D201：從 Backlog 頁建的落在 backlog）不加選項：作者要的是跟看板一樣，不用選。
   - 紀錄多存 `at`：寫紀錄當下 unit 在 tracker 上的 `updatedAt`（tracker 的時鐘，不用本機時鐘，差幾秒就會把 engine 自己的移動當成人的）。讀的時候 unit 的 `updatedAt` 比 `at` 新，才問 tracker 這張的 status 最後什麼時候變過（`lastStatusChange`，Jira 用 `changelog/bulkfetch` 只撈 status），比 `at` 新就是人動過，丟紀錄、照 tracker；只是別的東西變了（例如 comment）就把 `at` 往前推，下次不再問。跨組移動的紀錄在 tracker 轉完後才蓋上轉完的時間，engine 自己的移動不會被誤認。不另外做「打開時同步」：全部重讀一遍看到的還是一樣的 Jira 狀態，分不出來。
 - 代價：每次 list item 前可能多兩次 Jira（看板、sprint），一分鐘一次；有紀錄的卡被改過（含 engine 自己的 comment）後第一次讀多一次 changelog；`WorkUnit` 多選填的 `updatedAt`、TrackerPort 多選用的 `lastStatusChange`，契約的 transition 那條允許 `updatedAt` 跟著變。沒有 sprint 在跑的那段時間 souzu 看板是空的。
 - 實測：sprint 的範圍、建卡放進 sprint、沒有 sprint 在跑、看板沒 sprint、一分鐘內不重問，用假的 Jira 測（KAN、TTS 的看板都沒開 sprint，真的 Jira 還沒驗）。時間的部分對 KAN 實際跑過：新卡轉一次後 `lastStatusChange` 落在轉之前與轉之後的 `updated` 之間。wrapper 多三條：拖出去又拖回來丟紀錄、只有 comment 時留著而且只問一次、engine 自己組內與跨組的移動不問也不丟。`pnpm test` 702 條，701 過；紅的是 Jira doctor 那條，照 D139 說的是 KAN 看板只留四欄的關係。中途契約的 transition 那條因為 `updatedAt` 跟著變而紅，改成允許後過。
@@ -1720,7 +1720,7 @@
   - MySQL、SQL Server、MongoDB 跟 postgres 一樣，tracker 與 store 兩個角色都提供：不接 Jira、只拿 souzu 當看板時，卡片也能放在團隊已經有的那顆資料庫（作者 2026-12-04）。
   - container 部署要非內建的 plugin，使用者自己 `FROM` souzu 的 image 再 `souzu plugin add`（作者 2026-12-04）。
   - tracker 先接 GitHub Issues：它跟 Jira 最不像（沒有 workflow status），最能驗出 TrackerPort 裡藏著的 Jira 假設，上線前改 port 還不用顧兼容。GitLab Issues 接著做。它們只讀寫 issue，不碰 repo 與 MR，不違反「engine 不內建 git 功能」。
-  - sqlite tracker 的看板定位是試用入口與開發場，不往完整的 tracker 長。
+  - sqlite tracker 的看板定位是試用入口與開發場，不往完整的 tracker 長。（D201 推翻：本地的 tracker 有 sprint 與 backlog）
   - refine 時的卡片就緒檢查先不獨立成一站，先調 split 的預設 prompt；成效數據（每種卡一次過的比例、rework 次數、token）排在「還沒決定要不要做」。
 - 理由：大部分官方 plugin 的使用者只會用到其中一個，全部帶著等於讓每個人背所有 driver 的依賴與安全警告。容量其實省不多，`pg`、`mysql2` 這類純 JS driver 本來就小，肥的是 MongoDB 與 SQL Server 的 driver（大小沒量過）；主要賺的是依賴面變小、各 plugin 能自己發版，以及官方 plugin 跟第三方走完全一樣的路（D44）。這是 Keyv、Payload CMS 的 db adapter、TypeORM 與 Knex 的 driver 都在用的形狀。
 - 代價：多一個指令與「沒裝」的畫面狀態；用 container 的人要自己多 build 一層 image；MongoDB 跨文件的 transaction 要 replica set，store 的原子操作只能靠單一文件。
@@ -2364,3 +2364,118 @@
 - 實測：`pnpm docs:build` 過；60 頁有 60 種 description、60 個 canonical；`pnpm check` 過。
 - 未做：沒有 `og:image`，連結分享時沒有圖，要另外做一張 1200×630 的圖。`robots.txt` 只認網域根目錄（`bingeli1379.github.io/robots.txt`），project site 放不了，sitemap 要在 Search Console 手動送。
 - 重新檢視：換成自己的網域時（`siteUrl`、robots.txt 都要跟著換）；有一頁開頭不是摘要段落、抓出來的 description 不對時，先在那頁的 frontmatter 寫 `description`。
+
+## D201 sprint 與 backlog：Jira 的在 souzu 開關，本地的由 core 記在 store
+
+場景、做法與下面的權限、設定位置作者 2026-12-24 點頭；SP1 照這裡做完（見下面的做法與實測）。
+
+- 背景：2026-12-24 作者要加 backlog：接 Jira 時跟 Jira 連動，本地的 tracker 要有自己的 backlog，GitHub、GitLab 不用。接著說也要有 sprint：本地設一個週期，sprint 有開始與結束、日期可以自訂，看板就是當下那個 sprint；接 Jira 時大部分的操作都要能在 souzu 做完，所以 sprint 的開關也要。
+- 查到的（2026-12-24，Jira Software Cloud REST 文件）：
+  - 建 sprint 是 `POST /rest/agile/1.0/sprint`，必填 `name` 與 `originBoardId`，選填 `startDate`、`endDate`、`goal`，建好一律是 `future`。
+  - 開始與完成都是 `PUT /rest/agile/1.0/sprint/{id}` 改 `state`：`future` 到 `active` 要先有 `startDate` 與 `endDate`；`active` 到 `closed` 會蓋上 `completeDate`；其他轉法不允許。PUT 是整份更新，沒帶的欄位會被清成 null。
+  - 卡進 sprint 是 `POST /rest/agile/1.0/sprint/{id}/issue`；回 backlog 是 `POST /rest/agile/1.0/backlog/issue`，一次最多 50 張。
+  - `endDate` 到了 Jira 不會自己關 sprint。
+  - 用 API 關一個還有沒做完的卡的 sprint 時，那些卡會怎樣，文件沒寫（UI 會跳框問）。實測見下面。
+- 決定：
+  - backlog 是「不在進行中的 sprint 裡的卡」：看板不列、engine 不碰。卡的 status 不變，只是被收到一邊。（D202 改了：本地的版子不跑 sprint 時，backlog 是不在看板上的卡）
+  - sprint 有 `future`、`active`、`closed` 三態，轉法跟 Jira 一樣只有 `future → active → closed`。一個版子同時只有一個 `active`。看板就是 `active` 那個 sprint；沒有 sprint 在跑時看板是空的、engine 閒著（跟 D140 的 Jira 一樣）。
+  - 新的 Backlog 頁：由上往下是每個 `future` sprint，最後是 backlog。卡可以在這幾段之間拖，也可以拖進看板的 sprint；看板上的卡可以丟回 backlog。sprint 在這頁建、改名、改目標與日期、開始。從 Backlog 頁建的卡落在 backlog，從看板建的落在進行中的 sprint（D140 原本就這樣）。
+  - 完成 sprint 在看板上按，跳框問沒做完的卡要去哪：下一個 `future` sprint、新開一個，或 backlog，跟 Jira 的 UI 一樣每次問。做完的卡是在 `done` 角色那站的 item，跟著 sprint 一起收掉；其他都算沒做完，task 跟著 item。
+  - 完成的順序：souzu 先把沒做完的卡搬到人選的地方，再把 sprint 改成 `closed`。關的時候 sprint 裡只剩做完的卡，Jira API 怎麼處理沒做完的卡就不會碰到。
+  - 被搬走的卡上有存活的 Run 時，完成的 use case 當場 `requestCancel(soft, 'moved')`，不等 `detectOverrides` 下一輪；跳框先列出有幾張在跑。
+  - `endDate` 到了不自動完成，跟 Jira 一樣要人按；看板上標過期。
+  - Jira：sprint 的資料全部在 Jira，souzu 透過 agile API 建、改、開始、完成，卡的進出也打 Jira。看板沒開 sprint 功能（Jira 查 sprint 回 400，D140）時，這整塊都不出現。改 sprint 用 `POST /sprint/{id}`（只改帶的欄位），不用 `PUT`（沒帶的會被清掉）。
+  - Jira 不擋第二個 `active`，一個版子只有一個是 souzu 自己守的：已經有 sprint 在跑時開始按鈕鎖住。有人在 Jira 上同時開了兩個以上時，看板照 D140 全列，完成時選要完成哪一個。
+  - 本地的 tracker（sqlite、postgres、MySQL、SQL Server、MongoDB）：sprint 與「哪張卡在哪個 sprint」由 core 記在 store，跟 D104 記卡在哪一站同一招，五個 tracker plugin 都不用改。版子的 Tracker 頁多一格 sprint 週期（以週為單位，空著是不開 sprint、跟現在一樣全部都看）。建下一個 sprint 時日期照週期從上一個的 `endDate` 往後排好，人可以改。（D202 改了：週期只是開始時的預設長度，新的 sprint 沒有日期）
+  - GitHub、GitLab 的版子（D154）不開：卡片雖然放在本地的 tracker，但沒有這個設定。
+  - 打開本地的 sprint 時，souzu 建好 Sprint 1：從今天開始，長度照週期，不在 `done` 那站的卡全部放進去，馬上開始。打開前後看板與 engine 看到的都一樣。關掉週期時 sprint 的紀錄留在 store，看板回到全部都看；再打開時接著用原本的 sprint，不會再建一個 Sprint 1，關掉那段時間建的卡在 backlog。（D202 改了：Sprint 1 拿看板上的卡，不是全部沒做完的卡；切回不跑 sprint 時看板留著進行中那個 sprint 的卡）
+  - 權限：把卡搬進搬出 sprint 給 `member`；建、改、開始、完成 sprint 給 `maintainer` 以上（同改流程設定，D89）。sprint 週期跟 tracker 一起存在版子的 `tracker` 文件，只有 `admin` 在 Tracker 頁改（D105）。
+  - 關掉的 sprint 不在 souzu 列，Jira 那邊照樣看得到。（D203 推翻：History 頁列關掉的 sprint）
+  - 看板與使用者 MCP 都有：列 sprint 與 backlog、建、改、開始、完成 sprint、把卡搬進 sprint 或 backlog，同一組 use case（D57）。
+- 理由：作者要的是不離開 souzu 就能跑完一個 sprint。本地與 Jira 在畫面上長得一樣，只有背後存的地方不同，跟 D104 的站、D115 的排序同一個形狀：tracker 自己有的用 tracker 的，沒有的由 core 補在 store。先搬卡再關 sprint，避開 API 關 sprint 時沒寫清楚的行為。
+- 推翻：D146 的「sqlite tracker 的看板定位是試用入口與開發場，不往完整的 tracker 長」。作者要拿本地的 tracker 排工作，sprint 與 backlog 是這條路上的第一步；之後還要不要長，一樣一項一項問。
+- 沒選的做法：
+  - Jira 的 sprint 只讀、開關留在 Jira：作者要在 souzu 做完大部分的操作。
+  - 本地的 backlog 做成流程裡的一站：站是 status，backlog 是範圍，放進流程就變成看板上的一欄，Jira 那邊也對不上。
+  - 打開本地的 sprint 時現有的卡全進 backlog、看板清空（Jira 剛開 sprint 功能時是這樣）：按一個設定看板就不見，前台多一次驚嚇，換不到什麼。
+  - Backlog 放在看板最左邊一欄：Jira 的 backlog 動輒幾百張，看板每次刷新都要撈，是 D150 清 Done 欄同一個坑。
+  - `endDate` 到了自動完成：沒做完的卡就得有一個預設去處，等於替人決定；Jira 也不這樣。
+  - 平行 sprint：作者的情境一次一個。
+- 代價：TrackerPort 多一組選用的 sprint 方法，StorePort 多兩張表的讀寫，五個 store 都要實作；本地的 tracker 每次 `list` 多讀一次 store 濾掉不在 sprint 裡的卡；Jira 每次開 Backlog 頁要撈每個 `future` sprint 與 backlog；Jira 的帳號要有 Manage sprints 權限才開得了、關得了 sprint。
+- 實測（2026-12-24，`bingeli1379.atlassian.net` 新開的 SPT，team-managed scrum，board 38；沒動 KAN）：
+  - 新開的 scrum project 自己帶一個 future 的「SPT Sprint 1」。
+  - `GET /rest/api/3/mypermissions?projectKey=SPT&permissions=MANAGE_SPRINTS_PERMISSION` 回 `havePermission`，doctor 照這支查。
+  - `GET /rest/agile/1.0/board/{id}/backlog` 只列 backlog 的卡，future sprint 裡的不算。Backlog 頁要再對每個 future sprint 打 `GET /sprint/{id}/issue`。
+  - 沒帶 `startDate` 就開始回 400（訊息照帳號語系）；`POST /sprint/{id}` 帶 `state`、`startDate`、`endDate` 開得起來，名字與目標留著。
+  - S1 在跑時再開 S2 也是 200，兩個都 `active`。
+  - souzu 的完成順序走得通：S1 裡一張轉到完成、一張搬去 S2、一張丟回 backlog，再關 S1，完成的那張 `closedSprints` 是 S1，另外兩張在 S2 與 backlog。
+  - 用 API 直接關還有沒做完的卡的 S2（同時有 future 的 S3）：沒做完的卡全部回 backlog（`sprint` 是空的、`closedSprints` 多 S2），status 不變，不會進 S3。
+  - 只測了 team-managed；company-managed 沒測。
+- 做法（SP1，2026-12-24）：
+  - port：TrackerPort 多七個選用方法（`sprints`、`plan`、`createSprint`、`updateSprint`、`startSprint`、`completeSprint`、`moveToSprint`）。`sprints()` 回 `undefined` 是這個版子不跑 sprint：Jira 看板沒開 sprint 功能時方法還在，只能靠回傳分。StorePort 多 `sprints`、`saveSprint`、`itemSprints`、`setItemSprint`，`scopedStore` 把 sprint 的 id 跟 ref 一樣加上版子前綴，表不用多一欄。五個 store 都建了 `sprint` 與 `sprint_item`（MongoDB 是 `sprints`、`sprint_items`）。
+  - 一個版子只有一個 `active` 由 use case 擋（`startSprint`），本地的 tracker 自己也擋一次；store 不建 partial unique index，Jira 本來也不擋。
+  - 本地：`withLocalSprints` 包在最裡面（`withUnkeyedItems` 之內），只有 Tracker 頁設了週期才包。建 Sprint 1 不在存檔那一刻做，而是每次打開 tracker 時看 store 裡一個 sprint 都沒有才做，這樣 Tracker 頁存檔與設定匯入檔帶進來的週期走同一條。週期存在 `tracker` 文件的 `sprintWeeks`（1 到 8 週，Tracker 頁給 1 到 4），跟著設定匯出檔走。
+  - Jira：一分鐘的快取從「進行中 sprint 的 id」改成「看板上沒關的 sprint」（`state=active,future`），`list` 的範圍、`sprints()` 與建卡放哪個 sprint 共用；souzu 自己改了 sprint 就丟掉快取。改 sprint 一律 `POST /sprint/{id}`。新 sprint 沒給名字時叫 `<project> Sprint <n>`，n 是看板上 sprint 總數加一，跟 Jira UI 一樣。
+  - Jira 的 `plan()`：每個沒關的 sprint 搜一次 `sprint = <id>`，backlog 搜 `sprint is EMPTY OR sprint not in openSprints()` 再扣掉前面搜到的。實測一張從關掉的 sprint 帶到新 sprint 的卡，sprint 欄位同時有兩個，`not in`、`NOT ... in` 四種寫法都會把它算進 backlog：JQL 對多值欄位的否定是「有一個值不在就算」，表達不出「一個 open sprint 都不在」。
+  - doctor 多一支 `mypermissions`，跟其他檢查同時打；只有沒有權限時才再問看板有沒有 sprint，一般的啟動只多一支請求。
+  - 完成 sprint 時沒做完的卡是在進行中那組裡、不在 `done` 那站的 item。完成跳框預設帶到下一個 future sprint，沒有就是新開一個。
+  - 畫面：header 多 Backlog 按鈕，看板上方一行 sprint 名字、目標、剩幾天（過期標黃）與 Complete sprint；沒有 sprint 在跑時顯示「No sprint is under way」並帶去 Backlog。Backlog 頁做成跟其他設定頁一樣的 modal（D202 改了：跟看板並排的一頁）：每個 sprint 一段、backlog 最後，卡可以拖也可以用每列的選單搬，backlog 那段可以直接建卡。
+- 實測（SP1，2026-12-24）：`pnpm check` 0 error；`pnpm test` 1049 條過、1 條 skip（core 多 14 條、五個 store 的契約各多 2 條、jira-cloud 用假的 Jira 多 7 條、server 多 4 條、web 多 2 條）。整套跑了五次，有兩次各一條資料庫的測試超時（mysql 的「takes the store's connection」5 秒、另一次是 store 契約的 report），每次紅的不一樣；單獨跑或只跑四個資料庫的套件都過，最後一次整套全過。mysql 多一步 migration 讓整套一起跑時更擠，是不是它推過界沒有定論。`pnpm e2e` 50 條過，包含新的 sprints.spec：開一個新版子、Tracker 頁設兩週、看板留著原本的卡並標 Sprint 1，Backlog 頁加卡、建 Sprint 2、搬卡，完成 Sprint 1 時沒做完的帶到 Sprint 2，看板空掉，開始 Sprint 2 後兩張都回來。真的 Jira 用 SPT 跑 core 的 use case 加 build 好的 `jira-cloud`：建 sprint（名字自己編號）、改名後目標與日期留著、搬卡、開始、看板只列那兩張、`inScope` 分得出來、重複開始被擋、完成帶到新 sprint 後 Jira 上卡在新 sprint；backlog 扣掉 sprint 裡的卡之後對了。`pnpm test:jira` 沒跑：它打 KAN，這台機器上有別的 engine 可能接著 KAN（D66）。SPT 留著給之後驗 sprint 用，不動 KAN。
+- 重新檢視：要平行 sprint 時；要 sprint 報表（燃盡圖、velocity）或看關掉的 sprint 時；company-managed 的看板行為跟上面不同時；GitHub、GitLab 的版子要排 sprint 時；Jira 的 API 關 sprint 實測的行為跟這裡假設的不同時。
+
+## D202 本地的版子不跑 sprint 也有 backlog；sprint 的日期在開始時選
+
+- 背景：2026-12-24 作者試 SP1 時提了三個情境：放假時 sprint 要從某一天開始；平常跑一週，有時想兩個 sprint 合成一個；沒跑 sprint 也想要 backlog，「有一個收納的地方，只有看板是要 focus 的地方」。查了 Jira 的做法：新建的 sprint 沒有日期，按 Start 才跳框選開始日與 Duration（1、2、3、4 週或自訂），結束日照著算、也能自己改。
+- 決定（作者 2026-12-24）：
+  - 本地的 tracker（不是 source 的版子）一律有 backlog，跑不跑 sprint 都一樣。不跑 sprint 時，看板只顯示放在看板上的卡，engine 只碰這些，其他的在 backlog；Backlog 頁上是「Board」一段加 backlog，卡在兩段之間搬，不能建 sprint。作者選的是收納（B），不是只多一頁全部卡片的清單（A）。
+  - 新建的 sprint 沒有日期（後來改成表單先填好，見下面的試用後調整）。按 Start 跳框：日期預設是 sprint 自己的，沒有就從今天開始、長度照 Tracker 頁的週數（Jira 的版子是 2 週），在月曆上點第一天與最後一天就能改。放假晚開始、兩個合成一個都在這裡選；跑到一半要延長，在 Backlog 頁 Edit 那個 sprint 的結束日。（作者 2026-12-24：Start 框原本另有 Duration 選單，Tracker 頁已經設了長度，這裡想改直接改日期就好，拿掉。）
+  - Tracker 頁的 Sprints 改成「No sprints, a backlog only」或 1 到 4 週。週數只是開始時的預設長度。
+  - 切換時看板上的卡留著：不跑 sprint 切到跑 sprint，看板上沒做完的卡進進行中的 sprint，沒有的話建一個從現在開始、照週數長的 sprint 放進去；backlog 照舊是 backlog。跑 sprint 切回不跑，看板留著進行中那個 sprint 的卡（沒有 sprint 在跑就是空的）；那個 sprint 不關，再切回來時接著用。從來沒設過的版子，不跑 sprint 是全部的卡都在看板上，跑 sprint 是全部沒做完的卡進 Sprint 1。
+  - Jira 不跑 sprint 的看板（Kanban）這次不做 backlog：Jira 的 Kanban backlog 是看板設定把某些 status 放進 backlog 欄，跟 sprint 是兩套機制。（D203 改了：實測 team-managed 的 Kanban backlog 不看 status，接成跟本地不跑 sprint 一樣的看板加 backlog）
+- 理由：開始才選日期是 Jira 的做法，三個情境都在同一個框裡解決，不用另外做「跳過幾天」或「合併 sprint」的功能。看板只放要 focus 的卡，backlog 收其他的，這件事跟跑不跑 sprint 無關，所以本地的版子一律有。
+- 做法：
+  - 不跑 sprint 的看板用一個看不見的 sprint 表示，id 是保留的 `board`（`BOARD_SPRINT`），名字 Board，永遠 `active`。`withLocalSprints` 依版子跑不跑 sprint 決定看板是哪一個：跑 sprint 時看進行中的編號 sprint、不理 `board`；不跑時只看 `board`，`sprints()` 回 `[{ ...board, board: true }]`。這樣 `list`、`inScope`、建卡、搬卡、Backlog 頁都照 D201 那套走，store 不用改。
+  - `Sprint` 多一個選填的 `board: true`，只由 `withLocalSprints` 加上，不存進 store。`listBoard` 多回 `planning`：`'sprints'`、`'backlog'` 或沒有；看板照它決定要不要顯示 Backlog 按鈕與 sprint 那一行。use case 看到 `board` 就擋建、改、開始、完成 sprint。
+  - 切換由 `settleLocalSprints` 做，打開 tracker 時跑（Tracker 頁存檔與匯入都會打開），store 已經對上就什麼都不改。它讀的是沒有包過的 tracker，看得到 backlog 的卡。
+  - `startSprint` 收選填的開始日與結束日，先寫進 sprint 再開始。REST 的 start 收同樣的 body，使用者 MCP 的 `start_sprint` 多兩個選填輸入。`GET /sprints` 多回 `weeks`，Start 框與 New sprint 拿它當預設長度。
+  - Backlog 頁從 modal 改成一頁（作者 2026-12-24：卡多時 modal 太擠）：header 的按鈕在 Board 與 Backlog 之間切換，網址帶 `?view=backlog`，重新整理還在同一頁；sprint 那一行與 Complete sprint 兩頁都在。按鈕的名字是「Show the board」與「Show the backlog」，因為有多個版子時切換版子的選單也叫 Board。新建、Edit、Start 還是跳框，它們是要填的表單。
+  - 作者試用後的調整（2026-12-24）：
+    - New sprint 的表單先填好日期：開始日是最後一個有結束日的 sprint 的隔天（沒有就是今天），長度照週數，可以改也可以清掉。這樣可以先排好接下來兩三個 sprint；按 Start 時框裡預設帶這組日期。
+    - 在 Backlog 頁按 header 的 New item，卡建在 backlog，Backlog 頁重讀；在看板頁按照舊。之前建在看板上，Backlog 頁又不知道要重讀，看起來像沒建。
+    - Backlog 頁的卡可以上下拖排順序：放在另一張卡的上半部就排它前面、下半部就排它後面，走看板同一支 `rank`（D115）；拖到別的段也落在放的位置。
+    - Backlog 最下面新增卡的欄位一直都在，但做成透明底、前面一個加號，打了字才出現 Add：原本白底整條，看起來像多一張卡；改成先按一下才展開，作者嫌多一步。
+    - 日期改用 Nuxt UI 的 `UCalendar` 區間模式（`SprintDates.vue`）：一個按鈕顯示「起訖・幾天」，點開是月曆，桌機兩個月、手機一個月，先點第一天再點最後一天；Start、New sprint、Edit 三個表單共用，New sprint 與 Edit 可以清掉日期。原生的 `type="date"` 作者嫌醜。web 因此多一個直接依賴 `@internationalized/date`（Nuxt UI 本來就帶的同一版，pnpm 要列出來才能 import）。加了之後 Nuxt UI 的 peer 雜湊會變，git 忽略的 `components.d.ts` 要刪掉重新產生，不然整個專案的 Nuxt UI 元件型別都會變成 `{}`。
+    - New sprint 的名字預先填好下一個編號（作者 2026-12-24）：TrackerPort 多選用的 `nextSprintName`，本地是「Sprint N」，Jira 照 Jira 的「<project> Sprint N」，N 都算上關掉的；`listSprints` 帶回 `nextName`。
+    - Backlog 頁的 sprint 順序：進行中的永遠在最上面，接著是還沒開始的、照開始日排，沒有日期的在最後（`inPlanOrder`，use case 排，Jira 也照這個）。原本照建立的先後排，先建的 Sprint2 會排在進行中的 Sprint 3 上面。
+    - 從不跑 sprint 切到跑 sprint、沒有 sprint 在跑時，已經排好的 future sprint 裡最早的那個直接開始（從現在開始，長度照它原本排的），看板的卡放進去；一個都沒排才新開。原本一律新開，旁邊已經排在 12/30 的 Sprint2 就跟新開、從今天開始的 Sprint 3 編號與日期倒過來。
+    - 月曆並排兩個月時，不屬於該月的日子藏起來：原本 12 月那格畫了 1 月初、1 月那格又畫了 12 月底，選起來的範圍出現兩次。
+    - 看板上方的 sprint 改成一條跟欄位同色的圓角帶（旗子、名字、日期、剩幾天、目標、Complete sprint），原本那行字太小、按鈕孤零零在最右邊；Backlog 頁不顯示這條，Complete sprint 放在進行中那個 sprint 的段落裡，跟 Edit 一起。
+    - 版子名字在手機上截斷，讓多出來的 Board／Backlog 按鈕排得下。360、390、430 寬、長名字的版子，看板與 Backlog 頁都沒有橫向捲動（實測 `scrollWidth` 等於視窗寬）。
+  - Tracker 頁換 tracker 時，檢查「看板上還有卡」改用沒有包過的 tracker 數，backlog 的卡也算，不然會被默默留在舊的 tracker。
+- 實測：`pnpm check` 0 error；`pnpm test` 1058 條過、1 條 skip（core 的 sprint 測試改成 12＋9 條，多了看板模式與兩個方向的切換；server 改了 Tracker 頁的兩條、多一條換 tracker 時算 backlog；web 多一條 `lastDay`）。第一次整套時 mysql 的「takes the store's connection」又在整套一起跑時超時，重跑全過。`pnpm e2e` 50 條過，sprints.spec 改成：新版子一開始就有 Backlog、卡在 Board 與 backlog 間搬、Tracker 頁切到一週、看板的卡留在 Sprint 1、建沒有日期的 Sprint 2、完成 Sprint 1 帶過去、Start 框把開始日改到三天後並選兩週，存下來的日期是那兩天。
+- 代價：本地的版子每次 `list` 都多讀一次 store，跑不跑 sprint 都一樣；store 裡多一列看不見的 sprint。
+- 重新檢視：要讓 GitHub、GitLab 的版子也有 backlog 時。
+
+## D203 History 頁與封存，Backlog 與 History 可以搜尋
+
+- 背景：2026-12-24 作者試用時要 Backlog 頁能搜尋，做完、sprint 也結束的卡要有地方看、能搜，像 Jira 一樣有封存；並且這些都要跟 Jira 連動，不是只有本地。之前 D201 定的是「關掉的 sprint 不列」。
+- 查到的（2026-12-24，`bingeli1379.atlassian.net` 的 SPT）：`PUT /rest/api/3/issue/archive` 與 `/issue/unarchive`（body `{ issueIdsOrKeys }`）在這個方案能用，回 200 帶 `numberOfIssuesUpdated` 與 `errors`；封存後 JQL 搜不到（`issue in archivedIssues()` 也是空的），`GET /issue/{key}` 照樣讀得到。Jira 沒有列出封存 issue 的 API，只有非同步的 `PUT /issues/archive/export`（產 CSV）。
+- 決定（作者 2026-12-24 選了獨立的一頁，不是塞在 Backlog 底下）：
+  - header 的切換改成 View 選單：Board、Backlog（有 backlog 的版子才有）、History，網址帶 `?view=`。一個選單而不是三顆按鈕，手機上 header 才排得下。
+  - History 頁：有 sprint 的版子是關掉的 sprint 一段一段，最後完成的在上；點開才讀那段完成的卡（完成那站的），搜尋時全部讀進來篩。沒有 sprint 的版子是完成那站的所有卡，Clear 收掉的也在（D150 只是看板不列）。
+  - 封存：History 頁每張卡、每段都能封存，卡片詳情的 ⋯ 選單與 Backlog 頁每列的選單也有 Archive（作者 2026-12-24：卡片本身要能封存），封存後的提示有 Undo；封存的卡離開看板、backlog 與 History，engine 也不碰，跑著的 Run 當場 soft cancel。頁面最下面一段 Archived 可以還原。Jira 的版子同時在 Jira 封存與還原。
+  - Backlog 頁與 History 頁都有搜尋框：標題或 ref，不分大小寫，每個字都要對上。
+- 理由：Backlog 是排之後要做的，做完的混進去會干擾；History 跟 Jira 一樣是另一個地方看。封存用 Jira 自己的封存，兩邊看到的一樣。
+- 推翻：D201 的「關掉的 sprint 不在 souzu 列」。
+- 做法：
+  - TrackerPort 多選用的 `closedSprints`、`sprintItems`（D201 那組旁邊），以及 `archive`、`restore`（tracker 自己的封存，Jira 有）與 `archived`（core 給的）。本地的在 `withLocalSprints` 實作，Jira 打 `board/{id}/sprint?state=closed` 與 JQL `sprint = <id>`。use case `listCompleted`、`completedIn`、`archiveItems`、`restoreItems`、`listArchived`；`completedIn` 只留完成那站的卡，Jira 上帶到下個 sprint 才做完的卡算在做完的那個 sprint。
+  - 封存由 core 的 `withArchive` 包在每個版子的 tracker 外面（在 `withUnkeyedItems` 之內）：store 記哪些 ref 在什麼時候封存（新表 `archived_item`，五個 store 都有，MongoDB 是 `archived_items`）；tracker 有自己的封存就叫它，搜尋交給它過濾，沒有就由這層從 `list`、`plan`、`sprintItems` 濾掉（task 跟著 item）。封存區的卡一張一張 `get` 回來，已經刪掉的不列。
+  - Jira 網頁上直接封存的卡，souzu 不知道，不會出現在封存區；在 Jira 還原後就回到看板。
+  - Jira 不跑 sprint 但開了 backlog 的看板（Kanban）也接上（作者 2026-12-24：Jira 那邊這些功能都要連動）。實測（SPK，team-managed kanban，board 39）：看板的 `features` 裡 `jsw.agility.backlog` 是 `ENABLED` 時，新建的 issue 先進 backlog，status 還是 To Do、看板也還有 To Do 欄，所以 backlog 不是照 status 分的，JQL 也問不出來；`GET /board/{id}/backlog` 列得出來；`POST /board/{id}/issue` 搬上看板；搬回 backlog 要用看板那支 `POST /backlog/{boardId}/issue`，沒帶看板的 `POST /backlog/issue` 回 204 但什麼都沒搬。
+  - 接法跟本地不跑 sprint 一樣：`sprints()` 回看不見的 `board`，`list` 扣掉 backlog 的 key（task 跟著 item），`plan` 分成看板與 backlog，`moveToSprint` 用上面兩支，看板上建的卡搬上看板。一分鐘的 sprint 快取多記看板有沒有開 backlog（看板沒有 sprint 時多讀一次 `features`）；backlog 的 key 每次 `list` 都讀，因為人在 Jira 拖過去拖回來要馬上反映。
+  - 沒開 backlog 的 Kanban 看板照舊全部都看、沒有 Backlog 頁。只測了 team-managed，company-managed 的 Kanban backlog 是照欄位分的，沒有接。
+  - REST：`GET /completed`、`GET /completed/:sprint`、`GET /archived`、`POST /archived`、`POST /archived/restore`。使用者 MCP：`list_completed`、`archive_items`、`restore_items`、`list_archived`（D57）。封存與還原給 `member`。
+- 實測：`pnpm check` 0 error；`pnpm test` 1073 條過、1 條 skip（core 多封存 3 條與回顧 2 條，五個 store 契約各多 1 條，jira-cloud 多 4 條（回顧、封存、Kanban backlog 兩條），server 多 1 條）；整套跑了兩次，第一次 mssql 一條契約（finishRun）在一起跑時超時，單獨跑與第二次整套都過。`pnpm e2e` 50 條過。真的 Jira 的 SPK：看板開了 backlog 後 `sprints()` 是 Board，新卡都在 backlog，搬上看板、在看板上建卡、搬回 backlog 都對，`inScope` 分得出來。sprints.spec 加上：Backlog 搜尋、History 頁看到完成的 sprint 與卡、封存後消失、在封存區搜得到、還原後回來。真的 Jira（SPT）透過 core 跑 `withArchive`：S1 完成的 SPT-1 封存後從 S1 消失、封存區讀得到、還原後回來。
+- 代價：Jira Kanban 開了 backlog 時，每次 `list` 多一支讀 backlog 的請求；每個版子每次 `list` 多讀一次封存表（沒有自己封存的 tracker 才濾，但都要讀）；store 多一張表；封存區每張卡一支 `get`。
+- 重新檢視：company-managed 的 Kanban 看板要 backlog 時；Jira 網頁上封存的卡也要列時（得用匯出的 API）；封存的卡多到一張一張讀太慢時；要 sprint 報表時。
+

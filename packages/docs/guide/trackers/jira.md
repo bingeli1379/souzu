@@ -45,6 +45,8 @@ Souzu looks at the project's first board:
 
 So if a card is in Jira but missing from Souzu, check whether it's in an active sprint first.
 
+You can also run the sprints from Souzu: plan cards on the Backlog page, create and start sprints there, and complete them on the board. Each of these is written back to Jira, and the Jira account needs the Manage sprints permission. See [Sprints and Backlog](/guide/daily/sprints).
+
 ## How the flow maps to Jira statuses
 
 Souzu's flow is a list of statuses, and each one is a column on the board. Each status maps to a Jira status. You set that on the **Workflow** page in the gear menu, in the **Tracker status** dropdown under each status.

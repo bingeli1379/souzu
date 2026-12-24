@@ -52,6 +52,10 @@ MongoDB has to be a replica set. A single node is enough.
 
 If you switch the [store](/guide/advanced/stores) to one of these four, the board starts on that database's own tracker, with no cards.
 
+## Sprints
+
+Each of these trackers always has a backlog: the board holds the cards you put on it, and the rest wait in the backlog. To run sprints, pick one to four weeks under **Sprints** on the Tracker page, and the board holds only the sprint under way. See [Sprints and Backlog](/guide/daily/sprints).
+
 ## Switching to another tracker
 
 If you pick another tracker on the Tracker page, or change **Ref prefix**, Souzu only saves it when the board is empty and no AI is running. Cards don't move over. Souzu just starts reading from the other side. So delete the cards you don't need first, and stop anything that's still running.

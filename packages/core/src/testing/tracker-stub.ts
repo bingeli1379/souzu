@@ -7,7 +7,17 @@ export function trackerStub(methods: Partial<TrackerPort>): TrackerPort {
       key in target
         ? target[key as keyof TrackerPort]
         : // A field, or a method callers look for before calling: left out means unset.
-          key === 'assignee' || key === 'inScope' || key === 'setEpic'
+          key === 'assignee' ||
+            key === 'inScope' ||
+            key === 'setEpic' ||
+            key === 'sprints' ||
+            key === 'moveToSprint' ||
+            key === 'closedSprints' ||
+            key === 'sprintItems' ||
+            key === 'archive' ||
+            key === 'restore' ||
+            key === 'archived' ||
+            key === 'nextSprintName'
           ? undefined
           : () => Promise.reject(new Error(`tracker.${key} was not expected`)),
   })

@@ -287,3 +287,54 @@ describe('the tracker settings (D105, D106)', () => {
     expect(instance.current().pollSeconds).toBe(5)
   })
 })
+
+describe('sprints of souzu’s own on the Tracker page (D201)', () => {
+  it('a local board has a backlog from the start, and keeps its cards when sprints go on and off', async () => {
+    const { store, live } = await setup()
+    expect(await live.view()).toMatchObject({ localSprints: true })
+    expect((await live.port.sprints?.())?.map((s) => s.board)).toEqual([true])
+    const made = await live.port.createItem({ title: 'Login page', body: '', status: 'to-do' })
+    const version = await live.save(admin, undefined, '@souzu/sqlite', {}, 2)
+    expect(await live.view()).toMatchObject({ sprintWeeks: 2 })
+    expect((await store.sprints()).map((s) => [s.name, s.state])).toEqual([
+      ['Board', 'closed'],
+      ['Sprint 1', 'active'],
+    ])
+    expect((await live.port.list('item', ['to-do'])).map((i) => i.ref)).toEqual([made.ref])
+    // Saving the same again starts nothing new.
+    await live.save(admin, version, '@souzu/sqlite', {}, 2)
+    expect(await store.sprints()).toHaveLength(2)
+    await live.save(admin, version + 1, '@souzu/sqlite', {}, undefined)
+    expect((await live.port.sprints?.())?.map((s) => s.board)).toEqual([true])
+    expect((await live.port.list('item', ['to-do'])).map((i) => i.ref)).toEqual([made.ref])
+  })
+
+  it('a switch to another tracker counts the backlog as cards left behind', async () => {
+    const { live } = await setup()
+    const made = await live.port.createItem({ title: 'Later', body: '', status: 'to-do' })
+    await live.port.moveToSprint?.([made.ref], undefined)
+    expect(await live.port.list('item', ['to-do'])).toEqual([])
+    await expect(
+      live.save(admin, undefined, '@souzu/sqlite', { refPrefix: 'NEW' }),
+    ).rejects.toThrow(made.ref)
+  })
+
+  it('refuses a length out of 1 to 8 weeks, and sprints on a tracker that runs its own', async () => {
+    const { dir, live } = await setup()
+    await expect(live.save(admin, undefined, '@souzu/sqlite', {}, 0)).rejects.toBeInstanceOf(
+      InvalidInput,
+    )
+    await expect(live.save(admin, undefined, '@souzu/sqlite', {}, 1.5)).rejects.toBeInstanceOf(
+      InvalidInput,
+    )
+    writeFileSync(
+      join(dir, 'sprinting.mjs'),
+      "export default { name: 'sprinting', apiVersion: 1, tracker: () => ({ list: async () => [], sprints: async () => [] }) }\n",
+    )
+    await expect(live.save(admin, undefined, './sprinting.mjs', {}, 2)).rejects.toThrow(
+      'runs its own sprints',
+    )
+    await live.save(admin, undefined, './sprinting.mjs', {})
+    expect(await live.view()).toMatchObject({ localSprints: false })
+  })
+})
