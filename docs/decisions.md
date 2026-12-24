@@ -2485,6 +2485,8 @@
 - 決定（作者 2026-12-24）：
   - header 的 New item 拿掉。看板上 `entry` 那站的欄位標題下面一條虛線框的 New item（跟 Backlog 頁新增卡的欄位同一種樣子），跟標題一起黏在欄位最上面，卡再多往下捲也看得到。按下去還是原本那個有 Body 編輯器的大視窗，因為看板上建的卡常常一建好就要派 agent，body 是給它讀的。Backlog 頁只留頁內那格輸入框。按鈕跟著 `roles.entry` 走，不認欄位名字。
   - 看板上方的 sprint 那條從跟欄位同色改成主色淡底、主色的細框，旗子跟名字也是主色（作者 2026-12-24：放在灰底上整條融進背景，比上面的 paused 提示還不起眼）。跟 New item 的虛線框同一個顏色，看板上跟計畫有關的東西都是這個色。另外考慮過白底（像一張超寬的卡，會跟卡片搞混）與加一條時間進度（是加功能，不是換顏色）。
+  - Backlog 與 History 頁標題下的說明小字拿掉（作者 2026-12-24：不需要）。Backlog 頁的標題跟 New sprint 按鈕改成垂直置中。
+  - History 頁的 sprint 與 Archived 整條都能點開收合，不只左邊那顆箭頭（作者 2026-12-24）。click 掛在整條上，箭頭按鈕留著給鍵盤與 `aria-expanded`，點它冒泡上來只切一次；條上的 Archive all 擋掉冒泡，按了不會順便收起來。
   - issue 版子跟本地的版子一樣：一律有 backlog，Tracker 頁可以開 sprint（`localSprints` 不再看有沒有 source）。
   - 新拉進來的 issue 進 backlog，不上看板（作者選的，跟 Jira Kanban 開了 backlog 時新 issue 先進 backlog 一樣）。要做的自己拖上看板。第一次打開時已經在看板上的卡照 D202 全部留在看板。
   - issue 關掉、重開時只改卡的 status，卡在看板還是 backlog 不動，跟人手動改 status 一樣。在 backlog 裡被關掉的卡進 `done`，照 Backlog 頁的規矩不再列在 backlog。
