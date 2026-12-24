@@ -46,6 +46,7 @@ const guide = (p: string, t: Labels): DefaultTheme.SidebarItem[] => [
     text: t.daily,
     items: [
       { text: t.board, link: `${p}/guide/daily/board` },
+      { text: t.sprints, link: `${p}/guide/daily/sprints` },
       { text: t.stop, link: `${p}/guide/daily/stop-and-recover` },
       { text: t.backup, link: `${p}/guide/daily/backup` },
     ],
@@ -102,6 +103,7 @@ const en: Labels = {
   custom: 'Custom',
   daily: 'Day to Day',
   board: 'The Board',
+  sprints: 'Sprints and Backlog',
   userMcp: 'From Your AI Client',
   stop: 'Stop and Recover',
   backup: 'Backup',
@@ -139,6 +141,7 @@ const zh: Labels = {
   custom: '自訂',
   daily: '日常操作',
   board: '看板',
+  sprints: 'Sprint 與 backlog',
   userMcp: '用 AI 操作看板',
   stop: '停止與復原',
   backup: '備份與搬家',

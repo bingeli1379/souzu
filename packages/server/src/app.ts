@@ -3,6 +3,19 @@ import {
   ACCESS_LEVELS,
   addAttachment,
   clearDone,
+  listSprints,
+  listCompleted,
+  completedIn,
+  archiveItems,
+  restoreItems,
+  listArchived,
+  createSprint,
+  updateSprint,
+  startSprint,
+  completeSprint,
+  moveToSprint,
+  type CarryOver,
+  type SprintPatch,
   assertPassword,
   changeOwnPassword,
   addAccounts,
@@ -167,6 +180,33 @@ function namingComments(tracker: TrackerPort, current: () => string | undefined)
 }
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
+
+// The fields of a sprint a request may set, each a string or left out (D201).
+function sprintPatch(body: unknown): SprintPatch {
+  const raw = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>
+  const patch: SprintPatch = {}
+  for (const key of ['name', 'goal', 'startDate', 'endDate'] as const) {
+    const value = raw[key]
+    if (value === undefined || value === null) continue
+    if (typeof value !== 'string') throw new InvalidInput(`${key} must be text`)
+    patch[key] = value
+  }
+  return patch
+}
+
+function refsOf(raw: unknown): string[] {
+  if (!Array.isArray(raw) || !raw.every((r) => typeof r === 'string'))
+    throw new InvalidInput('refs must be a list of item refs')
+  return raw as string[]
+}
+
+// Where a completed sprint's unfinished items go: backlog, an existing sprint, or a new one.
+function carryOver(body: { to?: unknown; sprint?: unknown }): CarryOver {
+  if (body.to === 'backlog' || body.to === 'new') return { to: body.to }
+  if (body.to === 'sprint' && typeof body.sprint === 'string')
+    return { to: 'sprint', sprint: body.sprint }
+  throw new InvalidInput('to must be backlog, new, or sprint with the sprint id')
+}
 
 // An object that forwards every call to whatever get answers at the moment of the call.
 function forwarding<T extends object>(get: () => T): T {
@@ -581,10 +621,21 @@ export function createApp({
     return c.json(await trackerSettings.choices(c.var.actor, plugin, body.options))
   })
   app.put('/api/boards/:board/tracker', async (c) => {
-    const body = await c.req.json<{ version?: unknown; plugin?: unknown; options?: unknown }>()
+    const body = await c.req.json<{
+      version?: unknown
+      plugin?: unknown
+      options?: unknown
+      sprintWeeks?: unknown
+    }>()
     const version = typeof body.version === 'number' ? body.version : undefined
     return c.json({
-      version: await trackerSettings.save(c.var.actor, version, body.plugin, body.options),
+      version: await trackerSettings.save(
+        c.var.actor,
+        version,
+        body.plugin,
+        body.options,
+        body.sprintWeeks,
+      ),
     })
   })
   // The Store page (D131): which store the engine runs on, for an admin only. Saving brings the
@@ -769,10 +820,11 @@ export function createApp({
     return c.json(await approvals.answer(c.var.actor, c.req.param('id'), body.decision as Decision))
   })
   app.post('/api/boards/:board/items', async (c) => {
-    const body = await c.req.json<{ title?: unknown; body?: unknown }>()
+    const body = await c.req.json<{ title?: unknown; body?: unknown; backlog?: unknown }>()
     const item = await createItem(tracker, flow.current().workflow.roles.entry, {
       title: typeof body.title === 'string' ? body.title : '',
       body: typeof body.body === 'string' ? body.body : '',
+      backlog: body.backlog === true,
     })
     return c.json(item, 201)
   })
@@ -817,6 +869,73 @@ export function createApp({
         from: body.from,
         answer: typeof body.answer === 'string' ? body.answer : '',
       }),
+    )
+  })
+  // Sprints and the backlog (D201): the Backlog page, and the board's Complete.
+  // weeks: how long the start offers a sprint to run, the Tracker page's on a local board.
+  app.get('/api/boards/:board/sprints', async (c) =>
+    c.json({
+      ...(await listSprints(tracker, flow.current().workflow)),
+      weeks: trackerSettings.current().sprintWeeks ?? 2,
+    }),
+  )
+  app.post('/api/boards/:board/sprints', async (c) =>
+    c.json(await createSprint(tracker, c.var.actor, sprintPatch(await c.req.json())), 201),
+  )
+  app.patch('/api/boards/:board/sprints/:id', async (c) =>
+    c.json(
+      await updateSprint(tracker, c.var.actor, c.req.param('id'), sprintPatch(await c.req.json())),
+    ),
+  )
+  app.post('/api/boards/:board/sprints/:id/start', async (c) => {
+    const { startDate, endDate } = sprintPatch(await c.req.json().catch(() => ({})))
+    return c.json(
+      await startSprint(tracker, c.var.actor, c.req.param('id'), { startDate, endDate }),
+    )
+  })
+  app.post('/api/boards/:board/sprints/:id/complete', async (c) => {
+    const body = await c.req.json<{ to?: unknown; sprint?: unknown }>()
+    return c.json(
+      await completeSprint(
+        { tracker, store },
+        flow.current().workflow,
+        c.var.actor,
+        c.req.param('id'),
+        carryOver(body),
+      ),
+    )
+  })
+  // The Done page (D203): closed sprints, or the items in done on a board without sprints; a
+  // closed sprint's finished items one at a time.
+  app.get('/api/boards/:board/completed', async (c) =>
+    c.json(await listCompleted(tracker, flow.current().workflow)),
+  )
+  app.get('/api/boards/:board/completed/:sprint', async (c) =>
+    c.json(await completedIn(tracker, flow.current().workflow, c.req.param('sprint'))),
+  )
+  // Archived items (D203): off every list until restored.
+  app.get('/api/boards/:board/archived', async (c) => c.json(await listArchived(tracker)))
+  app.post('/api/boards/:board/archived', async (c) => {
+    const body = await c.req.json<{ refs?: unknown }>()
+    return c.json(await archiveItems({ tracker, store }, refsOf(body.refs)))
+  })
+  app.post('/api/boards/:board/archived/restore', async (c) => {
+    const body = await c.req.json<{ refs?: unknown }>()
+    await restoreItems(tracker, refsOf(body.refs))
+    return c.json({ ok: true })
+  })
+  app.post('/api/boards/:board/sprints/move', async (c) => {
+    const body = await c.req.json<{ refs?: unknown; sprint?: unknown }>()
+    if (!Array.isArray(body.refs) || !body.refs.every((r) => typeof r === 'string'))
+      throw new InvalidInput('refs must be a list of item refs')
+    if (body.sprint !== undefined && body.sprint !== null && typeof body.sprint !== 'string')
+      throw new InvalidInput('sprint must be a sprint id, or null for the backlog')
+    return c.json(
+      await moveToSprint(
+        { tracker, store },
+        body.refs as string[],
+        typeof body.sprint === 'string' ? body.sprint : undefined,
+      ),
     )
   })
   // Leaves what is in done off the board, or with show brings it all back (D150).

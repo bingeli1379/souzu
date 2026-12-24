@@ -1,0 +1,72 @@
+# Sprints and Backlog
+
+How to split the cards between the board and the backlog: the board holds what you are working on now, and the rest waits in the backlog. If you like, you can also plan the work in sprints.
+
+## Which boards have them
+
+- SQLite, Postgres, MySQL, SQL Server and MongoDB: always a backlog, with sprints turned on or off as you choose.
+- Jira: sprints and a backlog when its board has sprints turned on. The sprints live in Jira, and creating, starting or completing one in Souzu writes it back to Jira. The Jira account needs the Manage sprints permission; [`souzu doctor`](/reference/doctor) warns you when it is missing. A Jira kanban board with its backlog turned on in Jira has a backlog too, and moving cards onto the board or back to the backlog in Souzu writes it to Jira. A Jira board with neither has no backlog.
+- GitHub and GitLab Issues: neither.
+
+## The Backlog page
+
+Pick **Backlog** in the **View** menu in the header to switch to it, and **Board** to go back. The address carries `?view=backlog`, so a reload stays on it. The backlog is at the bottom; above it is what shows on the board: a **Board** section on a board without sprints, or a section for each sprint that is not complete: the one under way on top, then the rest by start day, the undated last.
+
+- The search field at the top finds cards by title or ref, leaving in each section only the ones that match.
+- Drag a card to another section, or use the button at the end of its row to pick where it goes. Drag cards up and down to order them: dropped on the top half of another card, it goes just before it.
+- Type a title in the field at the bottom to add a card straight into the backlog. **New item** in the header puts it in the backlog too while you are on this page. These cards stay off the board.
+- Cards already in the done station are not listed in the backlog.
+
+Agents work only on the cards on the board. Move a card an agent is working on into the backlog and it leaves the board, and the agent stops.
+
+## Turning sprints on or off for a database tracker
+
+Open **Tracker** from the gear menu, pick one to four weeks under **Sprints**, and press **Save**. The weeks are the length a sprint is offered when it starts.
+
+Switching keeps the cards on the board:
+
+- From no sprints to sprints: the cards on the board that are not done go into the sprint under way. With none under way, the earliest sprint already planned starts now; with none planned, Souzu creates one starting now, as long as the weeks picked.
+- From sprints back to **No sprints, a backlog only**: the board keeps the cards of the sprint under way. That sprint does not end, and switching back picks it up again.
+
+Cards in the backlog stay in the backlog either way.
+
+## The sprint on the board
+
+With sprints, a line above the board shows the sprint's name, its goal and the days left. Past its end date it turns yellow, but the sprint does not end on its own: someone completes it.
+
+The board holds only the cards of the sprint under way. With no sprint under way the board is empty and no agent starts anything. Cards you create on the board go into the sprint under way.
+
+## Creating and starting sprints
+
+Admins and maintainers can, on the Backlog page:
+
+- Create a sprint with **New sprint**. The name comes filled in with the next number, such as Sprint 4, or "project key Sprint N" on Jira; change it if you like. The dates come filled in, right after the last sprint and as long as the default weeks, so you can lay out the next few sprints at once. Clear them to pick the dates when it starts.
+- Change a sprint's name, goal and dates with **Edit**. To run the sprint under way longer, change its end date here.
+- Start a sprint with **Start**. The dialog comes with the days filled in: the sprint's own if it has them, or from today as long as the weeks on the Tracker page. To change them, click the days and pick the first day, then the last, on the calendar. Only one sprint can be under way at a time.
+
+So after a holiday, pick the day you are back as the first day. To run two one-week sprints as one, pick the day two weeks later as the last.
+
+## Completing a sprint
+
+Admins and maintainers press **Complete sprint** on the sprint's strip above the board, or in the sprint's section on the Backlog page.
+
+Cards in the done station end with the sprint. For the others you pick where they go: the next sprint that has not started, a new sprint, or the backlog. Agents working on those cards stop, and the dialog lists which cards they are first.
+
+After that the board is empty until the next sprint starts.
+
+## History and archiving
+
+Pick **History** in the **View** menu to look back at done work. Every board has it.
+
+- With sprints: the closed sprints, the last completed first. Click a sprint's name to list the cards it finished.
+- Without sprints: every card in the done station, the ones cleared off the board too.
+
+The search field looks through every closed sprint and the archived cards at once.
+
+Archive what you no longer need to see: with the archive button at the end of a card's row or **Archive all** on a section in History, or **Archive** in a card's **⋯** menu or in its row's menu on the Backlog page. **Undo** in the notice that follows puts it straight back. Archived cards leave the board, the backlog and the history, and no agent touches them. The **Archived** section at the bottom lists them; **Restore** puts one back where it was.
+
+On a Jira board they are archived and restored in Jira as well. Cards archived straight in Jira are unknown to Souzu and do not show under Archived.
+
+## From an AI client
+
+The user MCP has the same actions: `list_sprints`, `create_sprint`, `update_sprint`, `start_sprint`, `complete_sprint` and `move_to_sprint`, with `list_completed`, `archive_items`, `restore_items` and `list_archived` to look back and archive, and `create_item` can put a card straight into the backlog. See [MCP tools](/reference/user-mcp-tools) for their inputs.

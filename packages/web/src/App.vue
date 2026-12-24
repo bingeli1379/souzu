@@ -26,6 +26,10 @@ import Store from './components/Store.vue'
 import Tracker from './components/Tracker.vue'
 import ItemDetail from './components/ItemDetail.vue'
 import Settings from './components/Settings.vue'
+import Backlog from './components/Backlog.vue'
+import History from './components/History.vue'
+import CompleteSprint from './components/CompleteSprint.vue'
+import { timeLeft, type Sprint } from './sprint'
 import SignIn from './components/SignIn.vue'
 import SouzuMark from './components/SouzuMark.vue'
 import { EDITOR_PROPS, EDITOR_TOOLBAR, MARKDOWN_OPTIONS, toStoredMarkdown } from './editor'
@@ -419,6 +423,65 @@ function notifyChanges(before: Map<string, string>, board: Column[], asked: Appr
 // someone shows them again (D150).
 const doneStatus = ref<string>()
 const cleared = ref(0)
+// On a board with sprints, the ones under way: what the columns hold (D201). Unset on a board
+// without sprints.
+const sprints = ref<Sprint[]>()
+// Whether the board keeps items off it to plan: sprints, or a backlog alone.
+const planning = ref<'sprints' | 'backlog'>()
+// The Backlog or History page in place of the board, named in the address as ?view= (D201,
+// D203).
+type View = 'board' | 'backlog' | 'history'
+const VIEWS = {
+  board: { label: 'Board', icon: 'i-lucide-kanban' },
+  backlog: { label: 'Backlog', icon: 'i-lucide-list-todo' },
+  history: { label: 'History', icon: 'i-lucide-history' },
+} as const
+const view = ref<View>(
+  ((v) => (v === 'backlog' || v === 'history' ? v : 'board'))(
+    new URLSearchParams(globalThis.location?.search ?? '').get('view'),
+  ),
+)
+function showView(next: View): void {
+  view.value = next
+  const url = new URL(location.href)
+  if (next === 'board') url.searchParams.delete('view')
+  else url.searchParams.set('view', next)
+  history.replaceState(history.state, '', url)
+}
+const onBacklog = computed(() => view.value === 'backlog' && planning.value !== undefined)
+const onHistory = computed(() => view.value === 'history')
+// The page shown now, and the others to switch to.
+const shownView = computed<View>(() =>
+  onBacklog.value ? 'backlog' : onHistory.value ? 'history' : 'board',
+)
+const viewItems = computed(() =>
+  (['board', 'backlog', 'history'] as const)
+    .filter((v) => v !== 'backlog' || planning.value !== undefined)
+    .map((v) => ({
+      label: VIEWS[v].label,
+      icon: VIEWS[v].icon,
+      type: 'checkbox' as const,
+      checked: shownView.value === v,
+      onSelect: () => showView(v),
+    })),
+)
+// Read the Backlog page again from scratch, after a sprint was completed above it.
+const backlogRound = ref(0)
+const completing = ref<Sprint>()
+const completeOpen = computed({
+  get: () => completing.value !== undefined,
+  set: (v) => {
+    if (!v) completing.value = undefined
+  },
+})
+const stationNames = computed(() =>
+  Object.fromEntries(columns.value.map((c) => [c.status, c.displayName])),
+)
+const unfinished = computed(() =>
+  columns.value
+    .filter((c) => c.status !== doneStatus.value)
+    .flatMap((c) => c.items.map((i) => i.ref)),
+)
 const clearOpen = ref(false)
 async function clearDone(show: boolean): Promise<void> {
   try {
@@ -448,6 +511,8 @@ async function load(): Promise<void> {
       approvals: Approval[]
       blockedAgents: string[]
       assignee?: string
+      planning?: 'sprints' | 'backlog'
+      sprints?: Sprint[]
     }>(url)
     // A read for a pick since changed is older than the one now on its way.
     if (url !== boardUrl.value) return
@@ -478,6 +543,8 @@ async function load(): Promise<void> {
     doneStatus.value = board.roles.done
     sourced.value = board.sourced
     cleared.value = board.cleared
+    planning.value = board.planning
+    sprints.value = board.sprints
     blockedAgents.value = board.blockedAgents
     unmatched.value = board.unmatched
     failed.value = board.failed
@@ -541,10 +608,24 @@ watch(open, (isOpen) => {
 async function create(): Promise<void> {
   saving.value = true
   try {
+    // Made on the Backlog page, it lands in the backlog, which reads itself again (D201).
+    const backlog = onBacklog.value
     const item = await call<Item>(
       '/api/items',
-      sendJson('POST', { title: title.value, body: toStoredMarkdown(body.value) }),
+      sendJson('POST', {
+        title: title.value,
+        body: toStoredMarkdown(body.value),
+        ...(backlog ? { backlog: true } : {}),
+      }),
     )
+    if (backlog) {
+      backlogRound.value++
+      title.value = ''
+      body.value = ''
+      error.value = ''
+      open.value = false
+      return
+    }
     // Not a reload: the board may lag behind writes (Jira search index). A read of the board
     // can also land while the create is still on its way and list the item already.
     put(item)
@@ -799,7 +880,7 @@ onMounted(start)
       <div class="flex h-screen flex-col bg-muted">
         <header class="flex items-center justify-between px-6 pt-5 pb-3">
           <h1
-            class="flex items-center gap-3 text-2xl font-extrabold tracking-tight text-highlighted"
+            class="flex min-w-0 items-center gap-3 text-2xl font-extrabold tracking-tight text-highlighted"
             style="font-stretch: 78%"
           >
             <SouzuMark class="h-7 w-auto shrink-0" />
@@ -810,13 +891,15 @@ onMounted(start)
               :items="boardItems"
               :content="{ align: 'end' }"
             >
+              <!-- A long name gives way on a phone, so the buttons beside it still fit. -->
               <UButton
                 :label="shownBoard.name"
                 aria-label="Board"
                 color="neutral"
                 variant="ghost"
                 trailing-icon="i-lucide-chevrons-up-down"
-                class="text-base font-semibold"
+                class="max-w-36 min-w-0 text-base font-semibold sm:max-w-none"
+                :ui="{ label: 'truncate' }"
               />
             </UDropdownMenu>
           </h1>
@@ -853,6 +936,31 @@ onMounted(start)
                 </UAvatarGroup>
               </template>
             </USelectMenu>
+            <!-- One menu, not a button per page, so the header still fits on a phone. -->
+            <UDropdownMenu :items="viewItems" :content="{ align: 'end' }">
+              <UButton
+                :label="VIEWS[shownView].label"
+                :icon="VIEWS[shownView].icon"
+                aria-label="View"
+                color="neutral"
+                variant="outline"
+                trailing-icon="i-lucide-chevron-down"
+                :ui="NARROW_ICON"
+              />
+            </UDropdownMenu>
+            <CompleteSprint
+              v-if="completing"
+              v-model:open="completeOpen"
+              :sprint="completing"
+              :unfinished="unfinished"
+              :working="running"
+              @completed="
+                () => {
+                  void load()
+                  backlogRound++
+                }
+              "
+            />
             <UButton
               v-if="paused"
               label="Resume"
@@ -1010,6 +1118,8 @@ onMounted(start)
                 () => {
                   void load()
                   void loadPeople()
+                  // Sprints turned on or off change what the Backlog page holds (D202).
+                  backlogRound++
                 }
               "
             />
@@ -1063,11 +1173,66 @@ onMounted(start)
             class="mb-4"
           />
 
-          <p v-if="!loaded && !error" class="flex items-center gap-2 text-sm text-muted">
+          <UAlert
+            v-if="shownView === 'board' && sprints !== undefined && sprints.length === 0"
+            color="neutral"
+            variant="subtle"
+            title="No sprint is under way, so the board is empty and agents wait."
+            :actions="
+              onBacklog ? [] : [{ label: 'Open the backlog', onClick: () => showView('backlog') }]
+            "
+            class="mb-4"
+          />
+          <!-- The sprint the columns hold, as a strip of the board's own colour above them. The
+               Backlog page shows it in its own section instead. -->
+          <div
+            v-for="sprint in shownView === 'board' ? (sprints ?? []) : []"
+            :key="sprint.id"
+            class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-(--lane) px-4 py-2.5"
+          >
+            <UIcon name="i-lucide-flag" class="size-4 shrink-0 text-muted" />
+            <span class="text-[15px] font-semibold">{{ sprint.name }}</span>
+            <span v-if="sprint.startDate && sprint.endDate" class="text-sm text-muted">
+              {{ new Date(sprint.startDate).toLocaleDateString() }} –
+              {{ new Date(sprint.endDate).toLocaleDateString() }}
+            </span>
+            <UBadge
+              :label="timeLeft(sprint.endDate, new Date()).text"
+              :color="timeLeft(sprint.endDate, new Date()).over ? 'warning' : 'neutral'"
+              variant="subtle"
+            />
+            <span v-if="sprint.goal" class="min-w-0 truncate text-sm text-muted">
+              {{ sprint.goal }}
+            </span>
+            <UButton
+              v-if="editsFlow"
+              label="Complete sprint"
+              icon="i-lucide-flag"
+              color="neutral"
+              variant="outline"
+              size="sm"
+              class="ms-auto"
+              @click="completing = sprint"
+            />
+          </div>
+          <History v-if="onHistory" :key="backlogRound" @changed="load" />
+          <Backlog
+            v-if="onBacklog"
+            :key="backlogRound"
+            :plans="editsFlow"
+            :names="stationNames"
+            @changed="load"
+            @complete="(sprint) => (completing = sprint)"
+          />
+          <p
+            v-if="!loaded && !error && shownView === 'board'"
+            class="flex items-center gap-2 text-sm text-muted"
+          >
             <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
             Loading the board…
           </p>
           <div
+            v-show="shownView === 'board'"
             ref="boardEl"
             class="scrollbar-always flex min-h-0 flex-1 items-stretch gap-4 overflow-x-auto pb-3"
             @dragover="edgeScroll"
@@ -1316,6 +1481,18 @@ onMounted(start)
         @updated="updated"
         @move="(to) => detailItem && move(detailItem, to)"
         @deleted="deleted"
+        @archived="
+          (ref) => {
+            deleted(ref)
+            backlogRound++
+          }
+        "
+        @restored="
+          () => {
+            void load()
+            backlogRound++
+          }
+        "
       />
     </template>
   </UApp>

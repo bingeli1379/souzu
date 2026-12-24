@@ -1,6 +1,13 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { createStatusMap, type StatusMapping, type WorkUnit, type Workflow } from '@souzu/core'
+import {
+  createStatusMap,
+  withArchive,
+  withLocalSprints,
+  type StatusMapping,
+  type WorkUnit,
+  type Workflow,
+} from '@souzu/core'
 import {
   createSqliteStore,
   createSqliteTracker,
@@ -22,6 +29,7 @@ import type { LiveTracker } from './tracker-settings'
 // The Tracker page is tested on its own; these pin the tracker they are handed.
 // A board on a tracker of its own: no source, so a move to done leaves nothing anywhere.
 const PINNED = {
+  current: () => ({ plugin: '@souzu/sqlite', options: {}, sprintWeeks: 2 }),
   sourced: () => false,
   closingDraft: async () => undefined,
   chooseClosing: async () => {},
@@ -74,14 +82,21 @@ const liveFlow = (statuses: StatusMapping) =>
     { flow: { workflow, statuses, rules: [], holdLabel: 'hold' }, raw: {} },
   )
 
-const appWith = (): ReturnType<typeof createApp> =>
-  createApp({
-    boards: oneBoard({
-      tracker: memoryTracker(),
-      store: memoryStore(),
-      flow: liveFlow(mapping),
-      trackerSettings: PINNED,
-    }),
+// sprintWeeks: a board running sprints of souzu's own (D201).
+const appWith = (sprintWeeks?: number): ReturnType<typeof createApp> => {
+  const store = memoryStore()
+  const clock = { now: () => new Date() }
+  const tracker = withArchive(
+    sprintWeeks === undefined
+      ? memoryTracker()
+      : withLocalSprints(memoryTracker(), store, clock, true, () =>
+          workflow.statuses.map((s) => s.id),
+        ),
+    store,
+    clock,
+  )
+  return createApp({
+    boards: oneBoard({ tracker, store, flow: liveFlow(mapping), trackerSettings: PINNED }),
     store: memoryStore(),
     instance: createLiveInstance({ pollSeconds: 5 }),
     storeSettings: STORE_PAGE,
@@ -89,6 +104,7 @@ const appWith = (): ReturnType<typeof createApp> =>
     approvals: APPROVALS,
     tokens: createRunTokens(),
   })
+}
 
 describe('items on the board', () => {
   it('a created item shows up in the refining column', async () => {
@@ -128,6 +144,104 @@ describe('items on the board', () => {
     expect(await titles('?unassigned=1')).toEqual(['Nobody’s'])
     expect(await titles('?person=amy')).toEqual([])
     expect(await titles('?person=amy&unassigned=1')).toEqual(['Nobody’s'])
+  })
+})
+
+describe('sprints and the backlog (D201)', () => {
+  const json = (body: unknown) => ({
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  const titles = async (app: ReturnType<typeof createApp>) =>
+    (
+      (await (await app.request('/api/boards/main/board')).json()) as {
+        columns: { items: { title: string }[] }[]
+      }
+    ).columns.flatMap((c) => c.items.map((i) => i.title))
+
+  it('plans a sprint, starts it, and completes it with the unfinished sent to the backlog', async () => {
+    const app = appWith(2)
+    const item = (await (
+      await app.request('/api/boards/main/items', json({ title: 'Login page', body: '' }))
+    ).json()) as WorkUnit
+    await app.request('/api/boards/main/items', json({ title: 'Later', body: '', backlog: true }))
+    const sprint = (await (
+      await app.request('/api/boards/main/sprints', json({ goal: 'Sign-in' }))
+    ).json()) as { id: string; name: string }
+    expect(sprint.name).toBe('Sprint 1')
+    expect(
+      (
+        await app.request(
+          '/api/boards/main/sprints/move',
+          json({ refs: [item.ref], sprint: sprint.id }),
+        )
+      ).status,
+    ).toBe(200)
+    expect(await titles(app)).toEqual([])
+    await app.request(
+      `/api/boards/main/sprints/${sprint.id}/start`,
+      json({ startDate: '2026-12-24T00:00:00Z', endDate: '2027-01-07T00:00:00Z' }),
+    )
+    const board = (await (await app.request('/api/boards/main/board')).json()) as {
+      sprints: { id: string; goal: string }[]
+    }
+    expect(board.sprints).toMatchObject([{ id: sprint.id, goal: 'Sign-in' }])
+    expect(await titles(app)).toEqual(['Login page'])
+
+    const done = await app.request(
+      `/api/boards/main/sprints/${sprint.id}/complete`,
+      json({ to: 'backlog' }),
+    )
+    expect(await done.json()).toEqual({ moved: [item.ref], stopped: [] })
+    const plan = (await (await app.request('/api/boards/main/sprints')).json()) as {
+      sprints: unknown[]
+      groups: { sprint?: string; items: { title: string }[] }[]
+    }
+    expect(plan).toMatchObject({ sprints: [], weeks: 2 })
+    // Looking back: the sprint closed, holding nothing it finished, Login page having gone on.
+    const looked = (await (await app.request('/api/boards/main/completed')).json()) as {
+      sprints: { id: string; name: string }[]
+    }
+    expect(looked.sprints.map((s) => s.name)).toEqual(['Sprint 1'])
+    expect(await (await app.request(`/api/boards/main/completed/${sprint.id}`)).json()).toEqual([])
+    expect((await app.request('/api/boards/main/completed/99')).status).toBe(404)
+    expect(plan.groups.map((g) => g.items.map((i) => i.title))).toEqual([['Login page', 'Later']])
+  })
+
+  it('archives an item off the board and restores it (D203)', async () => {
+    const app = appWith()
+    const item = (await (
+      await app.request('/api/boards/main/items', json({ title: 'Old news', body: '' }))
+    ).json()) as WorkUnit
+    expect(
+      await (await app.request('/api/boards/main/archived', json({ refs: [item.ref] }))).json(),
+    ).toEqual({ stopped: [] })
+    expect(await titles(app)).toEqual([])
+    const archived = (await (await app.request('/api/boards/main/archived')).json()) as {
+      item: { title: string }
+    }[]
+    expect(archived.map((a) => a.item.title)).toEqual(['Old news'])
+    await app.request('/api/boards/main/archived/restore', json({ refs: [item.ref] }))
+    expect(await titles(app)).toEqual(['Old news'])
+    expect((await app.request('/api/boards/main/archived', json({ refs: 'x' }))).status).toBe(400)
+  })
+
+  it('a board without sprints has none to plan, and a bad request is a 400', async () => {
+    const plain = appWith()
+    expect((await plain.request('/api/boards/main/sprints')).status).toBe(400)
+    expect(
+      (await plain.request('/api/boards/main/items', json({ title: 'x', body: '', backlog: true })))
+        .status,
+    ).toBe(400)
+    const app = appWith(2)
+    expect((await app.request('/api/boards/main/sprints', json({ name: 3 }))).status).toBe(400)
+    expect(
+      (await app.request('/api/boards/main/sprints/1/complete', json({ to: 'later' }))).status,
+    ).toBe(400)
+    expect((await app.request('/api/boards/main/sprints/move', json({ refs: 'M-1' }))).status).toBe(
+      400,
+    )
   })
 })
 
@@ -465,6 +579,16 @@ describe("MCP for the user's AI client", () => {
       'list_boards',
       'list_board',
       'create_item',
+      'list_sprints',
+      'list_completed',
+      'archive_items',
+      'restore_items',
+      'list_archived',
+      'create_sprint',
+      'update_sprint',
+      'start_sprint',
+      'complete_sprint',
+      'move_to_sprint',
       'move_item',
       'rank_item',
       'answer_item',

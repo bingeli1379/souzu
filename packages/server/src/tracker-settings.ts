@@ -12,6 +12,9 @@ import {
   withRanking,
   withSharedStatuses,
   withUnkeyedItems,
+  withLocalSprints,
+  withArchive,
+  settleLocalSprints,
   unkeyedStation,
   type Account,
   type OptionChoice,
@@ -49,6 +52,17 @@ import type { Secrets } from './secrets'
 export interface TrackerSettings {
   plugin: string
   options: Record<string, unknown>
+  // How many weeks a sprint runs on a tracker without sprints of its own; left out, the board
+  // runs none (D201).
+  sprintWeeks?: number
+}
+
+// What a saved sprintWeeks may be.
+export function parseSprintWeeks(value: unknown): number | undefined {
+  if (value === undefined || value === null || value === '') return undefined
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 8)
+    throw new InvalidInput('a sprint runs 1 to 8 weeks')
+  return value
 }
 
 // Until an admin picks one (D1).
@@ -62,6 +76,10 @@ export interface TrackerView {
   secretsSet: string[]
   fields: OptionField[]
   lookup: boolean
+  sprintWeeks?: number
+  // Whether the board can run sprints of souzu's own: not on a tracker with its own, nor on
+  // one a source fills (D201).
+  localSprints: boolean
 }
 
 export interface LiveTracker {
@@ -92,6 +110,7 @@ export interface LiveTracker {
     expected: number | undefined,
     plugin: unknown,
     options: unknown,
+    sprintWeeks?: unknown,
   ): Promise<number>
 }
 
@@ -130,6 +149,7 @@ export async function readTrackerSettings(
     settings: {
       plugin: value.plugin,
       options: mapSecrets(value.options, secretKeys(form, value.options), (v) => secrets.open(v)),
+      ...(value.sprintWeeks === undefined ? {} : { sprintWeeks: value.sprintWeeks }),
     },
     version: latest.version,
   }
@@ -158,18 +178,39 @@ export async function createLiveTracker(
   const { store, flow, secrets, ctx } = deps
   const build = async (
     settings: TrackerSettings,
-  ): Promise<{ tracker: TrackerPort; source?: SourcePort }> => {
+  ): Promise<{
+    tracker: TrackerPort
+    source?: SourcePort
+    localSprints: boolean
+    // The tracker under the backlog, which lists every item (D201).
+    unplanned?: TrackerPort
+  }> => {
     const opened = await openTracker(settings, {
       configDir: ctx.configDir,
       ctx: { ...ctx, statuses: flow.statuses },
       store,
       storePlugin: deps.storePlugin,
     })
+    const localSprints = opened.source === undefined && opened.tracker.sprints === undefined
+    if (!localSprints && settings.sprintWeeks !== undefined)
+      throw new InvalidInput(
+        opened.source === undefined
+          ? 'this tracker runs its own sprints'
+          : 'a board fed by issues runs no sprints',
+      )
+    // A local board always has a backlog; sprints only when it runs them (D201).
+    const inner = localSprints
+      ? withLocalSprints(opened.tracker, store, ctx.clock, settings.sprintWeeks !== undefined, () =>
+          flow.current().workflow.statuses.map((s) => s.id),
+        )
+      : opened.tracker
     return {
       ...opened,
+      localSprints,
+      ...(localSprints ? { unplanned: opened.tracker } : {}),
       tracker: withRanking(
         withSharedStatuses(
-          withUnkeyedItems(opened.tracker, flow.statuses, () =>
+          withUnkeyedItems(withArchive(inner, store, ctx.clock), flow.statuses, () =>
             unkeyedStation(flow.current().workflow.roles),
           ),
           store,
@@ -178,11 +219,29 @@ export async function createLiveTracker(
       ),
     }
   }
+  // The store in line with the board's setting, keeping the board's cards (D201).
+  const settle = async (
+    built: { unplanned?: TrackerPort },
+    settings: TrackerSettings,
+  ): Promise<void> => {
+    if (built.unplanned === undefined) return
+    const { workflow } = flow.current()
+    await settleLocalSprints(
+      { tracker: built.unplanned, store, clock: ctx.clock },
+      workflow.statuses.map((s) => s.id),
+      workflow.roles.done,
+      settings.sprintWeeks,
+    )
+  }
   let settings = initial.settings
   let version = initial.version
   const first = await build(settings)
   let target = first.tracker
   let source = first.source
+  let localSprints = first.localSprints
+  // Every item, the backlog's too, for what a switch would leave behind.
+  let unplanned = first.unplanned
+  await settle(first, settings)
   const port = new Proxy({} as TrackerPort, {
     get: (_, key) => {
       const v = target[key as keyof TrackerPort]
@@ -217,6 +276,8 @@ export async function createLiveTracker(
         secretsSet: secret.filter((k) => getPath(settings.options, k) !== undefined),
         fields: form?.fields ?? [],
         lookup: form?.choices !== undefined,
+        ...(settings.sprintWeeks === undefined ? {} : { sprintWeeks: settings.sprintWeeks }),
+        localSprints,
       }
     },
     plugins: () => offeredPlugins('tracker', ctx.configDir),
@@ -251,16 +312,18 @@ export async function createLiveTracker(
         throw new InvalidInput(e instanceof Error ? e.message : String(e))
       }
     },
-    async save(actor, expected, rawPlugin, rawOptions) {
+    async save(actor, expected, rawPlugin, rawOptions, rawWeeks) {
       assertEditsInstance(actor)
       if (typeof rawPlugin !== 'string' || rawPlugin === '')
         throw new InvalidInput('plugin must be a package name or a folder')
       if (rawOptions !== undefined && !isObject(rawOptions))
         throw new InvalidInput('options must be an object')
       const form = await formOf(rawPlugin)
+      const weeks = parseSprintWeeks(rawWeeks)
       const next: TrackerSettings = {
         plugin: rawPlugin,
         options: filled(rawPlugin, rawOptions ?? {}, form),
+        ...(weeks === undefined ? {} : { sprintWeeks: weeks }),
       }
       const secret = secretKeys(form, next.options, settings.options)
       const missing = checkRequired(next.options, form)
@@ -307,7 +370,7 @@ export async function createLiveTracker(
           .current()
           .workflow.statuses.map((s) => s.id)
           .filter((id) => !flow.unmatched.includes(id))
-        const left = await port.list('item', ids)
+        const left = await (unplanned ?? port).list('item', ids)
         const refs = left.map((i) => i.ref).join(', ')
         if (left.length > 0)
           throw new InvalidInput(
@@ -316,7 +379,7 @@ export async function createLiveTracker(
               : `empty the board before switching trackers; its items do not move over: ${refs}`,
           )
       }
-      let built: { tracker: TrackerPort; source?: SourcePort }
+      let built: Awaited<ReturnType<typeof build>>
       try {
         built = await build(next)
       } catch (e) {
@@ -329,11 +392,15 @@ export async function createLiveTracker(
       const saved = await saveInstance(store, 'tracker', actor, expected, {
         plugin: next.plugin,
         options: mapSecrets(next.options, secret, (v) => secrets.seal(v)),
+        ...(weeks === undefined ? {} : { sprintWeeks: weeks }),
       })
       const before = target
       target = built.tracker
       source = built.source
+      localSprints = built.localSprints
+      unplanned = built.unplanned
       settings = next
+      await settle(built, next)
       version = saved.version
       if (retargets) await clearHeartbeat(before, deps.engineId).catch(() => {})
       if (moves) deps.switched?.()

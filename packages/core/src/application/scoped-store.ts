@@ -4,7 +4,7 @@ import type { BoardDoc, SettingsDoc, StorePort } from './ports/store'
 
 const BOARD_DOCS: readonly string[] = ['flow', 'tracker', 'board'] satisfies BoardDoc[]
 
-// One board's view of the store (D155): its Runs, stations, source links and its own flow,
+// One board's view of the store (D155): its Runs, stations, source links, sprints and its own flow,
 // tracker and board documents, kept apart from every other board's by a prefix on each ref
 // and a suffix on each document. Accounts, sessions, tokens, the pause and the instance-wide
 // settings are the whole engine's and pass through. Two boards can both have a TSK-1.
@@ -42,5 +42,21 @@ export function scopedStore(store: StorePort, board: string): StorePort {
         .map((l) => ({ ...l, ref: out(l.ref) })),
     saveSourceLink: (link: Parameters<StorePort['saveSourceLink']>[0]) =>
       store.saveSourceLink({ ...link, ref: into(link.ref) }),
+    sprints: async () =>
+      (await store.sprints()).filter((s) => mine(s.id)).map((s) => ({ ...s, id: out(s.id) })),
+    saveSprint: (sprint: Parameters<StorePort['saveSprint']>[0]) =>
+      store.saveSprint({ ...sprint, id: into(sprint.id) }),
+    itemSprints: async (refs: readonly Ref[]) =>
+      Object.fromEntries(
+        Object.entries(await store.itemSprints(refs.map(into))).map(([r, s]) => [out(r), out(s)]),
+      ),
+    archivedItems: async () =>
+      (await store.archivedItems())
+        .filter((a) => mine(a.ref))
+        .map((a) => ({ ...a, ref: out(a.ref) })),
+    setArchived: (refs: readonly Ref[], at: string | undefined) =>
+      store.setArchived(refs.map(into), at),
+    setItemSprint: (refs: readonly Ref[], sprint: string | undefined) =>
+      store.setItemSprint(refs.map(into), sprint === undefined ? undefined : into(sprint)),
   } satisfies Partial<StorePort>)
 }

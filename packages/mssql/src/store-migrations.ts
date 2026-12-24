@@ -95,4 +95,26 @@ export const STORE_MIGRATIONS: readonly ((s: string) => string)[] = [
     ALTER TABLE ${s}.source_link ADD
       assignees NVARCHAR(MAX) NOT NULL CONSTRAINT source_link_assignees DEFAULT '[]',
       closing NVARCHAR(MAX) NULL;`,
+  // D201: a local tracker's sprints, and which one each item is in; no row is the backlog.
+  (s) => `
+    CREATE TABLE ${s}.sprint (
+      seq          BIGINT IDENTITY(1, 1) NOT NULL UNIQUE,
+      id           ${KEY} PRIMARY KEY,
+      name         ${KEY} NOT NULL,
+      goal         ${TEXT} NOT NULL,
+      state        ${SHORT} NOT NULL,
+      start_date   ${TIME} NULL,
+      end_date     ${TIME} NULL,
+      completed_at ${TIME} NULL
+    );
+    CREATE TABLE ${s}.sprint_item (
+      ref    ${KEY} PRIMARY KEY,
+      sprint ${KEY} NOT NULL
+    );`,
+  // D203: the items a person archived, and when.
+  (s) => `
+    CREATE TABLE ${s}.archived_item (
+      ref         ${KEY} PRIMARY KEY,
+      archived_at ${TIME} NOT NULL
+    );`,
 ]

@@ -1,4 +1,5 @@
 import {
+  BOARD_SPRINT,
   EditConflict,
   InvalidInput,
   MAX_ATTACHMENT_BYTES,
@@ -14,6 +15,9 @@ import {
   type Kind,
   type Origin,
   type PluginContext,
+  type Sprint,
+  type SprintGroup,
+  type SprintPatch,
   type StatusPush,
   type TrackerPort,
   type WorkUnit,
@@ -464,30 +468,154 @@ export function createJiraTracker(
 
   // The items souzu sees are the ones the project's first board shows (D140): on a board with
   // sprints, those of the sprints under way; on one without, all of them. A sprint starts or
-  // ends rarely, so the answer is kept a minute rather than asked on every list.
-  let sprints: { readAt: number; ids: number[] | undefined } | undefined
-  async function activeSprints(): Promise<number[] | undefined> {
+  // ends rarely, so the board's sprints not closed are kept a minute rather than asked for on
+  // every list; souzu's own sprint changes drop what is kept (D201).
+  interface JiraSprint {
+    id: number
+    name: string
+    state: 'future' | 'active' | 'closed'
+    goal?: string
+    startDate?: string
+    endDate?: string
+    completeDate?: string
+  }
+  // backlog: a board without sprints whose backlog is turned on, a kanban board's (D203).
+  let sprintRead:
+    | { readAt: number; board?: number; open?: JiraSprint[]; backlog?: boolean }
+    | undefined
+  async function boardSprints(): Promise<{
+    board?: number
+    open?: JiraSprint[]
+    backlog?: boolean
+  }> {
     const now = ctx.clock.now().getTime()
-    if (sprints !== undefined && now - sprints.readAt < 60_000) return sprints.ids
+    if (sprintRead !== undefined && now - sprintRead.readAt < 60_000) return sprintRead
     const { values: boards } = await jira<{ values: { id: number }[] }>(
       'GET',
       `/rest/agile/1.0/board?projectKeyOrId=${options.project}`,
     )
-    let ids: number[] | undefined
-    if (boards[0] !== undefined)
+    const board = boards[0]?.id
+    let open: JiraSprint[] | undefined
+    if (board !== undefined)
       try {
-        const { values } = await jira<{ values: { id: number }[] }>(
-          'GET',
-          `/rest/agile/1.0/board/${boards[0].id}/sprint?state=active`,
-        )
-        ids = values.map((v) => v.id)
+        open = []
+        for (let startAt = 0; ;) {
+          const page = await jira<{ values: JiraSprint[]; isLast?: boolean }>(
+            'GET',
+            `/rest/agile/1.0/board/${board}/sprint?state=active,future&startAt=${startAt}`,
+          )
+          open.push(...page.values)
+          startAt += page.values.length
+          if (page.isLast !== false || page.values.length === 0) break
+        }
       } catch (e) {
         // Jira's way of saying the board has no sprints. Anything else is not an answer:
         // taking it as "all items" would let the engine at the backlog.
         if (!(e instanceof JiraHttpError && e.status === 400)) throw e
+        open = undefined
       }
-    sprints = { readAt: now, ids }
-    return ids
+    // Without sprints, a kanban board may still keep a backlog, which Jira turns on per board.
+    let backlog = false
+    if (board !== undefined && open === undefined) {
+      const { features } = await jira<{ features?: { feature: string; state: string }[] }>(
+        'GET',
+        `/rest/agile/1.0/board/${board}/features`,
+      )
+      backlog = (features ?? []).some(
+        (f) => f.feature === 'jsw.agility.backlog' && f.state === 'ENABLED',
+      )
+    }
+    sprintRead = {
+      readAt: now,
+      ...(board === undefined ? {} : { board }),
+      ...(open === undefined ? {} : { open }),
+      ...(backlog ? { backlog } : {}),
+    }
+    return sprintRead
+  }
+  // The keys in a kanban board's backlog. Status does not tell them from the board's, and JQL
+  // cannot ask, so they are read from the board each time (D203).
+  async function kanbanBacklog(): Promise<{ board: number; keys: Set<string> } | undefined> {
+    const read = await boardSprints()
+    if (read.backlog !== true || read.board === undefined) return undefined
+    const keys = new Set<string>()
+    for (let startAt = 0; ;) {
+      const page = await jira<{ issues: { key: string }[]; total?: number }>(
+        'GET',
+        `/rest/agile/1.0/board/${read.board}/backlog?fields=key&maxResults=100&startAt=${startAt}`,
+      )
+      for (const i of page.issues) keys.add(i.key)
+      startAt += page.issues.length
+      if (page.issues.length === 0 || startAt >= (page.total ?? 0)) break
+    }
+    return { board: read.board, keys }
+  }
+  // As Jira names them, counting the closed ones too.
+  async function nextSprintName(): Promise<string> {
+    const { board } = await boardSprints()
+    if (board === undefined) throw new InvalidInput(`project ${options.project} has no board`)
+    const { total } = await jira<{ total?: number }>(
+      'GET',
+      `/rest/agile/1.0/board/${board}/sprint?maxResults=1`,
+    )
+    return `${options.project} Sprint ${(total ?? 0) + 1}`
+  }
+  const BOARD: Sprint = { id: BOARD_SPRINT, name: 'Board', goal: '', state: 'active', board: true }
+  async function activeSprints(): Promise<number[] | undefined> {
+    return (await boardSprints()).open?.filter((s) => s.state === 'active').map((s) => s.id)
+  }
+  const toSprint = (s: JiraSprint): Sprint => ({
+    id: String(s.id),
+    name: s.name,
+    goal: s.goal ?? '',
+    state: s.state,
+    ...(s.startDate === undefined ? {} : { startDate: s.startDate }),
+    ...(s.endDate === undefined ? {} : { endDate: s.endDate }),
+    ...(s.completeDate === undefined ? {} : { completedAt: s.completeDate }),
+  })
+  // A sprint as it is now, refused when unknown or closed.
+  async function openSprint(id: string): Promise<JiraSprint> {
+    let sprint: JiraSprint
+    try {
+      sprint = await jira<JiraSprint>('GET', `/rest/agile/1.0/sprint/${Number(id)}`)
+    } catch (e) {
+      if (e instanceof JiraHttpError && e.status === 404)
+        throw new NotFound(`there is no sprint ${id} to plan in`)
+      throw e
+    }
+    if (sprint.state === 'closed') throw new NotFound(`there is no sprint ${id} to plan in`)
+    return sprint
+  }
+  async function archiveCall(path: string, refs: readonly string[]): Promise<void> {
+    for (let i = 0; i < refs.length; i += 1000) {
+      const { errors } = await jira<{ errors?: Record<string, { message?: string }> }>(
+        'PUT',
+        path,
+        { issueIdsOrKeys: refs.slice(i, i + 1000) },
+      )
+      const failed = Object.values(errors ?? {}).flatMap((e) => e.message ?? [])
+      if (failed.length > 0) throw new InvalidInput(failed.join('; '))
+    }
+  }
+  // Only the fields given: a PUT would clear the rest (D201).
+  async function writeSprint(id: string, body: Record<string, unknown>): Promise<Sprint> {
+    const saved = await jira<JiraSprint>('POST', `/rest/agile/1.0/sprint/${Number(id)}`, body)
+    sprintRead = undefined
+    return toSprint(saved)
+  }
+  const sprintDates = (patch: SprintPatch): Record<string, string> => {
+    const out: Record<string, string> = {}
+    for (const [key, name] of [
+      ['startDate', 'the start'],
+      ['endDate', 'the end'],
+    ] as const) {
+      const value = patch[key]
+      if (value === undefined) continue
+      const at = Date.parse(value)
+      if (Number.isNaN(at)) throw new InvalidInput(`${name} is not a date: ${value}`)
+      out[key] = new Date(at).toISOString()
+    }
+    return out
   }
   // undefined when no sprint is under way on a board that has them: it shows no items then.
   async function itemScope(): Promise<string | undefined> {
@@ -506,10 +634,15 @@ export function createJiraTracker(
       // Tasks follow their item, which is what the scope is about.
       const scope = kind === 'item' ? await itemScope() : ''
       if (scope === undefined) return []
-      const issues = await search(
-        `project = "${options.project}" AND ${typeIn(kind)} AND status in (${keys.join(', ')})${scope} ORDER BY Rank ASC`,
-      )
-      return Promise.all(issues.map(toWorkUnit))
+      const [issues, kanban] = await Promise.all([
+        search(
+          `project = "${options.project}" AND ${typeIn(kind)} AND status in (${keys.join(', ')})${scope} ORDER BY Rank ASC`,
+        ),
+        kanbanBacklog(),
+      ])
+      const units = await Promise.all(issues.map(toWorkUnit))
+      if (kanban === undefined) return units
+      return units.filter((u) => !kanban.keys.has(kind === 'item' ? u.ref : (u.parent ?? '')))
     },
 
     async children(item) {
@@ -583,10 +716,14 @@ export function createJiraTracker(
         await moveTo(key, statusId)
         issue = await getIssue(key)
       }
-      // Into the sprint under way, or it lands in the backlog, off the board it was made on.
+      // Into the sprint under way, or onto a kanban board, or it lands in the backlog, off the
+      // board it was made on.
       const sprint = (await activeSprints())?.[0]
       if (sprint !== undefined)
         await jira('POST', `/rest/agile/1.0/sprint/${sprint}/issue`, { issues: [key] })
+      const { board, backlog } = await boardSprints()
+      if (backlog === true && board !== undefined)
+        await jira('POST', `/rest/agile/1.0/board/${board}/issue`, { issues: [key] })
       return toWorkUnit(issue)
     },
 
@@ -597,6 +734,8 @@ export function createJiraTracker(
     // The agile view of the issue names the sprint it is in now; a search would lag behind an
     // item made a moment ago (D54).
     async inScope(item) {
+      const kanban = await kanbanBacklog()
+      if (kanban !== undefined) return !kanban.keys.has(item)
       const ids = await activeSprints()
       if (ids === undefined || ids.length === 0) return true
       const { fields } = await jira<{ fields: { sprint?: { id: number } | null } }>(
@@ -604,6 +743,158 @@ export function createJiraTracker(
         `/rest/agile/1.0/issue/${item}?fields=sprint`,
       )
       return fields.sprint != null && ids.includes(fields.sprint.id)
+    },
+
+    // Sprints (D201) on the project's first board, the one souzu reads.
+    // A kanban board with a backlog shows as the board alone, as a local one without sprints.
+    async sprints() {
+      const read = await boardSprints()
+      return read.backlog === true ? [BOARD] : read.open?.map(toSprint)
+    },
+
+    // A search per sprint and one for the backlog, each in Jira's Rank: naming each issue's
+    // sprint would need its custom field. An issue carried over from a closed sprint holds both,
+    // and JQL's not in matches a field with any value outside the set, so the backlog search
+    // finds it too: what a sprint holds is taken out of it here (D201).
+    async plan(done): Promise<SprintGroup[]> {
+      const base = `project = "${options.project}" AND ${typeIn('item')}`
+      const kanban = await kanbanBacklog()
+      if (kanban !== undefined) {
+        const items = await Promise.all((await search(`${base} ORDER BY Rank ASC`)).map(toWorkUnit))
+        return [
+          { sprint: BOARD_SPRINT, items: items.filter((i) => !kanban.keys.has(i.ref)) },
+          { items: items.filter((i) => kanban.keys.has(i.ref) && i.status !== done) },
+        ]
+      }
+      const open = (await boardSprints()).open ?? []
+      const notDone =
+        done !== undefined && ctx.statuses.mapped('item').includes(done)
+          ? ` AND status != ${ctx.statuses.toTracker('item', done)}`
+          : ''
+      const read = async (jql: string) =>
+        Promise.all((await search(`${base} AND ${jql} ORDER BY Rank ASC`)).map(toWorkUnit))
+      const [groups, backlog] = await Promise.all([
+        Promise.all(
+          open.map(async (s) => ({ sprint: String(s.id), items: await read(`sprint = ${s.id}`) })),
+        ),
+        read(`(sprint is EMPTY OR sprint not in openSprints())${notDone}`),
+      ])
+      const planned = new Set(groups.flatMap((g) => g.items.map((i) => i.ref)))
+      return [...groups, { items: backlog.filter((i) => !planned.has(i.ref)) }]
+    },
+
+    nextSprintName,
+
+    async createSprint(patch) {
+      const { board } = await boardSprints()
+      if (board === undefined) throw new InvalidInput(`project ${options.project} has no board`)
+      let name = patch.name?.trim() ?? ''
+      if (name === '') name = await nextSprintName()
+      const made = await jira<JiraSprint>('POST', '/rest/agile/1.0/sprint', {
+        name,
+        originBoardId: board,
+        ...(patch.goal === undefined ? {} : { goal: patch.goal }),
+        ...sprintDates(patch),
+      })
+      sprintRead = undefined
+      return toSprint(made)
+    },
+
+    async updateSprint(id, patch) {
+      await openSprint(id)
+      const name = patch.name?.trim()
+      return writeSprint(id, {
+        ...(name === undefined || name === '' ? {} : { name }),
+        ...(patch.goal === undefined ? {} : { goal: patch.goal }),
+        ...sprintDates(patch),
+      })
+    },
+
+    async startSprint(id) {
+      const sprint = await openSprint(id)
+      if (sprint.state !== 'future') throw new InvalidInput(`${sprint.name} has already started`)
+      if (sprint.startDate === undefined || sprint.endDate === undefined)
+        throw new InvalidInput(`${sprint.name} needs a start and an end`)
+      return writeSprint(id, {
+        state: 'active',
+        startDate: sprint.startDate,
+        endDate: sprint.endDate,
+      })
+    },
+
+    async completeSprint(id) {
+      const sprint = await openSprint(id)
+      if (sprint.state !== 'active') throw new InvalidInput(`${sprint.name} is not under way`)
+      await writeSprint(id, { state: 'closed' })
+    },
+
+    // Jira's own archive (D203): archived issues leave every search and board, and reading one
+    // still finds it. It answers 200 with what it could not archive in errors.
+    async archive(refs) {
+      await archiveCall('/issue/archive', refs)
+    },
+    async restore(refs) {
+      await archiveCall('/issue/unarchive', refs)
+    },
+
+    // Asked for only when someone looks back, so not kept like the open ones (D203).
+    async closedSprints() {
+      const { board, open } = await boardSprints()
+      if (board === undefined || open === undefined) return []
+      const closed: JiraSprint[] = []
+      for (let startAt = 0; ;) {
+        const page = await jira<{ values: JiraSprint[]; isLast?: boolean }>(
+          'GET',
+          `/rest/agile/1.0/board/${board}/sprint?state=closed&startAt=${startAt}`,
+        )
+        closed.push(...page.values)
+        startAt += page.values.length
+        if (page.isLast !== false || page.values.length === 0) break
+      }
+      return closed
+        .map(toSprint)
+        .sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? ''))
+    },
+
+    async sprintItems(id) {
+      const sprint = Number(id)
+      if (!Number.isInteger(sprint)) throw new NotFound(`there is no sprint ${id}`)
+      try {
+        const issues = await search(
+          `project = "${options.project}" AND ${typeIn('item')} AND sprint = ${sprint} ORDER BY Rank ASC`,
+        )
+        return Promise.all(issues.map(toWorkUnit))
+      } catch (e) {
+        // JQL answers a sprint it does not know with a 400.
+        if (e instanceof JiraHttpError && e.status === 400)
+          throw new NotFound(`there is no sprint ${id}`)
+        throw e
+      }
+    },
+
+    // Jira takes 50 issues a call.
+    async moveToSprint(refs, sprint) {
+      const { board, backlog } = await boardSprints()
+      if (backlog === true && board !== undefined) {
+        if (sprint !== undefined && sprint !== BOARD_SPRINT)
+          throw new NotFound(`there is no sprint ${sprint} to plan in`)
+        // The backlog call without the board says 204 and moves nothing on a kanban board.
+        for (let i = 0; i < refs.length; i += 50)
+          await jira(
+            'POST',
+            sprint === undefined
+              ? `/rest/agile/1.0/backlog/${board}/issue`
+              : `/rest/agile/1.0/board/${board}/issue`,
+            { issues: refs.slice(i, i + 50) },
+          )
+        return
+      }
+      if (sprint !== undefined) await openSprint(sprint)
+      for (let i = 0; i < refs.length; i += 50) {
+        const issues = refs.slice(i, i + 50)
+        if (sprint === undefined) await jira('POST', '/rest/agile/1.0/backlog/issue', { issues })
+        else await jira('POST', `/rest/agile/1.0/sprint/${Number(sprint)}/issue`, { issues })
+      }
     },
 
     // Jira has no conditional transition, so this re-reads right before moving and accepts
@@ -977,9 +1268,13 @@ export function createJiraTracker(
     },
 
     async doctor(transitions) {
-      const [project, { types, boards }] = await Promise.all([
+      const [project, { types, boards }, sprintRights] = await Promise.all([
         jira<{ id: string }>('GET', `/project/${options.project}`),
         layout(),
+        jira<{ permissions: Record<string, { havePermission: boolean }> }>(
+          'GET',
+          `/mypermissions?projectKey=${options.project}&permissions=MANAGE_SPRINTS_PERMISSION`,
+        ),
       ])
       const byKind = await Promise.all(
         KINDS.map(async (kind): Promise<DoctorFinding[]> => {
@@ -1052,6 +1347,16 @@ export function createJiraTracker(
           level: 'warning',
           message: `board "${first.name}" does not show the statuses in their order (${stations.join(' › ')}): its columns are ${first.columns.map((c) => c.name).join(' › ')}`,
           pushFixes: true,
+        })
+      // Cards still run without it; only starting and completing sprints in souzu fails (D201).
+      // The board's sprints are asked for only then, off the way of a usual start.
+      if (
+        sprintRights.permissions['MANAGE_SPRINTS_PERMISSION']?.havePermission !== true &&
+        (await boardSprints()).open !== undefined
+      )
+        findings.push({
+          level: 'warning',
+          message: `the Jira account cannot manage sprints in ${options.project}: sprints cannot be created, started or completed from souzu`,
         })
       return findings
     },

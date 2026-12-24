@@ -2,6 +2,7 @@ import type { Access, Account } from '../../domain/account'
 import type { CancelMode, CancelReason, Denial, Outcome, Run, Verdict } from '../../domain/run'
 import type { Ref } from '../../domain/work-unit'
 import type { SourceLink } from '../../domain/source-link'
+import type { Sprint } from '../../domain/sprint'
 
 export interface NewRun {
   target: Ref
@@ -150,6 +151,23 @@ export interface StorePort {
   sourceLinks(): Promise<SourceLink[]>
   // Writes the link of link.issue, replacing the one it had.
   saveSourceLink(link: SourceLink): Promise<void>
+
+  // A local tracker's sprints (D201), in the order first saved; core keeps them for trackers
+  // without sprints of their own.
+  sprints(): Promise<Sprint[]>
+  // Writes the sprint of sprint.id, replacing the one it had.
+  saveSprint(sprint: Sprint): Promise<void>
+  // Which sprint each item is in; an item with none is in the backlog. Only refs that have
+  // one come back.
+  itemSprints(refs: readonly Ref[]): Promise<Record<Ref, string>>
+  // undefined takes them out of any sprint.
+  setItemSprint(refs: readonly Ref[], sprint: string | undefined): Promise<void>
+
+  // The items a person archived (D203), each with when, oldest first. The tracker keeps them;
+  // what is archived is off the board, the backlog and the history.
+  archivedItems(): Promise<{ ref: Ref; at: string }[]>
+  // at undefined restores them. Archiving one archived already keeps its first time.
+  setArchived(refs: readonly Ref[], at: string | undefined): Promise<void>
 
   // Throws InvalidInput when the userId, the username or the externalId is taken.
   createAccount(account: NewAccount): Promise<Account>

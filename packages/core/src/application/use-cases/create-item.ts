@@ -5,6 +5,9 @@ import type { TrackerPort } from '../ports/tracker'
 export interface CreateItemInput {
   title: string
   body: string
+  // Made on the backlog page of a board with sprints: it goes to the backlog, not the sprint
+  // under way (D201).
+  backlog?: boolean
 }
 
 export async function createItem(
@@ -14,6 +17,10 @@ export async function createItem(
 ): Promise<WorkUnit> {
   const title = input.title.trim()
   if (title === '') throw new InvalidInput('title is required')
+  if (input.backlog === true && (await tracker.sprints?.()) === undefined)
+    throw new InvalidInput('this board runs no sprints, so it has no backlog')
   // Only humans create items, and every item starts at the entry station (state-machine.md).
-  return tracker.createItem({ title, body: input.body, status: entry })
+  const item = await tracker.createItem({ title, body: input.body, status: entry })
+  if (input.backlog === true) await tracker.moveToSprint?.([item.ref], undefined)
+  return item
 }

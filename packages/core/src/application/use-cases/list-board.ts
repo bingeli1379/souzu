@@ -1,4 +1,5 @@
 import { runningStatus, type Rule } from '../../domain/rule'
+import type { Sprint } from '../../domain/sprint'
 import type { Roles, Workflow } from '../../domain/workflow'
 import type { Ref, WorkUnit } from '../../domain/work-unit'
 import type { StorePort } from '../ports/store'
@@ -36,6 +37,11 @@ export interface BoardView {
   // Set when the engine takes only this person's items (D133). Whose cards the board lists
   // is the viewer's own filter (D144).
   assignee?: string
+  // Whether the board keeps items off it to plan (D201): sprints, or a backlog alone on a local
+  // board without sprints. Left out on a board with neither.
+  planning?: 'sprints' | 'backlog'
+  // With sprints, the ones under way: what the columns hold. Empty while none is.
+  sprints?: Sprint[]
 }
 
 // Whose items a board lists (D144): the given people's, and with `unassigned` the ones nobody
@@ -57,12 +63,13 @@ export async function listBoard(
   filter?: BoardFilter,
 ): Promise<BoardView> {
   const { assignee } = tracker
-  const [all, tasks] = await Promise.all([
+  const [all, tasks, sprints] = await Promise.all([
     tracker.list(
       'item',
       workflow.statuses.map((s) => s.id),
     ),
     tracker.list('task', taskStatuses),
+    tracker.sprints?.(),
   ])
   const items =
     filter === undefined
@@ -136,5 +143,10 @@ export async function listBoard(
     roles: workflow.roles,
     cleared: items.filter(hidden).length,
     ...(assignee === undefined ? {} : { assignee }),
+    ...(sprints === undefined
+      ? {}
+      : sprints.some((s) => s.board === true)
+        ? { planning: 'backlog' as const }
+        : { planning: 'sprints' as const, sprints: sprints.filter((s) => s.state === 'active') }),
   }
 }

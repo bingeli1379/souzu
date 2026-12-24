@@ -360,6 +360,80 @@ export function describeStoreContract(
       })
     })
 
+    it('sprints start empty, keep their first order, and saving one again replaces it (D201)', async () => {
+      expect(await store.sprints()).toEqual([])
+      await store.saveSprint({ id: 'b/1', name: 'Sprint 1', goal: '', state: 'future' })
+      await store.saveSprint({
+        id: 'a/1',
+        name: 'Sprint 1',
+        goal: 'Launch',
+        state: 'future',
+        startDate: '2026-12-24T08:00:00.000Z',
+        endDate: '2027-01-07T08:00:00.000Z',
+      })
+      await store.saveSprint({
+        id: 'b/1',
+        name: 'Kick-off',
+        goal: 'Get going',
+        state: 'closed',
+        startDate: '2026-12-10T08:00:00.000Z',
+        endDate: '2026-12-24T08:00:00.000Z',
+        completedAt: '2026-12-24T09:00:00.000Z',
+      })
+      expect(await store.sprints()).toEqual([
+        {
+          id: 'b/1',
+          name: 'Kick-off',
+          goal: 'Get going',
+          state: 'closed',
+          startDate: '2026-12-10T08:00:00.000Z',
+          endDate: '2026-12-24T08:00:00.000Z',
+          completedAt: '2026-12-24T09:00:00.000Z',
+        },
+        {
+          id: 'a/1',
+          name: 'Sprint 1',
+          goal: 'Launch',
+          state: 'future',
+          startDate: '2026-12-24T08:00:00.000Z',
+          endDate: '2027-01-07T08:00:00.000Z',
+        },
+      ])
+    })
+
+    it('an item is in the sprint last set, comes back only when in one, and leaves with undefined (D201)', async () => {
+      await store.saveSprint({ id: 'a/1', name: 'Sprint 1', goal: '', state: 'active' })
+      await store.saveSprint({ id: 'a/2', name: 'Sprint 2', goal: '', state: 'future' })
+      expect(await store.itemSprints([])).toEqual({})
+      await store.setItemSprint(['a/TSK-1', 'a/TSK-2'], 'a/1')
+      await store.setItemSprint(['a/TSK-2', 'a/TSK-3'], 'a/2')
+      expect(await store.itemSprints(['a/TSK-1', 'a/TSK-2', 'a/TSK-3', 'a/TSK-4'])).toEqual({
+        'a/TSK-1': 'a/1',
+        'a/TSK-2': 'a/2',
+        'a/TSK-3': 'a/2',
+      })
+      await store.setItemSprint(['a/TSK-2', 'a/TSK-4'], undefined)
+      await store.setItemSprint([], 'a/1')
+      expect(await store.itemSprints(['a/TSK-1', 'a/TSK-2', 'a/TSK-4'])).toEqual({
+        'a/TSK-1': 'a/1',
+      })
+    })
+
+    it('archived items keep their first time, oldest first, and restoring takes them off (D203)', async () => {
+      expect(await store.archivedItems()).toEqual([])
+      await store.setArchived(['a/TSK-1'], '2026-12-24T08:00:00.000Z')
+      await store.setArchived(['a/TSK-2', 'a/TSK-1'], '2026-12-24T09:00:00.000Z')
+      await store.setArchived([], '2026-12-24T10:00:00.000Z')
+      expect(await store.archivedItems()).toEqual([
+        { ref: 'a/TSK-1', at: '2026-12-24T08:00:00.000Z' },
+        { ref: 'a/TSK-2', at: '2026-12-24T09:00:00.000Z' },
+      ])
+      await store.setArchived(['a/TSK-1', 'a/TSK-3'], undefined)
+      expect(await store.archivedItems()).toEqual([
+        { ref: 'a/TSK-2', at: '2026-12-24T09:00:00.000Z' },
+      ])
+    })
+
     const newAccount = (userId: string, username = userId) => ({
       userId,
       username,

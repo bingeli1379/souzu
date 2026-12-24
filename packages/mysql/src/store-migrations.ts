@@ -100,4 +100,28 @@ export const STORE_MIGRATIONS: readonly (readonly string[])[] = [
     `UPDATE source_link SET assignees = '[]'`,
     `ALTER TABLE source_link ADD COLUMN closing TEXT`,
   ],
+  // D201: a local tracker's sprints, and which one each item is in; no row is the backlog.
+  [
+    `CREATE TABLE sprint (
+      seq          BIGINT AUTO_INCREMENT PRIMARY KEY,
+      id           VARCHAR(255) NOT NULL UNIQUE,
+      name         VARCHAR(255) NOT NULL,
+      goal         TEXT NOT NULL,
+      state        VARCHAR(16) NOT NULL,
+      start_date   VARCHAR(32),
+      end_date     VARCHAR(32),
+      completed_at VARCHAR(32)
+    ) ${TABLE}`,
+    `CREATE TABLE sprint_item (
+      ref    VARCHAR(255) PRIMARY KEY,
+      sprint VARCHAR(255) NOT NULL
+    ) ${TABLE}`,
+  ],
+  // D203: the items a person archived, and when.
+  [
+    `CREATE TABLE archived_item (
+      ref         VARCHAR(255) PRIMARY KEY,
+      archived_at VARCHAR(32) NOT NULL
+    ) ${TABLE}`,
+  ],
 ]

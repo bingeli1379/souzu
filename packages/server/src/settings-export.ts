@@ -29,7 +29,7 @@ import { officialPluginSpec } from './plugin-catalog'
 import { loadRunnerForm, loadTrackerForm, pluginInstalled } from './plugin-loader'
 import { parseRepos, readRepoSettings, type ReposSettings } from './repos'
 import type { Secrets } from './secrets'
-import { readTrackerSettings, type TrackerSettings } from './tracker-settings'
+import { parseSprintWeeks, readTrackerSettings, type TrackerSettings } from './tracker-settings'
 
 // The settings export (D167): one JSON file with the parts of an instance's settings its admin
 // picked (D196), its secrets left blank, for handing them to someone else or carrying them to
@@ -58,7 +58,7 @@ export interface SettingsExport {
   boards?: { id: string; name: string }[]
   // By board id, with the board's name to show it by.
   flows?: Record<string, { name: string; flow: unknown }>
-  trackers?: Record<string, { name: string } & PluginSettings>
+  trackers?: Record<string, { name: string; sprintWeeks?: number } & PluginSettings>
 }
 
 // A part of the settings, the same on export and import: the instance's own documents, the
@@ -157,6 +157,7 @@ async function exportAll(deps: ExportDeps): Promise<SettingsExport> {
       name: b.name,
       plugin: tracker.plugin,
       options: blanked(tracker.options, form),
+      ...(tracker.sprintWeeks === undefined ? {} : { sprintWeeks: tracker.sprintWeeks }),
     }
   }
   const exported: NonNullable<SettingsExport['agents']> = {}
@@ -610,7 +611,17 @@ export async function applyImport(
       )
       const missing = checkRequired(options, form)
       if (missing !== undefined) fail(`${b.name} tracker: ${missing}`)
-      trackers.set(b.id, { plugin: inFile.plugin, options })
+      let sprintWeeks: number | undefined
+      try {
+        sprintWeeks = parseSprintWeeks(inFile.sprintWeeks)
+      } catch (e) {
+        fail(`${b.name} tracker: ${e instanceof Error ? e.message : String(e)}`)
+      }
+      trackers.set(b.id, {
+        plugin: inFile.plugin,
+        options,
+        ...(sprintWeeks === undefined ? {} : { sprintWeeks }),
+      })
     } else if (before !== undefined) trackers.set(b.id, before)
   }
 
@@ -725,7 +736,11 @@ export async function applyImport(
       await scoped.saveSettings(
         'tracker',
         await version(scoped, 'tracker'),
-        { plugin: tracker.plugin, options: await sealOptions('tracker', tracker) },
+        {
+          plugin: tracker.plugin,
+          options: await sealOptions('tracker', tracker),
+          ...(tracker.sprintWeeks === undefined ? {} : { sprintWeeks: tracker.sprintWeeks }),
+        },
         by,
       )
       written.push(`tracker@${b.id}`)
