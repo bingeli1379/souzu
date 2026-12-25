@@ -84,21 +84,33 @@ export function createMemoryTracker(ctx: PluginContext, refPrefix: string): Trac
         .map(view)
     },
     // Halfway between the anchor and its neighbour on that side, past it when there is none.
+    // Halving the same gap again and again runs out of float precision until the midpoint is
+    // one of its ends and the move does nothing, so a gap too small to split is first made
+    // room in: every item numbered 1, 2, 3… again in its order.
     async rank(ref, place) {
       const anchorRef = 'before' in place ? place.before : place.after
       const moved = find(ref, 'item')
       const anchor = find(anchorRef, 'item')
       if (moved === anchor) return
-      const others = [...units.values()]
-        .filter((s) => s.unit.kind === 'item' && s !== moved)
-        .map((s) => s.rank)
-      if ('before' in place) {
-        const prev = Math.max(...others.filter((r) => r < anchor.rank))
-        moved.rank = prev === -Infinity ? anchor.rank - 1 : (prev + anchor.rank) / 2
-      } else {
-        const next = Math.min(...others.filter((r) => r > anchor.rank))
-        moved.rank = next === Infinity ? anchor.rank + 1 : (anchor.rank + next) / 2
+      const before = 'before' in place
+      const neighbour = () => {
+        const others = [...units.values()]
+          .filter((s) => s.unit.kind === 'item' && s !== moved)
+          .map((s) => s.rank)
+        const side = before
+          ? Math.max(...others.filter((r) => r < anchor.rank))
+          : Math.min(...others.filter((r) => r > anchor.rank))
+        return Number.isFinite(side) ? side : undefined
       }
+      let near = neighbour()
+      if (near !== undefined && Math.abs(anchor.rank - near) < 1e-6) {
+        ;[...units.values()]
+          .filter((s) => s.unit.kind === 'item')
+          .sort((a, b) => a.rank - b.rank)
+          .forEach((s, i) => (s.rank = i + 1))
+        near = neighbour()
+      }
+      moved.rank = near === undefined ? anchor.rank + (before ? -1 : 1) : (anchor.rank + near) / 2
     },
     async get(ref) {
       return view(find(ref))
