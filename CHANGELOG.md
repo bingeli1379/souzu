@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.0.0-beta.12] - 2026-12-25
+
+### Added
+
+- Plan with sprints and a backlog. Start, finish and carry over sprints from the board, keep cards you are not focused on in the backlog, look back at finished sprints on the History page, and archive cards out of the way. Boards fed from GitHub or GitLab issues get a backlog too, and an admin can turn on a Jira board's own backlog from the View menu.
+- Ask the board's assistant at the bottom right what waits for you or why something failed, and have it make changes as you. It can search and read the web, for example to put next year's public holidays on the roadmap. Settings changes, deletions and anything it does after reading a page wait for you to confirm them in the chat, and secrets never go through the conversation.
+- Plan epics on the new Roadmap page: phases by category on a timeline by week, month or quarter, with tags, holidays and a line for today. Drag to add or move phases, reorder categories, and export it as CSV, a table to paste or a page to send. On Jira, an epic's Start date, Due date, tag and category stay in step with Jira both ways.
+- Keep epics on boards whose tracker has none of its own.
+- Do everything on the settings pages from your own AI client too, through new user MCP tools for the workflow, tracker, store, agents, repositories, assistant, boards and accounts.
+
+### Changed
+
+- New Claude agents can search and read the web by default, and Codex searches live.
+
+### Fixed
+
+- Only people who can see a board see and answer what its agents wait on.
+- Move and edit a card opened from the roadmap while it is off the board, and see an archived card come back on the board as soon as you undo.
+- Keep the comment chosen for a closing issue when the card is moved to done during a sync, and keep a card's place in the order however often it is moved.
+- Minor bug fixes and stability improvements.
+
 ## [1.0.0-beta.11] - 2026-12-17
 
 ### Added
