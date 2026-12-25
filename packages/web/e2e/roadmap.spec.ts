@@ -63,7 +63,9 @@ test('the roadmap draws each epic’s phases by category, today and holidays, on
   await expect(row.getByRole('img', { name: /^Research / })).toBeVisible()
   const dev = row.getByRole('img', { name: /^Dev / })
   await expect(dev).toBeVisible()
-  await expect(page.getByText(`Break ${stamp}`)).toBeVisible()
+  // Named above the axis, centred on its days, and listed under the roadmap.
+  await expect(page.getByLabel('Holidays and today').getByText(`Break ${stamp}`)).toBeVisible()
+  await expect(page.getByText(`Break ${stamp} (`)).toBeVisible()
   // This week's column counts the epic in Dev.
   const thisWeek = page.locator('span.text-primary').first()
   const label = (await thisWeek.textContent())?.trim() ?? ''

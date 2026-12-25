@@ -1,4 +1,14 @@
-import { addDays, columns, fits, overlaps, span, x, type Unit } from './timeline'
+import {
+  addDays,
+  columns,
+  gatherHolidays,
+  groupDots,
+  overlaps,
+  placeNames,
+  span,
+  x,
+  type Unit,
+} from './timeline'
 
 // The roadmap as files to take elsewhere (D210): one row per phase for a spreadsheet, and a
 // page drawn as the roadmap is, for people without Souzu.
@@ -148,12 +158,14 @@ export function toHtml(map: ExportedRoadmap, unit: Unit, today: string): string 
         .join('')}</div>`
     : ''
   // At least 3px, so a single day still shows on a quarter.
-  const fallen = map.settings.holidays.map((h) => {
+  const spans = map.settings.holidays.map((h) => {
     const s = span(cols, h.start, h.end)
-    const w = Math.max(3, s.width)
-    return { ...h, style: at(s.left, w), named: fits(h.name, w, 10, 8), middle: s.left + w / 2 }
+    return { ...h, left: s.left, width: Math.max(3, s.width) }
   })
-  const shades = fallen
+  // Hatched one by one; named above as the roadmap does, those too close gathered into one.
+  const fallen = placeNames(gatherHolidays(spans, 24), width, 10, 8)
+  const shades = spans
+    .map((h) => ({ ...h, style: at(h.left, h.width) }))
     .map((h) => `<div class="holiday" title="${escaped(h.name)}" style="${h.style}"></div>`)
     .join('')
   // The middle of today's own day: a month or a quarter column is too wide to say which.
@@ -166,15 +178,26 @@ export function toHtml(map: ExportedRoadmap, unit: Unit, today: string): string 
         })()
   const line = (px: number) =>
     `left:calc(${NAME_WIDTH}px + (100% - ${NAME_WIDTH}px) * ${share(px)})`
-  const marks = `<div class="mark"><div class="name"></div>${fallen
-    .map((h) =>
-      h.named
-        ? `<div class="flag" title="${escaped(`${h.name} (${h.start} – ${h.end})`)}" style="${h.style}">${escaped(h.name)}</div>`
-        : `<div class="dot" title="${escaped(`${h.name} (${h.start} – ${h.end})`)}" style="${line(h.middle)}"></div>`,
+  // The holidays a mark stands for, one a line.
+  const named = (marks: readonly { members: { name: string; start: string; end: string }[] }[]) =>
+    marks
+      .flatMap((m) => m.members)
+      .map((h) => `${h.name} (${h.start} – ${h.end})`)
+      .join('\n')
+  const flags = fallen
+    .filter((h) => h.label !== undefined)
+    .map(
+      (h) =>
+        `<div class="flag" title="${escaped(named([h]))}" style="${h.label === undefined ? '' : at(h.label.left, h.label.width)}">${escaped(h.name)}</div>`,
     )
-    .join(
-      '',
-    )}${todayAt === undefined ? '' : `<div class="now-label" style="${line(todayAt)}">Today</div>`}</div>`
+  // Dots that touch are one, naming them all.
+  const dots = groupDots(
+    fallen.filter((h) => h.label === undefined),
+    8,
+  ).map(
+    (d) => `<div class="dot" title="${escaped(named(d.members))}" style="${line(d.middle)}"></div>`,
+  )
+  const marks = `<div class="mark"><div class="name"></div>${[...flags, ...dots].join('')}${todayAt === undefined ? '' : `<div class="now-label" style="${line(todayAt)}">Today</div>`}</div>`
   const todayLine =
     todayAt === undefined ? '' : `<div class="today" style="${line(todayAt)}"></div>`
   const holidays =
@@ -213,7 +236,7 @@ h1{font-size:18px;margin:0 0 4px}
 .holiday{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(-45deg,rgba(148,163,184,.35) 0 2px,transparent 2px 7px)}
 .mark{position:relative;height:32px;border-bottom:1px solid #e5e7eb;background:#f9fafb}
 .mark .name{background:#f9fafb}
-.flag{position:absolute;bottom:2px;height:14px;border-radius:2px;background:#e2e8f0;color:#334155;font-size:10px;line-height:14px;padding:0 4px;box-sizing:border-box;overflow:hidden;white-space:nowrap}
+.flag{position:absolute;bottom:2px;height:14px;border-radius:2px;background:#e2e8f0;color:#334155;font-size:10px;line-height:14px;padding:0 4px;text-align:center;box-sizing:border-box;overflow:hidden;white-space:nowrap}
 .dot{position:absolute;bottom:4px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:#94a3b8}
 .now-label{position:absolute;top:0;transform:translateX(-50%);border-radius:4px;padding:0 4px;background:#4f46e5;color:#fff;font-size:10px;line-height:16px;font-weight:500;z-index:3}
 .note{color:#6b7280;font-size:12px}

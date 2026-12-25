@@ -66,10 +66,11 @@ describe('the roadmap exports (D210)', () => {
     expect(html).not.toMatch(/<script|https?:\/\//)
   })
 
-  it('leaves a holiday name that does not fit to the hover, and still hatches its days', () => {
+  it('names a short holiday over its days, wider than them, and still hatches them', () => {
     const html = toHtml(map, 'quarter', '2026-12-25')
     expect(html).toContain('class="holiday" title="New Year"')
-    // Three days of a quarter hold no name: a dot, named on hover.
-    expect(html).toContain('class="dot" title="New Year (2026-12-31 – 2027-01-02)"')
+    // Three days of a quarter are narrower than the name: it is written out anyway, centred.
+    expect(html).toContain('class="flag" title="New Year (2026-12-31 – 2027-01-02)"')
+    expect(html).not.toContain('class="dot"')
   })
 })
