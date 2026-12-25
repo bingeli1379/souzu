@@ -35,11 +35,11 @@ const { writeFileSync, appendFileSync } = require('node:fs')
 const { spawn } = require('node:child_process')
 const args = process.argv.slice(2)
 appendFileSync(process.env.FAKE_OUT, JSON.stringify({ args, env: process.env, cwd: process.cwd() }) + '\\n')
-if (process.env.FAKE === 'no-session' && args.includes('--resume')) {
+if ((process.env.FAKE === 'no-session' || process.env.FAKE === 'gone-bad-model') && args.includes('--resume')) {
   console.error('No conversation found with session ID: ' + args[args.indexOf('--resume') + 1])
   process.exit(1)
 }
-if (process.env.FAKE === 'bad-model' && args.includes('--model')) {
+if ((process.env.FAKE === 'bad-model' || process.env.FAKE === 'gone-bad-model') && args.includes('--model')) {
   console.log(JSON.stringify({ type: 'assistant', message: { model: '<synthetic>', content: [{ type: 'text',
     text: "There's an issue with the selected model (" + args[args.indexOf('--model') + 1] + '). It may not exist or you may not have access to it.' }] } }))
   process.exit(1)
@@ -366,6 +366,16 @@ describe('claude-cli runner', () => {
     )
     // Handed back for the Run's comment, so the person sees the name was wrong.
     expect(exit.notes?.[0]).toContain('"hiku" is not one the CLI knows')
+  })
+
+  it('stays on the new session when the old one was gone and the model was turned down too', async () => {
+    const t = setup('gone-bad-model', { model: 'hiku' })
+    const exit = await t.runner.start(t.spec({ resume: 'gone' })).exit
+    expect(exit.code).toBe(0)
+    const [, second, third] = t.calls()
+    expect(t.arg(second?.args ?? [], '--session-id')).toBeDefined()
+    expect(third?.args).not.toContain('--resume')
+    expect(third?.args).not.toContain('--model')
   })
 
   it("runs on the rule's model and effort over the agent's, and on the agent's when it sets none (D195)", async () => {
