@@ -47,25 +47,26 @@
 
 ## Item
 
-| Tool           | 作用                                                                                                                                                                                       | 輸入                                              |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
-| `create_item`  | 在 entry status 建立一個 item。有 sprint 的版子會放進進行中的 sprint，`backlog` 填 true 就放進 backlog。                                                                                   | `title`、`body?`、`backlog?`                      |
-| `get_item`     | 讀一個 item：欄位、留言、附件、task，還有 Run（新的在前）。會回傳 `update_item` 要用的 `version`。                                                                                         | `ref`                                             |
-| `update_item`  | 改標題或內文。如果你拿到 `version` 之後有人改過，這次會失敗，並回傳現在的樣子。                                                                                                            | `ref`、`version`、`title?`、`body?`               |
-| `move_item`    | 把 item 移到另一個 status。item 已經不在 `from` 的話會失敗。移進有規則在看的 status，就會派 agent 去做。                                                                                   | `ref`、`from`、`to`、`closing_comment?`           |
-| `rank_item`    | 排同一欄裡卡片的順序。`before` 跟 `after` 剛好要給一個。                                                                                                                                   | `ref`、`before?`、`after?`                        |
-| `answer_item`  | 回答 Run 停下來的原因：把你的答案留成留言，再把 item 移到那條規則在看的 status。只有最後一個 Run 的結果是 `needs_input`、`blocked_manual`、`failed` 或 `max_attempts` 才能用，否則會失敗。 | `ref`、`from`、`answer`                           |
-| `hold_item`    | 把 item 設成 hold。不會再有 agent 開始做它，正在做的會被通知收尾。                                                                                                                         | `ref`                                             |
-| `release_item` | 解除 hold。                                                                                                                                                                                | `ref`                                             |
-| `stop_run`     | 立刻停掉正在做這個 item 的 agent，並把 item 設成 hold。給的是由 dispatch 規則在跑的 task，就只停那個 task 的 agent，並把 task 改成 manual。沒有 agent 在跑的時候會失敗。                   | `ref`（item 或 task）                             |
-| `assign_item`  | 把 item 指派給 `list_people` 裡的人。不填 `assignee` 就是取消指派。tracker 沒有負責人這個概念的話會失敗。                                                                                  | `ref`、`assignee?`                                |
-| `set_epic`     | 把 item 放進 `list_epics` 裡的某個 epic。不填 `epic` 就是移出來。tracker 沒有 epic 的話會失敗。                                                                                            | `ref`、`epic?`                                    |
-| `delete_item`  | 刪掉 item，連同它的 task、留言跟附件。刪了就回不來，而且有 agent 正在做它的時候會失敗。                                                                                                    | `ref`                                             |
-| `list_people`  | 列出可以指派的人，格式是 `{ id, name }`。tracker 沒有負責人的話是空的。                                                                                                                    | 無                                                |
-| `list_epics`   | 列出還開著的 epic，格式是 `{ ref, title }`。tracker 沒有的話是空的。                                                                                                                       | 無                                                |
-| `create_epic`  | 新增 epic。只有 epic 由 Souzu 存的版子能用，也就是 Jira 以外的 tracker，而且要 admin 或 maintainer。接 GitHub 時也會開一張 issue。                                                         | `title`                                           |
-| `update_epic`  | 幫 `create_epic` 建的 epic 改名，或是設定它在 roadmap 上的 tag、category、在同一個 category 裡的順序。填 `null` 就是拿掉 tag 或 category。要 admin 或 maintainer。                         | `ref`、`title?`、`tag?`、`category?`、`position?` |
-| `delete_epic`  | 刪掉 `create_epic` 建的 epic，底下的 item 就不在任何 epic 裡。接 GitHub 時會關掉那張 issue。要 admin 或 maintainer。                                                                       | `ref`                                             |
+| Tool              | 作用                                                                                                                                                                                       | 輸入                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| `create_item`     | 在 entry status 建立一個 item。有 sprint 的版子會放進進行中的 sprint，`backlog` 填 true 就放進 backlog。                                                                                   | `title`、`body?`、`backlog?`                      |
+| `get_item`        | 讀一個 item：欄位、留言、附件、task，還有 Run（新的在前）。會回傳 `update_item` 要用的 `version`。                                                                                         | `ref`                                             |
+| `update_item`     | 改標題或內文。如果你拿到 `version` 之後有人改過，這次會失敗，並回傳現在的樣子。                                                                                                            | `ref`、`version`、`title?`、`body?`               |
+| `move_item`       | 把 item 移到另一個 status。item 已經不在 `from` 的話會失敗。移進有規則在看的 status，就會派 agent 去做。                                                                                   | `ref`、`from`、`to`、`closing_comment?`           |
+| `rank_item`       | 排同一欄裡卡片的順序。`before` 跟 `after` 剛好要給一個。                                                                                                                                   | `ref`、`before?`、`after?`                        |
+| `answer_item`     | 回答 Run 停下來的原因：把你的答案留成留言，再把 item 移到那條規則在看的 status。只有最後一個 Run 的結果是 `needs_input`、`blocked_manual`、`failed` 或 `max_attempts` 才能用，否則會失敗。 | `ref`、`from`、`answer`                           |
+| `hold_item`       | 把 item 設成 hold。不會再有 agent 開始做它，正在做的會被通知收尾。                                                                                                                         | `ref`                                             |
+| `release_item`    | 解除 hold。                                                                                                                                                                                | `ref`                                             |
+| `stop_run`        | 立刻停掉正在做這個 item 的 agent，並把 item 設成 hold。給的是由 dispatch 規則在跑的 task，就只停那個 task 的 agent，並把 task 改成 manual。沒有 agent 在跑的時候會失敗。                   | `ref`（item 或 task）                             |
+| `assign_item`     | 把 item 指派給 `list_people` 裡的人。不填 `assignee` 就是取消指派。tracker 沒有負責人這個概念的話會失敗。                                                                                  | `ref`、`assignee?`                                |
+| `set_epic`        | 把 item 放進 `list_epics` 裡的某個 epic。不填 `epic` 就是移出來。tracker 沒有 epic 的話會失敗。                                                                                            | `ref`、`epic?`                                    |
+| `delete_item`     | 刪掉 item，連同它的 task、留言跟附件。刪了就回不來，而且有 agent 正在做它的時候會失敗。                                                                                                    | `ref`                                             |
+| `list_people`     | 列出可以指派的人，格式是 `{ id, name }`。tracker 沒有負責人的話是空的。                                                                                                                    | 無                                                |
+| `list_epics`      | 列出還開著的 epic，格式是 `{ ref, title }`。tracker 沒有的話是空的。                                                                                                                       | 無                                                |
+| `list_epic_items` | 列出 epic 底下的 item，跟在 roadmap 上展開 epic 看到的一樣：每張的編號、標題、status，做完的也列。                                                                                         | `epic`                                            |
+| `create_epic`     | 新增 epic。只有 epic 由 Souzu 存的版子能用，也就是 Jira 以外的 tracker，而且要 admin 或 maintainer。接 GitHub 時也會開一張 issue。                                                         | `title`                                           |
+| `update_epic`     | 幫 `create_epic` 建的 epic 改名，或是設定它在 roadmap 上的 tag、category、在同一個 category 裡的順序。填 `null` 就是拿掉 tag 或 category。要 admin 或 maintainer。                         | `ref`、`title?`、`tag?`、`category?`、`position?` |
+| `delete_epic`     | 刪掉 `create_epic` 建的 epic，底下的 item 就不在任何 epic 裡。接 GitHub 時會關掉那張 issue。要 admin 或 maintainer。                                                                       | `ref`                                             |
 
 `move_item` 的 `closing_comment` 只有在 item 來自 issue 的看板（GitHub 或 GitLab）才有。移到 done status 會把 issue 關掉，這個欄位就是關掉時留在 issue 上的留言。不填的話，issue 會直接關掉，不留留言。
 
@@ -114,24 +115,30 @@ tag、category 跟順序用 `update_epic` 設在每個 epic 上。
 
 設定頁也有對應的 tool，權限跟各自的頁面一樣。`get_` 開頭的讀頁面上看到的內容跟它的 `version`，`update_` 開頭的把整份改好、連同那個 `version` 送回去。中間有人存過的話會被拒絕，不會蓋掉別人的修改。
 
-| Tool                                | 做什麼                                                                                                                   | 參數                                             |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
-| `get_flow`                          | 讀這個看板的流程，跟流程設定頁看到的一樣：照看板順序的每一站跟它的去向、角色、規則，還有版本。只給 admin 或 maintainer。 | 無                                               |
-| `update_flow`                       | 把這個看板的流程換成給的那份。只給 admin 或 maintainer。                                                                 | `flow`                                           |
-| `push_statuses`                     | 讓 tracker 自己的 status 跟站對上。沒帶 `apply` 只回會改哪些。只給 admin。                                               | `stations`、`tasks?`、`entry`、`done?`、`apply?` |
-| `get_general`、`update_general`     | General 頁：engine 多久看一次、各種上限。只給 admin。                                                                    | `value`                                          |
-| `get_tracker`、`update_tracker`     | 這個看板的 tracker：用哪個 plugin、選項、表單欄位。只給 admin。                                                          | `plugin`、`options`、`sprintWeeks?`              |
-| `get_store`、`update_store`         | engine 用的 store。換到另一個時資料不會搬過去，engine 會在新的上面重新開始。只給 admin。                                 | `plugin`、`options`                              |
-| `get_agents`、`update_agents`       | 規則挑的 agent，各自的 runner plugin 跟選項。存完會回每個 agent 檢查的結果。只給 admin。                                 | `agents`                                         |
-| `get_repos`、`update_repos`         | agent 工作的 repo，跟 SSH key 的名字。只給 admin。                                                                       | `keys`、`repos`                                  |
-| `get_assistant`、`update_assistant` | 看板助理用哪個 agent、prompt 寫什麼。只給 admin。                                                                        | `agent?`、`prompt?`                              |
-| `update_boards`                     | 換掉整份看板清單。admin 呼叫 `list_boards` 會看到每個看板的 `people`。沒有 id 的是新看板，沒列到的會被刪掉。只給 admin。 | `boards`                                         |
-| `list_accounts`                     | 列出所有能登入的人。只給 admin。                                                                                         | 無                                               |
-| `add_accounts`                      | 用帳號名稱把外部登入系統的人加進來。只給 admin。                                                                         | `usernames`、`access?`                           |
-| `update_account`                    | 改某人的權限，或停用、啟用。只給 admin。                                                                                 | `userId`、`access?`、`disabled?`                 |
-| `delete_account`                    | 刪掉帳號。只給 admin。                                                                                                   | `userId`                                         |
-| `export_settings`                   | 把設定讀成另一台能匯入的檔案，不帶任何 secret。只給 admin。                                                              | `picks?`                                         |
-| `import_settings`                   | 把設定檔裡勾的部分寫進這台，寫完 engine 會重新開始。只給 admin。                                                         | `file`、`picks`、`into?`                         |
+| Tool                                | 做什麼                                                                                                                                                          | 參數                                                |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `get_flow`                          | 讀這個看板的流程，跟流程設定頁看到的一樣：照看板順序的每一站跟它的去向、角色、規則，還有版本。只給 admin 或 maintainer。                                        | 無                                                  |
+| `update_flow`                       | 把這個看板的流程換成給的那份。只給 admin 或 maintainer。                                                                                                        | `flow`                                              |
+| `check_flow`                        | 拿這個看板的流程去對 tracker，跟 Workflow 頁的檢查一樣：tracker 少了哪些 status、workflow 不允許哪些轉移、看板沒有欄位放哪些 status。只給 admin 或 maintainer。 | 無                                                  |
+| `get_flow_history`                  | 這個看板流程的每一個存檔版本，新的在前，含誰存的、什麼時候、改了什麼。只給 admin 或 maintainer。                                                                | 無                                                  |
+| `push_statuses`                     | 讓 tracker 自己的 status 跟站對上。沒帶 `apply` 只回會改哪些。只給 admin。                                                                                      | `stations`、`tasks?`、`entry`、`done?`、`apply?`    |
+| `get_general`、`update_general`     | General 頁：engine 多久看一次、各種上限。只給 admin。                                                                                                           | `value`                                             |
+| `get_tracker`、`update_tracker`     | 這個看板的 tracker：用哪個 plugin、選項、表單欄位。只給 admin。                                                                                                 | `plugin`、`options`、`sprintWeeks?`                 |
+| `get_store`、`update_store`         | engine 用的 store。換到另一個時資料不會搬過去，engine 會在新的上面重新開始。只給 admin。                                                                        | `plugin`、`options`                                 |
+| `get_agents`、`update_agents`       | 規則挑的 agent，各自的 runner plugin 跟選項。存完會回每個 agent 檢查的結果。只給 admin。                                                                        | `agents`                                            |
+| `check_agents`                      | 跟 Agents 頁一樣檢查每個 agent：CLI 在不在、有沒有登入、MCP server 連不連得上。只給 admin。                                                                     | 無                                                  |
+| `update_agent_plugins`              | 立刻重抓某個 agent 的 plugin，不等每小時那次。只給 admin。                                                                                                      | `name`、`source?`                                   |
+| `list_choices`                      | tracker 或 agent 表單裡下拉選單的選項，照已經填的內容去查，例如 Jira 的 project 清單。只給 admin。                                                              | `form`（`tracker` 或 `agent`）、`plugin`、`options` |
+| `get_repos`、`update_repos`         | agent 工作的 repo，跟 SSH key 的名字。只給 admin。                                                                                                              | `keys`、`repos`                                     |
+| `fetch_repos`                       | 立刻 fetch 每個 repo，不等下一輪，並列出哪個連不上。只給 admin。                                                                                                | 無                                                  |
+| `get_assistant`、`update_assistant` | 看板助理用哪個 agent、prompt 寫什麼。只給 admin。                                                                                                               | `agent?`、`prompt?`                                 |
+| `update_boards`                     | 換掉整份看板清單。admin 呼叫 `list_boards` 會看到每個看板的 `people`。沒有 id 的是新看板，沒列到的會被刪掉。只給 admin。                                        | `boards`                                            |
+| `list_accounts`                     | 列出所有能登入的人。只給 admin。                                                                                                                                | 無                                                  |
+| `add_accounts`                      | 用帳號名稱把外部登入系統的人加進來。只給 admin。                                                                                                                | `usernames`、`access?`                              |
+| `update_account`                    | 改某人的權限，或停用、啟用。只給 admin。                                                                                                                        | `userId`、`access?`、`disabled?`                    |
+| `delete_account`                    | 刪掉帳號。只給 admin。                                                                                                                                          | `userId`                                            |
+| `export_settings`                   | 把設定讀成另一台能匯入的檔案，不帶任何 secret。只給 admin。                                                                                                     | `picks?`                                            |
+| `import_settings`                   | 把設定檔裡勾的部分寫進這台，寫完 engine 會重新開始。只給 admin。                                                                                                | `file`、`picks`、`into?`                            |
 
 secret 不會經過這些 tool，因為交給 AI 的值會留在它的對話紀錄裡。讀的時候只看得到哪些 secret 有設（`secretsSet`）。寫的時候填了值的 secret 會整個被拒絕，留空就沿用原本的，要換新的就到設定頁填。SSH key、密碼、API token 也一樣，所以 Souzu 自己管密碼的帳號、重設密碼、API token 都要在看板上做。匯入時檔案裡直接寫出值的 secret 會被拒絕：留空就沿用這台的，寫成 `${VAR}` 就讀這台的環境變數。這台沒有的，匯入後到設定頁填。
 

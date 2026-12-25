@@ -55,7 +55,7 @@ Click a card to open its detail. The header shows the ref, the current status, t
 | **Stop**               | Only shows while an agent is working on the card. Stops the agent right away and puts the card on hold                                                                                   |
 | **Hold** / **Release** | Puts the hold label on the card, or takes it off. While it's on, no agent starts on the card. A running agent is told to stop, and Souzu kills it if it hasn't after the soft stop grace |
 | **Edit**               | Edits the title and body                                                                                                                                                                 |
-| **⋯**                  | **Move to** another status, or **Delete item**                                                                                                                                           |
+| **⋯**                  | **Move to** another status, **Archive** it out of the way, or **Delete item**                                                                                                            |
 
 Deleting asks you to confirm, and it removes the card with its tasks, comments and attachments for good.
 
@@ -113,6 +113,7 @@ The gear button in the header holds what belongs to the whole engine. You only s
 | ------ | ---------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------ |
 | Work   | **Workflow**                             | admin, maintainer | Statuses, rules and prompts of this board. See [Customize the Flow](/guide/advanced/custom-flow) |
 | Work   | **Agents**                               | admin             | The agents rules run on, and how each signs in                                                   |
+| Work   | **Assistant**                            | admin             | Which agent holds the board's [assistant](/guide/ai/assistant), and its prompt                   |
 | Work   | **Repositories**                         | admin             | Git repositories agents work in, and the SSH keys for them                                       |
 | Data   | **Tracker**                              | admin             | Where this board's cards live. See the pages under Trackers                                      |
 | Data   | **Store**                                | admin             | Where the engine keeps its own data. See [Store](/guide/advanced/stores)                         |

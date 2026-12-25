@@ -87,14 +87,17 @@ export async function claimTasks(
 }
 
 // What a person wrote since the last Run on the item ended, which a dispatch rule's workers
-// would never read. An abandoned Run read nothing, so its attempt is retried. The two clocks
-// are the engine's and the tracker's; they are close enough for this.
+// would never read. An abandoned Run read nothing, so its attempt is retried, and neither did
+// one cancelled before any agent started, e.g. when someone moved the item as it was claimed.
+// The two clocks are the engine's and the tracker's; they are close enough for this.
 export async function hasNewNote(
   tracker: TrackerPort,
   ref: string,
   runs: readonly Run[],
 ): Promise<boolean> {
-  const last = runs.find((r) => r.outcome !== 'abandoned')
+  const last = runs.find(
+    (r) => r.outcome !== 'abandoned' && !(r.outcome === 'cancelled' && r.process === undefined),
+  )
   const since = last?.finishedAt === undefined ? 0 : Date.parse(last.finishedAt)
   return (await tracker.comments(ref)).some(
     (c) => c.author === 'human' && c.kind === 'note' && Date.parse(c.createdAt) > since,

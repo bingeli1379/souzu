@@ -1,5 +1,6 @@
 import type { Person, SourceComment, SourceIssue, SourcePort } from '@souzu/core'
-import { GitLabHttpError, type GitLabHttp, type GitLabResponse } from './client'
+import { pages, type RestClient, type RestResponse } from '@souzu/rest-client'
+import { GitLabHttpError } from './client'
 
 export interface GitLabOptions {
   // https://gitlab.com, or a GitLab of one's own.
@@ -41,7 +42,7 @@ const toIssue = (r: RawIssue): SourceIssue => ({
 
 const projectPath = (project: string) => `/projects/${encodeURIComponent(project)}`
 
-export function createGitLabSource(http: GitLabHttp, options: GitLabOptions): SourcePort {
+export function createGitLabSource(http: RestClient, options: GitLabOptions): SourcePort {
   // Each key is the issue's web URL, which names its project too, so a link kept from a project
   // the Tracker page no longer points at still reaches its own issue (D154). gitlab.com hands out
   // /-/work_items/N since issues became work items (seen 2026-12-05); the REST API still reads
@@ -54,7 +55,7 @@ export function createGitLabSource(http: GitLabHttp, options: GitLabOptions): So
     if (m === null) throw new Error(`not an issue URL of ${options.baseUrl}: ${key}`)
     return `${projectPath(m[1] ?? '')}/issues/${m[2]}`
   }
-  const call = async (method: string, path: string, body?: unknown): Promise<GitLabResponse> => {
+  const call = async (method: string, path: string, body?: unknown): Promise<RestResponse> => {
     const res = await http(method, path, body)
     if (res.status >= 400) {
       const message = JSON.stringify((res.body as { message?: unknown } | undefined)?.message ?? '')
@@ -64,11 +65,7 @@ export function createGitLabSource(http: GitLabHttp, options: GitLabOptions): So
   }
   const all = async <T>(path: string): Promise<T[]> => {
     const out: T[] = []
-    for (let next: string | undefined = path; next !== undefined;) {
-      const res: GitLabResponse = await call('GET', next)
-      out.push(...(res.body as T[]))
-      next = res.next
-    }
+    for await (const res of pages(call, path)) out.push(...(res.body as T[]))
     return out
   }
   return {
@@ -114,13 +111,9 @@ export function createGitLabSource(http: GitLabHttp, options: GitLabOptions): So
 }
 
 // Who issues in the project can be assigned to, for the Tracker page and the board's filter.
-export async function people(http: GitLabHttp, project: string): Promise<Person[]> {
+export async function people(http: RestClient, project: string): Promise<Person[]> {
   const out: Person[] = []
-  for (
-    let next: string | undefined = `${projectPath(project)}/members/all?per_page=100`;
-    next !== undefined;
-  ) {
-    const res: GitLabResponse = await http('GET', next)
+  for await (const res of pages(http, `${projectPath(project)}/members/all?per_page=100`)) {
     if (res.status >= 400)
       throw new Error(
         `GitLab could not read ${project}: ${res.status} ${JSON.stringify((res.body as { message?: unknown } | undefined)?.message ?? '')}`,
@@ -134,7 +127,6 @@ export async function people(http: GitLabHttp, project: string): Promise<Person[
         }),
       ),
     )
-    next = res.next
   }
   return out
 }

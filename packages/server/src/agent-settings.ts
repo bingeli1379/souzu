@@ -114,6 +114,20 @@ export interface LiveAgents {
   updatePlugins(actor: Account, name: string, source?: string): Promise<FetchedPlugin[]>
 }
 
+// A check of every agent, with each one's MCP servers as it found them: what the Agents page
+// shows after a check or a save. An admin's, checked here for every way in.
+export async function checkAgents(
+  agents: LiveAgents,
+  actor: Account,
+): Promise<{
+  findings: Finding[]
+  connections: Record<string, Record<string, Connection>>
+}> {
+  assertEditsInstance(actor)
+  const findings = await agents.check()
+  return { findings, connections: agents.connections() }
+}
+
 export interface AgentsDeps {
   store: StorePort
   // Every board's flow: a rule on any of them may name an agent (D155).

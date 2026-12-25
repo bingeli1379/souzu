@@ -1,6 +1,7 @@
 import { describeSourceContract } from '@souzu/testkit'
 import { describe, expect, it } from 'vite-plus/test'
-import { createHttp, type GitHubHttp } from './client'
+import type { RestClient } from '@souzu/rest-client'
+import { createHttp } from './client'
 import { parseOptions } from './index'
 import { createGitHubSource } from './source'
 
@@ -46,7 +47,7 @@ function fakeGitHub(repo = 'o/r') {
         : {}),
     }
   }
-  const http: GitHubHttp = async (method, rawPath, body) => {
+  const http: RestClient = async (method, rawPath, body) => {
     const path = rawPath.replace('https://api.github.com', '')
     const base = `/repos/${repo}/issues`
     if (method === 'GET' && path.startsWith(`${base}?`)) {

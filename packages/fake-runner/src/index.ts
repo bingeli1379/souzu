@@ -8,6 +8,7 @@ import {
   type RunExit,
   type TaskNode,
 } from '@souzu/core'
+import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 // A stand-in agent for trying the engine without an LLM. It talks to the MCP facade over
@@ -50,7 +51,7 @@ const plugin: Plugin = definePlugin({
             }),
           )
           try {
-            spec.onEvent({ type: 'session', id: spec.resume ?? `fake-${Date.now()}` })
+            spec.onEvent({ type: 'session', id: spec.resume ?? `fake-${randomUUID()}` })
             const call = async (name: string, args: Record<string, unknown> = {}) => {
               spec.onEvent({ type: 'tool', name: `mcp__souzu__${name}` })
               const res = await client.callTool({ name, arguments: args })

@@ -3,19 +3,21 @@ import {
   InvalidInput,
   NotFound,
   StatusConflict,
-  type Attachment,
-  type Comment,
-  type CommentAuthor,
-  type CommentKind,
   type Kind,
   type Origin,
   type PluginContext,
   type TrackerPort,
   type WorkUnit,
 } from '@souzu/core'
+import {
+  ATTACHMENT_COLUMNS,
+  isNumericId,
+  rankNextTo,
+  toAttachment,
+  toComment,
+  type Row,
+} from '@souzu/store-rows'
 import type pg from 'pg'
-
-type Row = Record<string, unknown>
 
 function toWorkUnit(ctx: PluginContext, row: Row): WorkUnit {
   const kind = row['kind'] as Kind
@@ -32,34 +34,6 @@ function toWorkUnit(ctx: PluginContext, row: Row): WorkUnit {
     version: String(row['version']),
   }
 }
-
-function toComment(row: Row): Comment {
-  return {
-    id: String(row['id']),
-    target: String(row['target']),
-    author: row['author'] as CommentAuthor,
-    ...(typeof row['author_name'] === 'string' ? { authorName: row['author_name'] } : {}),
-    kind: row['kind'] as CommentKind,
-    body: String(row['body']),
-    createdAt: String(row['created_at']),
-  }
-}
-
-const ATTACHMENT_COLUMNS = 'id, target, filename, mime_type, size, created_at'
-
-function toAttachment(row: Row): Attachment {
-  return {
-    id: String(row['id']),
-    target: String(row['target']),
-    filename: String(row['filename']),
-    mimeType: String(row['mime_type']),
-    size: Number(row['size']),
-    createdAt: String(row['created_at']),
-  }
-}
-
-// Comment and attachment ids are bigints: one that is not a number names nothing.
-const isId = (id: string): boolean => /^\d+$/.test(id)
 
 // Status is stored as the tracker key from the mapping, the same way Jira holds its own status.
 // Every compare-and-set is one statement: engines on other machines write the same rows.
@@ -204,17 +178,39 @@ export function createPostgresTracker(
         if ((await get(r)).kind !== 'item') throw new NotFound(`${r} is not an item`)
       if (ref === anchorRef) return
       const before = 'before' in place
-      await pool.query(
-        `WITH anchor AS (SELECT rank FROM work_unit WHERE ref = $2),
-         neighbour AS (
-           SELECT ${before ? 'MAX' : 'MIN'}(w.rank) AS r FROM work_unit w, anchor a
-           WHERE w.kind = 'item' AND w.ref <> $1 AND w.rank ${before ? '<' : '>'} a.rank)
-         UPDATE work_unit SET rank = (
-           SELECT CASE WHEN n.r IS NULL THEN a.rank ${before ? '- 1' : '+ 1'} ELSE (a.rank + n.r) / 2 END
-           FROM anchor a, neighbour n)
-         WHERE ref = $1`,
-        [ref, anchorRef],
-      )
+      const client = await pool.connect()
+      try {
+        await client.query('BEGIN')
+        // Every item's rank, locked, so two moves at once do not land on the same spot.
+        await client.query("SELECT rank FROM work_unit WHERE kind = 'item' FOR UPDATE")
+        const nextTo = async (): Promise<number | undefined> => {
+          const { rows: found } = await client.query<{ a: number; r: number | null }>(
+            `SELECT a.rank AS a, (
+               SELECT ${before ? 'MAX' : 'MIN'}(w.rank) FROM work_unit w
+               WHERE w.kind = 'item' AND w.ref <> $1 AND w.rank ${before ? '<' : '>'} a.rank) AS r
+             FROM work_unit a WHERE a.ref = $2`,
+            [ref, anchorRef],
+          )
+          const { a, r } = found[0] as { a: number; r: number | null }
+          return rankNextTo(a, r ?? undefined, before)
+        }
+        let rank = await nextTo()
+        while (rank === undefined) {
+          await client.query(
+            `UPDATE work_unit w SET rank = r.n FROM (
+               SELECT ref, ROW_NUMBER() OVER (ORDER BY rank, seq) AS n FROM work_unit WHERE kind = 'item'
+             ) r WHERE w.ref = r.ref`,
+          )
+          rank = await nextTo()
+        }
+        await client.query('UPDATE work_unit SET rank = $1 WHERE ref = $2', [rank, ref])
+        await client.query('COMMIT')
+      } catch (e) {
+        await client.query('ROLLBACK')
+        throw e
+      } finally {
+        client.release()
+      }
     },
     async updateItem(ref, expectedVersion, patch) {
       await get(ref)
@@ -295,7 +291,7 @@ export function createPostgresTracker(
       return toAttachment(row as Row)
     },
     async readAttachment(target, id) {
-      const row = isId(id)
+      const row = isNumericId(id)
         ? await first(
             `SELECT ${ATTACHMENT_COLUMNS}, data FROM attachment WHERE target = $1 AND id = $2`,
             [target, id],
@@ -305,14 +301,14 @@ export function createPostgresTracker(
       return { attachment: toAttachment(row), data: new Uint8Array(row['data'] as Buffer) }
     },
     async deleteComment(target, id) {
-      const n = isId(id)
+      const n = isNumericId(id)
         ? ((await pool.query('DELETE FROM comment WHERE target = $1 AND id = $2', [target, id]))
             .rowCount ?? 0)
         : 0
       if (n === 0) throw new NotFound(`${target} has no comment ${id}`)
     },
     async deleteAttachment(target, id) {
-      const n = isId(id)
+      const n = isNumericId(id)
         ? ((await pool.query('DELETE FROM attachment WHERE target = $1 AND id = $2', [target, id]))
             .rowCount ?? 0)
         : 0

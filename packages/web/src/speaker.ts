@@ -6,3 +6,7 @@ export const SPEAKER: Record<Comment['author'], { icon: string; card: string }> 
   agent: { icon: 'i-lucide-bot', card: 'border-primary/30 bg-primary/5' },
   engine: { icon: 'i-lucide-settings', card: 'border-default bg-elevated/50' },
 }
+
+// The name a comment is shown under.
+export const authorOf = (c: Pick<Comment, 'author' | 'authorName'>): string =>
+  c.author === 'human' ? (c.authorName ?? 'You') : c.author === 'agent' ? 'Agent' : 'Engine'

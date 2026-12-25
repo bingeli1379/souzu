@@ -3,103 +3,29 @@ import {
   NotFound,
   RunConflict,
   SettingsConflict,
-  type Access,
   type Account,
-  type ApiToken,
-  type CancelMode,
-  type CancelReason,
   type Clock,
-  type Outcome,
   type Run,
   type SettingsVersion,
   type Sprint,
   type StorePort,
-  type Verdict,
 } from '@souzu/core'
+import {
+  later,
+  optional,
+  toAccount,
+  toApiToken,
+  toRun,
+  toSettings,
+  type Row,
+} from '@souzu/store-rows'
 import type mysql from 'mysql2/promise'
 import { randomUUID } from 'node:crypto'
 import { isDuplicate } from './database'
 
-type Row = Record<string, unknown>
-
-const optional = <K extends string>(key: K, value: unknown): Partial<Record<K, string>> =>
-  typeof value === 'string' ? ({ [key]: value } as Record<K, string>) : {}
-
-function toSettings(row: Row): SettingsVersion {
-  return {
-    version: Number(row['version']),
-    value: JSON.parse(String(row['value'])),
-    savedBy: String(row['saved_by']),
-    savedAt: String(row['saved_at']),
-  }
-}
-
-function toRun(row: Row): Run {
-  return {
-    id: String(row['id']),
-    target: String(row['target']),
-    item: String(row['item']),
-    rule: String(row['rule']),
-    agent: String(row['agent']),
-    attempt: Number(row['attempt']),
-    ...optional('from', row['from_status']),
-    ...optional('to', row['to_status']),
-    ...optional('sessionId', row['session_id']),
-    ...(typeof row['process_host'] === 'string' && typeof row['process_pid'] === 'number'
-      ? { process: { host: row['process_host'], pid: row['process_pid'] } }
-      : {}),
-    workspace: String(row['workspace']),
-    state: row['state'] as Run['state'],
-    ...(optional('outcome', row['outcome']) as { outcome?: Outcome }),
-    ...(optional('verdict', row['verdict']) as { verdict?: Verdict }),
-    ...optional('summary', row['summary']),
-    produced: {
-      questions: Number(row['produced_questions']),
-      tasks: Number(row['produced_tasks']),
-    },
-    ...(typeof row['denials'] === 'string'
-      ? { denials: JSON.parse(row['denials']) as NonNullable<Run['denials']> }
-      : {}),
-    ...optional('cancelRequestedAt', row['cancel_requested_at']),
-    ...(optional('cancelMode', row['cancel_mode']) as { cancelMode?: CancelMode }),
-    ...(optional('cancelRequestedBy', row['cancel_requested_by']) as {
-      cancelRequestedBy?: CancelReason
-    }),
-    leaseUntil: String(row['lease_until']),
-    startedAt: String(row['started_at']),
-    lastActivityAt: String(row['last_activity_at']),
-    ...optional('finishedAt', row['finished_at']),
-  }
-}
-
-function toAccount(row: Row): Account {
-  return {
-    userId: String(row['user_id']),
-    username: String(row['username']),
-    displayName: String(row['display_name']),
-    access: row['access'] as Access,
-    disabled: row['disabled_at'] !== null,
-    createdAt: String(row['created_at']),
-    ...(typeof row['external_id'] === 'string' ? { externalId: row['external_id'] } : {}),
-  }
-}
-
-function toApiToken(row: Row): ApiToken {
-  return {
-    id: String(row['id']),
-    userId: String(row['user_id']),
-    name: String(row['name']),
-    ...optional('expiresAt', row['expires_at']),
-    createdAt: String(row['created_at']),
-  }
-}
-
 const NEWEST_FIRST = 'ORDER BY started_at DESC, seq DESC'
 
 export function createMysqlStore(pool: mysql.Pool, clock: Clock): StorePort {
-  const later = (seconds: number): string =>
-    new Date(clock.now().getTime() + seconds * 1000).toISOString()
-
   const rows = async (sql: string, params: unknown[] = []): Promise<Row[]> =>
     (await pool.query<mysql.RowDataPacket[]>(sql, params))[0] as Row[]
   const first = async (sql: string, params: unknown[] = []): Promise<Row | undefined> =>
@@ -137,7 +63,7 @@ export function createMysqlStore(pool: mysql.Pool, clock: Clock): StorePort {
             run.attempt,
             run.from ?? null,
             run.workspace,
-            later(run.leaseSeconds),
+            later(clock, run.leaseSeconds),
             now,
             now,
           ],
@@ -151,7 +77,7 @@ export function createMysqlStore(pool: mysql.Pool, clock: Clock): StorePort {
     getRun: get,
     async renewLease(id, leaseSeconds) {
       await changed("UPDATE run SET lease_until = ? WHERE id = ? AND state = 'running'", [
-        later(leaseSeconds),
+        later(clock, leaseSeconds),
         id,
       ])
     },

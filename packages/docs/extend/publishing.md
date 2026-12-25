@@ -78,3 +78,7 @@ docker exec souzu souzu plugin add souzu-plugin-memory
 ```
 
 Then they name the package where its role is chosen: **Another plugin** on the Tracker, Store or Agents page, or `auth` in the config file. [What Is a Plugin](/extend/plugins) lists where each role goes. After that, `souzu doctor` confirms it loads.
+
+## Shared helpers
+
+Two more public packages hold what Souzu's own plugins share, and yours can use them too. `@souzu/store-rows` reads rows of a SQL store back as core's types (Run, Account, Comment and the rest), for a store or tracker on a SQL database. `@souzu/rest-client` is a fetch with a timeout that keeps a body that isn't JSON as text and follows `Link` header pages, for an issue source behind a REST API. Both pin `@souzu/core` as a peer, so keep them on the same release as core.

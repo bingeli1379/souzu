@@ -710,6 +710,26 @@ async function move(item: Item, to: string, chosen?: string): Promise<void> {
       }
     }
   }
+  // Opened from the roadmap off the board, e.g. in the backlog: moved where it is, not put on
+  // the board, which the next read would only take off again.
+  if (!allItems.value.some((i) => i.ref === item.ref)) {
+    try {
+      await call<Item>(
+        `/api/items/${item.ref}/transition`,
+        sendJson('POST', {
+          from: item.status,
+          to,
+          ...(chosen === undefined ? {} : { closing: chosen }),
+        }),
+      )
+      detailOpen.value = false
+      toast.add({ title: `${item.ref} moved to ${statusName(to)}`, color: 'success' })
+      wrote()
+    } catch (e) {
+      toast.add({ title: messageOf(e), color: 'error' })
+    }
+    return
+  }
   pending.value.push(item.ref)
   // Moved right away: a Jira move takes a few seconds and the card should not sit still.
   place({ ...item, status: to })
@@ -799,12 +819,12 @@ function edgeScroll(e: DragEvent): void {
 }
 
 function updated(item: Item): void {
-  remember(
-    item,
-    item.ref,
-    allItems.value.find((i) => i.ref === item.ref),
-  )
-  place(item)
+  const before = allItems.value.find((i) => i.ref === item.ref)
+  // Edited from the roadmap off the board: it stays off it.
+  if (before !== undefined) {
+    remember(item, item.ref, before)
+    place(item)
+  }
   wrote()
 }
 
@@ -1542,7 +1562,7 @@ onMounted(start)
         :people="people"
         @answered="load"
         @updated="updated"
-        @move="(to) => detailItem && move(detailItem, to)"
+        @move="(to, item) => move(detailItem ?? item, to)"
         @deleted="deleted"
         @archived="
           (ref) => {
@@ -1551,7 +1571,9 @@ onMounted(start)
           }
         "
         @restored="
-          () => {
+          (ref) => {
+            // Archiving it was our own write, which would keep it off the board a minute.
+            recent.delete(ref)
             void load()
             backlogRound++
           }

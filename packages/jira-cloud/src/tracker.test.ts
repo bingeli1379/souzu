@@ -56,6 +56,9 @@ describe('jira-cloud reads on the way to a start', () => {
             { id: 8, name: 'Other' },
           ],
         }
+      // Board 7 runs no sprints and keeps no backlog.
+      if (path.startsWith('/rest/agile/1.0/board/7/sprint')) throw new JiraHttpError('no', 400)
+      if (path === '/rest/agile/1.0/board/7/features') return { features: [] }
       if (path.startsWith('/rest/agile/1.0/board/'))
         return { columnConfig: { columns: [{ name: 'To Do', statuses: [{ id: '1' }] }] } }
       if (path === '/workflows')
@@ -90,10 +93,13 @@ describe('jira-cloud reads on the way to a start', () => {
     )
     return { tracker, asked, later: (ms: number) => (clock += ms) }
   }
+  // The first round's look at the sprints comes right after: the boards are read once for both.
   const start = async (tracker: TrackerPort) => {
     await tracker.listStatuses?.('item')
     await tracker.listStatuses?.('task')
-    return tracker.doctor?.([{ kind: 'task', from: 'to-do', to: 'to-do' }])
+    const findings = await tracker.doctor?.([{ kind: 'task', from: 'to-do', to: 'to-do' }])
+    await tracker.sprints?.()
+    return findings
   }
 
   it('asks Jira for each thing once, and finds the same', async () => {

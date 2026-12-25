@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useCopy } from '../clipboard'
+import PluginMissing from './PluginMissing.vue'
 import { ApiError, call, messageOf, sendJson } from '../api'
 import { pickFirstChoices, toOptions, toValues, type OptionField as Field } from '../option-values'
 import OptionFields from './OptionFields.vue'
@@ -199,10 +201,7 @@ async function checkAgain(): Promise<void> {
   }
 }
 
-async function copy(text: string): Promise<void> {
-  await navigator.clipboard.writeText(text)
-  toast.add({ title: 'Copied', color: 'success' })
-}
+const copy = useCopy()
 
 async function save(): Promise<void> {
   saving.value = true
@@ -255,37 +254,12 @@ async function save(): Promise<void> {
         <UFormField label="Kind">
           <USelect v-model="kind" :items="kinds" class="w-full" @update:model-value="pickPlugin" />
         </UFormField>
-        <UAlert
+        <PluginMissing
           v-if="missing"
-          color="warning"
-          variant="subtle"
-          :title="`${missing.label} is not installed on this engine`"
-        >
-          <template #description>
-            <span class="flex flex-col items-start gap-2">
-              <span class="flex items-start gap-2 self-stretch">
-                <code class="min-w-0 flex-1 font-mono text-xs break-all">{{
-                  missing.install
-                }}</code>
-                <UButton
-                  icon="i-lucide-copy"
-                  aria-label="Copy"
-                  color="neutral"
-                  variant="ghost"
-                  size="xs"
-                  @click="copy(missing.install ?? '')"
-                />
-              </span>
-              <UButton
-                label="Check again"
-                color="neutral"
-                variant="outline"
-                size="xs"
-                @click="checkAgain"
-              />
-            </span>
-          </template>
-        </UAlert>
+          :label="missing.label"
+          :install="missing.install ?? ''"
+          @check-again="checkAgain"
+        />
         <UFormField
           v-if="kind === OTHER"
           label="Package or folder"

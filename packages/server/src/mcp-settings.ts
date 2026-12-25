@@ -17,12 +17,13 @@ import {
 } from '@souzu/core'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import type { LiveAgents } from './agent-settings'
+import { json } from './tool-result'
+import { checkAgents, type LiveAgents } from './agent-settings'
 import type { LiveAssistant } from './assistant'
 import type { LiveBoards } from './boards'
 import type { LiveFlow } from './flow'
 import { getPath, secretKeys } from './options-form'
-import type { LiveRepos } from './repos'
+import { fetchRepos, reposView, type LiveRepos } from './repos'
 import type { SettingsIO } from './settings-export'
 import type { StoreSettings } from './store-settings'
 import type { LiveTracker } from './tracker-settings'
@@ -37,7 +38,11 @@ export interface SettingsDeps {
     // The General page's save, with what follows it on the boards.
     save(actor: Account, expected: number | undefined, raw: unknown): Promise<number | undefined>
   }
-  trackerSettings: Pick<LiveTracker, 'view' | 'plugins' | 'form' | 'save'>
+  trackerSettings: Pick<LiveTracker, 'view' | 'plugins' | 'form' | 'save' | 'choices'>
+  // What the Workflow page lists against the tracker: statuses it lacks, moves it refuses.
+  checkFlow: (actor: Account) => Promise<unknown>
+  // Every saved version of this board's flow, newest first, with what each changed.
+  flowHistory: (actor: Account) => Promise<unknown>
   storeSettings: StoreSettings
   agentSettings: LiveAgents
   repos?: LiveRepos
@@ -50,6 +55,10 @@ export interface SettingsDeps {
 
 // The tools here that only read.
 export const SETTINGS_READS: readonly string[] = [
+  'check_flow',
+  'get_flow_history',
+  'check_agents',
+  'list_choices',
   'get_general',
   'get_tracker',
   'get_store',
@@ -71,13 +80,11 @@ export const SETTINGS_WRITES: ReadonlySet<string> = new Set([
   'update_assistant',
   'update_boards',
   'add_accounts',
+  // It fetches what the agent's runner runs.
+  'update_agent_plugins',
   'update_account',
   'import_settings',
 ])
-
-const json = (value: unknown): { content: { type: 'text'; text: string }[] } => ({
-  content: [{ type: 'text', text: JSON.stringify(value ?? null, null, 2) }],
-})
 
 const options = z.record(z.string(), z.unknown())
 
@@ -115,7 +122,7 @@ export function registerSettingsTools(
 ): void {
   const { tracker, store, flow, actor, instance, trackerSettings, storeSettings, agentSettings } =
     deps
-  const { repos, assistant, boards, settingsIO, auth } = deps
+  const { repos, assistant, boards, settingsIO, auth, checkFlow, flowHistory } = deps
 
   server.registerTool(
     'update_flow',
@@ -129,6 +136,28 @@ export function registerSettingsTools(
       const saved = await flow.save({ tracker, store }, actor, expected, raw)
       return json({ version: saved.version })
     },
+  )
+  server.registerTool(
+    'check_flow',
+    {
+      description:
+        "Check this board's flow against the tracker, as the Workflow page does: statuses the " +
+        'tracker lacks, moves its workflow refuses, statuses its board has no column for. The ' +
+        'engine starts nothing while a station is keyed to a status the tracker lacks. Only an ' +
+        'admin or a maintainer.',
+      inputSchema: {},
+    },
+    async () => json({ findings: await checkFlow(actor) }),
+  )
+  server.registerTool(
+    'get_flow_history',
+    {
+      description:
+        "Every saved version of this board's flow, newest first: who saved it, when, and what it " +
+        'changed from the one before. Only an admin or a maintainer.',
+      inputSchema: {},
+    },
+    async () => json(await flowHistory(actor)),
   )
   server.registerTool(
     'push_statuses',
@@ -290,7 +319,63 @@ export function registerSettingsTools(
           'Agents',
         )
       const saved = await agentSettings.save(actor, expected, agents)
-      return json({ version: saved, findings: await agentSettings.check() })
+      return json({ version: saved, ...(await checkAgents(agentSettings, actor)) })
+    },
+  )
+
+  server.registerTool(
+    'check_agents',
+    {
+      description:
+        'Check every agent as the Agents page does: its CLI is there and signed in, and each MCP ' +
+        'server it uses connects. Rules on an agent with an error start nothing until a check ' +
+        'passes. May take a while. Only an admin.',
+      inputSchema: {},
+    },
+    async () => json(await checkAgents(agentSettings, actor)),
+  )
+  server.registerTool(
+    'update_agent_plugins',
+    {
+      description:
+        "Fetch an agent's plugins again now rather than at the next hourly look, and answer the " +
+        'commit each is on. source: only that plugin source. Only an admin.',
+      inputSchema: {
+        name: z.string().describe('The agent, from get_agents'),
+        source: z.string().optional(),
+      },
+    },
+    async ({ name, source }) =>
+      json({ fetched: await agentSettings.updatePlugins(actor, name, source) }),
+  )
+  server.registerTool(
+    'list_choices',
+    {
+      description:
+        'The values a select field of a tracker or runner form takes, looked up from what is ' +
+        'filled in so far, e.g. the Jira projects once the site and account are in. Use them ' +
+        'for update_tracker or update_agents. form: tracker or agent; plugin and options as ' +
+        'for those tools. Only an admin.',
+      inputSchema: {
+        form: z.enum(['tracker', 'agent']),
+        plugin: z.string(),
+        options,
+      },
+    },
+    async ({ form, plugin, options: given }) => {
+      // Looked up from what is filled in, so a secret given here would pass through too.
+      refuseSecrets(
+        (form === 'tracker' ? await trackerSettings.form(plugin) : await agentSettings.form(plugin))
+          .fields,
+        given,
+        '',
+        form === 'tracker' ? 'Tracker' : 'Agents',
+      )
+      return json(
+        form === 'tracker'
+          ? await trackerSettings.choices(actor, plugin, given)
+          : await agentSettings.choices(actor, plugin, given),
+      )
     },
   )
 
@@ -302,10 +387,7 @@ export function registerSettingsTools(
         '(never a key itself), and version. Only an admin.',
       inputSchema: {},
     },
-    async () => {
-      assertEditsInstance(actor)
-      return json(repos?.view() ?? { keys: [], repos: [] })
-    },
+    async () => json(reposView(repos, actor)),
   )
   server.registerTool(
     'update_repos',
@@ -329,6 +411,16 @@ export function registerSettingsTools(
       await repos.save(actor, expected, { keys, repos: given })
       return json(repos.view())
     },
+  )
+  server.registerTool(
+    'fetch_repos',
+    {
+      description:
+        'Fetch every repository now rather than on the next round, and answer them as get_repos ' +
+        'does, with which one could not be reached. Only an admin.',
+      inputSchema: {},
+    },
+    async () => json(await fetchRepos(repos, actor)),
   )
 
   server.registerTool(

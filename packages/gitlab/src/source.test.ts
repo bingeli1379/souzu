@@ -1,6 +1,7 @@
 import { describeSourceContract } from '@souzu/testkit'
 import { describe, expect, it } from 'vite-plus/test'
-import { createHttp, type GitLabHttp } from './client'
+import type { RestClient } from '@souzu/rest-client'
+import { createHttp } from './client'
 import { parseOptions } from './index'
 import { createGitLabSource } from './source'
 
@@ -37,7 +38,7 @@ function fakeGitLab(project = 'group/sub/proj') {
       ...(more ? { next: `${BASE}/api/v4${path.replace(/&page=\d+/, '')}&page=${at + 1}` } : {}),
     }
   }
-  const http: GitLabHttp = async (method, rawPath, body) => {
+  const http: RestClient = async (method, rawPath, body) => {
     const path = rawPath.replace(`${BASE}/api/v4`, '')
     const base = `/projects/${encodeURIComponent(project)}/issues`
     if (method === 'GET' && path.startsWith(`${base}?`)) {

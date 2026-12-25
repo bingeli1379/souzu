@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path'
 
 const PACKAGES = [
   'core',
+  'store-rows',
   'server',
   'sqlite',
   'jira-cloud',

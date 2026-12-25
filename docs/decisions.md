@@ -2656,6 +2656,7 @@
   - D212 列的外洩（WebFetch 往外送）與助理 agent 自己掛的 `mcpServers` 照舊擋不到。
   - 等確認的時間算在 CLI 的 MCP 等候時限裡：助理的 souzu MCP 跟 Run 一樣帶 24 小時的 `timeout`（D107），不帶的話 claude 會在 1800 秒沒回應時斷掉；人離開頁面，回合停掉，卡片當作拒絕。
 - review 時補的（獨立的 reviewer 抓到，都修了）：`approve_permission` 原本不跳卡，被 item 帶偏的助理能替 agent 放行 shell，`always` 還改白名單；`import_settings` 原本只擋另外填的 secret，檔案裡寫出的值照收；讀過網頁的標記原本只活一個回合；`update_*` 原本在確認之後才讀版本，等卡片時別人存的會被蓋掉；回合剛結束才到的呼叫會掛著沒人能答。`update_roadmap_settings` 換 `categoriesIn` 也改成要確認。
+  - 盤點時補上（作者 2026-12-25）：`list_epic_items`（roadmap 展開 epic，R3 就漏了）、`check_flow` 與 `get_flow_history`（Workflow 頁的檢查與歷史）、`check_agents` 與 `update_agent_plugins`（Agents 頁的檢查與重抓 plugin）、`fetch_repos`（Repositories 頁的立刻 fetch）、`list_choices`（tracker 與 runner 表單的下拉選項）。照腳本把 app.ts 的路由一支支對過，剩下沒有 tool 的只有登入、密碼、個人 token、助理自己的對話，以及只給頁面用的表單資料（tracker、store、agent 的 form 與 plugin 清單已經在 `get_*` 的回傳裡）。
   - 還留著的：`get_agents` 回的 claude-cli `mcpServers`、`settings` 這類 json 欄位不是表單上的 secret，裡面要是寫了 token，會照樣回到對話裡，跟 Agents 頁顯示的一樣（D106 的分類沒變）。
 - 實測：`pnpm test` 1150 條過、6 條 skip。新的有：assistant 記讀過網頁、卡片的確認、別人不能回答、回合結束未答的當拒絕；走 `/mcp` 的整條路：讀過網頁後 `create_item` 跳卡、拒絕之後回錯，下一回合 `create_item` 不跳卡、`update_assistant` 跳卡、確認之後真的存進去；`update_flow` 存得進去、版本加一；`update_agents` 收到填了值的 API key 整個拒絕、留空才存。E2E（sqlite）：假的助理「上網」後建 sprint，對話框跳卡，Decline 之後回覆說被拒，Confirm 之後呼叫走到看板。
 - 重新檢視：有人覺得卡片跳太多或太少時，調 `SETTINGS_WRITES` 與 `delete_` 的規則；助理的 agent 能限制 WebFetch 網域時，重看外洩那條。
@@ -2678,4 +2679,11 @@
 - 測試：core 的 use case（admin 才能、已經有的拒絕、tracker 沒有的拒絕）；jira-cloud 假 Jira（打的 body、開完馬上讀到看板加 backlog、403 的訊息）與真的 KAN 契約測試（開了、卡都在看板上、`sprints()` 是 Board，最後照原本的狀態關回去）；server（`backlogOff`、開完變 `planning: backlog`、第二次被拒、沒有這個方法的 tracker 不出現）；E2E 的 jira project 只走到確認框按 Cancel：真的打開由契約測試做，E2E 其他 spec 同時在用 KAN，開了會影響它們。
 - 還沒驗：沒有 project admin 的帳號實際回什麼（照 401、403 處理）；company-managed 的看板（D203 沒接它的 Kanban backlog）。
 - 重新檢視：company-managed 的看板要接時；有人要在 souzu 開 Jira 的 sprint 時。
+
+## D215 能共用就共用，差在流程才分開寫；搬動成本不算理由
+
+- 背景：2026-12-25 大巡邏找到一批重複：四個 SQL store 的資料轉換一模一樣、GitHub 與 GitLab 的 client 只差網址與 header（502 的 bug 兩邊各修了一次）、ItemDetail 與 TaskDetail 的留言區、Tracker 與 Store 頁的「plugin 沒裝」提示、claude 與 codex 啟動 CLI 的流程。原本建議 plugin 那幾組先不動，理由是多開一個 package 的成本。
+- 決定（作者 2026-12-25）：大方向是能共用就共用；但要共用得替每個呼叫端開一堆可以填的洞時，就不用那麼共用。判斷方法：差在值就收成一份、當參數傳；差在流程（開關、各自的 callback、共用碼裡的 `if (是 A)`）就分開寫；同一個 bug 要修第二次是該共用的訊號。有 AI 之後，搬動、改 import、多開 package 的成本很低，不算不共用的理由。原則寫進 CLAUDE.md 的「設計取向」。
+- 套到這次：留言區（`CommentCard`）、「plugin 沒裝」提示（`PluginMissing`）、複製與等 engine 重開（`useCopy`、`engineAnswers`）、SQL 的資料轉換（新的公開 package `@souzu/store-rows`：`toRun`、`toSettings`、`toAccount`、`toApiToken`、`toComment`、`toAttachment`、`later`）、GitHub／GitLab 的 client 與翻頁（`@souzu/rest-client`）共用；留著的：`toWorkUnit`（sqlite、mssql 的 labels 要先 parse JSON，postgres、mysql 直接是陣列，差在流程）、mongodb 的轉換（欄位名都不同）、兩個 source 的錯誤訊息格式；claude／codex 的啟動流程差在參數、事件格式與 session，分開寫。跨 plugin 的放成公開 package，不放 core（D44 只要求內建 plugin 用公開的東西）。
+- 重新檢視：共用的那份開始長出只給某一個呼叫端用的參數或分支時，把它拆回去。
 

@@ -709,6 +709,8 @@ const plugin: Plugin = definePlugin({
           new Promise<{ exit: RunExit; stderr: string }>((resolve) => {
             spec.onSession('resume' in session ? session.resume : session.id)
             let stderr = ''
+            // A line the last process left half-written is not the start of this one's.
+            buffered = ''
             // Its own process group, so terminate reaches whatever the CLI started too.
             const proc = spawn(options.command, claudeArgs(options, spec, session, model), {
               cwd: spec.workspace,
@@ -741,14 +743,14 @@ const plugin: Plugin = definePlugin({
         // The rule's, over the agent's own (D195).
         const model = spec.model ?? options.model
         const exit = (async (): Promise<RunExit> => {
-          let result = await once(
-            spec.resume === undefined ? { id: randomUUID() } : { resume: spec.resume },
-            model,
-          )
+          let resume = spec.resume
+          let result = await once(resume === undefined ? { id: randomUUID() } : { resume }, model)
           // The session is gone (cleared, another machine): start over rather than fail,
           // since the tracker holds what the agent needs (data-model.md).
-          if (!stopped && spec.resume !== undefined && result.stderr.includes(NO_SESSION))
+          if (!stopped && resume !== undefined && result.stderr.includes(NO_SESSION)) {
+            resume = undefined
             result = await once({ id: randomUUID() }, model)
+          }
           // A model name the CLI does not know runs on its default instead of failing the Run:
           // the names are the CLI's to keep, not souzu's. The log says so.
           let notes: string[] | undefined
@@ -757,10 +759,8 @@ const plugin: Plugin = definePlugin({
             notes = [
               `the model "${model}" is not one the CLI knows, so this ran on its default model. Fix the name ${spec.model === undefined ? 'on the Agents page' : "in the rule's Model on the Workflow page"}.`,
             ]
-            result = await once(
-              spec.resume === undefined ? { id: randomUUID() } : { resume: spec.resume },
-              undefined,
-            )
+            // Not the gone session again, when the first try found it gone.
+            result = await once(resume === undefined ? { id: randomUUID() } : { resume }, undefined)
           }
           await new Promise((resolve) => log.end(resolve))
           return {

@@ -19,6 +19,8 @@ import { join, resolve } from 'node:path'
 const PACKAGES = [
   'core',
   'testkit',
+  'store-rows',
+  'rest-client',
   'server',
   'sqlite',
   'jira-cloud',

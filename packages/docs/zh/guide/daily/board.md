@@ -55,7 +55,7 @@ Engine 暫停時，最上面會有一條提示。怎麼暫停跟恢復，看[暫
 | **Stop**               | 只有 agent 正在做這張卡時才會出現。馬上停掉 agent，同時把卡片設成 hold                                                          |
 | **Hold** / **Release** | 貼上或拿掉 hold label。貼著的時候 agent 不會開始做這張卡。正在跑的會被叫停，超過 soft stop 的寬限時間還沒停，Souzu 就會強制停掉 |
 | **Edit**               | 改標題跟內文                                                                                                                    |
-| **⋯**                  | **Move to** 移到別的 status，或 **Delete item**                                                                                 |
+| **⋯**                  | **Move to** 移到別的 status、**Archive** 收起來，或 **Delete item**                                                             |
 
 刪除前會再確認一次，刪掉之後卡片連同它的 task、留言跟附件就都沒了。
 
@@ -113,6 +113,7 @@ Header 的齒輪按鈕裡放的是整台 engine 的設定，只會列出你有�
 | ------ | ---------------------------------------- | ----------------- | ------------------------------------------------------------------------------ |
 | Work   | **Workflow**                             | admin、maintainer | 這個版子的 status、規則跟 prompt，見[自訂流程](/zh/guide/advanced/custom-flow) |
 | Work   | **Agents**                               | admin             | 規則用的 agent，還有它們怎麼登入                                               |
+| Work   | **Assistant**                            | admin             | 看板[助理](/zh/guide/ai/assistant)用哪個 agent、prompt 寫什麼                  |
 | Work   | **Repositories**                         | admin             | Agent 要處理的 git repository，跟連它們用的 SSH key                            |
 | Data   | **Tracker**                              | admin             | 這個版子的卡片放在哪，見 Trackers 底下的各篇                                   |
 | Data   | **Store**                                | admin             | Engine 自己的資料放在哪，見 [Store](/zh/guide/advanced/stores)                 |

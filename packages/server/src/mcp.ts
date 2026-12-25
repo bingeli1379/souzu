@@ -39,6 +39,7 @@ import {
   renameEpic,
   deleteEpic,
   readRoadmap,
+  epicItems,
   createCategory,
   renameCategory,
   deleteCategory,
@@ -59,6 +60,7 @@ import {
 import manifest from '../package.json' with { type: 'json' }
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
+import { json } from './tool-result'
 import type { Approvals } from './approvals'
 import type { LiveFlow } from './flow'
 import type { LiveTracker } from './tracker-settings'
@@ -107,6 +109,7 @@ const READS = new Set([
   'get_item',
   'list_people',
   'list_epics',
+  'list_epic_items',
   'list_roadmap',
   'get_flow',
   'get_task',
@@ -128,10 +131,6 @@ const confirms = (name: string, input: unknown): boolean =>
   // Moving the categories rewrites a label or component on every epic of the tracker.
   (name === 'update_roadmap_settings' &&
     (input as { categoriesIn?: unknown }).categoriesIn !== undefined)
-
-const json = (value: unknown): { content: { type: 'text'; text: string }[] } => ({
-  content: [{ type: 'text', text: JSON.stringify(value, null, 2) }],
-})
 
 // The user's own AI client (Claude Code, Codex) acting as the user: the same use cases as
 // the board, so whatever a person can do on the board this can do too (D57).
@@ -631,6 +630,16 @@ export function createMcpServer({
     async () => json((await tracker.epics?.()) ?? []),
   )
   server.registerTool(
+    'list_epic_items',
+    {
+      description:
+        "The items under an epic, as the roadmap shows them when the epic is opened: each item's " +
+        'ref, title and status, done ones included.',
+      inputSchema: { epic: z.string().describe('A ref from list_epics or list_roadmap') },
+    },
+    async ({ epic }) => json(await epicItems(tracker, workflow, epic)),
+  )
+  server.registerTool(
     'set_epic',
     {
       description:
@@ -1027,7 +1036,7 @@ export function createMcpServer({
         'what it would run. Each waits until answered with approve_permission or ' +
         'deny_permission, or until its run ends.',
     },
-    async () => json(approvals.pending()),
+    async () => json(approvals.pending(board.id)),
   )
   server.registerTool(
     'approve_permission',
@@ -1042,7 +1051,14 @@ export function createMcpServer({
       },
     },
     async ({ id, always }) =>
-      json(await approvals.answer(actor, id, always === true ? 'allow-always' : 'allow')),
+      json(
+        await approvals.answer(
+          actor,
+          id,
+          always === true ? 'allow-always' : 'allow',
+          (b) => b === board.id,
+        ),
+      ),
   )
   server.registerTool(
     'deny_permission',
@@ -1052,7 +1068,7 @@ export function createMcpServer({
         'another way and to ask on the item instead.',
       inputSchema: { id: z.string().describe('The request id from list_approvals') },
     },
-    async ({ id }) => json(await approvals.answer(actor, id, 'deny')),
+    async ({ id }) => json(await approvals.answer(actor, id, 'deny', (b) => b === board.id)),
   )
   if (settings !== undefined)
     registerSettingsTools(server, { ...settings, tracker, store, flow, actor })

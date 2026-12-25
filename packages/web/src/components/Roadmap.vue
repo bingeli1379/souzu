@@ -74,12 +74,22 @@ const UNITS: { value: Unit; label: string }[] = [
   { value: 'month', label: 'Month' },
   { value: 'quarter', label: 'Quarter' },
 ]
-const unit = ref<Unit>(
-  ((v) => (v === 'month' || v === 'quarter' ? v : 'week'))(
-    globalThis.localStorage?.getItem(UNIT_KEY),
-  ),
-)
-watch(unit, (u) => localStorage.setItem(UNIT_KEY, u))
+// A browser that refuses storage keeps the unit for the page only.
+const stored = (): string | null => {
+  try {
+    return globalThis.localStorage?.getItem(UNIT_KEY) ?? null
+  } catch {
+    return null
+  }
+}
+const unit = ref<Unit>(((v) => (v === 'month' || v === 'quarter' ? v : 'week'))(stored()))
+watch(unit, (u) => {
+  try {
+    localStorage.setItem(UNIT_KEY, u)
+  } catch {
+    // Not kept.
+  }
+})
 
 // The reader's own day, not UTC's.
 const today = (() => {

@@ -31,9 +31,9 @@ import {
   withImageUpload,
 } from '../editor'
 import { clickedImage, renderMarkdown } from '../markdown'
-import { SPEAKER } from '../speaker'
 import { TASK_COLOR } from '../task-status'
 import ActivityLine from './ActivityLine.vue'
+import CommentCard from './CommentCard.vue'
 import ImageLightbox from './ImageLightbox.vue'
 import TaskDetail from './TaskDetail.vue'
 
@@ -56,12 +56,13 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   updated: [item: Item]
-  move: [to: string]
+  // With the item as read here: opened from the roadmap, it may not be on the board.
+  move: [to: string, item: Item]
   deleted: [ref: string]
   // Off the board until restored from History (D203).
   archived: [ref: string]
   // An archive undone from its toast.
-  restored: []
+  restored: [ref: string]
   answered: []
 }>()
 const open = defineModel<boolean>('open', { required: true })
@@ -74,7 +75,6 @@ const draftBody = ref('')
 const saving = ref(false)
 const commentDraft = ref('')
 // The comment whose delete waits for a second click.
-const confirmingComment = ref<string>()
 const deletingComment = ref(false)
 // The comment thread can be folded away; the choice is the viewer's own and outlives the
 // dialog. Storage may be blocked, so a failed read or write just keeps the default.
@@ -230,7 +230,10 @@ const more = computed(() => [
     icon: 'i-lucide-columns-3',
     children: props.columns
       .filter((c) => c.status !== item.value?.status)
-      .map((c) => ({ label: c.displayName, onSelect: () => emit('move', c.status) })),
+      .map((c) => ({
+        label: c.displayName,
+        onSelect: () => item.value && emit('move', c.status, item.value),
+      })),
   },
   {
     label: 'Archive',
@@ -467,7 +470,6 @@ async function removeComment(id: string): Promise<void> {
       { method: 'DELETE' },
     )
     edits++
-    confirmingComment.value = undefined
     // Read again, as after any other change here.
     await load()
   } catch (e) {
@@ -577,8 +579,9 @@ async function archive(): Promise<void> {
         {
           label: 'Undo',
           onClick: () =>
-            void call('/api/archived/restore', sendJson('POST', { refs: [ref] })).then(() =>
-              emit('restored'),
+            void call('/api/archived/restore', sendJson('POST', { refs: [ref] })).then(
+              () => emit('restored', ref),
+              (e: unknown) => toast.add({ title: messageOf(e), color: 'error' }),
             ),
         },
       ],
@@ -694,8 +697,6 @@ const outcomeColor = (r: Run): 'primary' | 'success' | 'warning' | 'error' | 'ne
         : r.outcome === 'needs_input' || r.outcome === 'blocked_manual'
           ? 'warning'
           : 'neutral'
-const authorOf = (c: Comment): string =>
-  c.author === 'human' ? (c.authorName ?? 'You') : c.author === 'agent' ? 'Agent' : 'Engine'
 // The timeline dot: a Run's in the colour of how it ended, a person's line in grey.
 const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
   primary: 'bg-primary',
@@ -1113,59 +1114,13 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                   :class="commentsShown ? 'grid-rows-[1fr]' : 'invisible grid-rows-[0fr]'"
                 >
                   <div class="flex min-h-0 flex-col gap-3 overflow-hidden">
-                    <article
+                    <CommentCard
                       v-for="c in comments"
                       :key="c.id"
-                      :aria-label="`Comment by ${authorOf(c)}`"
-                      class="rounded-md border p-3"
-                      :class="SPEAKER[c.author].card"
-                    >
-                      <p class="mb-2 flex items-center gap-2 text-xs text-muted">
-                        <UAvatar v-if="c.face" v-bind="c.face" size="3xs" class="shrink-0" />
-                        <UIcon v-else :name="SPEAKER[c.author].icon" class="size-4 shrink-0" />
-                        <span class="text-sm font-semibold text-highlighted">{{
-                          authorOf(c)
-                        }}</span>
-                        <UBadge
-                          v-if="c.kind !== 'note'"
-                          :label="c.kind"
-                          size="sm"
-                          variant="subtle"
-                        />
-                        <time :datetime="c.createdAt">{{
-                          new Date(c.createdAt).toLocaleString()
-                        }}</time>
-                        <span v-if="c.mine" class="ms-auto flex gap-1">
-                          <template v-if="confirmingComment === c.id">
-                            <UButton
-                              label="Delete"
-                              color="error"
-                              size="xs"
-                              :loading="deletingComment"
-                              @click="removeComment(c.id)"
-                            />
-                            <UButton
-                              label="Keep"
-                              color="neutral"
-                              variant="ghost"
-                              size="xs"
-                              @click="confirmingComment = undefined"
-                            />
-                          </template>
-                          <UButton
-                            v-else
-                            icon="i-lucide-trash-2"
-                            color="neutral"
-                            variant="ghost"
-                            size="xs"
-                            aria-label="Delete comment"
-                            @click="confirmingComment = c.id"
-                          />
-                        </span>
-                      </p>
-                      <!-- eslint-disable-next-line vue/no-v-html -- markdown-it with html disabled -->
-                      <div class="markdown" v-html="c.html" />
-                    </article>
+                      :comment="c"
+                      :deleting="deletingComment"
+                      @remove="removeComment"
+                    />
                   </div>
                 </div>
               </section>

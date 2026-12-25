@@ -215,3 +215,15 @@ export const attachmentUrl = (ref: string, id: string): string =>
   onBoard(`/api/items/${encodeURIComponent(ref)}/attachments/${encodeURIComponent(id)}`)
 
 export const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+
+// Until the engine answers again, after a change it restarts on: a store switched, an import.
+export async function engineAnswers(): Promise<void> {
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 500))
+    try {
+      if ((await fetch('/api/health')).ok) return
+    } catch {
+      // Down while it restarts.
+    }
+  }
+}

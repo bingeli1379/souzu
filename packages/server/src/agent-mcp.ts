@@ -17,6 +17,7 @@ import {
   type TrackerPort,
 } from '@souzu/core'
 import { z } from 'zod'
+import { json } from './tool-result'
 import type { Answer } from './approvals'
 import type { LiveRepos } from './repos'
 
@@ -42,10 +43,6 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
 const isText = (mimeType: string): boolean =>
   mimeType.startsWith('text/') ||
   ['application/json', 'application/xml', 'application/yaml'].includes(mimeType)
-
-const json = (value: unknown): { content: { type: 'text'; text: string }[] } => ({
-  content: [{ type: 'text', text: JSON.stringify(value, null, 2) }],
-})
 
 // The MCP facade for an agent the engine started. Bound to one Run by its token, so every
 // tool works on that Run's item and nothing else; there is no tool that moves the item

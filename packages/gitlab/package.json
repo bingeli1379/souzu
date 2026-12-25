@@ -24,6 +24,9 @@
   "scripts": {
     "build": "vp pack"
   },
+  "dependencies": {
+    "@souzu/rest-client": "workspace:*"
+  },
   "devDependencies": {
     "@souzu/core": "workspace:*",
     "@souzu/testkit": "workspace:*"

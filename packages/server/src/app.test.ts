@@ -764,6 +764,7 @@ describe("MCP for the user's AI client", () => {
       'list_people',
       'assign_item',
       'list_epics',
+      'list_epic_items',
       'set_epic',
       'create_epic',
       'update_epic',
@@ -792,6 +793,8 @@ describe("MCP for the user's AI client", () => {
       'approve_permission',
       'deny_permission',
       'update_flow',
+      'check_flow',
+      'get_flow_history',
       'push_statuses',
       'get_general',
       'update_general',
@@ -801,8 +804,12 @@ describe("MCP for the user's AI client", () => {
       'update_store',
       'get_agents',
       'update_agents',
+      'check_agents',
+      'update_agent_plugins',
+      'list_choices',
       'get_repos',
       'update_repos',
+      'fetch_repos',
       'get_assistant',
       'update_assistant',
       'update_boards',
@@ -813,6 +820,7 @@ describe("MCP for the user's AI client", () => {
   it('answers a call an agent waits on, the same way the board does (D57, D107)', async () => {
     const client = await connect()
     const answered = APPROVALS.ask({
+      board: 'main',
       runId: 'r1',
       item: 'T-1',
       agent: 'claude',
@@ -825,7 +833,7 @@ describe("MCP for the user's AI client", () => {
     expect(listed).toMatchObject([{ item: 'T-1', tool: 'Bash', input: { command: 'git push' } }])
     await client.callTool({ name: 'approve_permission', arguments: { id: listed[0]?.id } })
     expect(await answered).toEqual({ behavior: 'allow', updatedInput: { command: 'git push' } })
-    expect(APPROVALS.pending()).toEqual([])
+    expect(APPROVALS.pending('main')).toEqual([])
   })
 
   it('sets the roadmap holidays by chat, and changes the flow (D212, D213)', async () => {
@@ -867,6 +875,16 @@ describe("MCP for the user's AI client", () => {
     }
     expect(after.version).toBe((read.version ?? 0) + 1)
     expect(after.flow.workflow.statuses[0]?.name).toBe('Shaping')
+    // What the Workflow page shows beside it: the history and the check against the tracker.
+    const history = JSON.parse(
+      text(await client.callTool({ name: 'get_flow_history', arguments: {} })),
+    ) as { versions: { version: number; changes: unknown[] }[] }
+    expect(history.versions[0]?.version).toBe(after.version)
+    expect(JSON.stringify(history.versions[0]?.changes)).toContain('Shaping')
+    const checked = JSON.parse(
+      text(await client.callTool({ name: 'check_flow', arguments: {} })),
+    ) as { findings: unknown[] }
+    expect(Array.isArray(checked.findings)).toBe(true)
     // Saved on a version that is no longer the latest: refused, not written over it.
     const stale = await client.callTool({
       name: 'update_flow',
@@ -889,6 +907,7 @@ describe("MCP for the user's AI client", () => {
         return 4
       },
       check: async () => [],
+      connections: () => ({}),
     } as unknown as LiveAgents
     const client = await connect(appWith(undefined, agents))
     const update = (key: string) =>
@@ -911,6 +930,20 @@ describe("MCP for the user's AI client", () => {
         { claude: { plugin: '@souzu/claude-cli', options: { env: { ANTHROPIC_API_KEY: '' } } } },
       ],
     ])
+  })
+
+  it("lists an epic's items, as the roadmap does when the epic is opened", async () => {
+    const client = await connect()
+    const call = async (name: string, args: Record<string, unknown>) =>
+      JSON.parse(text(await client.callTool({ name, arguments: args }))) as Record<string, unknown>
+    const epic = (await call('create_epic', { title: 'Sign-in' }))['ref'] as string
+    const item = (await call('create_item', { title: 'Login page' }))['ref'] as string
+    await call('create_item', { title: 'Elsewhere' })
+    await call('set_epic', { ref: item, epic })
+    const listed = JSON.parse(
+      text(await client.callTool({ name: 'list_epic_items', arguments: { epic } })),
+    ) as { ref: string; title: string }[]
+    expect(listed.map((i) => i.title)).toEqual(['Login page'])
   })
 
   it('an item created through MCP is on the board', async () => {
