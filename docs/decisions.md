@@ -2495,3 +2495,25 @@
   - 順手修的（不是這次要的）：`syncSource` 原本先讀 link、再打 source 的 list、最後才列卡。人在這段空檔把卡移進 Done，存的字（`closing`）在讀 link 之後、移卡在列卡之前，這一輪就看到卡在 Done、link 卻沒有字，issue 被關掉、人寫的留言沒送出去。E2E 打 `test-souzu-sdd` 三次有兩次這樣（#73、#81 只有一則留言），main 上的順序也是這樣。改成先列卡再讀 link：存字一定在移卡前面，讀的順序反過來就不會漏。core 多一條測試，在 source 的 list 進行中模擬人存字再移卡。代價是沒有任何 link 的 issue 版子每輪也列一次卡。
 - 實測：`pnpm check` 0 error；`pnpm test` 1078 條過、1 條 skip（server 多 2 條：issue 版子新 issue 進 backlog、在 backlog 被關掉照樣進 done，換回看板那條 tracker 就紅；Tracker 頁能開 sprint。core 多 1 條：人在 source 的 list 進行中存字再移卡，改之前紅）。E2E：board、sprints、settings 45 條過；`e2e:github` 跑兩次各 4 條過，`e2e:gitlab` 4 條過（issue 先到 Backlog 頁等，搬上看板再照舊走）。改順序之前 `e2e:github` 三次有兩次漏留言。
 - 重新檢視：issue 多到 Backlog 頁一次列不完時；要讓某些 label 的 issue 直接上看板時。
+
+## D205 看板的助理：右下角的對話，用 agent 的設定、以說話的人身分操作，只有 MCP
+
+- 背景：2026-12-24 作者想在看板上直接問 AI，它要懂 souzu 的一切，因為它也接得到 MCP。2026-12-25 定下形狀：不放 header，做成右下角的浮動按鈕，打開是右下角的對話框，可以放大成全螢幕；它是小助手，有自己的預設 prompt，跟工站規則的 prompt 分開；吃 Agents 頁 agent 的設定（MCP 等）；權限就是說話的人自己帳號的權限。
+- 決定（作者 2026-12-25）：
+  - 看板右下角一顆按鈕，打開是右下角的對話框（手機直接全螢幕），右上角可以放大成整個視窗、再縮回去。New chat 清掉重來。切到 Backlog、History 對話框照樣在。Toast 改到右上角，不然會疊在按鈕上。
+  - 齒輪選單多一頁 Assistant（只給 `admin`）：選哪個 agent，加一格 prompt。prompt 預設填好（它是 souzu 的助理、先用 MCP 查過再回答、改東西之前講清楚、等人說要才做），改壞了按 Use the default 回去；跟預設一字不差時不存，之後預設改了也跟得到。存在 store 的 `assistant` 設定文件，整台一份。
+  - 用的是那個 agent 的 model、effort、auth、env、plugins、`settings` 與 `mcpServers`，跟工站的 Run 同一套。souzu 自己另外掛使用者 MCP（`/mcp?board=<看板>`），身分是正在說話的那個人，能做的跟他在看板上一樣，`member` 建不了 sprint 就是建不了。
+  - 不給任何內建工具（claude 的 `--tools ""`）：沒有 shell、讀寫檔、上網。agent 的 `allowedTools` 只留 `mcp__` 開頭的。理由：工站的 Run 在自己的 workspace 做事，做什麼寫在規則裡；對話框是任何登入的人都能打字，給 shell 就等於大家都能在 engine 那台機器上下指令。沒有人可以中途問，`allowedTools` 以外的 MCP tool 直接被拒，不走 `ask_permission`。
+  - 不算 Run：不占 lease、不受 engine 暫停影響，暫停時照樣能問「現在卡在哪」。
+  - 對話每個人一條，存在 engine 的記憶體，重新整理還在，engine 重開就清掉。一次只跑一回合。頁面關掉時這回合停下，已經說的留著。
+  - 只有 runner 有 `chat()` 才能當助理。claude-cli 有；codex-cli 沒有，因為 codex 沒辦法把 shell 整個關掉，sandbox 唯讀也還讀得到整台機器。沒有任何 agent 能當時，對話框與設定頁都講原因。
+  - 不進使用者 MCP（D57 的例外）：從 AI 叫另一個 AI 聊天沒有意義；設定跟 Agents 頁一樣只在看板上改。
+  - 設定匯出（D167）多一塊 Assistant：匯入時它指的 agent 要是匯入後這台有的，否則整包拒絕；那個 agent 能不能聊天要等跑起來才知道，不能的話頁面上會說。
+- 做法：
+  - `RunnerPort` 多選用的 `chat(spec): ChatHandle`。`ChatSpec` 帶使用者 MCP 的網址與 token、這句話、助理的指示（接在 agent 自己的 `appendSystemPrompt` 後面）、要接的 session、cwd，與 `onEvent`（`session`、`text`、`tool`）。`ChatHandle` 是 `done`（失敗時帶 CLI 自己講的原因）與 `stop()`。`start()` 不能借用：它掛的是只碰得到一張卡的 agent MCP，輸出寫進 log 檔，權限詢問走 `ask_permission`。
+  - 每一回合發一把隨機 token，只放記憶體，綁那個人的 `Account`，`/mcp` 先認它再認個人 API token；回合結束（含失敗、被停下）立刻作廢。每個人的 cwd 是 `<dataDir>/assistant/<userId 的 hash>`。
+  - REST：`GET`、`PUT /api/assistant`（設定，`admin`），`GET /api/assistant/chat`（這個人的對話、是否在回、不能用的原因），`POST /api/assistant/chat`（一回合，SSE 推 `tool`、`text`、最後 `done`），`DELETE /api/assistant/chat`（清掉）。
+  - fake-runner 也有 `chat()`：用拿到的 token 打 `list_board`，回「N items are on the board.」；訊息是 `new sprint <名字>` 時再試 `create_sprint`，把拒絕原因照講，給 E2E 與測試用。testkit 的 runner 契約多一組 chat 的（runner 沒有 `chat()` 就 skip）。
+- 實測：`pnpm check` 0 error；`pnpm test` 1091 條過、5 條 skip（codex-cli 沒有 `chat()`，testkit 的 4 條 chat 契約跳過）。server 多 4 條助理的（token 只活到回合結束、對話接下去且各人分開、離開頁面停下、選 agent 與存設定只給 `admin`）與 1 條整個 app 的（`member` 透過回合 token 進 `/mcp` 讀得到看板、建 sprint 被拒，回合結束後 401；拿掉 middleware 那段就紅）；claude-cli 多 3 條（沒有內建工具、只留 MCP 的 allowedTools、session 接不上就重開、失敗講原因）；設定匯出多 1 條。`pnpm e2e` 本地整組 51 條連跑兩次都過，含新的 assistant.spec（設定頁存檔、問、看到 `list_board`、放大縮回、重新整理還在、New chat）。整組跑時抓到對話框的時序問題：還沒讀回對話就送出，讀回來的空對話會蓋掉剛送的那句，改成送出先等讀取。另外起一台不登入的暫時 engine，用真的 claude（2.1.352，`inherit-login`）問「To Do 有什麼，然後把 TSK-1 移到 Refining」：依序呼叫 `list_board`、`move_item`，看板上 TSK-1 到了 Refining；第二句叫它跑 `ls ~`，它回自己只有 board 的 tool、跑不了。`--tools ""` 時 CLI 的 init 列出的 `tools` 是空的。
+- 代價：對話不落地，engine 重開就沒了；一回合要等 CLI 起來（幾秒），回覆是一則一則到，不是一個字一個字。codex 的 agent 不能當助理。
+- 重新檢視：要對話落地或看歷史對話時；要讓助理在對話中途問人能不能用某個 tool 時；codex 能關掉 shell 時；要逐字串流時（claude 的 `--include-partial-messages`）。

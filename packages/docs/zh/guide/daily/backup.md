@@ -58,6 +58,7 @@ Store 用 Postgres、MySQL、SQL Server 或 MongoDB 的話，設定、帳號跟�
 
 - General 設定
 - Agent
+- 助理用的 agent 跟 prompt
 - Repository 清單
 - 版子清單
 - 每個版子的流程跟 tracker 設定

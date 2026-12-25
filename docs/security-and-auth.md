@@ -112,6 +112,15 @@ builtin 與 http 用同一招：
 - agent 帶著它打 `/agent-mcp`（`Authorization: Bearer <token>`），對不到存活的 Run 一律 401。
 - agent 拿不到 tracker 的 token。Jira 的 token 只存在 engine 裡。
 
+## 助理的 token
+
+看板的助理（D205）每一回合拿一把自己的 token 打 `/mcp`：
+
+- 隨機產生，只放 engine 的記憶體，綁正在說話的那個人。權限跟他的 access 一樣，`/mcp` 先認它，再認個人 API token。
+- 回合結束（回完、失敗、人關掉頁面）立刻作廢，不能拿來做下一件事。
+- 助理的 CLI 沒有任何內建工具（claude 的 `--tools ""`），沒有 shell、檔案、網路，只有 MCP：這個人的 souzu，加上 agent 自己設定的 `mcpServers`。對話框是任何登入的人都能用的，給了 shell 就等於讓每個登入的人在 engine 那台機器上下指令。
+- 不能中途問人，`allowedTools` 以外的 MCP tool 直接被拒。
+
 ## 使用者 MCP
 
 `/mcp` 的身分是使用者，能做的事跟看板一樣，包含改 item status，所以它跟 REST API 是同一個威脅面，套同樣的綁定與 auth（D57）。S9 之前只綁 `127.0.0.1`，沒有登入。

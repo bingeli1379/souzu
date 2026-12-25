@@ -18,6 +18,8 @@ import AccountMenu from './components/AccountMenu.vue'
 import Boards from './components/Boards.vue'
 import Accounts from './components/Accounts.vue'
 import Agents from './components/Agents.vue'
+import Assistant from './components/Assistant.vue'
+import AssistantChat from './components/AssistantChat.vue'
 import General from './components/General.vue'
 import ExportSettings from './components/ExportSettings.vue'
 import ImportSettings from './components/ImportSettings.vue'
@@ -182,6 +184,7 @@ const reposOpen = ref(false)
 const trackerOpen = ref(false)
 const storeOpen = ref(false)
 const agentsOpen = ref(false)
+const assistantOpen = ref(false)
 const accountsOpen = ref(false)
 const editsFlow = computed(
   () =>
@@ -203,6 +206,7 @@ const settingsItems = computed(() =>
         ...(isAdmin.value
           ? [
               { label: 'Agents', onSelect: () => (agentsOpen.value = true) },
+              { label: 'Assistant', onSelect: () => (assistantOpen.value = true) },
               { label: 'Repositories', onSelect: () => (reposOpen.value = true) },
             ]
           : []),
@@ -863,7 +867,8 @@ onMounted(start)
 </script>
 
 <template>
-  <UApp>
+  <!-- Toasts at the top: the assistant's button holds the bottom right (D205). -->
+  <UApp :toaster="{ position: 'top-right' }">
     <SignIn v-if="auth && !signedIn" :state="auth" @signed-in="enter" />
     <template v-else-if="auth">
       <div class="flex h-screen flex-col bg-muted">
@@ -1113,6 +1118,8 @@ onMounted(start)
             />
             <Store v-if="isAdmin" v-model:open="storeOpen" />
             <Agents v-if="isAdmin" v-model:open="agentsOpen" />
+            <Assistant v-if="isAdmin" v-model:open="assistantOpen" />
+            <AssistantChat />
             <Repositories v-if="isAdmin" v-model:open="reposOpen" />
             <General v-if="isAdmin" v-model:open="generalOpen" />
             <ExportSettings v-if="isAdmin" v-model:open="exportOpen" />

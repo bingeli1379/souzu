@@ -165,6 +165,19 @@ interface RunnerPort {
   updatePlugins?(source?: string): Promise<FetchedPlugin[]>   // fetch one, or all, again now
   connections?(): Record<string, Connection>   // each MCP server as the last doctor found it (D119)
   skills?(): AgentSkill[]            // the skills its agent can call on its own, for the prompt box (D126)
+  chat?(spec: ChatSpec): ChatHandle  // one turn of the board's assistant, MCP tools only (D205); left out by a runner that cannot run without a shell
+}
+interface ChatSpec {
+  mcp: { url: string; token: string }   // the user MCP on the person's board; the token acts as them for this turn only
+  message: string
+  instructions: string               // the assistant's prompt, after the agent's own appendSystemPrompt
+  resume?: string                    // the conversation to carry on; the runner falls back to a new one
+  cwd: string                        // <dataDir>/assistant/<hash of the userId>
+  onEvent(e: { type: 'session'; id: string } | { type: 'text'; text: string } | { type: 'tool'; name: string }): void
+}
+interface ChatHandle {
+  readonly done: Promise<{ error?: string }>
+  stop(): void
 }
 interface RunSpec {
   runId: string

@@ -30,6 +30,7 @@ const guide = (p: string, t: Labels): DefaultTheme.SidebarItem[] => [
     items: [
       { text: t.agents, link: `${p}/guide/ai/agents` },
       { text: t.userMcp, link: `${p}/guide/ai/mcp` },
+      { text: t.assistant, link: `${p}/guide/ai/assistant` },
     ],
   },
   {
@@ -105,6 +106,7 @@ const en: Labels = {
   board: 'The Board',
   sprints: 'Sprints and Backlog',
   userMcp: 'From Your AI Client',
+  assistant: 'The Board Assistant',
   stop: 'Stop and Recover',
   backup: 'Backup',
   advanced: 'Advanced',
@@ -143,6 +145,7 @@ const zh: Labels = {
   board: '看板',
   sprints: 'Sprint 與 backlog',
   userMcp: '用 AI 操作看板',
+  assistant: '看板上的助理',
   stop: '停止與復原',
   backup: '備份與搬家',
   advanced: '進階',

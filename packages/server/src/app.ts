@@ -73,6 +73,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
+import { streamSSE } from 'hono/streaming'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { isIP } from 'node:net'
 import { createAgentMcpServer } from './agent-mcp'
@@ -86,6 +87,7 @@ import type { LiveRepos } from './repos'
 import type { Approvals, Decision } from './approvals'
 import { applyPicks, flowPicks } from './flow-apply'
 import { describeChanges } from './flow-changes'
+import type { ChatUpdate, LiveAssistant } from './assistant'
 import { createMcpServer } from './mcp'
 import { TEMPLATES } from './prompts'
 import type { RunTokens } from './run-tokens'
@@ -121,6 +123,8 @@ export interface AppDeps {
   storeSettings: StoreSettings
   // The agents rules pick from, edited by an admin on the Agents page (D107).
   agentSettings: LiveAgents
+  // The board's assistant (D205); unset, the board shows none.
+  assistant?: LiveAssistant
   // The settings export and import (D167).
   settingsIO?: SettingsIO
   // The repositories agents work in, edited by an admin on the Repositories page (D120).
@@ -228,6 +232,7 @@ export function createApp({
   instance,
   storeSettings,
   agentSettings,
+  assistant,
   settingsIO,
   repos,
   approvals,
@@ -321,11 +326,12 @@ export function createApp({
     if (auth !== undefined) {
       // /mcp takes the Bearer token only, never the board's cookie.
       const bearer = /^Bearer (.+)$/.exec(c.req.header('Authorization') ?? '')?.[1]
+      // An assistant's turn acts as its person through a token of its own (D205).
       actor =
         path === '/mcp'
           ? bearer === undefined
             ? undefined
-            : await auth.signIns.resolveApiToken(bearer)
+            : (assistant?.resolveToken(bearer) ?? (await auth.signIns.resolveApiToken(bearer)))
           : await sessionOf(c)
     }
     if (actor === undefined) return c.json({ error: 'sign in first' }, 401)
@@ -702,6 +708,58 @@ export function createApp({
       ),
     )
   })
+  // The assistant (D205): its settings for an admin, and each person's own conversation.
+  app.get('/api/assistant', async (c) => {
+    assertEditsInstance(c.var.actor)
+    return c.json(await assistant?.view(c.var.actor))
+  })
+  app.put('/api/assistant', async (c) => {
+    if (assistant === undefined) throw new NotFound('no assistant here')
+    const body = await c.req.json<{ version?: unknown; settings?: unknown }>()
+    const version = typeof body.version === 'number' ? body.version : undefined
+    return c.json({ version: await assistant.save(c.var.actor, version, body.settings) })
+  })
+  app.get('/api/assistant/chat', (c) =>
+    c.json(
+      assistant?.chat(c.var.actor) ?? {
+        messages: [],
+        busy: false,
+        unavailable: 'No assistant here.',
+      },
+    ),
+  )
+  app.delete('/api/assistant/chat', (c) => {
+    assistant?.reset(c.var.actor)
+    return c.json({})
+  })
+  // One turn, its reply streamed as it comes: tools called, text, then done.
+  app.post('/api/assistant/chat', async (c) => {
+    if (assistant === undefined) throw new NotFound('no assistant here')
+    const body = await c.req.json<{ board?: unknown; message?: unknown }>()
+    if (typeof body.board !== 'string' || typeof body.message !== 'string')
+      throw new InvalidInput('board and message are required')
+    const actor = c.var.actor
+    // Only a board this person sees.
+    const id = boards.get(actor, body.board).board.id
+    const updates: ChatUpdate[] = []
+    let wake = (): void => {}
+    assistant.send(actor, id, body.message, (u) => {
+      updates.push(u)
+      wake()
+    })
+    return streamSSE(c, async (stream) => {
+      // The page went away: the turn ends, what was said so far stays.
+      stream.onAbort(() => assistant.stop(actor))
+      for (;;) {
+        while (updates.length === 0) await new Promise<void>((r) => (wake = r))
+        const u = updates.shift()
+        if (u === undefined) continue
+        await stream.writeSSE({ data: JSON.stringify(u) })
+        if (u.type === 'done') return
+      }
+    })
+  })
+
   // The Agents page (D107): which agents rules pick from, for an admin only. A secret is never
   // sent back, only whether it is set (D106).
   app.get('/api/agents', async (c) => {

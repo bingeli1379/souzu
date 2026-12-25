@@ -106,6 +106,12 @@ async function setUp(i: Instance): Promise<void> {
   )
   await i.store.saveSettings('instance', undefined, { poll: { intervalSeconds: 7 } }, 'Eli')
   await i.store.saveSettings(
+    'assistant',
+    undefined,
+    { agent: 'claude', prompt: 'Be brief.' },
+    'Eli',
+  )
+  await i.store.saveSettings(
     'repos',
     undefined,
     {
@@ -136,6 +142,7 @@ const exported = (i: Instance, picks?: string[]): Promise<SettingsExport> =>
 
 const everything = (file: SettingsExport): string[] => [
   'instance',
+  'assistant',
   'agents',
   'repos',
   'boards',
@@ -186,6 +193,7 @@ describe('the settings export', () => {
       repos: { app: { url: 'git@github.com:acme/app.git', key: 'deploy' } },
     })
     expect(file.instance).toEqual({ poll: { intervalSeconds: 7 } })
+    expect(file.assistant).toEqual({ agent: 'claude', prompt: 'Be brief.' })
     expect(file.plugins).toEqual(['@souzu/claude-cli', '@souzu/fake-runner', TRACKER])
   })
 
@@ -208,7 +216,19 @@ describe('the settings export', () => {
       'repos:deploy': PEM,
       'tracker@main:token': 't-2',
     })
-    expect(written).toEqual(['agents', 'instance', 'repos', 'boards', 'tracker@main', 'flow@main'])
+    expect(written).toEqual([
+      'agents',
+      'instance',
+      'assistant',
+      'repos',
+      'boards',
+      'tracker@main',
+      'flow@main',
+    ])
+    expect((await to.store.latestSettings('assistant'))?.value).toEqual({
+      agent: 'claude',
+      prompt: 'Be brief.',
+    })
     expect(to.probed).toEqual(['main'])
     expect(await trackerOf(to)).toEqual({
       plugin: TRACKER,
@@ -258,6 +278,17 @@ describe('the settings export', () => {
     await expect(applyImport(i.deps, admin, withVar, ['tracker@main'], {})).rejects.toThrow(
       'MEM_TOKEN is not set',
     )
+  })
+
+  it('refuses an assistant on an agent the instance will not have, and writes nothing', async () => {
+    const from = instance()
+    await setUp(from)
+    const file = { ...(await exported(from)), assistant: { agent: 'gone' } }
+    const to = instance()
+    await expect(applyImport(to.deps, admin, file, everything(file), {})).rejects.toThrow(
+      /assistant: agent: "gone"/,
+    )
+    expect(await isFresh(to.store)).toBe(true)
   })
 
   it('refuses agents that leave a rule without its agent, and writes none of them', async () => {
@@ -343,6 +374,7 @@ describe('the settings export', () => {
     expect((await exportParts(exportDeps(from))).map((p) => p.pick)).toEqual([
       'instance',
       'agents',
+      'assistant',
       'repos',
       'boards',
       'flow@main',

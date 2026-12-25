@@ -58,6 +58,7 @@ It can carry:
 
 - the General settings
 - the agents
+- the assistant's agent and prompt
 - the repository list
 - the board list
 - each board's workflow and tracker settings

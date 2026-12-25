@@ -16,6 +16,7 @@ import { createApp, type AppAuth } from './app'
 import { createLiveBoards, readBoards, type BoardRuntime, type LiveBoards } from './boards'
 import { isLoopback, loadConfig } from './config'
 import { createLiveAgents, readAgentSettings } from './agent-settings'
+import { createLiveAssistant } from './assistant'
 import { createLiveRepos, readRepoSettings } from './repos'
 import { createApprovals } from './approvals'
 import { engineCheck, engineIdOf, printFindings, trackerChecks } from './doctor'
@@ -213,6 +214,13 @@ async function boot(
       : config.host.includes(':')
         ? `[${config.host}]`
         : config.host
+  // The board's assistant reaches the user MCP where agents reach theirs (D205).
+  const assistant = await createLiveAssistant({
+    store,
+    agents,
+    dataDir: config.dataDir,
+    mcpUrl: `http://${agentHost}:${config.port}/mcp`,
+  })
 
   // Everything a board runs on (D155): its share of the store, its own folder for what a
   // tracker keeps in files (sqlite's tracker.db) and for its workspaces, its own heartbeat.
@@ -339,6 +347,7 @@ async function boot(
       settingsIO,
       instance,
       agentSettings: agents,
+      assistant,
       repos,
       approvals,
       tokens,

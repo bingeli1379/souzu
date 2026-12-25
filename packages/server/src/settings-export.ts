@@ -14,6 +14,7 @@ import { readBoards, type LiveBoards } from './boards'
 import { configFileIn, souzuHome } from './config'
 import { defaultFlow, parseFlow } from './flow'
 import { parseInstance, pollDefaultFor } from './instance'
+import { parseAssistant, type AssistantSettings } from './assistant'
 import {
   checkRequired,
   getPath,
@@ -50,6 +51,8 @@ export interface SettingsExport {
   plugins: string[]
   // As the General page saved it; never offered when it never was.
   instance?: unknown
+  // As the Assistant page saved it (D205); never offered when it never was.
+  assistant?: unknown
   agents?: Record<string, PluginSettings>
   // A key's name with its private key blank; a ${VAR} there is read at import.
   repos?: { keys: Record<string, string>; repos: ReposSettings['repos'] }
@@ -167,11 +170,13 @@ async function exportAll(deps: ExportDeps): Promise<SettingsExport> {
       options: blanked(agent.options, await formOf('runner', agent.plugin, configDir)),
     }
   const instance = (await store.latestSettings('instance'))?.value
+  const assistant = (await store.latestSettings('assistant'))?.value
   return {
     souzu: 'settings',
     version: VERSION,
     plugins: [],
     ...(instance === undefined ? {} : { instance }),
+    ...(assistant === undefined ? {} : { assistant }),
     agents: exported,
     repos: {
       keys: Object.fromEntries(Object.keys(repos.keys).map((name) => [name, ''])),
@@ -216,6 +221,7 @@ export async function exportSettings(
       ]),
     ],
     ...(picked('instance') ? { instance: all.instance } : {}),
+    ...(picked('assistant') ? { assistant: all.assistant } : {}),
     ...(agents === undefined ? {} : { agents }),
     ...(picked('repos') ? { repos: all.repos } : {}),
     ...(picked('boards') ? { boards: all.boards } : {}),
@@ -239,6 +245,8 @@ export function parseExport(raw: unknown): SettingsExport {
   const agents = raw['agents']
   if (agents !== undefined && (!isObject(agents) || !Object.values(agents).every(isPluginSettings)))
     return fail('agents must map names to { plugin, options }')
+  if (raw['assistant'] !== undefined && !isObject(raw['assistant']))
+    return fail('assistant must be { agent, prompt }')
   const repos = raw['repos']
   if (repos !== undefined) {
     if (!isObject(repos) || !isObject(repos['keys']) || !isObject(repos['repos']))
@@ -280,6 +288,7 @@ function partsOf(file: SettingsExport): Part[] {
     ...(agents === undefined
       ? []
       : [{ pick: 'agents', label: `Agents: ${Object.keys(agents).join(', ') || 'none'}` }]),
+    ...(file.assistant === undefined ? [] : [{ pick: 'assistant', label: 'Assistant' }]),
     ...(repos === undefined
       ? []
       : [
@@ -320,7 +329,7 @@ function expanded(value: string, where: string): string {
 // Whether the store holds nothing a person saved: no settings document, and at most the
 // default flow that init or a store switch writes onto the main board (D114, D131).
 export async function isFresh(store: StorePort): Promise<boolean> {
-  for (const doc of ['instance', 'agents', 'repos', 'boards'] as const)
+  for (const doc of ['instance', 'agents', 'repos', 'boards', 'assistant'] as const)
     if ((await store.latestSettings(doc)) !== undefined) return false
   const main = scopedStore(store, MAIN_BOARD.id)
   if ((await main.latestSettings('tracker')) !== undefined) return false
@@ -540,6 +549,15 @@ export async function applyImport(
     }
   }
   const agentNames = Object.keys(agents)
+  // Its agent has to be one this instance will have; whether that one can chat shows once it
+  // runs, and the page says so then.
+  let assistant: AssistantSettings | undefined
+  if (picked('assistant') && file.assistant !== undefined)
+    try {
+      assistant = parseAssistant(file.assistant, agentNames)
+    } catch (e) {
+      fail(`assistant: ${e instanceof Error ? e.message : String(e)}`)
+    }
 
   let repos = now.repos.settings
   if (picked('repos') && file.repos !== undefined) {
@@ -714,6 +732,10 @@ export async function applyImport(
   if (picked('instance')) {
     await store.saveSettings('instance', await version(store, 'instance'), instanceRaw, by)
     written.push('instance')
+  }
+  if (assistant !== undefined) {
+    await store.saveSettings('assistant', await version(store, 'assistant'), assistant, by)
+    written.push('assistant')
   }
   if (picked('repos')) {
     const sealed: ReposSettings = {
