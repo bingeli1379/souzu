@@ -63,7 +63,7 @@ flowchart LR
 
 ## Ports
 
-草稿，簽名之後以程式碼為準。adapter 的建構子注入 `Clock`，`createdAt`、`finishedAt`、`cancelRequestedAt` 這類時間由 adapter 蓋章，use case 只傳業務欄位。
+草稿，簽名之後以程式碼為準。下面列的是主要的方法與它們的約定，不是完整清單：完整的方法在 `packages/core/src/application/ports/` 的介面裡，沒列在這裡不代表沒有（2026-12-25 巡檢時，這裡還列著兩個早就不存在的方法，已拿掉）。adapter 的建構子注入 `Clock`，`createdAt`、`finishedAt`、`cancelRequestedAt` 這類時間由 adapter 蓋章，use case 只傳業務欄位。
 
 TrackerPort 的每個方法各自生效，兩次呼叫之間沒有 transaction。Jira 做不到跨呼叫的原子性，所以 sqlite adapter 也不提供，use case 不能假設一連串寫入「全成功或全失敗」，中途失敗後重跑要能接著做（D47）。
 
@@ -107,8 +107,6 @@ interface TrackerPort {
   deleteItem(ref: Ref): Promise<void>         // with all its tasks, comments and attachments (D74)
   addLabel(ref: Ref, label: string): Promise<WorkUnit>     // one label only, leaves the version alone (hold, D72)
   removeLabel(ref: Ref, label: string): Promise<WorkUnit>
-  updateTask(ref: Ref, patch: TaskPatch): Promise<void>
-  setLabels(ref: Ref, labels: string[]): Promise<void>
   // Optional: the statuses a unit of this kind can be in, for a tracker with a fixed set (Jira).
   // The settings page picks keys from it, and a save is refused on a key outside it (D91).
   listStatuses?(kind: Kind): Promise<{ key: string; name: string; column?: string }[]>  // column: the board column it sits in (D139)
