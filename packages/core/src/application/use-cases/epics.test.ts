@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 import type { Account } from '../../domain/account'
+import { storeStub } from '../../testing/store-stub'
 import { trackerStub } from '../../testing/tracker-stub'
 import { Forbidden } from '../forbidden'
 import { InvalidInput } from '../invalid-input'
@@ -21,12 +22,17 @@ describe('making epics (D207)', () => {
       title: 'Billing',
     })
     expect((await renameEpic(tracker, person('admin'), 'EPIC-1', 'Pay')).title).toBe('Pay')
-    await deleteEpic(tracker, person('admin'), 'EPIC-1')
+    const forgot: string[] = []
+    const store = storeStub({ forgetEpic: async (ref) => void forgot.push(ref) })
+    await deleteEpic({ tracker, store }, person('admin'), 'EPIC-1')
+    expect(forgot).toEqual(['EPIC-1'])
     await expect(createEpic(tracker, person('member'), 'x')).rejects.toBeInstanceOf(Forbidden)
     await expect(renameEpic(tracker, person('member'), 'EPIC-1', 'x')).rejects.toBeInstanceOf(
       Forbidden,
     )
-    await expect(deleteEpic(tracker, person('member'), 'EPIC-1')).rejects.toBeInstanceOf(Forbidden)
+    await expect(deleteEpic({ tracker, store }, person('member'), 'EPIC-1')).rejects.toBeInstanceOf(
+      Forbidden,
+    )
   })
 
   it('is refused where the tracker keeps its own epics', async () => {

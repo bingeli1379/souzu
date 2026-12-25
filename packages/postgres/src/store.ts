@@ -390,6 +390,53 @@ export function createPostgresStore(pool: pg.Pool, clock: Clock): StorePort {
           [[...refs], epic],
         )
     },
+    async roadmapPhases() {
+      return (
+        await rows(
+          'SELECT id, epic, type, start_date, end_date FROM roadmap_phase ORDER BY seq',
+          [],
+        )
+      ).map((r) => ({
+        id: String(r['id']),
+        epic: String(r['epic']),
+        type: String(r['type']),
+        start: String(r['start_date']),
+        end: String(r['end_date']),
+      }))
+    },
+    async savePhase(p) {
+      await rows(
+        `INSERT INTO roadmap_phase (id, epic, type, start_date, end_date) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (id) DO UPDATE SET epic = excluded.epic, type = excluded.type,
+         start_date = excluded.start_date, end_date = excluded.end_date`,
+        [p.id, p.epic, p.type, p.start, p.end],
+      )
+    },
+    async deletePhase(id) {
+      await rows('DELETE FROM roadmap_phase WHERE id = $1', [id])
+    },
+    async epicPlacements() {
+      return (
+        await rows('SELECT epic, tag, category, position FROM roadmap_epic ORDER BY epic', [])
+      ).map((r) => ({
+        epic: String(r['epic']),
+        ...optional('tag', r['tag']),
+        ...optional('category', r['category']),
+        position: Number(r['position']),
+      }))
+    },
+    async savePlacement(p) {
+      await rows(
+        `INSERT INTO roadmap_epic (epic, tag, category, position) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (epic) DO UPDATE SET tag = excluded.tag, category = excluded.category,
+         position = excluded.position`,
+        [p.epic, p.tag ?? null, p.category ?? null, p.position],
+      )
+    },
+    async forgetEpic(epic) {
+      await rows('DELETE FROM roadmap_phase WHERE epic = $1', [epic])
+      await rows('DELETE FROM roadmap_epic WHERE epic = $1', [epic])
+    },
     async archivedItems() {
       return (
         await rows('SELECT ref, archived_at FROM archived_item ORDER BY archived_at, ref', [])

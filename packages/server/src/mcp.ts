@@ -37,6 +37,14 @@ import {
   createEpic,
   renameEpic,
   deleteEpic,
+  readRoadmap,
+  createCategory,
+  renameCategory,
+  deleteCategory,
+  placeEpic,
+  addPhase,
+  updatePhase,
+  deletePhase,
   updateTask,
   type Account,
   type Board,
@@ -545,13 +553,107 @@ export function createMcpServer({
     'update_epic',
     {
       description:
-        'Rename an epic made with create_epic. Only an admin or a maintainer. Returns the epic.',
+        'Change an epic: rename one made with create_epic, or set its roadmap tag, category or ' +
+        'place among the epics of its category. Fields left out stay; null takes a tag or a ' +
+        'category off. Only an admin or a maintainer. Returns the epic as the roadmap has it.',
       inputSchema: {
         ref: z.string().describe('A ref from list_epics'),
-        title: z.string().describe('The new name'),
+        title: z.string().optional().describe('The new name'),
+        tag: z.string().nullable().optional().describe('A tag from list_roadmap'),
+        category: z.string().nullable().optional().describe('A category id from list_roadmap'),
+        position: z.number().int().optional().describe('Smallest first within its category'),
       },
     },
-    async ({ ref, title }) => json(await renameEpic(tracker, actor, ref, title)),
+    async ({ ref, title, ...placement }) => {
+      if (title !== undefined) await renameEpic(tracker, actor, ref, title)
+      const placed = Object.fromEntries(
+        Object.entries(placement).filter(([, v]) => v !== undefined),
+      )
+      if (Object.keys(placed).length > 0) await placeEpic({ tracker, store }, actor, ref, placed)
+      return json((await readRoadmap(tracker, store)).epics.find((e) => e.ref === ref))
+    },
+  )
+  server.registerTool(
+    'list_roadmap',
+    {
+      description:
+        "The board's roadmap: its settings (phase types, tags, the phase type counted at once, " +
+        'holidays, categories in order) and every epic in roadmap order with its tag, category ' +
+        'and phases. Days are YYYY-MM-DD, both ends included.',
+    },
+    async () => json(await readRoadmap(tracker, store)),
+  )
+  const phaseFields = {
+    type: z.string().describe('A phase type id from list_roadmap'),
+    start: z.string().describe('The first day, YYYY-MM-DD'),
+    end: z.string().describe('The last day, YYYY-MM-DD'),
+  }
+  server.registerTool(
+    'add_phase',
+    {
+      description:
+        'Add a phase to an epic on the roadmap. Only an admin or a maintainer. Returns the phase.',
+      inputSchema: { epic: z.string().describe('A ref from list_epics'), ...phaseFields },
+    },
+    async ({ epic, ...phase }) => json(await addPhase({ tracker, store }, actor, epic, phase)),
+  )
+  server.registerTool(
+    'update_phase',
+    {
+      description:
+        "Change a phase's type or days; fields left out stay. Only an admin or a maintainer. " +
+        'Returns the phase.',
+      inputSchema: {
+        id: z.string().describe('A phase id from list_roadmap'),
+        type: phaseFields.type.optional(),
+        start: phaseFields.start.optional(),
+        end: phaseFields.end.optional(),
+      },
+    },
+    async ({ id, ...patch }) => json(await updatePhase(store, actor, id, patch)),
+  )
+  server.registerTool(
+    'delete_phase',
+    {
+      description: 'Remove a phase from the roadmap. Only an admin or a maintainer.',
+      inputSchema: { id: z.string().describe('A phase id from list_roadmap') },
+    },
+    async ({ id }) => {
+      await deletePhase(store, actor, id)
+      return json({ ok: true })
+    },
+  )
+  server.registerTool(
+    'create_category',
+    {
+      description:
+        'Add a category to group epics under on the roadmap, after the others. Only an admin ' +
+        'or a maintainer. Returns it with its id.',
+      inputSchema: { name: z.string() },
+    },
+    async ({ name }) => json(await createCategory(store, actor, name)),
+  )
+  server.registerTool(
+    'update_category',
+    {
+      description: 'Rename a category. Only an admin or a maintainer.',
+      inputSchema: {
+        id: z.string().describe('A category id from list_roadmap'),
+        name: z.string(),
+      },
+    },
+    async ({ id, name }) => json(await renameCategory(store, actor, id, name)),
+  )
+  server.registerTool(
+    'delete_category',
+    {
+      description: 'Remove a category; its epics are left in none. Only an admin or a maintainer.',
+      inputSchema: { id: z.string().describe('A category id from list_roadmap') },
+    },
+    async ({ id }) => {
+      await deleteCategory(store, actor, id)
+      return json({ ok: true })
+    },
   )
   server.registerTool(
     'delete_epic',
@@ -562,7 +664,7 @@ export function createMcpServer({
       inputSchema: { ref: z.string().describe('A ref from list_epics') },
     },
     async ({ ref }) => {
-      await deleteEpic(tracker, actor, ref)
+      await deleteEpic({ tracker, store }, actor, ref)
       return json({ ok: true })
     },
   )

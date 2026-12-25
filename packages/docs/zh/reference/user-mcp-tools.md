@@ -48,29 +48,45 @@
 
 ## Item
 
-| Tool           | 作用                                                                                                                                                                                       | 輸入                                    |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
-| `create_item`  | 在 entry status 建立一個 item。有 sprint 的版子會放進進行中的 sprint，`backlog` 填 true 就放進 backlog。                                                                                   | `title`、`body?`、`backlog?`            |
-| `get_item`     | 讀一個 item：欄位、留言、附件、task，還有 Run（新的在前）。會回傳 `update_item` 要用的 `version`。                                                                                         | `ref`                                   |
-| `update_item`  | 改標題或內文。如果你拿到 `version` 之後有人改過，這次會失敗，並回傳現在的樣子。                                                                                                            | `ref`、`version`、`title?`、`body?`     |
-| `move_item`    | 把 item 移到另一個 status。item 已經不在 `from` 的話會失敗。移進有規則在看的 status，就會派 agent 去做。                                                                                   | `ref`、`from`、`to`、`closing_comment?` |
-| `rank_item`    | 排同一欄裡卡片的順序。`before` 跟 `after` 剛好要給一個。                                                                                                                                   | `ref`、`before?`、`after?`              |
-| `answer_item`  | 回答 Run 停下來的原因：把你的答案留成留言，再把 item 移到那條規則在看的 status。只有最後一個 Run 的結果是 `needs_input`、`blocked_manual`、`failed` 或 `max_attempts` 才能用，否則會失敗。 | `ref`、`from`、`answer`                 |
-| `hold_item`    | 把 item 設成 hold。不會再有 agent 開始做它，正在做的會被通知收尾。                                                                                                                         | `ref`                                   |
-| `release_item` | 解除 hold。                                                                                                                                                                                | `ref`                                   |
-| `stop_run`     | 立刻停掉正在做這個 item 的 agent，並把 item 設成 hold。給的是由 dispatch 規則在跑的 task，就只停那個 task 的 agent，並把 task 改成 manual。沒有 agent 在跑的時候會失敗。                   | `ref`（item 或 task）                   |
-| `assign_item`  | 把 item 指派給 `list_people` 裡的人。不填 `assignee` 就是取消指派。tracker 沒有負責人這個概念的話會失敗。                                                                                  | `ref`、`assignee?`                      |
-| `set_epic`     | 把 item 放進 `list_epics` 裡的某個 epic。不填 `epic` 就是移出來。tracker 沒有 epic 的話會失敗。                                                                                            | `ref`、`epic?`                          |
-| `delete_item`  | 刪掉 item，連同它的 task、留言跟附件。刪了就回不來，而且有 agent 正在做它的時候會失敗。                                                                                                    | `ref`                                   |
-| `list_people`  | 列出可以指派的人，格式是 `{ id, name }`。tracker 沒有負責人的話是空的。                                                                                                                    | 無                                      |
-| `list_epics`   | 列出還開著的 epic，格式是 `{ ref, title }`。tracker 沒有的話是空的。                                                                                                                       | 無                                      |
-| `create_epic`  | 新增 epic。只有 epic 由 Souzu 存的版子能用，也就是 Jira 以外的 tracker，而且要 admin 或 maintainer。接 GitHub 時也會開一張 issue。                                                         | `title`                                 |
-| `update_epic`  | 幫 `create_epic` 建的 epic 改名。要 admin 或 maintainer。                                                                                                                                  | `ref`、`title`                          |
-| `delete_epic`  | 刪掉 `create_epic` 建的 epic，底下的 item 就不在任何 epic 裡。接 GitHub 時會關掉那張 issue。要 admin 或 maintainer。                                                                       | `ref`                                   |
+| Tool           | 作用                                                                                                                                                                                       | 輸入                                              |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| `create_item`  | 在 entry status 建立一個 item。有 sprint 的版子會放進進行中的 sprint，`backlog` 填 true 就放進 backlog。                                                                                   | `title`、`body?`、`backlog?`                      |
+| `get_item`     | 讀一個 item：欄位、留言、附件、task，還有 Run（新的在前）。會回傳 `update_item` 要用的 `version`。                                                                                         | `ref`                                             |
+| `update_item`  | 改標題或內文。如果你拿到 `version` 之後有人改過，這次會失敗，並回傳現在的樣子。                                                                                                            | `ref`、`version`、`title?`、`body?`               |
+| `move_item`    | 把 item 移到另一個 status。item 已經不在 `from` 的話會失敗。移進有規則在看的 status，就會派 agent 去做。                                                                                   | `ref`、`from`、`to`、`closing_comment?`           |
+| `rank_item`    | 排同一欄裡卡片的順序。`before` 跟 `after` 剛好要給一個。                                                                                                                                   | `ref`、`before?`、`after?`                        |
+| `answer_item`  | 回答 Run 停下來的原因：把你的答案留成留言，再把 item 移到那條規則在看的 status。只有最後一個 Run 的結果是 `needs_input`、`blocked_manual`、`failed` 或 `max_attempts` 才能用，否則會失敗。 | `ref`、`from`、`answer`                           |
+| `hold_item`    | 把 item 設成 hold。不會再有 agent 開始做它，正在做的會被通知收尾。                                                                                                                         | `ref`                                             |
+| `release_item` | 解除 hold。                                                                                                                                                                                | `ref`                                             |
+| `stop_run`     | 立刻停掉正在做這個 item 的 agent，並把 item 設成 hold。給的是由 dispatch 規則在跑的 task，就只停那個 task 的 agent，並把 task 改成 manual。沒有 agent 在跑的時候會失敗。                   | `ref`（item 或 task）                             |
+| `assign_item`  | 把 item 指派給 `list_people` 裡的人。不填 `assignee` 就是取消指派。tracker 沒有負責人這個概念的話會失敗。                                                                                  | `ref`、`assignee?`                                |
+| `set_epic`     | 把 item 放進 `list_epics` 裡的某個 epic。不填 `epic` 就是移出來。tracker 沒有 epic 的話會失敗。                                                                                            | `ref`、`epic?`                                    |
+| `delete_item`  | 刪掉 item，連同它的 task、留言跟附件。刪了就回不來，而且有 agent 正在做它的時候會失敗。                                                                                                    | `ref`                                             |
+| `list_people`  | 列出可以指派的人，格式是 `{ id, name }`。tracker 沒有負責人的話是空的。                                                                                                                    | 無                                                |
+| `list_epics`   | 列出還開著的 epic，格式是 `{ ref, title }`。tracker 沒有的話是空的。                                                                                                                       | 無                                                |
+| `create_epic`  | 新增 epic。只有 epic 由 Souzu 存的版子能用，也就是 Jira 以外的 tracker，而且要 admin 或 maintainer。接 GitHub 時也會開一張 issue。                                                         | `title`                                           |
+| `update_epic`  | 幫 `create_epic` 建的 epic 改名，或是設定它在 roadmap 上的 tag、category、在同一個 category 裡的順序。填 `null` 就是拿掉 tag 或 category。要 admin 或 maintainer。                         | `ref`、`title?`、`tag?`、`category?`、`position?` |
+| `delete_epic`  | 刪掉 `create_epic` 建的 epic，底下的 item 就不在任何 epic 裡。接 GitHub 時會關掉那張 issue。要 admin 或 maintainer。                                                                       | `ref`                                             |
 
 `move_item` 的 `closing_comment` 只有在 item 來自 issue 的看板（GitHub 或 GitLab）才有。移到 done status 會把 issue 關掉，這個欄位就是關掉時留在 issue 上的留言。不填的話，issue 會直接關掉，不留留言。
 
 `move_item` 跟 `answer_item` 的 `from`，是你上次看到 item 所在的 status。這段時間有人移動過它，呼叫就會失敗，並告訴你現在在哪。這時請重新讀看板再決定。
+
+## Roadmap
+
+要 admin 或 maintainer 才能改 [roadmap](/zh/guide/daily/roadmap)。日期都是 `YYYY-MM-DD`，phase 的開始日跟結束日都算在裡面。
+
+| Tool              | 作用                                                                                                                                        | 輸入                                            |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `list_roadmap`    | 讀整份 roadmap：phase 種類、tag、同期數算哪種、假日、依順序的 category，再來是照 roadmap 順序排的每個 epic，帶它的 tag、category 跟 phase。 | 無                                              |
+| `add_phase`       | 幫 epic 加一段 phase。                                                                                                                      | `epic`、`type`：phase 種類的 id、`start`、`end` |
+| `update_phase`    | 改 phase 的種類或日期，沒填的不動。                                                                                                         | `id`、`type?`、`start?`、`end?`                 |
+| `delete_phase`    | 刪掉一段 phase。                                                                                                                            | `id`                                            |
+| `create_category` | 在最後面加一個 category，回傳它的 id。                                                                                                      | `name`                                          |
+| `update_category` | 幫 category 改名。                                                                                                                          | `id`、`name`                                    |
+| `delete_category` | 刪掉 category，底下的 epic 就不在任何 category 裡。                                                                                         | `id`                                            |
+
+tag、category 跟順序用 `update_epic` 設在每個 epic 上。
 
 ## Task
 

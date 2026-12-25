@@ -446,6 +446,53 @@ export function describeStoreContract(
       expect(await store.itemEpics(['a/TSK-1', 'a/TSK-2', 'b/TSK-1'])).toEqual({})
     })
 
+    it("keeps the roadmap's phases in first order and each epic's placement, and forgets an epic whole (D208)", async () => {
+      expect(await store.roadmapPhases()).toEqual([])
+      expect(await store.epicPlacements()).toEqual([])
+      const research = {
+        id: 'a/p1',
+        epic: 'a/EPIC-1',
+        type: 'research',
+        start: '2026-12-07',
+        end: '2026-12-18',
+      }
+      const dev = {
+        id: 'a/p2',
+        epic: 'a/EPIC-1',
+        type: 'dev',
+        start: '2026-12-21',
+        end: '2027-01-08',
+      }
+      const other = {
+        id: 'a/p3',
+        epic: 'a/EPIC-2',
+        type: 'dev',
+        start: '2026-12-01',
+        end: '2026-12-02',
+      }
+      await store.savePhase(research)
+      await store.savePhase(dev)
+      await store.savePhase(other)
+      await store.savePhase({ ...research, end: '2026-12-11' })
+      await store.deletePhase('a/p9')
+      expect(await store.roadmapPhases()).toEqual([{ ...research, end: '2026-12-11' }, dev, other])
+      await store.deletePhase('a/p2')
+      expect((await store.roadmapPhases()).map((p) => p.id)).toEqual(['a/p1', 'a/p3'])
+
+      await store.savePlacement({ epic: 'a/EPIC-2', position: 0 })
+      await store.savePlacement({ epic: 'a/EPIC-1', tag: 'MVP', category: 'c1', position: 3 })
+      await store.savePlacement({ epic: 'a/EPIC-2', category: 'c1', position: 1 })
+      expect(await store.epicPlacements()).toEqual([
+        { epic: 'a/EPIC-1', tag: 'MVP', category: 'c1', position: 3 },
+        { epic: 'a/EPIC-2', category: 'c1', position: 1 },
+      ])
+      await store.forgetEpic('a/EPIC-1')
+      expect((await store.roadmapPhases()).map((p) => p.id)).toEqual(['a/p3'])
+      expect(await store.epicPlacements()).toEqual([
+        { epic: 'a/EPIC-2', category: 'c1', position: 1 },
+      ])
+    })
+
     it('archived items keep their first time, oldest first, and restoring takes them off (D203)', async () => {
       expect(await store.archivedItems()).toEqual([])
       await store.setArchived(['a/TSK-1'], '2026-12-24T08:00:00.000Z')

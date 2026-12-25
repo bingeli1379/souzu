@@ -122,4 +122,19 @@ export const STORE_MIGRATIONS: readonly string[] = [
     ref  text PRIMARY KEY,
     epic text NOT NULL
   );`,
+  // D208: the roadmap's phases of each epic, and where each epic sits on it.
+  `CREATE TABLE roadmap_phase (
+    seq        bigserial UNIQUE,
+    id         text PRIMARY KEY,
+    epic       text NOT NULL,
+    type       text NOT NULL,
+    start_date text NOT NULL,
+    end_date   text NOT NULL
+  );
+  CREATE TABLE roadmap_epic (
+    epic     text PRIMARY KEY,
+    tag      text,
+    category text,
+    position integer NOT NULL
+  );`,
 ]

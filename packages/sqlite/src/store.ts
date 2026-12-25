@@ -415,6 +415,57 @@ export function createSqliteStore(db: DatabaseSync, clock: Clock): StorePort {
         throw e
       }
     },
+    async roadmapPhases() {
+      return db
+        .prepare('SELECT id, epic, type, start_date, end_date FROM roadmap_phase ORDER BY seq')
+        .all()
+        .map((r) => ({
+          id: String(r['id']),
+          epic: String(r['epic']),
+          type: String(r['type']),
+          start: String(r['start_date']),
+          end: String(r['end_date']),
+        }))
+    },
+    async savePhase(p) {
+      db.prepare(
+        `INSERT INTO roadmap_phase (id, epic, type, start_date, end_date) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET epic = excluded.epic, type = excluded.type,
+         start_date = excluded.start_date, end_date = excluded.end_date`,
+      ).run(p.id, p.epic, p.type, p.start, p.end)
+    },
+    async deletePhase(id) {
+      db.prepare('DELETE FROM roadmap_phase WHERE id = ?').run(id)
+    },
+    async epicPlacements() {
+      return db
+        .prepare('SELECT epic, tag, category, position FROM roadmap_epic ORDER BY epic')
+        .all()
+        .map((r) => ({
+          epic: String(r['epic']),
+          ...optional('tag', r['tag']),
+          ...optional('category', r['category']),
+          position: Number(r['position']),
+        }))
+    },
+    async savePlacement(p) {
+      db.prepare(
+        `INSERT INTO roadmap_epic (epic, tag, category, position) VALUES (?, ?, ?, ?)
+         ON CONFLICT(epic) DO UPDATE SET tag = excluded.tag, category = excluded.category,
+         position = excluded.position`,
+      ).run(p.epic, p.tag ?? null, p.category ?? null, p.position)
+    },
+    async forgetEpic(epic) {
+      db.exec('BEGIN')
+      try {
+        db.prepare('DELETE FROM roadmap_phase WHERE epic = ?').run(epic)
+        db.prepare('DELETE FROM roadmap_epic WHERE epic = ?').run(epic)
+        db.exec('COMMIT')
+      } catch (e) {
+        db.exec('ROLLBACK')
+        throw e
+      }
+    },
     async archivedItems() {
       return db
         .prepare('SELECT ref, archived_at FROM archived_item ORDER BY archived_at, ref')

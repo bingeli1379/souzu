@@ -2544,3 +2544,15 @@
   - GitLab 的 epic 要付費版，source 不實作那三個方法，epic 只存 store（D206）。
 - 理由：跟 sprint 同一招，資料庫 plugin 與第三方 tracker 都不用改；GitHub 的 sub-issue 每個方案都有，對上它，在 GitHub 上看得到同樣的分組。寫入先打外面，是為了不讓兩邊對不上時以 souzu 為準把對方蓋掉。
 - 重新檢視：roadmap 要讓 epic 有說明或日期時（R2 之後）；有人要在 GitHub 上把已經是卡片的 issue 改當 epic 時；GitLab 付費版能測時。
+
+## D208 Roadmap 頁唯讀版：設定另開一份 `roadmap` 文件，phase 與位置存 store
+
+- 背景：2026-12-25 做 roadmap 的 R2（D206）。roadmap.md 原本把 phase type、tag、holiday、category 寫在版子的 `board` 文件。實作時發現 `board` 文件放的是 Done 欄清掉的卡，`clearDone` 每次存都整份覆蓋成 `{ cleared }`，有人按一次 Clear，roadmap 的設定就沒了；`board` 文件也不在設定匯出裡。
+- 決定：
+  - 每個版子另開一份 `roadmap` 設定文件（`roadmap@<版子 id>`），跟 `flow`、`tracker` 一樣掛版子後綴。沒存過時用預設：Research（青）、Design（黃）、Dev（靛），tag 是 MVP、MMP，同期數算 Dev。存檔整份驗過才寫，帶版本號，兩人同時改時後存的被擋。category 的新增、改名、刪除是讀了改再寫，撞到別人的存檔重試，跟 `clearDone` 一樣。
+  - phase type 有 id，phase 用 id 指它，R3 改名不會掉。日期一律 `YYYY-MM-DD`，頭尾兩天都算；畫面的軸用 UTC 算，不會因瀏覽器時區偏一格，「今天」用讀的人自己的日期。
+  - phase 存 `roadmap_phase`，epic 的 tag、category、順序存 `roadmap_epic`，都以 epic 的 ref 為鍵，Jira 的 epic 與 souzu 的一樣存（R4 再把 Jira 的 tag、category 改成讀寫 Jira）。刪掉 souzu 的 epic 時一起刪（`forgetEpic`）。
+  - R2 的頁面只看；phase、category、tag 從使用者 MCP（`list_roadmap`、`add_phase`、`update_phase`、`delete_phase`、`create_category`、`update_category`、`delete_category`，`update_epic` 多了 tag、category、順序）與 API 寫，roadmap 設定只走 API（D57 的例外，同 D206）。拖拉編輯、設定頁、設定匯出、展開 epic 看 item 都在 R3。
+  - 單位（週、月、季）記在瀏覽器；軸的範圍是今天往前一點到往後一段（週：前 4 週、後 12 週；月：前 2 個月、後半年；季：前一季、後一年），有排到更早或更晚的就延伸過去；視窗比這段寬時往後補欄位到填滿，不留空白（作者 2026-12-25 試用時看到右邊空一截）。框框的高度跟著列數，不撐滿頁面；一段 phase 都還沒排時，上面提示可以請助理或用 `add_phase` 排。
+- 理由：`board` 文件的寫法是「整份就是清掉的卡」，硬塞別的東西進去，每個寫它的地方都要記得保留別人的欄位，下一個改 `clearDone` 的人一定會踩到。另開一份，兩邊互不相干。
+- 重新檢視：R3 做設定匯出時；roadmap 的資料要跟 Jira 雙向同步時（R4）。

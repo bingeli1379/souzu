@@ -207,7 +207,7 @@ SQL Server 的 tracker 也是同一個形狀（`packages/mssql/src/tracker-migra
 
 MongoDB 的 tracker 是同一組欄位放在 collection 裡：`work_units`（`_id` 是 ref）、`comments` 與 `attachments`（`_id` 是計數器發的數字，跟 SQL 那幾家的 bigint id 一樣是數字字串）、`dependencies`、`tracker_heartbeat`。號碼都從 `counters` 用 `$inc` 拿；改一個 label 是一句 pipeline update，跟 postgres 一樣是原子的；刪 item 連 task 一起是一個 transaction（D146）。
 
-store（S4 建了 `run` 表、只建了用到的欄位，S5 加了 `produced_questions`、`produced_tasks`，S7c 加了 cancel 的三欄，S7d 建了 `engine_state` 並重建 `run` 讓 `cancel_requested_by` 多收 `pause`，S8 加了 `session_id`，D82 加了 `from_status`、`to_status`，W3 拿掉 `log_path`（log 由 engine 命名，D88），S13 加了 `item`（D102），W5 建了 `item_status`（D104），D139 改名 `unit_status` 並加 `moving_from`，D140 加 `recorded_at`，設定文件多了整台的 `boards`（版子清單與誰看得到），每個版子的 `flow`、`tracker`、`board` 存成 `<文件>@<版子 id>`；`run`、`unit_status`、`source_link` 裡的 ref 都帶 `<版子 id>/` 前綴，表不用多欄位（D155），D154 建了 `source_link`（`issue` 是 source 給的 key、`ref` 是拉進來變成的 item、`closed` 是上次同步時 issue 是不是關的），D158 加了 `assignees`（上次同步時 issue 指派給誰，JSON 陣列）與 `closing`（人移進 `done` 時選要留在 issue 上的字，關完就清掉），D201 建了 `sprint` 與 `sprint_item`，D203 建了 `archived_item`，D207 建了 `epic` 與 `epic_item`，見 `packages/sqlite/src/store-migrations.ts`；usage 的欄位等用到的切片再加）：
+store（S4 建了 `run` 表、只建了用到的欄位，S5 加了 `produced_questions`、`produced_tasks`，S7c 加了 cancel 的三欄，S7d 建了 `engine_state` 並重建 `run` 讓 `cancel_requested_by` 多收 `pause`，S8 加了 `session_id`，D82 加了 `from_status`、`to_status`，W3 拿掉 `log_path`（log 由 engine 命名，D88），S13 加了 `item`（D102），W5 建了 `item_status`（D104），D139 改名 `unit_status` 並加 `moving_from`，D140 加 `recorded_at`，設定文件多了整台的 `boards`（版子清單與誰看得到），每個版子的 `flow`、`tracker`、`board`、`roadmap`（D208）存成 `<文件>@<版子 id>`；`run`、`unit_status`、`source_link` 裡的 ref 都帶 `<版子 id>/` 前綴，表不用多欄位（D155），D154 建了 `source_link`（`issue` 是 source 給的 key、`ref` 是拉進來變成的 item、`closed` 是上次同步時 issue 是不是關的），D158 加了 `assignees`（上次同步時 issue 指派給誰，JSON 陣列）與 `closing`（人移進 `done` 時選要留在 issue 上的字，關完就清掉），D201 建了 `sprint` 與 `sprint_item`，D203 建了 `archived_item`，D207 建了 `epic` 與 `epic_item`，D208 建了 `roadmap_phase` 與 `roadmap_epic`，見 `packages/sqlite/src/store-migrations.ts`；usage 的欄位等用到的切片再加）：
 
 postgres 的 store 是同一個形狀，一支 migration 建好，時間一樣存 ISO 字串，多一欄 `seq` 代替 sqlite 的 `rowid` 排同一毫秒寫進的列，見 `packages/postgres/src/store-migrations.ts`（D130）。
 
@@ -215,7 +215,7 @@ MySQL 的 store 也是同一個形狀（`packages/mysql/src/store-migrations.ts`
 
 SQL Server 的 store 也是同一個形狀（`packages/mssql/src/store-migrations.ts`），不變量 1 跟 postgres 一樣用 filtered unique index。差別：每個文字欄位都標 `Latin1_General_100_BIN2`，理由跟 MySQL 一樣是預設的 collation 不分大小寫；`external_id` 的 unique 也要用 filtered index（`WHERE external_id IS NOT NULL`），因為 SQL Server 的 unique constraint 只放一個 NULL 過去；dbo 帳號不吃 default schema，所以每一句都寫明 schema（D146）。
 
-MongoDB 的 store 也是同一組欄位，collection 是 `runs`、`engine_state`、`accounts`、`sessions`、`api_tokens`、`unit_status`、`settings`、`source_links`、`sprints`、`sprint_items`、`archived_items`、`epics`、`epic_items`，沒設的欄位存成 null，compare-and-set 的條件寫 null 才對得上。不變量 1 用 partial unique index（`state: 'running'`）；`seq` 從 `counters` 拿；字串比對本來就分大小寫。沒有 migration，開的時候把要的 index 建好，已經有就不動。一定要 replica set（單節點也行），因為刪帳號連 session 是 transaction；連到單機的 mongod 時開 store 就失敗，訊息講怎麼開（D146）。
+MongoDB 的 store 也是同一組欄位，collection 是 `runs`、`engine_state`、`accounts`、`sessions`、`api_tokens`、`unit_status`、`settings`、`source_links`、`sprints`、`sprint_items`、`archived_items`、`epics`、`epic_items`、`roadmap_phases`、`roadmap_epics`，沒設的欄位存成 null，compare-and-set 的條件寫 null 才對得上。不變量 1 用 partial unique index（`state: 'running'`）；`seq` 從 `counters` 拿；字串比對本來就分大小寫。沒有 migration，開的時候把要的 index 建好，已經有就不動。一定要 replica set（單節點也行），因為刪帳號連 session 是 transaction；連到單機的 mongod 時開 store 就失敗，訊息講怎麼開（D146）。
 
 ```sql
 CREATE TABLE run (
@@ -342,6 +342,25 @@ CREATE TABLE epic (
 CREATE TABLE epic_item (
   ref  TEXT PRIMARY KEY,                        -- carries the <board id>/ prefix (D155)
   epic TEXT NOT NULL
+);
+
+-- D208: a stretch of an epic on the roadmap, both days included. Keyed by epic ref, the
+-- tracker's (Jira) or souzu's; deleting a souzu epic deletes its phases.
+CREATE TABLE roadmap_phase (
+  seq        INTEGER PRIMARY KEY AUTOINCREMENT,
+  id         TEXT NOT NULL UNIQUE,              -- <board id>/<uuid>
+  epic       TEXT NOT NULL,                     -- <board id>/<epic ref>
+  type       TEXT NOT NULL,                     -- a phase type id of the roadmap document
+  start_date TEXT NOT NULL,                     -- YYYY-MM-DD
+  end_date   TEXT NOT NULL
+);
+
+-- D208: where an epic sits on the roadmap. No row: no tag, no category, after the placed.
+CREATE TABLE roadmap_epic (
+  epic     TEXT PRIMARY KEY,                    -- <board id>/<epic ref>
+  tag      TEXT,
+  category TEXT,                                -- a category id of the roadmap document
+  position INTEGER NOT NULL                     -- smallest first within its category
 );
 ```
 

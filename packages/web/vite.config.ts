@@ -45,6 +45,7 @@ export default defineConfig({
             'i-lucide-file-up',
             'i-lucide-hand',
             'i-lucide-history',
+            'i-lucide-gantt-chart',
             'i-lucide-key-round',
             'i-lucide-list-plus',
             'i-lucide-list-todo',

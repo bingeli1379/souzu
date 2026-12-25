@@ -438,6 +438,56 @@ export function createMssqlStore(
           { refs: JSON.stringify(refs), epic },
         )
     },
+    async roadmapPhases() {
+      return (
+        await rows(
+          `SELECT id, epic, type, start_date, end_date FROM ${s}.roadmap_phase ORDER BY seq`,
+        )
+      ).map((r) => ({
+        id: String(r['id']),
+        epic: String(r['epic']),
+        type: String(r['type']),
+        start: String(r['start_date']),
+        end: String(r['end_date']),
+      }))
+    },
+    async savePhase(p) {
+      await rows(
+        `MERGE ${s}.roadmap_phase WITH (HOLDLOCK) AS t USING (SELECT @id AS id) AS n ON t.id = n.id
+         WHEN MATCHED THEN UPDATE SET epic = @epic, type = @type, start_date = @start,
+           end_date = @end
+         WHEN NOT MATCHED THEN INSERT (id, epic, type, start_date, end_date)
+           VALUES (@id, @epic, @type, @start, @end);`,
+        { id: p.id, epic: p.epic, type: p.type, start: p.start, end: p.end },
+      )
+    },
+    async deletePhase(id) {
+      await rows(`DELETE FROM ${s}.roadmap_phase WHERE id = @id`, { id })
+    },
+    async epicPlacements() {
+      return (
+        await rows(`SELECT epic, tag, category, position FROM ${s}.roadmap_epic ORDER BY epic`)
+      ).map((r) => ({
+        epic: String(r['epic']),
+        ...optional('tag', r['tag']),
+        ...optional('category', r['category']),
+        position: Number(r['position']),
+      }))
+    },
+    async savePlacement(p) {
+      await rows(
+        `MERGE ${s}.roadmap_epic WITH (HOLDLOCK) AS t USING (SELECT @epic AS epic) AS n
+           ON t.epic = n.epic
+         WHEN MATCHED THEN UPDATE SET tag = @tag, category = @category, position = @position
+         WHEN NOT MATCHED THEN INSERT (epic, tag, category, position)
+           VALUES (@epic, @tag, @category, @position);`,
+        { epic: p.epic, tag: p.tag ?? null, category: p.category ?? null, position: p.position },
+      )
+    },
+    async forgetEpic(epic) {
+      await rows(`DELETE FROM ${s}.roadmap_phase WHERE epic = @epic`, { epic })
+      await rows(`DELETE FROM ${s}.roadmap_epic WHERE epic = @epic`, { epic })
+    },
     async archivedItems() {
       return (
         await rows(`SELECT ref, archived_at FROM ${s}.archived_item ORDER BY archived_at, ref`)

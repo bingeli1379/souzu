@@ -289,6 +289,66 @@ describe("epics of souzu's own (D207)", () => {
   })
 })
 
+describe('the roadmap (D208)', () => {
+  it('reads back the categories, placements and phases written through the API', async () => {
+    const app = appWith()
+    const send = async (method: string, path: string, body: unknown) =>
+      app.request(`/api/boards/main${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    await send('POST', '/epics', { title: 'SMS' })
+    const category = (await (
+      await send('POST', '/roadmap/categories', { name: 'Journey' })
+    ).json()) as {
+      id: string
+    }
+    expect(
+      (await send('PATCH', '/roadmap/epics/EPIC-1', { tag: 'MVP', category: category.id })).status,
+    ).toBe(200)
+    const made = await send('POST', '/roadmap/phases', {
+      epic: 'EPIC-1',
+      type: 'dev',
+      start: '2026-12-21',
+      end: '2027-01-08',
+    })
+    expect(made.status).toBe(201)
+    const phase = (await made.json()) as { id: string }
+    expect((await send('PATCH', `/roadmap/phases/${phase.id}`, { end: '2027-01-15' })).status).toBe(
+      200,
+    )
+    const map = (await (await app.request('/api/boards/main/roadmap')).json()) as {
+      edits: boolean
+      epics: { ref: string; tag?: string; category?: string; phases: { end: string }[] }[]
+    }
+    expect(map.edits).toBe(true)
+    expect(map.epics).toMatchObject([
+      { ref: 'EPIC-1', tag: 'MVP', category: category.id, phases: [{ end: '2027-01-15' }] },
+    ])
+    expect(
+      (await send('POST', '/roadmap/phases', { epic: 'EPIC-1', type: 'dev', start: 'soon' }))
+        .status,
+    ).toBe(400)
+    const settings = (await (await app.request('/api/boards/main/roadmap')).json()) as {
+      version: number
+      settings: { tags: string[] }
+    }
+    const saved = await send('PUT', '/roadmap/settings', {
+      version: settings.version,
+      settings: { ...settings.settings, tags: ['MVP', 'MMP', 'MLP'] },
+    })
+    expect(await saved.json()).toEqual({ version: settings.version + 1 })
+    // Deleting the epic takes it off the roadmap, phases and all.
+    await send('DELETE', '/epics/EPIC-1', {})
+    await send('POST', '/epics', { title: 'Again' })
+    const after = (await (await app.request('/api/boards/main/roadmap')).json()) as {
+      epics: { phases: unknown[]; tag?: string }[]
+    }
+    expect(after.epics).toEqual([{ ref: 'EPIC-1', title: 'Again', phases: [] }])
+  })
+})
+
 describe('moving an item', () => {
   const post = (
     app: ReturnType<typeof createApp>,
@@ -650,6 +710,13 @@ describe("MCP for the user's AI client", () => {
       'set_epic',
       'create_epic',
       'update_epic',
+      'list_roadmap',
+      'add_phase',
+      'update_phase',
+      'delete_phase',
+      'create_category',
+      'update_category',
+      'delete_category',
       'delete_epic',
       'delete_item',
       'get_task',

@@ -159,7 +159,7 @@ roadmap 設定與 holiday 不進使用者 MCP，跟 Agents、設定匯出這些�
 
 ## 設定
 
-存在版子的 `board` 文件（每個版子一份），在 Roadmap 頁右上角的齒輪改：
+存在版子自己的 `roadmap` 設定文件（每個版子一份，`roadmap@<版子 id>`），在 Roadmap 頁右上角的齒輪改（R3）。原本寫的 `board` 文件放的是 Done 欄清掉的卡，`clearDone` 每次都整份覆蓋，放不得（D208）：
 
 - phase type：名字與顏色的清單，預設 Research（青）、Design（黃）、Dev（靛）。
 - tag：名字的清單，預設 MVP、MMP。
@@ -167,7 +167,7 @@ roadmap 設定與 holiday 不進使用者 MCP，跟 Agents、設定匯出這些�
 - holiday：名字與起訖日的清單。
 - 接 Jira 時：category 用 component 還是 label 前綴，前綴是什麼。
 
-設定匯出（D167）跟著版子的 `board` 文件走。
+設定匯出（D167）帶不帶 `roadmap` 文件跟 R3 的設定頁一起做；`board` 文件本來就不在匯出裡。
 
 ## 資料表
 
@@ -177,15 +177,15 @@ store 多三張表，用到的切片才寫 migration：
 - `roadmap_phase`：id、版子、epic ref、phase type、開始日、結束日。
 - `roadmap_epic`：版子、epic ref、tag、category、順序。Jira 的版子 tag 與 category 以 Jira 為準，這裡只存順序。
 
-category 的清單與順序放在 `board` 文件。item 掛哪個 epic，本地的照 D201 sprint 的做法另開 `epic_item`（item ref、epic ref），跟 `sprint_item` 同一個形狀，R1 已建，見 data-model.md。
+category 的清單與順序放在 `roadmap` 文件。item 掛哪個 epic，本地的照 D201 sprint 的做法另開 `epic_item`（item ref、epic ref），跟 `sprint_item` 同一個形狀，R1 已建，見 data-model.md。
 
 ## 切片
 
 | # | 內容 | 驗收 |
 |---|---|---|
 | R1 | 本地的 epic：`withLocalEpics`、store 的表、使用者 MCP 的 `create_epic` 等；GitHub、GitLab 的版子一起有（已完成，D207） | 本地版子建 epic、把卡掛上去，卡片上看得到 epic；重新整理還在；MCP 建的也看得到 |
-| R2 | Roadmap 頁唯讀：View 選單、category 分組、phase 的 bar、週月季、今天、holiday、同期數 | 用 API 塞好資料，頁面照樣畫出來；切單位格子跟著變；今天那欄有底色 |
-| R3 | 編輯：新增、拖、拉長、改種類、刪 phase；切 tag；拖列換順序與 category；改名；Undo、Redo；roadmap 設定 | 每種操作重新整理後還在；Undo 一步回到上一步；`member` 看得到、改不了 |
+| R2 | Roadmap 頁唯讀：View 選單、category 分組、phase 的 bar、週月季、今天、holiday、同期數；phase、category、tag 先從使用者 MCP 與 API 寫（已完成，D208） | 用 API 塞好資料，頁面照樣畫出來；切單位格子跟著變；今天那欄有底色 |
+| R3 | 編輯：新增、拖、拉長、改種類、刪 phase；切 tag；拖列換順序與 category；改名；Undo、Redo；roadmap 設定與它的設定匯出；展開 epic 列出 item | 每種操作重新整理後還在；Undo 一步回到上一步；`member` 看得到、改不了 |
 | R4 | Jira 同步：外框寫回 Start date、Due date；tag 對 label；category 對 component 或 label；Jira 改日期時 phase 跟著調；`doctor` 檢查欄位在不在畫面上 | 在 souzu 排兩段 phase，Jira 的 Timeline 上 epic 的 bar 是外框；在 Jira 把 epic 往後拖一週，souzu 的兩段一起往後一週；tag 改成 MMP，Jira 的 label 跟著換 |
 | R5 | 匯出：CSV、複製成表格 | 下載的 CSV 用試算表打開欄位正確；貼進 Google Sheets 自動分欄 |
 

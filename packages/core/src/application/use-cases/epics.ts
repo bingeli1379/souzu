@@ -2,6 +2,7 @@ import type { Account } from '../../domain/account'
 import type { Epic, Ref } from '../../domain/work-unit'
 import { Forbidden } from '../forbidden'
 import { InvalidInput } from '../invalid-input'
+import type { StorePort } from '../ports/store'
 import type { TrackerPort } from '../ports/tracker'
 
 type Epics = Required<Pick<TrackerPort, 'createEpic' | 'renameEpic' | 'deleteEpic'>>
@@ -34,6 +35,12 @@ export async function renameEpic(
   return planning(tracker, actor).renameEpic(ref, title)
 }
 
-export async function deleteEpic(tracker: TrackerPort, actor: Account, ref: Ref): Promise<void> {
-  await planning(tracker, actor).deleteEpic(ref)
+// Off the roadmap too, phases and all (D208).
+export async function deleteEpic(
+  deps: { tracker: TrackerPort; store: StorePort },
+  actor: Account,
+  ref: Ref,
+): Promise<void> {
+  await planning(deps.tracker, actor).deleteEpic(ref)
+  await deps.store.forgetEpic(ref)
 }

@@ -66,6 +66,15 @@ import {
   createEpic,
   renameEpic,
   deleteEpic,
+  readRoadmap,
+  saveRoadmapSettings,
+  createCategory,
+  renameCategory,
+  deleteCategory,
+  placeEpic,
+  addPhase,
+  updatePhase,
+  deletePhase,
   pushStatuses,
   updateTask,
   type Comment,
@@ -1083,8 +1092,93 @@ export function createApp({
   app.patch('/api/boards/:board/epics/:ref', async (c) =>
     c.json(await renameEpic(tracker, c.var.actor, c.req.param('ref'), await epicTitle(c))),
   )
+  // The roadmap (D206, D208): anyone reads it; edits says whether this person changes it.
+  app.get('/api/boards/:board/roadmap', async (c) =>
+    c.json({
+      ...(await readRoadmap(tracker, store)),
+      edits: c.var.actor.access !== 'member',
+    }),
+  )
+  app.put('/api/boards/:board/roadmap/settings', async (c) => {
+    const body = await c.req.json<{ version?: unknown; settings?: unknown }>()
+    if (body.version !== undefined && typeof body.version !== 'number')
+      throw new InvalidInput('version is the number the settings were read at')
+    return c.json({
+      version: await saveRoadmapSettings(store, c.var.actor, body.version, body.settings),
+    })
+  })
+  const named = async (c: { req: { json: <T>() => Promise<T> } }): Promise<string> => {
+    const body = await c.req.json<{ name?: unknown }>()
+    if (typeof body.name !== 'string') throw new InvalidInput("name is the category's name")
+    return body.name
+  }
+  app.post('/api/boards/:board/roadmap/categories', async (c) =>
+    c.json(await createCategory(store, c.var.actor, await named(c)), 201),
+  )
+  app.patch('/api/boards/:board/roadmap/categories/:id', async (c) =>
+    c.json(await renameCategory(store, c.var.actor, c.req.param('id'), await named(c))),
+  )
+  app.delete('/api/boards/:board/roadmap/categories/:id', async (c) => {
+    await deleteCategory(store, c.var.actor, c.req.param('id'))
+    return c.json({ ok: true })
+  })
+  app.patch('/api/boards/:board/roadmap/epics/:ref', async (c) => {
+    const body = await c.req.json<{ tag?: unknown; category?: unknown; position?: unknown }>()
+    const orNull = (v: unknown, what: string): string | null | undefined => {
+      if (v === undefined || v === null || typeof v === 'string') return v
+      throw new InvalidInput(`${what} is a string, or null to take it off`)
+    }
+    if (body.position !== undefined && typeof body.position !== 'number')
+      throw new InvalidInput('position is a number')
+    return c.json(
+      await placeEpic({ tracker, store }, c.var.actor, c.req.param('ref'), {
+        ...(body.tag === undefined ? {} : { tag: orNull(body.tag, 'tag') }),
+        ...(body.category === undefined ? {} : { category: orNull(body.category, 'category') }),
+        ...(body.position === undefined ? {} : { position: body.position }),
+      }),
+    )
+  })
+  const phaseFields = (body: Record<string, unknown>) => {
+    const out: { type?: string; start?: string; end?: string } = {}
+    for (const key of ['type', 'start', 'end'] as const) {
+      const v = body[key]
+      if (v === undefined) continue
+      if (typeof v !== 'string') throw new InvalidInput(`${key} is a string`)
+      out[key] = v
+    }
+    return out
+  }
+  app.post('/api/boards/:board/roadmap/phases', async (c) => {
+    const body = await c.req.json<Record<string, unknown>>()
+    const { type, start, end } = phaseFields(body)
+    if (
+      typeof body['epic'] !== 'string' ||
+      type === undefined ||
+      start === undefined ||
+      end === undefined
+    )
+      throw new InvalidInput('a phase takes epic, type, start and end')
+    return c.json(
+      await addPhase({ tracker, store }, c.var.actor, body['epic'], { type, start, end }),
+      201,
+    )
+  })
+  app.patch('/api/boards/:board/roadmap/phases/:id', async (c) =>
+    c.json(
+      await updatePhase(
+        store,
+        c.var.actor,
+        c.req.param('id'),
+        phaseFields(await c.req.json<Record<string, unknown>>()),
+      ),
+    ),
+  )
+  app.delete('/api/boards/:board/roadmap/phases/:id', async (c) => {
+    await deletePhase(store, c.var.actor, c.req.param('id'))
+    return c.json({ ok: true })
+  })
   app.delete('/api/boards/:board/epics/:ref', async (c) => {
-    await deleteEpic(tracker, c.var.actor, c.req.param('ref'))
+    await deleteEpic({ tracker, store }, c.var.actor, c.req.param('ref'))
     return c.json({ ok: true })
   })
   app.put('/api/boards/:board/items/:ref/epic', async (c) => {

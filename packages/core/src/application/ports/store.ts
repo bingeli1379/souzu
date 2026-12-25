@@ -2,6 +2,7 @@ import type { Access, Account } from '../../domain/account'
 import type { CancelMode, CancelReason, Denial, Outcome, Run, Verdict } from '../../domain/run'
 import type { Epic, Ref } from '../../domain/work-unit'
 import type { SourceLink } from '../../domain/source-link'
+import type { EpicPlacement, Phase } from '../../domain/roadmap'
 import type { Sprint } from '../../domain/sprint'
 
 export interface NewRun {
@@ -47,7 +48,7 @@ export interface Session {
 // an admin or a maintainer; the instance's, the tracker's (D105), the agents (D107), the
 // repositories (D120), the list of boards (D155) and the assistant (D205), by an admin only. The flow, the tracker
 // and the board document are each board's own, kept as doc@board (scopedStore).
-export type BoardDoc = 'flow' | 'tracker' | 'board'
+export type BoardDoc = 'flow' | 'tracker' | 'board' | 'roadmap'
 export type SettingsDoc =
   | BoardDoc
   | 'instance'
@@ -180,6 +181,19 @@ export interface StorePort {
   itemEpics(refs: readonly Ref[]): Promise<Record<Ref, Ref>>
   // undefined takes them out of any epic.
   setItemEpic(refs: readonly Ref[], epic: Ref | undefined): Promise<void>
+
+  // A board's roadmap (D206, D208): the phases of its epics, oldest first, and where each epic
+  // sits. Keyed by epic ref, whether the epic is the tracker's or souzu's.
+  roadmapPhases(): Promise<Phase[]>
+  // Writes the phase of phase.id, replacing the one it had.
+  savePhase(phase: Phase): Promise<void>
+  // Removing one it lacks changes nothing.
+  deletePhase(id: string): Promise<void>
+  epicPlacements(): Promise<EpicPlacement[]>
+  // Writes the placement of placement.epic, replacing the one it had.
+  savePlacement(placement: EpicPlacement): Promise<void>
+  // Takes the epic off the roadmap: its placement and every phase of it.
+  forgetEpic(epic: Ref): Promise<void>
 
   // The items a person archived (D203), each with when, oldest first. The tracker keeps them;
   // what is archived is off the board, the backlog and the history.

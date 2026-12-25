@@ -168,6 +168,13 @@ interface StorePort {
   deleteEpic(ref: Ref): Promise<void>          // takes every item out of it too
   itemEpics(refs: readonly Ref[]): Promise<Record<Ref, Ref>>
   setItemEpic(refs: readonly Ref[], epic: Ref | undefined): Promise<void>
+  // D208: the roadmap's phases, oldest first, and where each epic sits; keyed by epic ref.
+  roadmapPhases(): Promise<Phase[]>
+  savePhase(p: Phase): Promise<void>
+  deletePhase(id: string): Promise<void>
+  epicPlacements(): Promise<EpicPlacement[]>
+  savePlacement(p: EpicPlacement): Promise<void>
+  forgetEpic(epic: Ref): Promise<void>         // its placement and every phase of it
 }
 
 interface RunnerPort {

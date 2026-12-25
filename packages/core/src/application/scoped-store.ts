@@ -2,7 +2,7 @@ import type { Run } from '../domain/run'
 import type { Ref } from '../domain/work-unit'
 import type { BoardDoc, SettingsDoc, StorePort } from './ports/store'
 
-const BOARD_DOCS: readonly string[] = ['flow', 'tracker', 'board'] satisfies BoardDoc[]
+const BOARD_DOCS: readonly string[] = ['flow', 'tracker', 'board', 'roadmap'] satisfies BoardDoc[]
 
 // One board's view of the store (D155): its Runs, stations, source links, sprints, epics and
 // its own flow, tracker and board documents, kept apart from every other board's by a prefix
@@ -62,6 +62,20 @@ export function scopedStore(store: StorePort, board: string): StorePort {
       ),
     setItemEpic: (refs: readonly Ref[], epic: Ref | undefined) =>
       store.setItemEpic(refs.map(into), epic === undefined ? undefined : into(epic)),
+    roadmapPhases: async () =>
+      (await store.roadmapPhases())
+        .filter((p) => mine(p.id))
+        .map((p) => ({ ...p, id: out(p.id), epic: out(p.epic) })),
+    savePhase: (phase: Parameters<StorePort['savePhase']>[0]) =>
+      store.savePhase({ ...phase, id: into(phase.id), epic: into(phase.epic) }),
+    deletePhase: (id: string) => store.deletePhase(into(id)),
+    epicPlacements: async () =>
+      (await store.epicPlacements())
+        .filter((p) => mine(p.epic))
+        .map((p) => ({ ...p, epic: out(p.epic) })),
+    savePlacement: (placement: Parameters<StorePort['savePlacement']>[0]) =>
+      store.savePlacement({ ...placement, epic: into(placement.epic) }),
+    forgetEpic: (epic: Ref) => store.forgetEpic(into(epic)),
     archivedItems: async () =>
       (await store.archivedItems())
         .filter((a) => mine(a.ref))

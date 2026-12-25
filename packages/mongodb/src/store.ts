@@ -129,6 +129,8 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
   const sprintItems = db.collection<ByString>('sprint_items')
   const epicDocs = db.collection<ByString>('epics')
   const epicItems = db.collection<ByString>('epic_items')
+  const phaseDocs = db.collection<ByString>('roadmap_phases')
+  const placementDocs = db.collection<ByString>('roadmap_epics')
   const archived = db.collection<ByString>('archived_items')
   const settings = db.collection<Document>('settings')
   const later = (seconds: number): string =>
@@ -428,6 +430,47 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
             updateOne: { filter: { _id: ref }, update: { $set: { epic } }, upsert: true },
           })),
         )
+    },
+    async roadmapPhases() {
+      return (await phaseDocs.find({}).sort({ seq: 1 }).toArray()).map((d) => ({
+        id: String(d['_id']),
+        epic: String(d['epic']),
+        type: String(d['type']),
+        start: String(d['start']),
+        end: String(d['end']),
+      }))
+    },
+    async savePhase(p) {
+      await phaseDocs.updateOne(
+        { _id: p.id },
+        {
+          $set: { epic: p.epic, type: p.type, start: p.start, end: p.end },
+          $setOnInsert: { seq: await next(db, 'roadmap_phase') },
+        },
+        { upsert: true },
+      )
+    },
+    async deletePhase(id) {
+      await phaseDocs.deleteOne({ _id: id })
+    },
+    async epicPlacements() {
+      return (await placementDocs.find({}).sort({ _id: 1 }).toArray()).map((d) => ({
+        epic: String(d['_id']),
+        ...optional('tag', d['tag']),
+        ...optional('category', d['category']),
+        position: Number(d['position']),
+      }))
+    },
+    async savePlacement(p) {
+      await placementDocs.updateOne(
+        { _id: p.epic },
+        { $set: { tag: p.tag ?? null, category: p.category ?? null, position: p.position } },
+        { upsert: true },
+      )
+    },
+    async forgetEpic(epic) {
+      await phaseDocs.deleteMany({ epic })
+      await placementDocs.deleteOne({ _id: epic })
     },
     async archivedItems() {
       return (await archived.find({}).sort({ at: 1, _id: 1 }).toArray()).map((d) => ({

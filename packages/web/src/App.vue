@@ -30,6 +30,7 @@ import ItemDetail from './components/ItemDetail.vue'
 import Settings from './components/Settings.vue'
 import Backlog from './components/Backlog.vue'
 import History from './components/History.vue'
+import Roadmap from './components/Roadmap.vue'
 import CompleteSprint from './components/CompleteSprint.vue'
 import { timeLeft, type Sprint } from './sprint'
 import SignIn from './components/SignIn.vue'
@@ -434,16 +435,17 @@ const cleared = ref(0)
 const sprints = ref<Sprint[]>()
 // Whether the board keeps items off it to plan: sprints, or a backlog alone.
 const planning = ref<'sprints' | 'backlog'>()
-// The Backlog or History page in place of the board, named in the address as ?view= (D201,
-// D203).
-type View = 'board' | 'backlog' | 'history'
+// The Backlog, History or Roadmap page in place of the board, named in the address as ?view=
+// (D201, D203, D208).
+type View = 'board' | 'backlog' | 'history' | 'roadmap'
 const VIEWS = {
   board: { label: 'Board', icon: 'i-lucide-kanban' },
   backlog: { label: 'Backlog', icon: 'i-lucide-list-todo' },
   history: { label: 'History', icon: 'i-lucide-history' },
+  roadmap: { label: 'Roadmap', icon: 'i-lucide-gantt-chart' },
 } as const
 const view = ref<View>(
-  ((v) => (v === 'backlog' || v === 'history' ? v : 'board'))(
+  ((v) => (v === 'backlog' || v === 'history' || v === 'roadmap' ? v : 'board'))(
     new URLSearchParams(globalThis.location?.search ?? '').get('view'),
   ),
 )
@@ -456,12 +458,13 @@ function showView(next: View): void {
 }
 const onBacklog = computed(() => view.value === 'backlog' && planning.value !== undefined)
 const onHistory = computed(() => view.value === 'history')
+const onRoadmap = computed(() => view.value === 'roadmap')
 // The page shown now, and the others to switch to.
 const shownView = computed<View>(() =>
-  onBacklog.value ? 'backlog' : onHistory.value ? 'history' : 'board',
+  onBacklog.value ? 'backlog' : onHistory.value ? 'history' : onRoadmap.value ? 'roadmap' : 'board',
 )
 const viewItems = computed(() =>
-  (['board', 'backlog', 'history'] as const)
+  (['board', 'backlog', 'history', 'roadmap'] as const)
     .filter((v) => v !== 'backlog' || planning.value !== undefined)
     .map((v) => ({
       label: VIEWS[v].label,
@@ -1212,6 +1215,7 @@ onMounted(start)
             />
           </div>
           <History v-if="onHistory" :key="backlogRound" @changed="load" />
+          <Roadmap v-if="onRoadmap" />
           <Backlog
             v-if="onBacklog"
             :key="backlogRound"
