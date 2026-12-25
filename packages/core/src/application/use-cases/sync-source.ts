@@ -45,12 +45,18 @@ export async function syncSource(
       continue
     }
     const item = await tracker.createItem({ title: issue.title, body: '', status: roles.entry })
-    await store.saveSourceLink({
-      issue: issue.key,
-      ref: item.ref,
-      closed: false,
-      assignees: issue.assignees,
-    })
+    try {
+      await store.saveSourceLink({
+        issue: issue.key,
+        ref: item.ref,
+        closed: false,
+        assignees: issue.assignees,
+      })
+    } catch (e) {
+      // Without its link the next round brings the issue in again: take this card back first.
+      await tracker.deleteItem(item.ref).catch(() => {})
+      throw e
+    }
     await tracker.addComment({
       target: item.ref,
       author: 'engine',

@@ -52,4 +52,14 @@ describe('withRanking (D115)', () => {
     )
     expect(await tracker.transition('T-2', 'in-progress', 'in-review')).toEqual(unit('T-2'))
   })
+
+  it('reports the move done when the column cannot be read after it', async () => {
+    const tracker = withRanking(
+      trackerStub({
+        transition: async (ref) => unit(ref),
+        list: async () => Promise.reject(new Error('Jira search timed out')),
+      }),
+    )
+    expect(await tracker.transition('T-2', 'in-progress', 'in-review')).toEqual(unit('T-2'))
+  })
 })

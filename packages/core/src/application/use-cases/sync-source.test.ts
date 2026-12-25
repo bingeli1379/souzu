@@ -170,6 +170,22 @@ describe('syncSource (D154)', () => {
     expect(w.said).toEqual([])
   })
 
+  it('takes the card back when its link is not saved, so the next round brings it in once', async () => {
+    const w = world({ issues: [issue(12)] })
+    const save = w.store.saveSourceLink.bind(w.store)
+    let down = true
+    w.store.saveSourceLink = async (l) => {
+      if (down) throw new Error('the store is down')
+      return save(l)
+    }
+    w.tracker.deleteItem = async (ref) => void w.items.delete(ref)
+    await expect(w.sync()).rejects.toThrow('the store is down')
+    expect(w.items.size).toBe(0)
+    down = false
+    await w.sync()
+    expect([...w.items.values()].map((i) => i.title)).toEqual(['Issue 12'])
+  })
+
   it('closes the issue with what a person chose to leave, and forgets it after (D158)', async () => {
     const w = world({
       items: [['TSK-1', 'done']],
