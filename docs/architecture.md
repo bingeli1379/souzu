@@ -115,6 +115,7 @@ interface TrackerPort {
   lastStatusChange?(ref: Ref): Promise<string | undefined>  // on the tracker's clock, as WorkUnit.updatedAt (D140)
   // D201. Optional: a tracker that runs sprints itself (Jira); a local one gets them from core (withLocalSprints).
   sprints?(): Promise<Sprint[] | undefined>    // not closed, in board order; undefined when the board runs none
+  enableBacklog?(): Promise<void>              // turns the tracker's own backlog on, items left on the board (D214)
   plan?(done: string | undefined): Promise<SprintGroup[]>  // every item by sprint not closed, the backlog last without done
   createSprint?(s: SprintPatch): Promise<Sprint>   // lands in future
   updateSprint?(id: string, patch: SprintPatch): Promise<Sprint>   // name, goal, dates; NotFound when closed

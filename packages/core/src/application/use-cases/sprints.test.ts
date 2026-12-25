@@ -15,6 +15,7 @@ import {
   completedIn,
   completeSprint,
   createSprint,
+  enableBacklog,
   listCompleted,
   listSprints,
   moveToSprint,
@@ -266,5 +267,25 @@ describe('sprints (D201)', () => {
       late.id,
       undated.id,
     ])
+  })
+})
+
+describe("turning the tracker's backlog on (D214)", () => {
+  it("is an admin's, only where the board has neither sprints nor a backlog", async () => {
+    let turnedOn = 0
+    let sprints: { id: string }[] | undefined
+    const tracker = trackerStub({
+      sprints: async () => sprints as never,
+      enableBacklog: async () => {
+        turnedOn++
+      },
+    })
+    await expect(enableBacklog(tracker, maintainer)).rejects.toThrow(Forbidden)
+    await enableBacklog(tracker, person('admin'))
+    expect(turnedOn).toBe(1)
+    sprints = [{ id: 'board' }]
+    await expect(enableBacklog(tracker, person('admin'))).rejects.toThrow('a backlog already')
+    await expect(enableBacklog(trackerStub({}), person('admin'))).rejects.toThrow(InvalidInput)
+    expect(turnedOn).toBe(1)
   })
 })

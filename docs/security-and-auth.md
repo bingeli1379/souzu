@@ -120,7 +120,7 @@ builtin 與 http 用同一招：
 - 回合結束（回完、失敗、人關掉頁面）立刻作廢，不能拿來做下一件事。
 - 助理的 CLI 內建工具只有 WebSearch、WebFetch（claude 的 `--tools WebSearch,WebFetch`，D212），沒有 shell、檔案；其他都是 MCP：這個人的 souzu，加上 agent 自己設定的 `mcpServers`。對話框是任何登入的人都能用的，給了 shell 就等於讓每個登入的人在 engine 那台機器上下指令。
 - CLI 那層不會中途問人，`allowedTools` 以外的 MCP tool 直接被拒。要人點頭的是 souzu 自己扣的（下一條）。
-- 要人確認的呼叫（D213）：助理拿這把 token 打 `/mcp` 時，改設定的 tool（`SETTINGS_WRITES`）、`delete_` 開頭的、`approve_permission`、真的去改 tracker 的 `push_statuses`、換 `categoriesIn` 的 `update_roadmap_settings`，還有這段對話讀過網頁之後任何會改東西的 tool，server 都先扣住不跑：對話框跳一張卡，寫著 tool 名與完整的參數，人按 Confirm 才執行，按 Decline 回錯給 AI，叫它不要繞路、問人要什麼。回合結束時還沒回答的一律當作拒絕。扣在 server，不是靠 prompt 請 AI 先問，被 item 或網頁帶偏的 AI 跳不過去。回合裡一出現 WebSearch 或 WebFetch 就把這段對話記成讀過網頁，按 New chat 才清掉，因為下一回合接著同一個 session，網頁的字還在（D212、D213）。不登入的模式也一樣：看的是 Authorization 裡的 token，不是登入身分。只有助理的回合 token 會被扣；使用者自己的 AI client 拿個人 API token 打 `/mcp` 不扣，由那個 client 自己每個 tool 先問人。
+- 要人確認的呼叫（D213）：助理拿這把 token 打 `/mcp` 時，改設定的 tool（`SETTINGS_WRITES`）、`delete_` 開頭的、`approve_permission`、在 tracker 上打開 backlog 的 `enable_backlog`（D214）、真的去改 tracker 的 `push_statuses`、換 `categoriesIn` 的 `update_roadmap_settings`，還有這段對話讀過網頁之後任何會改東西的 tool，server 都先扣住不跑：對話框跳一張卡，寫著 tool 名與完整的參數，人按 Confirm 才執行，按 Decline 回錯給 AI，叫它不要繞路、問人要什麼。回合結束時還沒回答的一律當作拒絕。扣在 server，不是靠 prompt 請 AI 先問，被 item 或網頁帶偏的 AI 跳不過去。回合裡一出現 WebSearch 或 WebFetch 就把這段對話記成讀過網頁，按 New chat 才清掉，因為下一回合接著同一個 session，網頁的字還在（D212、D213）。不登入的模式也一樣：看的是 Authorization 裡的 token，不是登入身分。只有助理的回合 token 會被扣；使用者自己的 AI client 拿個人 API token 打 `/mcp` 不扣，由那個 client 自己每個 tool 先問人。
 - 確認卡是這道閘的全部：例如把 tracker 的網址換掉而 token 留空沿用，engine 就會拿這把 token 去打新網址。卡片上一定列出完整參數，人要看過再按。
 - 這道閘擋不到的：WebFetch 本身可以把讀到的看板資料帶在網址裡送出去（網頁或 item 裡的字都能叫它這樣做）；助理那個 agent 自己掛的 `mcpServers`，上網之後照樣能寫。要收緊就限制 WebFetch 的網域，或不給助理的 agent 掛別的 MCP server（D212）。
 

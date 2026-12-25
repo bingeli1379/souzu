@@ -2659,3 +2659,23 @@
   - 還留著的：`get_agents` 回的 claude-cli `mcpServers`、`settings` 這類 json 欄位不是表單上的 secret，裡面要是寫了 token，會照樣回到對話裡，跟 Agents 頁顯示的一樣（D106 的分類沒變）。
 - 實測：`pnpm test` 1150 條過、6 條 skip。新的有：assistant 記讀過網頁、卡片的確認、別人不能回答、回合結束未答的當拒絕；走 `/mcp` 的整條路：讀過網頁後 `create_item` 跳卡、拒絕之後回錯，下一回合 `create_item` 不跳卡、`update_assistant` 跳卡、確認之後真的存進去；`update_flow` 存得進去、版本加一；`update_agents` 收到填了值的 API key 整個拒絕、留空才存。E2E（sqlite）：假的助理「上網」後建 sprint，對話框跳卡，Decline 之後回覆說被拒，Confirm 之後呼叫走到看板。
 - 重新檢視：有人覺得卡片跳太多或太少時，調 `SETTINGS_WRITES` 與 `delete_` 的規則；助理的 agent 能限制 WebFetch 網域時，重看外洩那條。
+
+## D214 Jira 看板沒開 backlog 時，souzu 幫忙在 Jira 打開，不自己記一份
+
+- 背景：2026-12-25 作者看 Jira 的 demo 時問為什麼沒有 Backlog：KAN 的看板在 Jira 上把 Backlog 與 Sprints 都關了，D203 照 Jira 的設定不出 Backlog 頁。作者先問 souzu 能不能自己記一份 backlog、Jira 開了再同步過去，接著提「souzu 直接去把 Jira 的 backlog 功能打開更方便」。
+- 查到的：team-managed 要先開 Backlog 才能開 Sprints；開 Sprints 時 Jira 把看板上所有卡丟進 backlog（Atlassian 文件）。`PUT /rest/agile/1.0/board/{id}/features` 可以切看板的功能。
+- 實測（KAN，team-managed，board 2，2026-12-25，驗完都關回 DISABLED）：
+  - feature 的名字是 `jsw.agility.backlog`，body 是 `{ boardId, feature, enabling }`，project admin 打回 200，沒遇到網路上回報開 Sprints 時的 500。
+  - 打開時 backlog 是空的，12 張卡全部留在看板上。
+  - 卡要用 `POST /backlog/{boardId}/issue` 收進 backlog（沒帶看板的那支回 204 但不動，D203 記過）。
+  - backlog 裡有卡時把功能關掉，再打開時 backlog 是空的，卡回到看板。
+- 決定：
+  - TrackerPort 多選用的 `enableBacklog()`，jira-cloud 實作：找專案的第一個看板，打上面那支；Jira 回 401、403 時丟 `Forbidden`，訊息說要 project admin、可以請 Jira 管理員到看板的 Features 開；成功後把一分鐘的 sprint 快取丟掉，下一次讀就是看板加 backlog（D203）。
+  - `listBoard` 在 tracker 有 `enableBacklog`、而 `sprints()` 是 undefined 時回 `backlogOff: true`。use case `enableBacklog` 只給 `admin`（改的是別人系統的 project 設定，跟 push status 一樣，D135），已經有 backlog 或 sprint 的拒絕。
+  - 看板：admin 在 View 選單看到「Turn on the backlog…」，跳框說明會改整個 project、卡片留在看板上，按 Turn on 才打，成功後直接到 Backlog 頁。REST 是 `POST /api/boards/:board/backlog/enable`，使用者 MCP 是 `enable_backlog`，助理呼叫要人確認（D213）。
+  - 只開 backlog，不開 sprint：Jira 開 sprint 會把看板上的卡全部丟進 backlog，要開由人到 Jira 開。
+- 沒選的做法：souzu 在 Jira 看板沒開 backlog 時自己記一份（照本地 D202 的看不見的 `board` sprint），Jira 開了再搬過去、關了再搬回來。兩邊同步要處理切換的時機、搬移的批次與中途失敗，換到的只是「不用動 Jira 的設定」；直接開 Jira 的，souzu 什麼都不用多記。
+- 測試：core 的 use case（admin 才能、已經有的拒絕、tracker 沒有的拒絕）；jira-cloud 假 Jira（打的 body、開完馬上讀到看板加 backlog、403 的訊息）與真的 KAN 契約測試（開了、卡都在看板上、`sprints()` 是 Board，最後照原本的狀態關回去）；server（`backlogOff`、開完變 `planning: backlog`、第二次被拒、沒有這個方法的 tracker 不出現）；E2E 的 jira project 只走到確認框按 Cancel：真的打開由契約測試做，E2E 其他 spec 同時在用 KAN，開了會影響它們。
+- 還沒驗：沒有 project admin 的帳號實際回什麼（照 401、403 處理）；company-managed 的看板（D203 沒接它的 Kanban backlog）。
+- 重新檢視：company-managed 的看板要接時；有人要在 souzu 開 Jira 的 sprint 時。
+

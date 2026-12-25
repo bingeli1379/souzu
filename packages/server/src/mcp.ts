@@ -7,6 +7,7 @@ import {
   restoreItems,
   listArchived,
   createSprint,
+  enableBacklog,
   updateSprint,
   startSprint,
   completeSprint,
@@ -121,6 +122,8 @@ const confirms = (name: string, input: unknown): boolean =>
   SETTINGS_WRITES.has(name) ||
   name.startsWith('delete_') ||
   name === 'approve_permission' ||
+  // Turns a feature of the tracker's project on for everyone on it.
+  name === 'enable_backlog' ||
   (name === 'push_statuses' && (input as { apply?: unknown }).apply === true) ||
   // Moving the categories rewrites a label or component on every epic of the tracker.
   (name === 'update_roadmap_settings' &&
@@ -327,6 +330,20 @@ export function createMcpServer({
       inputSchema: {},
     },
     async () => json(await listArchived(tracker)),
+  )
+  server.registerTool(
+    'enable_backlog',
+    {
+      description:
+        "Turn the tracker's own backlog on for this board, when list_board says backlogOff: " +
+        'every item stays on the board, and items can then be kept off it in the backlog. It ' +
+        'changes the tracker project for everyone on it. Only an admin.',
+      inputSchema: {},
+    },
+    async () => {
+      await enableBacklog(tracker, actor)
+      return json({ ok: true })
+    },
   )
   server.registerTool(
     'create_sprint',

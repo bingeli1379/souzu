@@ -21,7 +21,8 @@ export function trackerStub(methods: Partial<TrackerPort>): TrackerPort {
             key === 'nextSprintName' ||
             key === 'planEpic' ||
             key === 'components' ||
-            key === 'roadmapDoctor'
+            key === 'roadmapDoctor' ||
+            key === 'enableBacklog'
           ? undefined
           : () => Promise.reject(new Error(`tracker.${key} was not expected`)),
   })

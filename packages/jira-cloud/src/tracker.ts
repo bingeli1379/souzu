@@ -1,6 +1,7 @@
 import {
   BOARD_SPRINT,
   EditConflict,
+  Forbidden,
   InvalidInput,
   MAX_ATTACHMENT_BYTES,
   NotFound,
@@ -784,6 +785,28 @@ export function createJiraTracker(
     async sprints() {
       const read = await boardSprints()
       return read.backlog === true ? [BOARD] : read.open?.map(toSprint)
+    },
+
+    // The board's backlog feature turned on (D214). The items stay on the board; turning
+    // sprints on instead would send every one of them to the backlog. Takes a project admin.
+    async enableBacklog() {
+      const { board } = await boardSprints()
+      if (board === undefined) throw new InvalidInput(`project ${options.project} has no board`)
+      try {
+        await jira('PUT', `/rest/agile/1.0/board/${board}/features`, {
+          boardId: board,
+          feature: 'jsw.agility.backlog',
+          enabling: true,
+        })
+      } catch (e) {
+        if (e instanceof JiraHttpError && (e.status === 401 || e.status === 403))
+          throw new Forbidden(
+            `Jira refused to turn the backlog on for ${options.project}: it takes a project admin, who can turn it on under the board's Features`,
+          )
+        throw e
+      }
+      // Read again: the board now keeps a backlog.
+      sprintRead = undefined
     },
 
     // A search per sprint and one for the backlog, each in Jira's Rank: naming each issue's

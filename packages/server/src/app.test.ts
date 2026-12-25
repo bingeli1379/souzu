@@ -1,11 +1,13 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import {
+  BOARD_SPRINT,
   createStatusMap,
   withArchive,
   withLocalSprints,
   withLocalEpics,
   type StatusMapping,
+  type TrackerPort,
   type WorkUnit,
   type Workflow,
 } from '@souzu/core'
@@ -87,16 +89,20 @@ const liveFlow = (statuses: StatusMapping) =>
 const appWith = (
   sprintWeeks?: number,
   agentSettings: LiveAgents = AGENTS,
+  // A tracker of its own made of the board's, e.g. one with a backlog to turn on.
+  wrap: (tracker: TrackerPort) => TrackerPort = (t) => t,
 ): ReturnType<typeof createApp> => {
   const store = memoryStore()
   const clock = { now: () => new Date() }
   const own = withLocalEpics(memoryTracker(), store)
-  const tracker = withArchive(
-    sprintWeeks === undefined
-      ? own
-      : withLocalSprints(own, store, clock, true, () => workflow.statuses.map((s) => s.id)),
-    store,
-    clock,
+  const tracker = wrap(
+    withArchive(
+      sprintWeeks === undefined
+        ? own
+        : withLocalSprints(own, store, clock, true, () => workflow.statuses.map((s) => s.id)),
+      store,
+      clock,
+    ),
   )
   return createApp({
     boards: oneBoard({ tracker, store, flow: liveFlow(mapping), trackerSettings: PINNED }),
@@ -150,6 +156,14 @@ describe('items on the board', () => {
   })
 })
 
+const BOARD_SPRINT_ROW = {
+  id: BOARD_SPRINT,
+  name: 'Board',
+  goal: '',
+  state: 'active' as const,
+  board: true as const,
+}
+
 describe('sprints and the backlog (D201)', () => {
   const json = (body: unknown) => ({
     method: 'POST',
@@ -162,6 +176,36 @@ describe('sprints and the backlog (D201)', () => {
         columns: { items: { title: string }[] }[]
       }
     ).columns.flatMap((c) => c.items.map((i) => i.title))
+
+  it("offers to turn the tracker's backlog on where it has neither, and then keeps one (D214)", async () => {
+    let on = false
+    const app = appWith(undefined, AGENTS, (t) =>
+      Object.assign(Object.create(t) as TrackerPort, {
+        sprints: async () => (on ? [{ ...BOARD_SPRINT_ROW }] : undefined),
+        enableBacklog: async () => {
+          on = true
+        },
+      }),
+    )
+    const board = async () =>
+      (await (await app.request('/api/boards/main/board')).json()) as {
+        backlogOff?: boolean
+        planning?: string
+      }
+    expect(await board()).toMatchObject({ backlogOff: true })
+    expect((await board()).planning).toBeUndefined()
+    expect((await app.request('/api/boards/main/backlog/enable', json({}))).status).toBe(200)
+    const after = await board()
+    expect(after.backlogOff).toBeUndefined()
+    expect(after.planning).toBe('backlog')
+    // Twice is refused: it has one now.
+    expect((await app.request('/api/boards/main/backlog/enable', json({}))).status).toBe(400)
+    // A tracker that cannot turn one on offers nothing.
+    const plain = (await (await appWith().request('/api/boards/main/board')).json()) as {
+      backlogOff?: boolean
+    }
+    expect(plain.backlogOff).toBeUndefined()
+  })
 
   it('plans a sprint, starts it, and completes it with the unfinished sent to the backlog', async () => {
     const app = appWith(2)
@@ -700,6 +744,7 @@ describe("MCP for the user's AI client", () => {
       'archive_items',
       'restore_items',
       'list_archived',
+      'enable_backlog',
       'create_sprint',
       'update_sprint',
       'start_sprint',

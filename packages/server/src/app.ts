@@ -10,6 +10,7 @@ import {
   restoreItems,
   listArchived,
   createSprint,
+  enableBacklog,
   updateSprint,
   startSprint,
   completeSprint,
@@ -960,6 +961,11 @@ export function createApp({
       weeks: trackerSettings.current().sprintWeeks ?? 2,
     }),
   )
+  // Turns the tracker's own backlog on for a board with neither sprints nor one (D214).
+  app.post('/api/boards/:board/backlog/enable', async (c) => {
+    await enableBacklog(tracker, c.var.actor)
+    return c.json({ ok: true })
+  })
   app.post('/api/boards/:board/sprints', async (c) =>
     c.json(await createSprint(tracker, c.var.actor, sprintPatch(await c.req.json())), 201),
   )

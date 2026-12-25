@@ -218,6 +218,10 @@ export interface TrackerPort {
   // The sprints not closed, in board order; undefined when the board runs none, as a Jira
   // board with sprints turned off.
   sprints?(): Promise<Sprint[] | undefined>
+  // Turns the tracker's own backlog on for a board that runs neither sprints nor a backlog,
+  // as Jira's board features do (D214): the items stay on the board. Throws Forbidden when
+  // the tracker refuses whoever souzu reaches it as.
+  enableBacklog?(): Promise<void>
   // Every item, grouped by the sprint not closed it is in, the backlog last. The backlog leaves
   // out items in done, the station finished items are in: they were never planned.
   plan?(done: string | undefined): Promise<SprintGroup[]>

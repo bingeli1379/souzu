@@ -47,6 +47,8 @@ Souzu 看的是這個 project 的第一個看板：
 
 Sprint 也可以在 Souzu 裡管：在 Backlog 頁排卡、建 sprint、開始，在看板上完成，都會寫回 Jira。Jira 帳號要有 Manage sprints 權限。怎麼用看 [Sprint 與 backlog](/zh/guide/daily/sprints)。
 
+Jira 的看板也可以把 backlog 關掉，這時 Souzu 就沒有 Backlog 頁。管理員可以從 Souzu 打開：打開 **View** 選單，選 **Turn on the backlog…**，確認就好。這會在 Jira 上幫整個 project 打開 backlog，用這個 project 的人都看得到。卡片全部留在看板上，之後就能把不想 focus 的卡收進 backlog。Jira 帳號要是 project admin，不是的話 Souzu 會說明，請 Jira 管理員到看板的 Features 打開。Souzu 不幫忙開 sprint，因為 Jira 開 sprint 時會把看板上所有卡都丟進 backlog。
+
 ## 流程怎麼對到 Jira 的 status
 
 Souzu 的流程是一串 status，每個 status 是看板上的一欄。每個 status 要對到一個 Jira 的 status，對法在齒輪選單的 **Workflow** 頁，每個 status 底下的 **Tracker status** 選單。

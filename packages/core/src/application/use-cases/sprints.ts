@@ -12,6 +12,7 @@ import { Forbidden } from '../forbidden'
 import { InvalidInput } from '../invalid-input'
 import type { StorePort } from '../ports/store'
 import type { TrackerPort } from '../ports/tracker'
+import { assertEditsInstance } from './save-instance'
 
 type Sprinting = Required<
   Pick<
@@ -213,4 +214,15 @@ export async function listArchived(
   tracker: TrackerPort,
 ): Promise<{ item: WorkUnit; at: string }[]> {
   return (await tracker.archived?.()) ?? []
+}
+
+// Turning the tracker's own backlog on changes its project for everyone on it, as pushing the
+// statuses does, so it is an admin's (D214). The items stay on the board.
+export async function enableBacklog(tracker: TrackerPort, actor: Account): Promise<void> {
+  assertEditsInstance(actor)
+  if (tracker.enableBacklog === undefined)
+    throw new InvalidInput("this tracker's backlog is not turned on from souzu")
+  if ((await tracker.sprints?.()) !== undefined)
+    throw new InvalidInput('this board has a backlog already')
+  await tracker.enableBacklog()
 }

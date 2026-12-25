@@ -435,6 +435,23 @@ const cleared = ref(0)
 const sprints = ref<Sprint[]>()
 // Whether the board keeps items off it to plan: sprints, or a backlog alone.
 const planning = ref<'sprints' | 'backlog'>()
+// Neither sprints nor a backlog, on a tracker an admin can turn its own backlog on in (D214).
+const backlogOff = ref(false)
+const turningOn = ref(false)
+const turnOnOpen = ref(false)
+async function turnOnBacklog(): Promise<void> {
+  turningOn.value = true
+  try {
+    await call('/api/backlog/enable', sendJson('POST', {}))
+    turnOnOpen.value = false
+    await load()
+    showView('backlog')
+  } catch (e) {
+    toast.add({ title: messageOf(e), color: 'error' })
+  } finally {
+    turningOn.value = false
+  }
+}
 // The Backlog, History or Roadmap page in place of the board, named in the address as ?view=
 // (D201, D203, D208).
 type View = 'board' | 'backlog' | 'history' | 'roadmap'
@@ -463,7 +480,7 @@ const onRoadmap = computed(() => view.value === 'roadmap')
 const shownView = computed<View>(() =>
   onBacklog.value ? 'backlog' : onHistory.value ? 'history' : onRoadmap.value ? 'roadmap' : 'board',
 )
-const viewItems = computed(() =>
+const viewItems = computed(() => [
   (['board', 'backlog', 'history', 'roadmap'] as const)
     .filter((v) => v !== 'backlog' || planning.value !== undefined)
     .map((v) => ({
@@ -473,7 +490,18 @@ const viewItems = computed(() =>
       checked: shownView.value === v,
       onSelect: () => showView(v),
     })),
-)
+  ...(backlogOff.value && isAdmin.value
+    ? [
+        [
+          {
+            label: 'Turn on the backlog…',
+            icon: VIEWS.backlog.icon,
+            onSelect: () => (turnOnOpen.value = true),
+          },
+        ],
+      ]
+    : []),
+])
 // Read the Backlog page again from scratch, after a sprint was completed above it.
 const backlogRound = ref(0)
 const completing = ref<Sprint>()
@@ -522,6 +550,7 @@ async function load(): Promise<void> {
       assignee?: string
       planning?: 'sprints' | 'backlog'
       sprints?: Sprint[]
+      backlogOff?: boolean
     }>(url)
     // A read for a pick since changed is older than the one now on its way.
     if (url !== boardUrl.value) return
@@ -554,6 +583,7 @@ async function load(): Promise<void> {
     sourced.value = board.sourced
     cleared.value = board.cleared
     planning.value = board.planning
+    backlogOff.value = board.backlogOff === true
     sprints.value = board.sprints
     blockedAgents.value = board.blockedAgents
     unmatched.value = board.unmatched
@@ -993,6 +1023,23 @@ onMounted(start)
                 :ui="NARROW_ICON"
               />
             </UDropdownMenu>
+            <UModal
+              v-model:open="turnOnOpen"
+              title="Turn on the backlog?"
+              description="This turns the backlog on in the tracker, for everyone on its project. Every item stays on the board; you can then keep items off it in the backlog."
+            >
+              <template #footer>
+                <span class="ms-auto flex gap-2">
+                  <UButton
+                    label="Cancel"
+                    color="neutral"
+                    variant="ghost"
+                    @click="turnOnOpen = false"
+                  />
+                  <UButton label="Turn on" :loading="turningOn" @click="turnOnBacklog" />
+                </span>
+              </template>
+            </UModal>
             <UModal
               v-model:open="open"
               title="New item"

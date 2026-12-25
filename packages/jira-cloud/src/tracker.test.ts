@@ -542,7 +542,9 @@ describe('jira-cloud sprints from souzu (D201)', () => {
 describe('jira-cloud on a kanban board with a backlog (D203)', () => {
   // A fake Jira: board 7 without sprints, its backlog turned on and holding K-2; K-1 and K-2 are
   // every search's hits, K-3 a task of K-2.
-  const fake = () => {
+  // backlog: whether the feature starts on; refuse: Jira says 403 to turning it on.
+  const fake = ({ backlog = true, refuse = false } = {}) => {
+    let state = backlog ? 'ENABLED' : 'DISABLED'
     const calls: { method: string; path: string; body?: unknown }[] = []
     const issue = (key: string, type = '10', parent?: string) => ({
       key,
@@ -560,8 +562,13 @@ describe('jira-cloud on a kanban board with a backlog (D203)', () => {
       calls.push({ method, path, body })
       if (path.startsWith('/rest/agile/1.0/board?')) return { values: [{ id: 7 }] }
       if (path.startsWith('/rest/agile/1.0/board/7/sprint')) throw new JiraHttpError('no', 400)
-      if (path === '/rest/agile/1.0/board/7/features')
-        return { features: [{ feature: 'jsw.agility.backlog', state: 'ENABLED' }] }
+      if (path === '/rest/agile/1.0/board/7/features') {
+        if (method === 'PUT') {
+          if (refuse) throw new JiraHttpError('no', 403)
+          state = (body as { enabling: boolean }).enabling ? 'ENABLED' : 'DISABLED'
+        }
+        return { features: [{ feature: 'jsw.agility.backlog', state }] }
+      }
       if (path.startsWith('/rest/agile/1.0/board/7/backlog'))
         return { issues: [{ key: 'K-2' }], total: 1 }
       if (path === '/search/jql') {
@@ -595,8 +602,27 @@ describe('jira-cloud on a kanban board with a backlog (D203)', () => {
       (() => Promise.reject(new Error('not used'))) as JiraFetch,
     )
     const posts = () => calls.filter((c) => c.method === 'POST' && c.path !== '/search/jql')
-    return { tracker, posts }
+    return { tracker, posts, calls }
   }
+
+  it("turns the board's backlog on, and says so when Jira refuses whoever souzu is (D214)", async () => {
+    const off = fake({ backlog: false })
+    expect(await off.tracker.sprints?.()).toBeUndefined()
+    await off.tracker.enableBacklog?.()
+    expect(off.calls).toContainEqual({
+      method: 'PUT',
+      path: '/rest/agile/1.0/board/7/features',
+      body: { boardId: 7, feature: 'jsw.agility.backlog', enabling: true },
+    })
+    // Read again at once, not a minute later.
+    expect(await off.tracker.sprints?.()).toEqual([
+      { id: 'board', name: 'Board', goal: '', state: 'active', board: true },
+    ])
+    const refused = fake({ backlog: false, refuse: true })
+    await expect(refused.tracker.enableBacklog?.()).rejects.toThrow(
+      'it takes a project admin, who can turn it on under the board',
+    )
+  })
 
   it('shows the board alone, with the backlog kept off it, tasks going with their item', async () => {
     const { tracker } = fake()
@@ -800,6 +826,47 @@ if (configured && env['SOUZU_TEST_JIRA'] === '1') {
       await expect(JIRA_FORM.choices?.({ baseUrl: options.baseUrl })).rejects.toThrow(
         'fill in project first',
       )
+    })
+  })
+
+  describe("jira-cloud turning a board's backlog on (D214)", () => {
+    it('turns it on with every item left on the board, and leaves the board as it found it', async () => {
+      const tracker = createJiraTracker(ctx, options, jira, jiraFetch)
+      const { values } = await jira<{ values: { id: number }[] }>(
+        'GET',
+        `/rest/agile/1.0/board?projectKeyOrId=${options.project}`,
+      )
+      const board = values[0]?.id
+      const backlogOn = async () =>
+        (
+          await jira<{ features: { feature: string; state: string }[] }>(
+            'GET',
+            `/rest/agile/1.0/board/${board}/features`,
+          )
+        ).features.some((f) => f.feature === 'jsw.agility.backlog' && f.state === 'ENABLED')
+      const was = await backlogOn()
+      try {
+        if (was)
+          await jira('PUT', `/rest/agile/1.0/board/${board}/features`, {
+            boardId: board,
+            feature: 'jsw.agility.backlog',
+            enabling: false,
+          })
+        await tracker.enableBacklog?.()
+        expect(await backlogOn()).toBe(true)
+        expect((await tracker.sprints?.())?.map((s) => s.id)).toEqual(['board'])
+        const backlog = await jira<{ total: number }>(
+          'GET',
+          `/rest/agile/1.0/board/${board}/backlog?maxResults=1`,
+        )
+        expect(backlog.total).toBe(0)
+      } finally {
+        await jira('PUT', `/rest/agile/1.0/board/${board}/features`, {
+          boardId: board,
+          feature: 'jsw.agility.backlog',
+          enabling: was,
+        })
+      }
     })
   })
 
