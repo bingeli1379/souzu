@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.0.0-beta.13] - 2026-12-25
+
+### Added
+
+- Give each status its own color, so you can tell them apart at a glance on the Backlog page, the roadmap and a card's detail. Pick a status's color in the workflow settings; a new status starts with one no other status has. The user MCP reads and sets it too.
+- See each card's epic on the Backlog and History pages, next to its title.
+
+### Changed
+
+- Epics show as outlined tags, so they stand apart from the status beside them, and everything that wears a color draws from one wider set, so fewer epics share one.
+- A sprint past its end date turns its whole strip on the board red.
+
+### Fixed
+
+- A sprint that ended yesterday no longer reads "Ended today" for the whole of the next day.
+
 ## [1.0.0-beta.12] - 2026-12-25
 
 ### Added
