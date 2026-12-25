@@ -6,6 +6,8 @@ import { randomUUID } from 'node:crypto'
 // restart loses both together.
 export interface Approval {
   id: string
+  // The board the Run is on: only those who see it see or answer the request (D155).
+  board: string
   runId: string
   item: Ref
   agent: string
@@ -26,8 +28,15 @@ export interface Approvals {
   // Resolves once a person answers, or with a deny when the Run ends first. signal: the CLI
   // stopped waiting, so the request is taken off the board.
   ask(request: Omit<Approval, 'id' | 'askedAt'>, signal?: AbortSignal): Promise<Answer>
-  pending(): Approval[]
-  answer(actor: Account, id: string, decision: Decision): Promise<Approval>
+  // The requests of one board.
+  pending(board: string): Approval[]
+  // sees: whether the actor sees a board; a request on one they do not is not theirs to find.
+  answer(
+    actor: Account,
+    id: string,
+    decision: Decision,
+    sees: (board: string) => boolean,
+  ): Promise<Approval>
   // The Run is over: whatever it still waits on is denied.
   drop(runId: string): void
 }
@@ -54,9 +63,11 @@ export function createApprovals(
         )
       })
     },
-    pending: () => [...waiting.values()].map((w) => w.approval),
-    async answer(actor, id, decision) {
-      const held = waiting.get(id)
+    pending: (board) =>
+      [...waiting.values()].map((w) => w.approval).filter((a) => a.board === board),
+    async answer(actor, id, decision, sees) {
+      const found = waiting.get(id)
+      const held = found !== undefined && sees(found.approval.board) ? found : undefined
       if (held === undefined)
         throw new NotFound(`no request ${id} is waiting: it was answered, or its run ended`)
       if (decision === 'allow-always') {

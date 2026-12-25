@@ -1634,7 +1634,7 @@ describe('asking a person before a call (D107)', () => {
     await engine.settled()
     expect(seen).toEqual([{ behavior: 'allow', updatedInput: { command: 'git push' } }])
     expect((await t.tracker.get(item.ref)).status).toBe('split-review')
-    expect(t.approvals.pending()).toEqual([])
+    expect(t.approvals.pending('main')).toEqual([])
   })
 
   it('denied, the agent is told not to go round it; a Run that ends drops what it waited on', async () => {
@@ -1655,7 +1655,7 @@ describe('asking a person before a call (D107)', () => {
     ])
 
     void t.approvals
-      .ask({ runId: 'gone', item: 'T-9', agent: 'fake', tool: 'Bash', input: {} })
+      .ask({ board: 'main', runId: 'gone', item: 'T-9', agent: 'fake', tool: 'Bash', input: {} })
       .then((a) => seen.push(a))
     t.approvals.drop('gone')
     await new Promise((r) => setTimeout(r, 0))
@@ -1702,19 +1702,26 @@ describe('asking a person before a call (D107)', () => {
     const approvals = createApprovals({ now: () => new Date() }, async () => {})
     const gaveUp = new AbortController()
     const answer = approvals.ask(
-      { runId: 'r', item: 'T-1', agent: 'fake', tool: 'Bash', input: {} },
+      { board: 'main', runId: 'r', item: 'T-1', agent: 'fake', tool: 'Bash', input: {} },
       gaveUp.signal,
     )
-    expect(approvals.pending()).toHaveLength(1)
+    expect(approvals.pending('main')).toHaveLength(1)
     gaveUp.abort()
     expect(await answer).toEqual({ behavior: 'deny', message: 'Nobody answered in time.' })
-    expect(approvals.pending()).toEqual([])
+    expect(approvals.pending('main')).toEqual([])
   })
 
   it('only an admin allows a call for good', async () => {
     const approvals = createApprovals({ now: () => new Date() }, async () => {})
-    void approvals.ask({ runId: 'r', item: 'T-1', agent: 'fake', tool: 'Bash', input: {} })
-    const [held] = approvals.pending()
+    void approvals.ask({
+      board: 'main',
+      runId: 'r',
+      item: 'T-1',
+      agent: 'fake',
+      tool: 'Bash',
+      input: {},
+    })
+    const [held] = approvals.pending('main')
     const member = {
       userId: 'm',
       username: 'm',
@@ -1723,11 +1730,27 @@ describe('asking a person before a call (D107)', () => {
       disabled: false,
       createdAt: '',
     }
-    await expect(approvals.answer(member, held?.id ?? '', 'allow-always')).rejects.toThrow(
-      'only an admin',
+    await expect(
+      approvals.answer(member, held?.id ?? '', 'allow-always', () => true),
+    ).rejects.toThrow('only an admin')
+    await expect(approvals.answer(member, 'nope', 'allow', () => true)).rejects.toThrow(
+      'no request nope',
     )
-    await expect(approvals.answer(member, 'nope', 'allow')).rejects.toThrow('no request nope')
-    expect((await approvals.answer(member, held?.id ?? '', 'allow')).tool).toBe('Bash')
+    // Another board's request is not listed here, nor answered by someone who does not see it.
+    void approvals.ask({
+      board: 'b2',
+      runId: 'r2',
+      item: 'T-1',
+      agent: 'fake',
+      tool: 'Bash',
+      input: {},
+    })
+    expect(approvals.pending('main')).toHaveLength(1)
+    const [other] = approvals.pending('b2')
+    await expect(
+      approvals.answer(member, other?.id ?? '', 'allow', (b) => b === 'main'),
+    ).rejects.toThrow('no request')
+    expect((await approvals.answer(member, held?.id ?? '', 'allow', () => true)).tool).toBe('Bash')
   })
 })
 

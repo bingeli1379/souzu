@@ -2656,6 +2656,7 @@
   - D212 列的外洩（WebFetch 往外送）與助理 agent 自己掛的 `mcpServers` 照舊擋不到。
   - 等確認的時間算在 CLI 的 MCP 等候時限裡：助理的 souzu MCP 跟 Run 一樣帶 24 小時的 `timeout`（D107），不帶的話 claude 會在 1800 秒沒回應時斷掉；人離開頁面，回合停掉，卡片當作拒絕。
 - review 時補的（獨立的 reviewer 抓到，都修了）：`approve_permission` 原本不跳卡，被 item 帶偏的助理能替 agent 放行 shell，`always` 還改白名單；`import_settings` 原本只擋另外填的 secret，檔案裡寫出的值照收；讀過網頁的標記原本只活一個回合；`update_*` 原本在確認之後才讀版本，等卡片時別人存的會被蓋掉；回合剛結束才到的呼叫會掛著沒人能答。`update_roadmap_settings` 換 `categoriesIn` 也改成要確認。
+  - 盤點時補上（作者 2026-12-25）：`list_epic_items`（roadmap 展開 epic，R3 就漏了）、`check_flow` 與 `get_flow_history`（Workflow 頁的檢查與歷史）、`check_agents` 與 `update_agent_plugins`（Agents 頁的檢查與重抓 plugin）、`fetch_repos`（Repositories 頁的立刻 fetch）、`list_choices`（tracker 與 runner 表單的下拉選項）。照腳本把 app.ts 的路由一支支對過，剩下沒有 tool 的只有登入、密碼、個人 token、助理自己的對話，以及只給頁面用的表單資料（tracker、store、agent 的 form 與 plugin 清單已經在 `get_*` 的回傳裡）。
   - 還留著的：`get_agents` 回的 claude-cli `mcpServers`、`settings` 這類 json 欄位不是表單上的 secret，裡面要是寫了 token，會照樣回到對話裡，跟 Agents 頁顯示的一樣（D106 的分類沒變）。
 - 實測：`pnpm test` 1150 條過、6 條 skip。新的有：assistant 記讀過網頁、卡片的確認、別人不能回答、回合結束未答的當拒絕；走 `/mcp` 的整條路：讀過網頁後 `create_item` 跳卡、拒絕之後回錯，下一回合 `create_item` 不跳卡、`update_assistant` 跳卡、確認之後真的存進去；`update_flow` 存得進去、版本加一；`update_agents` 收到填了值的 API key 整個拒絕、留空才存。E2E（sqlite）：假的助理「上網」後建 sprint，對話框跳卡，Decline 之後回覆說被拒，Confirm 之後呼叫走到看板。
 - 重新檢視：有人覺得卡片跳太多或太少時，調 `SETTINGS_WRITES` 與 `delete_` 的規則；助理的 agent 能限制 WebFetch 網域時，重看外洩那條。

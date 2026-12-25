@@ -211,6 +211,26 @@ function armored(pasted: string): string {
 
 // What the page sends: each key's name with the key only when one is pasted (left out, the
 // one saved stays), and each repository with its url and the name of its key, if any.
+// What the Repositories page shows, empty on an engine that keeps none. An admin's: each way in
+// (the page, the user MCP) asks through here, so none can forget the check.
+export function reposView(
+  repos: LiveRepos | undefined,
+  actor: Account,
+): ReturnType<LiveRepos['view']> {
+  assertEditsInstance(actor)
+  return repos?.view() ?? { keys: [], repos: [] }
+}
+
+// Every repository fetched now rather than on the next round, then shown as above.
+export async function fetchRepos(
+  repos: LiveRepos | undefined,
+  actor: Account,
+): Promise<ReturnType<LiveRepos['view']>> {
+  assertEditsInstance(actor)
+  await repos?.sync(0)
+  return reposView(repos, actor)
+}
+
 export function parseRepos(raw: unknown, before: ReposSettings): ReposSettings {
   if (!isObject(raw) || !isObject(raw['keys'] ?? {}) || !isObject(raw['repos'] ?? {}))
     throw new InvalidInput('repositories must be { keys, repos }, each mapping names')

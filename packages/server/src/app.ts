@@ -97,8 +97,8 @@ import { DEFAULT_FLOW } from './flow'
 import type { LiveInstance } from './instance'
 import type { StoreSettings } from './store-settings'
 import type { BoardRuntime, LiveBoards } from './boards'
-import type { LiveAgents } from './agent-settings'
-import type { LiveRepos } from './repos'
+import { checkAgents, type LiveAgents } from './agent-settings'
+import { fetchRepos, reposView, type LiveRepos } from './repos'
 import type { Approvals, Decision } from './approvals'
 import { applyPicks, flowPicks } from './flow-apply'
 import { describeChanges } from './flow-changes'
@@ -341,12 +341,19 @@ export function createApp({
     if (auth !== undefined) {
       // /mcp takes the Bearer token only, never the board's cookie.
       const bearer = /^Bearer (.+)$/.exec(c.req.header('Authorization') ?? '')?.[1]
-      // An assistant's turn acts as its person through a token of its own (D205).
+      // An assistant's turn acts as its person through a token of its own (D205), as they are
+      // now: a turn can wait a day on a card, and their access may change or end meanwhile.
+      const turn = bearer === undefined ? undefined : assistant?.resolveToken(bearer)
+      const now = turn === undefined ? undefined : await wholeStore.getAccount(turn.userId)
       actor =
         path === '/mcp'
           ? bearer === undefined
             ? undefined
-            : (assistant?.resolveToken(bearer) ?? (await auth.signIns.resolveApiToken(bearer)))
+            : turn !== undefined
+              ? now?.disabled === false
+                ? now
+                : undefined
+              : await auth.signIns.resolveApiToken(bearer)
           : await sessionOf(c)
     }
     if (actor === undefined) return c.json({ error: 'sign in first' }, 401)
@@ -512,15 +519,17 @@ export function createApp({
       canPush: tracker.pushStatuses !== undefined,
     })
   })
+  // With the flow's rights (D91), for every way in.
+  const checkFlow = (actor: Account) => {
+    assertEditsFlow(actor)
+    return trackerChecks(plainTracker, trackerSettings.current().plugin, flow)
+  }
   // What the start prints about the saved flow against the tracker (D95), for the page where
   // it is put right. Jira reads every board's configuration, so the page asks for it on its
   // own rather than on every poll (D142).
-  app.get('/api/boards/:board/flow/check', async (c) => {
-    assertEditsFlow(c.var.actor)
-    return c.json({
-      findings: await trackerChecks(plainTracker, trackerSettings.current().plugin, flow),
-    })
-  })
+  app.get('/api/boards/:board/flow/check', async (c) =>
+    c.json({ findings: await checkFlow(c.var.actor) }),
+  )
   // Changes the tracker's workflow, someone else's system: an admin's, after a preview (D135).
   app.post('/api/boards/:board/flow/push', async (c) => {
     assertEditsInstance(c.var.actor)
@@ -581,17 +590,18 @@ export function createApp({
   })
   // Newest first, each with what it changed from the one before it; the first save is set
   // against the default it replaced (W4b).
-  app.get('/api/boards/:board/flow/history', async (c) => {
-    assertEditsFlow(c.var.actor)
+  const flowVersions = async (actor: Account) => {
+    assertEditsFlow(actor)
     const history = await store.settingsHistory('flow')
-    return c.json({
-      versions: history.map(({ value, ...v }, i) => ({
-        ...v,
-        flow: value,
-        changes: describeChanges(history[i + 1]?.value ?? DEFAULT_FLOW, value),
-      })),
-    })
-  })
+    return history.map(({ value, ...v }, i) => ({
+      ...v,
+      flow: value,
+      changes: describeChanges(history[i + 1]?.value ?? DEFAULT_FLOW, value),
+    }))
+  }
+  app.get('/api/boards/:board/flow/history', async (c) =>
+    c.json({ versions: await flowVersions(c.var.actor) }),
+  )
   app.put('/api/boards/:board/flow', async (c) => {
     assertEditsFlow(c.var.actor)
     const body = await c.req.json<{ version?: unknown; flow?: unknown }>()
@@ -817,17 +827,10 @@ export function createApp({
     return c.json(await agentSettings.choices(c.var.actor, plugin, body.options))
   })
   // Each agent's CLI probed, which may take a while, so the page asks for it on its own.
-  app.get('/api/agents/check', async (c) => {
-    assertEditsInstance(c.var.actor)
-    const findings = await agentSettings.check()
-    return c.json({ findings, connections: agentSettings.connections() })
-  })
+  app.get('/api/agents/check', async (c) => c.json(await checkAgents(agentSettings, c.var.actor)))
   // The Repositories page (D120), for an admin only. A deploy key is never sent back, only
   // whether there is one.
-  app.get('/api/repos', (c) => {
-    assertEditsInstance(c.var.actor)
-    return c.json(repos?.view() ?? { keys: [], repos: [] })
-  })
+  app.get('/api/repos', (c) => c.json(reposView(repos, c.var.actor)))
   app.put('/api/repos', async (c) => {
     if (repos === undefined) throw new InvalidInput('this engine keeps no repositories')
     const body = await c.req.json<{ version?: unknown; keys?: unknown; repos?: unknown }>()
@@ -836,16 +839,11 @@ export function createApp({
     await repos.save(c.var.actor, version, { keys: body.keys, repos: body.repos })
     return c.json(repos.view())
   })
-  app.post('/api/repos/fetch', async (c) => {
-    assertEditsInstance(c.var.actor)
-    await repos?.sync(0)
-    return c.json(repos?.view() ?? { keys: [], repos: [] })
-  })
+  app.post('/api/repos/fetch', async (c) => c.json(await fetchRepos(repos, c.var.actor)))
   // A row the page asks to open, e.g. a marketplace under Plugins: null when it is an ordinary
   // one (D118).
   app.post('/api/agents/expand', async (c) => {
     const body = await c.req.json<{ plugin?: unknown; key?: unknown; value?: unknown }>()
-    const text = (v: unknown): string => (typeof v === 'string' ? v : '')
     const rows = await agentSettings.expand(
       c.var.actor,
       text(body.plugin),
@@ -867,8 +865,7 @@ export function createApp({
     const version = typeof body.version === 'number' ? body.version : undefined
     const saved = await agentSettings.save(c.var.actor, version, body.agents)
     // Checked before answering, so the page shows what is wrong with what was just saved.
-    const findings = await agentSettings.check()
-    return c.json({ version: saved, findings, connections: agentSettings.connections() })
+    return c.json({ version: saved, ...(await checkAgents(agentSettings, c.var.actor)) })
   })
   app.get('/api/boards/:board/board', async (c) => {
     const { workflow, rules, holdLabel } = flow.current()
@@ -889,7 +886,7 @@ export function createApp({
       // Its items came from a source: a move to done asks what to leave on the issue (D158).
       sourced: trackerSettings.sourced(),
       unmatched: flow.unmatched,
-      approvals: approvals.pending(),
+      approvals: approvals.pending(c.req.param('board')),
       blockedAgents: [...agentSettings.blocked()],
     })
   })
@@ -899,7 +896,9 @@ export function createApp({
     const body = await c.req.json<{ decision?: unknown }>()
     if (body.decision !== 'allow' && body.decision !== 'allow-always' && body.decision !== 'deny')
       throw new InvalidInput('decision must be allow, allow-always or deny')
-    return c.json(await approvals.answer(c.var.actor, c.req.param('id'), body.decision as Decision))
+    const actor = c.var.actor
+    const sees = (id: string) => boards.visible(actor).some((r) => r.board.id === id)
+    return c.json(await approvals.answer(actor, c.req.param('id'), body.decision as Decision, sees))
   })
   app.post('/api/boards/:board/items', async (c) => {
     const body = await c.req.json<{ title?: unknown; body?: unknown; backlog?: unknown }>()
@@ -1362,6 +1361,8 @@ export function createApp({
         settings: {
           instance: { saved: () => instance.saved(), save: saveGeneral },
           trackerSettings,
+          checkFlow,
+          flowHistory: async (actor) => ({ versions: await flowVersions(actor) }),
           storeSettings,
           agentSettings,
           ...(repos === undefined ? {} : { repos }),
@@ -1394,7 +1395,10 @@ export function createApp({
       run,
       rule,
       ask: (call, signal) =>
-        approvals.ask({ runId: run.id, item: run.item, agent: run.agent, ...call }, signal),
+        approvals.ask(
+          { board: runtime.board.id, runId: run.id, item: run.item, agent: run.agent, ...call },
+          signal,
+        ),
       ...(repos === undefined ? {} : { repos }),
     }).connect(transport)
     return transport.handleRequest(c.req.raw)
