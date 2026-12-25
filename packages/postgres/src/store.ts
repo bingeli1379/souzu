@@ -357,6 +357,86 @@ export function createPostgresStore(pool: pg.Pool, clock: Clock): StorePort {
       ])
       return Object.fromEntries(found.map((r) => [String(r['ref']), String(r['sprint'])]))
     },
+    async epics() {
+      return (await rows('SELECT ref, title, issue FROM epic ORDER BY seq', [])).map((r) => ({
+        ref: String(r['ref']),
+        title: String(r['title']),
+        ...optional('issue', r['issue']),
+      }))
+    },
+    async saveEpic(e) {
+      await rows(
+        `INSERT INTO epic (ref, title, issue) VALUES ($1, $2, $3)
+         ON CONFLICT (ref) DO UPDATE SET title = excluded.title, issue = excluded.issue`,
+        [e.ref, e.title, e.issue ?? null],
+      )
+    },
+    async deleteEpic(ref) {
+      await rows('DELETE FROM epic_item WHERE epic = $1', [ref])
+      await rows('DELETE FROM epic WHERE ref = $1', [ref])
+    },
+    async itemEpics(refs) {
+      if (refs.length === 0) return {}
+      const found = await rows('SELECT ref, epic FROM epic_item WHERE ref = ANY($1)', [[...refs]])
+      return Object.fromEntries(found.map((r) => [String(r['ref']), String(r['epic'])]))
+    },
+    async setItemEpic(refs, epic) {
+      if (refs.length === 0) return
+      if (epic === undefined) await rows('DELETE FROM epic_item WHERE ref = ANY($1)', [[...refs]])
+      else
+        await rows(
+          `INSERT INTO epic_item (ref, epic) SELECT unnest($1::text[]), $2
+           ON CONFLICT (ref) DO UPDATE SET epic = excluded.epic`,
+          [[...refs], epic],
+        )
+    },
+    async roadmapPhases() {
+      return (
+        await rows(
+          'SELECT id, epic, type, start_date, end_date FROM roadmap_phase ORDER BY seq',
+          [],
+        )
+      ).map((r) => ({
+        id: String(r['id']),
+        epic: String(r['epic']),
+        type: String(r['type']),
+        start: String(r['start_date']),
+        end: String(r['end_date']),
+      }))
+    },
+    async savePhase(p) {
+      await rows(
+        `INSERT INTO roadmap_phase (id, epic, type, start_date, end_date) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (id) DO UPDATE SET epic = excluded.epic, type = excluded.type,
+         start_date = excluded.start_date, end_date = excluded.end_date`,
+        [p.id, p.epic, p.type, p.start, p.end],
+      )
+    },
+    async deletePhase(id) {
+      await rows('DELETE FROM roadmap_phase WHERE id = $1', [id])
+    },
+    async epicPlacements() {
+      return (
+        await rows('SELECT epic, tag, category, position FROM roadmap_epic ORDER BY epic', [])
+      ).map((r) => ({
+        epic: String(r['epic']),
+        ...optional('tag', r['tag']),
+        ...optional('category', r['category']),
+        position: Number(r['position']),
+      }))
+    },
+    async savePlacement(p) {
+      await rows(
+        `INSERT INTO roadmap_epic (epic, tag, category, position) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (epic) DO UPDATE SET tag = excluded.tag, category = excluded.category,
+         position = excluded.position`,
+        [p.epic, p.tag ?? null, p.category ?? null, p.position],
+      )
+    },
+    async forgetEpic(epic) {
+      await rows('DELETE FROM roadmap_phase WHERE epic = $1', [epic])
+      await rows('DELETE FROM roadmap_epic WHERE epic = $1', [epic])
+    },
     async archivedItems() {
       return (
         await rows('SELECT ref, archived_at FROM archived_item ORDER BY archived_at, ref', [])

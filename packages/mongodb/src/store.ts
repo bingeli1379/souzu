@@ -127,6 +127,10 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
   const links = db.collection<ByString>('source_links')
   const sprintDocs = db.collection<ByString>('sprints')
   const sprintItems = db.collection<ByString>('sprint_items')
+  const epicDocs = db.collection<ByString>('epics')
+  const epicItems = db.collection<ByString>('epic_items')
+  const phaseDocs = db.collection<ByString>('roadmap_phases')
+  const placementDocs = db.collection<ByString>('roadmap_epics')
   const archived = db.collection<ByString>('archived_items')
   const settings = db.collection<Document>('settings')
   const later = (seconds: number): string =>
@@ -390,6 +394,83 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
       if (refs.length === 0) return {}
       const found = await sprintItems.find({ _id: { $in: [...refs] } }).toArray()
       return Object.fromEntries(found.map((d) => [String(d['_id']), String(d['sprint'])]))
+    },
+    async epics() {
+      return (await epicDocs.find({}).sort({ seq: 1 }).toArray()).map((d) => ({
+        ref: String(d['_id']),
+        title: String(d['title']),
+        ...optional('issue', d['issue']),
+      }))
+    },
+    async saveEpic(e) {
+      await epicDocs.updateOne(
+        { _id: e.ref },
+        {
+          $set: { title: e.title, issue: e.issue ?? null },
+          $setOnInsert: { seq: await next(db, 'epic') },
+        },
+        { upsert: true },
+      )
+    },
+    async deleteEpic(ref) {
+      await epicItems.deleteMany({ epic: ref })
+      await epicDocs.deleteOne({ _id: ref })
+    },
+    async itemEpics(refs) {
+      if (refs.length === 0) return {}
+      const found = await epicItems.find({ _id: { $in: [...refs] } }).toArray()
+      return Object.fromEntries(found.map((d) => [String(d['_id']), String(d['epic'])]))
+    },
+    async setItemEpic(refs, epic) {
+      if (refs.length === 0) return
+      if (epic === undefined) await epicItems.deleteMany({ _id: { $in: [...refs] } })
+      else
+        await epicItems.bulkWrite(
+          refs.map((ref) => ({
+            updateOne: { filter: { _id: ref }, update: { $set: { epic } }, upsert: true },
+          })),
+        )
+    },
+    async roadmapPhases() {
+      return (await phaseDocs.find({}).sort({ seq: 1 }).toArray()).map((d) => ({
+        id: String(d['_id']),
+        epic: String(d['epic']),
+        type: String(d['type']),
+        start: String(d['start']),
+        end: String(d['end']),
+      }))
+    },
+    async savePhase(p) {
+      await phaseDocs.updateOne(
+        { _id: p.id },
+        {
+          $set: { epic: p.epic, type: p.type, start: p.start, end: p.end },
+          $setOnInsert: { seq: await next(db, 'roadmap_phase') },
+        },
+        { upsert: true },
+      )
+    },
+    async deletePhase(id) {
+      await phaseDocs.deleteOne({ _id: id })
+    },
+    async epicPlacements() {
+      return (await placementDocs.find({}).sort({ _id: 1 }).toArray()).map((d) => ({
+        epic: String(d['_id']),
+        ...optional('tag', d['tag']),
+        ...optional('category', d['category']),
+        position: Number(d['position']),
+      }))
+    },
+    async savePlacement(p) {
+      await placementDocs.updateOne(
+        { _id: p.epic },
+        { $set: { tag: p.tag ?? null, category: p.category ?? null, position: p.position } },
+        { upsert: true },
+      )
+    },
+    async forgetEpic(epic) {
+      await phaseDocs.deleteMany({ epic })
+      await placementDocs.deleteOne({ _id: epic })
     },
     async archivedItems() {
       return (await archived.find({}).sort({ at: 1, _id: 1 }).toArray()).map((d) => ({

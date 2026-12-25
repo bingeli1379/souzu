@@ -29,6 +29,9 @@ import { setTimeout as sleep } from 'node:timers/promises'
 // alone. Reviewing ("review the item"), or with no job it knows, it leaves a note and
 // reports the rule's first outcome. A rule's model or effort (D195) it only names in a note,
 // so a test can see what reached it.
+// As the assistant (D205) it does what a real one would with the person's token: reads the
+// board with list_board and says how many items are on it. A message "new sprint <name>"
+// also tries create_sprint, and says what came back, the refusal included.
 const plugin: Plugin = definePlugin({
   name: '@souzu/fake-runner',
   apiVersion: API_VERSION,
@@ -37,6 +40,58 @@ const plugin: Plugin = definePlugin({
     if (typeof seconds !== 'number' || seconds < 0)
       throw new Error('options.seconds must be a number of seconds, 0 or more')
     return {
+      chat(spec) {
+        let stopped = false
+        const turn = async (): Promise<{ error?: string }> => {
+          const client = new Client({ name: 'souzu-fake-assistant', version: '0.0.0' })
+          await client.connect(
+            new StreamableHTTPClientTransport(new URL(spec.mcp.url), {
+              requestInit: { headers: { Authorization: `Bearer ${spec.mcp.token}` } },
+            }),
+          )
+          try {
+            spec.onEvent({ type: 'session', id: spec.resume ?? `fake-${Date.now()}` })
+            const call = async (name: string, args: Record<string, unknown> = {}) => {
+              spec.onEvent({ type: 'tool', name: `mcp__souzu__${name}` })
+              const res = await client.callTool({ name, arguments: args })
+              return {
+                failed: res.isError === true,
+                text: (res.content as { text: string }[])[0]?.text ?? '',
+              }
+            }
+            // "web ..." plays a turn that read a page first, so its changes wait for the person (D213).
+            const web = spec.message.startsWith('web ')
+            const message = web ? spec.message.slice(4) : spec.message
+            if (web) spec.onEvent({ type: 'tool', name: 'WebFetch' })
+            const board = JSON.parse((await call('list_board')).text) as {
+              columns: { items: unknown[] }[]
+            }
+            const count = board.columns.reduce((n, c) => n + c.items.length, 0)
+            if (stopped) return {}
+            spec.onEvent({ type: 'text', text: `${count} items are on the board.` })
+            const sprint = /^new sprint (.+)$/.exec(message)?.[1]
+            if (sprint !== undefined) {
+              const made = await call('create_sprint', { name: sprint })
+              spec.onEvent({
+                type: 'text',
+                text: made.failed ? `I could not: ${made.text}` : `Created ${sprint}.`,
+              })
+            }
+            return {}
+          } finally {
+            await client.close()
+          }
+        }
+        const done = sleep(seconds * 100).then(turn, (e: unknown) => ({
+          error: e instanceof Error ? e.message : String(e),
+        }))
+        return {
+          done: done.catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) })),
+          stop: () => {
+            stopped = true
+          },
+        }
+      },
       start(spec) {
         const denials: { tool: string; input: unknown }[] = []
         const run = async (): Promise<void> => {

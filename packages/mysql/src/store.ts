@@ -355,6 +355,82 @@ export function createMysqlStore(pool: mysql.Pool, clock: Clock): StorePort {
       const found = await rows('SELECT ref, sprint FROM sprint_item WHERE ref IN (?)', [[...refs]])
       return Object.fromEntries(found.map((r) => [String(r['ref']), String(r['sprint'])]))
     },
+    async epics() {
+      return (await rows('SELECT ref, title, issue FROM epic ORDER BY seq')).map((r) => ({
+        ref: String(r['ref']),
+        title: String(r['title']),
+        ...optional('issue', r['issue']),
+      }))
+    },
+    async saveEpic(e) {
+      await rows(
+        `INSERT INTO epic (ref, title, issue) VALUES (?, ?, ?)
+         ON DUPLICATE KEY UPDATE title = VALUES(title), issue = VALUES(issue)`,
+        [e.ref, e.title, e.issue ?? null],
+      )
+    },
+    async deleteEpic(ref) {
+      await rows('DELETE FROM epic_item WHERE epic = ?', [ref])
+      await rows('DELETE FROM epic WHERE ref = ?', [ref])
+    },
+    async itemEpics(refs) {
+      if (refs.length === 0) return {}
+      const found = await rows('SELECT ref, epic FROM epic_item WHERE ref IN (?)', [[...refs]])
+      return Object.fromEntries(found.map((r) => [String(r['ref']), String(r['epic'])]))
+    },
+    async setItemEpic(refs, epic) {
+      if (refs.length === 0) return
+      if (epic === undefined) await rows('DELETE FROM epic_item WHERE ref IN (?)', [[...refs]])
+      else
+        await rows(
+          'INSERT INTO epic_item (ref, epic) VALUES ? ON DUPLICATE KEY UPDATE epic = VALUES(epic)',
+          [refs.map((r) => [r, epic])],
+        )
+    },
+    async roadmapPhases() {
+      return (
+        await rows('SELECT id, epic, type, start_date, end_date FROM roadmap_phase ORDER BY seq')
+      ).map((r) => ({
+        id: String(r['id']),
+        epic: String(r['epic']),
+        type: String(r['type']),
+        start: String(r['start_date']),
+        end: String(r['end_date']),
+      }))
+    },
+    async savePhase(p) {
+      await rows(
+        `INSERT INTO roadmap_phase (id, epic, type, start_date, end_date) VALUES (?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE epic = VALUES(epic), type = VALUES(type),
+         start_date = VALUES(start_date), end_date = VALUES(end_date)`,
+        [p.id, p.epic, p.type, p.start, p.end],
+      )
+    },
+    async deletePhase(id) {
+      await rows('DELETE FROM roadmap_phase WHERE id = ?', [id])
+    },
+    async epicPlacements() {
+      return (
+        await rows('SELECT epic, tag, category, position FROM roadmap_epic ORDER BY epic')
+      ).map((r) => ({
+        epic: String(r['epic']),
+        ...optional('tag', r['tag']),
+        ...optional('category', r['category']),
+        position: Number(r['position']),
+      }))
+    },
+    async savePlacement(p) {
+      await rows(
+        `INSERT INTO roadmap_epic (epic, tag, category, position) VALUES (?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE tag = VALUES(tag), category = VALUES(category),
+         position = VALUES(position)`,
+        [p.epic, p.tag ?? null, p.category ?? null, p.position],
+      )
+    },
+    async forgetEpic(epic) {
+      await rows('DELETE FROM roadmap_phase WHERE epic = ?', [epic])
+      await rows('DELETE FROM roadmap_epic WHERE epic = ?', [epic])
+    },
     async archivedItems() {
       return (
         await rows('SELECT ref, archived_at FROM archived_item ORDER BY archived_at, ref')

@@ -56,6 +56,10 @@ If you switch the [store](/guide/advanced/stores) to one of these four, the boar
 
 Each of these trackers always has a backlog: the board holds the cards you put on it, and the rest wait in the backlog. To run sprints, pick one to four weeks under **Sprints** on the Tracker page, and the board holds only the sprint under way. See [Sprints and Backlog](/guide/daily/sprints).
 
+## Epics
+
+These trackers have no epics of their own, so Souzu keeps them. You create one from the card detail. See [Epics](/guide/daily/board#epics).
+
 ## Switching to another tracker
 
 If you pick another tracker on the Tracker page, or change **Ref prefix**, Souzu only saves it when the board is empty and no AI is running. Cards don't move over. Souzu just starts reading from the other side. So delete the cards you don't need first, and stop anything that's still running.

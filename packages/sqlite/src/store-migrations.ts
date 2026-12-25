@@ -202,4 +202,30 @@ export const STORE_MIGRATIONS: readonly string[] = [
     ref         TEXT PRIMARY KEY,
     archived_at TEXT NOT NULL
   );`,
+  // D207: a local tracker's epics, and which one each item is under; no row is none.
+  `CREATE TABLE epic (
+    seq   INTEGER PRIMARY KEY AUTOINCREMENT,
+    ref   TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL,
+    issue TEXT
+  );
+  CREATE TABLE epic_item (
+    ref  TEXT PRIMARY KEY,
+    epic TEXT NOT NULL
+  );`,
+  // D208: the roadmap's phases of each epic, and where each epic sits on it.
+  `CREATE TABLE roadmap_phase (
+    seq        INTEGER PRIMARY KEY AUTOINCREMENT,
+    id         TEXT NOT NULL UNIQUE,
+    epic       TEXT NOT NULL,
+    type       TEXT NOT NULL,
+    start_date TEXT NOT NULL,
+    end_date   TEXT NOT NULL
+  );
+  CREATE TABLE roadmap_epic (
+    epic     TEXT PRIMARY KEY,
+    tag      TEXT,
+    category TEXT,
+    position INTEGER NOT NULL
+  );`,
 ]

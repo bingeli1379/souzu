@@ -124,4 +124,34 @@ export const STORE_MIGRATIONS: readonly (readonly string[])[] = [
       archived_at VARCHAR(32) NOT NULL
     ) ${TABLE}`,
   ],
+  // D207: a local tracker's epics, and which one each item is under; no row is none.
+  [
+    `CREATE TABLE epic (
+      seq   BIGINT AUTO_INCREMENT PRIMARY KEY,
+      ref   VARCHAR(255) NOT NULL UNIQUE,
+      title TEXT NOT NULL,
+      issue VARCHAR(512)
+    ) ${TABLE}`,
+    `CREATE TABLE epic_item (
+      ref  VARCHAR(255) PRIMARY KEY,
+      epic VARCHAR(255) NOT NULL
+    ) ${TABLE}`,
+  ],
+  // D208: the roadmap's phases of each epic, and where each epic sits on it.
+  [
+    `CREATE TABLE roadmap_phase (
+      seq        BIGINT AUTO_INCREMENT PRIMARY KEY,
+      id         VARCHAR(255) NOT NULL UNIQUE,
+      epic       VARCHAR(255) NOT NULL,
+      type       VARCHAR(255) NOT NULL,
+      start_date VARCHAR(10) NOT NULL,
+      end_date   VARCHAR(10) NOT NULL
+    ) ${TABLE}`,
+    `CREATE TABLE roadmap_epic (
+      epic     VARCHAR(255) PRIMARY KEY,
+      tag      VARCHAR(255),
+      category VARCHAR(255),
+      position INT NOT NULL
+    ) ${TABLE}`,
+  ],
 ]

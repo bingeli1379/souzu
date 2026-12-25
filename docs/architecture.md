@@ -77,6 +77,8 @@ Tracker 頁選的是 source（GitHub、GitLab Issues，D154）時，最裡面那
 
 版子開了 sprint 時（D201），範圍由 sprint 決定。Jira 的 tracker 自己做：`list` 只撈進行中的 sprint（D140），sprint 方法打 agile API。本地的 tracker 沒有 sprint，core 一律在最裡面那層外面包 `withLocalSprints`（不跑 sprint 時看板是一個看不見的 `board` sprint，D202）：sprint 與「哪張卡在哪個 sprint」讀寫 store，`list` 濾掉不在進行中 sprint 裡的 item（task 跟著 item），`inScope` 照同一份回答；沒有 sprint 在跑時 `list` 是空的。GitHub、GitLab 的版子卡片也放在本地的 tracker，一樣包（D204）；source 的同步拿的是同樣幾層、但沒包 `withLocalSprints` 的那條，backlog 的卡也對得到 issue，新拉進來的卡不會上看板。use case（`listSprints`、`createSprint`、`startSprint`、`completeSprint`、`moveToSprint`）只看 port，兩種一樣走。封存（D203）由 core 的 `withArchive` 包在每個版子 tracker 的最裡面幾層：store 記封存了哪些，tracker 自己會封存的（Jira）交給它，不會的由這層從 `list`、`plan`、`sprintItems` 濾掉。
 
+epic 也一樣（D207）：tracker 沒有 `epics` 的（本地、GitHub、GitLab），core 在最裡面那層外面、`withLocalSprints` 裡面包 `withLocalEpics`。epic 與「哪張卡在哪個 epic」讀寫 store，回傳 item 的每個方法都把 `epic` 套上去，所以 `plan`、`sprintItems` 跟著有；`createEpic`、`renameEpic`、`deleteEpic` 也是這層的。source 的 issue 會巢狀的（GitHub 的 sub-issue，source 有 `setParent`），每個 epic 也是一張 issue：這層先寫 source（開 issue、改標題、關掉、掛 parent）再寫 store，寫失敗 souzu 不動；`syncSource` 把底下有 sub-issue 的 open issue 當 epic 收下、不拉成卡片，並讓 item 跟著它的 issue 在哪個 parent 底下。`list` 暗示的變化一樣先用 `get` 讀過才動，剛在 souzu 改的名字、刪的 epic、換的 parent 不會被落後的清單蓋回去。GitLab 的 epic 要付費版，source 不實作那三個方法，epic 只存 store。
+
 tracker 設了 assignee 時（D133），engine 認領與接回 item 用的是再包一層的 tracker（`assignedOnly`），每次 `list` 都照當下的 assignee 濾掉不是那個人的 item，task 不濾；看板、REST、使用者 MCP 拿到的是沒濾的那個，自己決定列哪些。
 
 ```ts
@@ -113,12 +115,25 @@ interface TrackerPort {
   lastStatusChange?(ref: Ref): Promise<string | undefined>  // on the tracker's clock, as WorkUnit.updatedAt (D140)
   // D201. Optional: a tracker that runs sprints itself (Jira); a local one gets them from core (withLocalSprints).
   sprints?(): Promise<Sprint[] | undefined>    // not closed, in board order; undefined when the board runs none
+  enableBacklog?(): Promise<void>              // turns the tracker's own backlog on, items left on the board (D214)
   plan?(done: string | undefined): Promise<SprintGroup[]>  // every item by sprint not closed, the backlog last without done
   createSprint?(s: SprintPatch): Promise<Sprint>   // lands in future
   updateSprint?(id: string, patch: SprintPatch): Promise<Sprint>   // name, goal, dates; NotFound when closed
   startSprint?(id: string): Promise<Sprint>     // future -> active; needs both dates
   completeSprint?(id: string): Promise<void>    // active -> closed; the caller moves the unfinished items out first
   moveToSprint?(refs: readonly Ref[], sprint: string | undefined): Promise<void>  // undefined is the backlog; Jira takes 50 a call
+  // D207. Optional: epics souzu keeps (withLocalEpics); Jira's are made in Jira.
+  createEpic?(title: string): Promise<Epic>
+  renameEpic?(ref: Ref, title: string): Promise<Epic>
+  deleteEpic?(ref: Ref): Promise<void>     // its items are left under none
+  // D211. Optional: a tracker whose epics carry a plan (Jira): epics() fills Epic.plan
+  // (Start date, Due date, labels, components) and this writes it back.
+  planEpic?(ref: Ref, change: EpicPlanChange): Promise<void>  // labels and components added and taken off one by one
+  components?(): Promise<string[]>
+  createComponent?(name: string): Promise<void>
+  renameComponent?(name: string, to: string): Promise<void>
+  deleteComponent?(name: string): Promise<void>
+  roadmapDoctor?(components: boolean): Promise<DoctorFinding[]>  // fields off the epic's screen; Administer projects for components
 }
 
 interface Clock {
@@ -156,6 +171,19 @@ interface StorePort {
   saveSprint(s: Sprint): Promise<void>        // replaces the one with its id
   itemSprints(refs: readonly Ref[]): Promise<Record<Ref, string>>
   setItemSprint(refs: readonly Ref[], sprint: string | undefined): Promise<void>
+  // D207: a local tracker's epics, in the order first made, each with its issue where issues nest; and which epic each item is under.
+  epics(): Promise<KeptEpic[]>
+  saveEpic(e: KeptEpic): Promise<void>        // replaces the one with its ref
+  deleteEpic(ref: Ref): Promise<void>          // takes every item out of it too
+  itemEpics(refs: readonly Ref[]): Promise<Record<Ref, Ref>>
+  setItemEpic(refs: readonly Ref[], epic: Ref | undefined): Promise<void>
+  // D208: the roadmap's phases, oldest first, and where each epic sits; keyed by epic ref.
+  roadmapPhases(): Promise<Phase[]>
+  savePhase(p: Phase): Promise<void>
+  deletePhase(id: string): Promise<void>
+  epicPlacements(): Promise<EpicPlacement[]>
+  savePlacement(p: EpicPlacement): Promise<void>
+  forgetEpic(epic: Ref): Promise<void>         // its placement and every phase of it
 }
 
 interface RunnerPort {
@@ -165,6 +193,19 @@ interface RunnerPort {
   updatePlugins?(source?: string): Promise<FetchedPlugin[]>   // fetch one, or all, again now
   connections?(): Record<string, Connection>   // each MCP server as the last doctor found it (D119)
   skills?(): AgentSkill[]            // the skills its agent can call on its own, for the prompt box (D126)
+  chat?(spec: ChatSpec): ChatHandle  // one turn of the board's assistant, MCP and web tools only (D205, D212); left out by a runner that cannot run without a shell
+}
+interface ChatSpec {
+  mcp: { url: string; token: string }   // the user MCP on the person's board; the token acts as them for this turn only
+  message: string
+  instructions: string               // the assistant's prompt, after the agent's own appendSystemPrompt
+  resume?: string                    // the conversation to carry on; the runner falls back to a new one
+  cwd: string                        // <dataDir>/assistant/<hash of the userId>
+  onEvent(e: { type: 'session'; id: string } | { type: 'text'; text: string } | { type: 'tool'; name: string }): void
+}
+interface ChatHandle {
+  readonly done: Promise<{ error?: string }>
+  stop(): void
 }
 interface RunSpec {
   runId: string

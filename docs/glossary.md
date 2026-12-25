@@ -5,7 +5,7 @@
 | 名詞 | 意思 |
 |---|---|
 | item | 一張工作單。Jira 的一般 issue，sqlite 的一列。status 用 item 那一組。 |
-| epic | tracker 把 item 歸在哪一組底下，例如 Jira 的 epic。只顯示在卡片上，不參與流程；沒有 epic 的 tracker 不填（D172）。 |
+| epic | tracker 把 item 歸在哪一組底下，例如 Jira 的 epic。只顯示在卡片上，不參與流程（D172）。Jira 用它自己的；其他 tracker 由 souzu 存在 store，ref 是 `EPIC-<n>`，接 GitHub 時同時是一張底下有 sub-issue 的 issue（D207）。 |
 | task | item 底下的子單，只有一層。Jira 的 Sub-task。status 用 task 那一組。 |
 | work unit | item 與 task 的共同型別，欄位 `kind` 區分。 |
 | ref | tracker 內的 opaque key，例如 `PROJ-123`。domain 不解析它的格式。 |
@@ -26,6 +26,13 @@
 | version | work unit 的不透明版本，title、body、status 改了就變。編輯帶著開始時的 version，被別人改過就是 `EditConflict`。 |
 | origin | task 是誰建立的，`refine`、`splitter`、`human` 三種。 |
 | hold | item 上的 label（名稱可設定）。貼上後 AI 不碰這張 item。 |
+| assistant | 看板右下角的對話（D205）。用 Assistant 頁選的 agent 與 prompt，以正在說話的人的身分透過使用者 MCP 操作，只有 MCP tool 與上網，沒有 shell；改設定、刪東西、讀過網頁之後改東西，都要人在對話框按確認（D213）。不算 Run。 |
+| roadmap | 一個版子的時程頁（D206，草稿見 roadmap.md）。一列一個 epic，依 category 分組，畫 phase 的 bar。 |
+| category | roadmap 上 epic 那一層之上的分組，只有一層。接 Jira 時對到帶前綴的 label 或 component（D206）。 |
+| phase | epic 在 roadmap 上的一段時間，有種類、開始日、結束日，一個 epic 可以有好幾段。存在 souzu，接 Jira 時只同步外框到 epic 的 Start date、Due date（D206）。 |
+| phase type | phase 的種類，例如 Research、Design、Dev，每個版子自己設，各有顏色（D206）。 |
+| tag | roadmap 上 epic 的範圍標記，例如 MVP、MMP，每個版子一份清單。接 Jira 時是 label（D206）。 |
+| holiday | 只畫在 roadmap 上的一段假日，存在 souzu，不影響流程（D206）。 |
 | sprint | 一段有開始與結束的工作週期，`future`、`active`、`closed` 三態，一個版子同時只有一個 `active`。看板就是 `active` 那個 sprint。Jira 的存在 Jira，本地的 tracker 由 core 記在 store，GitHub、GitLab 的版子也一樣（D201、D204）。 |
 | backlog | 不在看板上的 item：看板不列、engine 不碰，status 不變。跑 sprint 時是不在進行中 sprint 裡的；本地的版子不跑 sprint 時是不在看板上的（D201、D202）。 |
 | History 頁 | 回顧做完的工作：關掉的 sprint 一段一段，沒有 sprint 的版子是完成那站的卡，可以搜尋與封存（D203）。 |

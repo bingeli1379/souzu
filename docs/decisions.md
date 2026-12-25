@@ -2495,3 +2495,187 @@
   - 順手修的（不是這次要的）：`syncSource` 原本先讀 link、再打 source 的 list、最後才列卡。人在這段空檔把卡移進 Done，存的字（`closing`）在讀 link 之後、移卡在列卡之前，這一輪就看到卡在 Done、link 卻沒有字，issue 被關掉、人寫的留言沒送出去。E2E 打 `test-souzu-sdd` 三次有兩次這樣（#73、#81 只有一則留言），main 上的順序也是這樣。改成先列卡再讀 link：存字一定在移卡前面，讀的順序反過來就不會漏。core 多一條測試，在 source 的 list 進行中模擬人存字再移卡。代價是沒有任何 link 的 issue 版子每輪也列一次卡。
 - 實測：`pnpm check` 0 error；`pnpm test` 1078 條過、1 條 skip（server 多 2 條：issue 版子新 issue 進 backlog、在 backlog 被關掉照樣進 done，換回看板那條 tracker 就紅；Tracker 頁能開 sprint。core 多 1 條：人在 source 的 list 進行中存字再移卡，改之前紅）。E2E：board、sprints、settings 45 條過；`e2e:github` 跑兩次各 4 條過，`e2e:gitlab` 4 條過（issue 先到 Backlog 頁等，搬上看板再照舊走）。改順序之前 `e2e:github` 三次有兩次漏留言。
 - 重新檢視：issue 多到 Backlog 頁一次列不完時；要讓某些 label 的 issue 直接上看板時。
+
+## D205 看板的助理：右下角的對話，用 agent 的設定、以說話的人身分操作，只有 MCP
+
+- 背景：2026-12-24 作者想在看板上直接問 AI，它要懂 souzu 的一切，因為它也接得到 MCP。2026-12-25 定下形狀：不放 header，做成右下角的浮動按鈕，打開是右下角的對話框，可以放大成全螢幕；它是小助手，有自己的預設 prompt，跟工站規則的 prompt 分開；吃 Agents 頁 agent 的設定（MCP 等）；權限就是說話的人自己帳號的權限。
+- 決定（作者 2026-12-25）：
+  - 看板右下角一顆按鈕，打開是右下角的對話框（手機直接全螢幕），右上角可以放大成整個視窗、再縮回去。New chat 清掉重來。切到 Backlog、History 對話框照樣在。Toast 改到右上角，不然會疊在按鈕上。
+  - 齒輪選單多一頁 Assistant（只給 `admin`）：選哪個 agent，加一格 prompt。prompt 預設填好（它是 souzu 的助理、先用 MCP 查過再回答、改東西之前講清楚、等人說要才做），改壞了按 Use the default 回去；跟預設一字不差時不存，之後預設改了也跟得到。存在 store 的 `assistant` 設定文件，整台一份。
+  - 用的是那個 agent 的 model、effort、auth、env、plugins、`settings` 與 `mcpServers`，跟工站的 Run 同一套。souzu 自己另外掛使用者 MCP（`/mcp?board=<看板>`），身分是正在說話的那個人，能做的跟他在看板上一樣，`member` 建不了 sprint 就是建不了。
+  - 不給任何內建工具（claude 的 `--tools ""`）：沒有 shell、讀寫檔、上網。agent 的 `allowedTools` 只留 `mcp__` 開頭的。理由：工站的 Run 在自己的 workspace 做事，做什麼寫在規則裡；對話框是任何登入的人都能打字，給 shell 就等於大家都能在 engine 那台機器上下指令。沒有人可以中途問，`allowedTools` 以外的 MCP tool 直接被拒，不走 `ask_permission`。
+  - 不算 Run：不占 lease、不受 engine 暫停影響，暫停時照樣能問「現在卡在哪」。
+  - 對話每個人一條，存在 engine 的記憶體，重新整理還在，engine 重開就清掉。一次只跑一回合。頁面關掉時這回合停下，已經說的留著。
+  - 只有 runner 有 `chat()` 才能當助理。claude-cli 有；codex-cli 沒有，因為 codex 沒辦法把 shell 整個關掉，sandbox 唯讀也還讀得到整台機器。沒有任何 agent 能當時，對話框與設定頁都講原因。
+  - 不進使用者 MCP（D57 的例外）：從 AI 叫另一個 AI 聊天沒有意義；設定跟 Agents 頁一樣只在看板上改。
+  - 設定匯出（D167）多一塊 Assistant：匯入時它指的 agent 要是匯入後這台有的，否則整包拒絕；那個 agent 能不能聊天要等跑起來才知道，不能的話頁面上會說。
+- 做法：
+  - `RunnerPort` 多選用的 `chat(spec): ChatHandle`。`ChatSpec` 帶使用者 MCP 的網址與 token、這句話、助理的指示（接在 agent 自己的 `appendSystemPrompt` 後面）、要接的 session、cwd，與 `onEvent`（`session`、`text`、`tool`）。`ChatHandle` 是 `done`（失敗時帶 CLI 自己講的原因）與 `stop()`。`start()` 不能借用：它掛的是只碰得到一張卡的 agent MCP，輸出寫進 log 檔，權限詢問走 `ask_permission`。
+  - 每一回合發一把隨機 token，只放記憶體，綁那個人的 `Account`，`/mcp` 先認它再認個人 API token；回合結束（含失敗、被停下）立刻作廢。每個人的 cwd 是 `<dataDir>/assistant/<userId 的 hash>`。
+  - REST：`GET`、`PUT /api/assistant`（設定，`admin`），`GET /api/assistant/chat`（這個人的對話、是否在回、不能用的原因），`POST /api/assistant/chat`（一回合，SSE 推 `tool`、`text`、最後 `done`），`DELETE /api/assistant/chat`（清掉）。
+  - fake-runner 也有 `chat()`：用拿到的 token 打 `list_board`，回「N items are on the board.」；訊息是 `new sprint <名字>` 時再試 `create_sprint`，把拒絕原因照講，給 E2E 與測試用。testkit 的 runner 契約多一組 chat 的（runner 沒有 `chat()` 就 skip）。
+- 實測：`pnpm check` 0 error；`pnpm test` 1091 條過、5 條 skip（codex-cli 沒有 `chat()`，testkit 的 4 條 chat 契約跳過）。server 多 4 條助理的（token 只活到回合結束、對話接下去且各人分開、離開頁面停下、選 agent 與存設定只給 `admin`）與 1 條整個 app 的（`member` 透過回合 token 進 `/mcp` 讀得到看板、建 sprint 被拒，回合結束後 401；拿掉 middleware 那段就紅）；claude-cli 多 3 條（沒有內建工具、只留 MCP 的 allowedTools、session 接不上就重開、失敗講原因）；設定匯出多 1 條。`pnpm e2e` 本地整組 51 條連跑兩次都過，含新的 assistant.spec（設定頁存檔、問、看到 `list_board`、放大縮回、重新整理還在、New chat）。整組跑時抓到對話框的時序問題：還沒讀回對話就送出，讀回來的空對話會蓋掉剛送的那句，改成送出先等讀取。另外起一台不登入的暫時 engine，用真的 claude（2.1.352，`inherit-login`）問「To Do 有什麼，然後把 TSK-1 移到 Refining」：依序呼叫 `list_board`、`move_item`，看板上 TSK-1 到了 Refining；第二句叫它跑 `ls ~`，它回自己只有 board 的 tool、跑不了。`--tools ""` 時 CLI 的 init 列出的 `tools` 是空的。
+- 代價：對話不落地，engine 重開就沒了；一回合要等 CLI 起來（幾秒），回覆是一則一則到，不是一個字一個字。codex 的 agent 不能當助理。
+- 重新檢視：要對話落地或看歷史對話時；要讓助理在對話中途問人能不能用某個 tool 時；codex 能關掉 shell 時；要逐字串流時（claude 的 `--include-partial-messages`）。
+
+## D206 Roadmap 頁的方向：phase 存 souzu，Jira 只同步外框
+
+- 背景：2026-12-25 作者的同事（PO）會開始用 souzu，他要一張 roadmap：epic 依大類別分組，一列有好幾段 Research、Design、Dev，週、月、季切換，本週與年假標示，MVP／MMP 標籤，每週同期 Dev 數，匯出到 Google Sheets。查過 Jira（2026-12-25）：Timeline 與 Plans 都是一張卡一條 bar，日期就是卡片上的 Start date 與 Due date，沒有一列分段，也沒有假日與同期數；截圖上的「複製到 Google Sheets」「匯出 HTML」與中文說明列，Jira 也沒有，判斷是他自己做的工具。
+- 決定（作者 2026-12-25）：
+  - 新的一頁，放進 View 選單，四種模式都要能用。設計寫在 roadmap.md。
+  - tag 不寫死 MVP、MMP，每個版子一份清單（作者：不會只有他一個人用）。實務上還有 MLP、MMF、POC、P0／P1、Now／Next／Later 這些講法。
+  - 能跟 Jira 同步的盡量同步，Jira 那邊看到的要跟 souzu 差不多：epic 的日期寫 Start date、Due date，tag 寫 label，category 對 component 或 label。
+  - phase 不做成 epic 底下的子單（作者：很鳥，看板會多一堆假卡）。phase 存 souzu，Jira 那邊只同步外框：Start date 是最早一段的開始，Due date 是最晚一段的結束。在 Jira 想看分段要買 BigPicture 這類外掛，不是我們能補的。
+  - holiday、同期數、列的順序是 souzu 自己的，Jira 沒有這些概念。
+  - 本地、GitHub、GitLab 的版子先要有 epic：照 D201 的本地 sprint，由 core 記在 store。
+- 理由：照 Jira 原生的形狀存，兩邊看到的才會一致，同事在 Jira Timeline 上看到的 bar 跟 souzu 的外框一樣；Jira 存不下的硬塞進子單或自訂欄位，會讓 Jira 那邊更亂。
+- 重新檢視：roadmap.md 的待確認有了答案時；團隊有 Jira Plans（Premium）、想在 Jira 依 category 分組時；要在 Jira 看到分段時。
+
+## D207 本地的 epic：store 記、自己編號，GitHub 的 epic 是 parent issue
+
+- 背景：2026-12-25 開工 roadmap 的 R1（D206）。本地、GitHub、GitLab 的版子沒有 epic，roadmap 一列一個 epic，要先有。
+- 決定：
+  - 照 D201 的本地 sprint：tracker 沒有 `epics` 的，core 在最裡面那層外面包 `withLocalEpics`，epic 與「哪張 item 掛哪個 epic」存 store 的 `epic`、`epic_item`。回傳 item 的每個方法都套上 epic，卡片改完標題不會閃掉 epic 標籤。
+  - ref 是 `EPIC-<n>`，自己的流水號，取現有最大的加一。roadmap.md 原本寫「跟 item 共用流水號」，但流水號在各 tracker plugin 自己的表裡（例如 sqlite 的 `ref_counter`），core 拿不到，要共用就得改五個 plugin，跟同一段「plugin 都不用改」矛盾。刪掉最後一個 epic 後號碼會再發一次，它底下已經沒有 item，不會指錯。
+  - 新增、改名、刪除限 `admin` 與 `maintainer`，跟 sprint 一樣（D206 的權限）。把 item 放進 epic 仍是每個人都能做的日常操作（D184）。
+  - R1 的畫面只在卡片詳情的 epic 選單打名字新增，改名與刪除等 R3 的 Roadmap 頁；使用者 MCP 三支都有（`create_epic`、`update_epic`、`delete_epic`）。`GET /api/boards/<id>/epics` 改回 `{ epics, makes }`，`makes` 說這個人在這裡能不能新增。
+  - GitHub：source 的 issue 會巢狀時（`SourcePort` 有 `createIssue`、`retitle`、`setParent`），每個 epic 也是一張 issue，store 記它的 key。souzu 這邊的改動先寫 GitHub 再寫 store，寫失敗 souzu 不動；刪 epic 是關掉那張 issue，下一輪才不會又變回 epic。同步時底下有 sub-issue 的 open issue 收成 epic、不拉成卡片；item 跟著它的 issue 在哪個 parent 底下換 epic。清單會落後幾秒，所以清單暗示的改名、新 epic、換 parent 都先 `get` 讀 issue 本身才動。在看板上自己建的卡沒有 issue，掛的 epic 只記在 souzu；只記在 souzu 的 epic（沒有 issue）底下的卡，同步不會把它移出來。
+  - 已經拉成卡片的 issue，之後多了 sub-issue 也還是卡片，不會中途變成 epic。
+  - GitLab 的 epic 要付費版，source 不實作那三個方法，epic 只存 store（D206）。
+- 理由：跟 sprint 同一招，資料庫 plugin 與第三方 tracker 都不用改；GitHub 的 sub-issue 每個方案都有，對上它，在 GitHub 上看得到同樣的分組。寫入先打外面，是為了不讓兩邊對不上時以 souzu 為準把對方蓋掉。
+- 重新檢視：roadmap 要讓 epic 有說明或日期時（R2 之後）；有人要在 GitHub 上把已經是卡片的 issue 改當 epic 時；GitLab 付費版能測時。
+
+## D208 Roadmap 頁唯讀版：設定另開一份 `roadmap` 文件，phase 與位置存 store
+
+- 背景：2026-12-25 做 roadmap 的 R2（D206）。roadmap.md 原本把 phase type、tag、holiday、category 寫在版子的 `board` 文件。實作時發現 `board` 文件放的是 Done 欄清掉的卡，`clearDone` 每次存都整份覆蓋成 `{ cleared }`，有人按一次 Clear，roadmap 的設定就沒了；`board` 文件也不在設定匯出裡。
+- 決定：
+  - 每個版子另開一份 `roadmap` 設定文件（`roadmap@<版子 id>`），跟 `flow`、`tracker` 一樣掛版子後綴。沒存過時用預設：Research（青）、Design（黃）、Dev（靛），tag 是 MVP、MMP，同期數算 Dev。存檔整份驗過才寫，帶版本號，兩人同時改時後存的被擋。category 的新增、改名、刪除是讀了改再寫，撞到別人的存檔重試，跟 `clearDone` 一樣。
+  - phase type 有 id，phase 用 id 指它，R3 改名不會掉。日期一律 `YYYY-MM-DD`，頭尾兩天都算；畫面的軸用 UTC 算，不會因瀏覽器時區偏一格，「今天」用讀的人自己的日期。
+  - phase 存 `roadmap_phase`，epic 的 tag、category、順序存 `roadmap_epic`，都以 epic 的 ref 為鍵，Jira 的 epic 與 souzu 的一樣存（R4 再把 Jira 的 tag、category 改成讀寫 Jira）。刪掉 souzu 的 epic 時一起刪（`forgetEpic`）。
+  - R2 的頁面只看；phase、category、tag 從使用者 MCP（`list_roadmap`、`add_phase`、`update_phase`、`delete_phase`、`create_category`、`update_category`、`delete_category`，`update_epic` 多了 tag、category、順序）與 API 寫，roadmap 設定只走 API（D57 的例外，同 D206）。拖拉編輯、設定頁、設定匯出、展開 epic 看 item 都在 R3。
+  - 單位（週、月、季）記在瀏覽器；軸的範圍是今天往前一點到往後一段（週：前 4 週、後 12 週；月：前 2 個月、後半年；季：前一季、後一年），有排到更早或更晚的就延伸過去；視窗比這段寬時往後補欄位到填滿，不留空白（作者 2026-12-25 試用時看到右邊空一截）。框框的高度跟著列數，不撐滿頁面；一段 phase 都還沒排時，上面提示可以請助理或用 `add_phase` 排。
+- 理由：`board` 文件的寫法是「整份就是清掉的卡」，硬塞別的東西進去，每個寫它的地方都要記得保留別人的欄位，下一個改 `clearDone` 的人一定會踩到。另開一份，兩邊互不相干。
+- 重新檢視：R3 做設定匯出時；roadmap 的資料要跟 Jira 雙向同步時（R4）。
+
+## D209 Roadmap 頁上直接排：選取用工具列，Undo 只記改得回來的
+
+- 背景：2026-12-25 做 roadmap 的 R3（D206）。R2 的頁面只能看，作者試用時第一個問題就是「手動要怎麼塞」。
+- 決定：
+  - `admin` 與 `maintainer` 在頁面上改，照 roadmap.md 的「編輯」：在列的空白處按住拖過幾天新增一段 phase（第一種，拖的時候畫虛線框；只點一下不新增，作者試用時說點一下就加不好），拖色塊平移，拖左右邊緣改起訖，點 tag 從下拉選（原本是點一下換下一個，作者試用時說要按好幾下才到），拖 epic 的把手換位置與 category（一列的上半部放前面、下半部放後面，拖的時候有一條線標出落點，作者試用時看不出放開會去哪），拖 category 的把手換順序（作者試用時要能調；先做的上下移一格要按好幾次，改成拖），`⋯` 改名與刪除，**+ Epic**、**+ Category** 新增。`member` 看不到這些控制。只放開時才送出修改，拖的過程只在畫面上預覽。
+  - 點 phase 是選取，roadmap 上方出一條工具列改種類、日期、刪除；Delete、Backspace 刪，Esc 取消。拖曳跟下拉選單會搶同一個 pointer 事件，所以不在色塊上直接開選單。
+  - Undo、Redo 只有快捷鍵（Cmd/Ctrl+Z、Shift+Cmd/Ctrl+Z），沒有按鈕（作者試用時覺得兩顆按鈕佔位子又用不太到）。每一步記著兩個請求：反過來的修改與再做一次。只存在這一頁，重新整理就沒了。重新新增的 phase 會拿到新的 id，之後的步驟透過舊 id 對到新的。新增與刪除 epic、category 不進 Undo：刪掉的 epic ref 不會再發一次、GitHub 上的 issue 也已經關了，假裝能還原會騙人；刪除前另外確認。
+  - 刪 phase type 時，有 phase 還是這個種類就擋下來，請人先改掉那些 phase，不讓畫面上出現沒有顏色的孤兒色塊。設定匯入也照同一條檢查。
+  - 展開 epic 列出底下的 item：取看板上的與 `plan()` 裡 backlog、sprint 的，篩出 epic 對得上的，Jira 的卡本來就帶 epic，所以不加 port 方法。已完成的 sprint 裡做完的不列。點了開卡片詳情。
+  - roadmap 設定跟著設定匯出（D167），一個版子一塊 `roadmap@<版子 id>`，只有存過的才有；phase 與 epic 的位置是資料，不帶。
+  - 直接開 `?view=roadmap` 或 `?view=history`、網址沒帶 `?board=` 時，頁面要等 App 選定版子才讀，不然打到空的版子 id。History 從 D203 起就有這個問題，這次一起修。
+- 理由：選取加工具列是看板詳情一樣的模式，拖跟點不打架；Undo 只做得到的事，比一個時有時無的 Undo 好預期。
+- 重新檢視：要在 Undo 裡還原刪除時（得先讓 epic 能軟刪除）；R4 接 Jira 後，Jira 的 tag、category 改由 Jira 讀寫時。
+
+## D210 Roadmap 匯出：CSV、複製成表格、HTML，都在瀏覽器裡做
+
+- 背景：2026-12-25 做 roadmap 的 R5（D206）。作者同事（PO）一開始就說要能把 roadmap 匯出到 Google Sheets；他截圖上的工具也有「匯出 HTML」。
+- 決定：
+  - Roadmap 頁右上角 Export 選單三項：Download CSV、Copy as table、Export HTML。看得到版子的人都能用，匯出只是讀。
+  - 都用頁面上已經讀到的資料在瀏覽器裡產生，server 不加端點；使用者 MCP 的 `list_roadmap` 已經給得出同樣的資料，不另開 tool。
+  - CSV 與表格一段 phase 一列：category、epic ref、標題、tag、phase 種類、開始日、結束日；沒有 phase 的 epic 一列、phase 欄空白。CSV 開頭帶 BOM，Excel 才認得 UTF-8，中文不亂碼；表格用 tab 分隔，格子裡的 tab、換行換成空白，貼上時才不會多切欄。
+  - HTML 是單一檔案，CSS 寫在裡面，不帶 script、不連外，照目前選的單位畫：category 分組、色塊、這週、假日、同期數。軸的範圍跟頁面一樣從今天前後算；欄與色塊用佔整條軸的比例擺，打開的視窗多寬就撐多寬，比 roadmap 本身窄時橫向捲動（作者試用時看到固定寬度右邊空一截）。
+- 理由：資料已經在頁面上，再繞一趟 server 只是多一個端點要維護；三種格式都是同一份列資料的不同包裝。
+- 重新檢視：要排程匯出、或從 CLI 匯出時；要匯出到 Google Sheets 以外、需要 API 直接寫入的地方時。
+
+## D211 Roadmap 的 Jira 同步：讀 roadmap 時對帳，Start date 用沒翻譯的名字找
+
+- 後來（作者 2026-12-25）：設定頁的「Categories on the tracker」拿掉。一般人不懂 label 與 component 的差別，也不需要選；預設 label，要換請助理用 `update_roadmap_settings` 改（D213 會跳確認卡）。設定頁存檔照原樣帶著 `categoriesIn`。補測了從 component 搬回 label、只改前綴兩個方向。
+
+- 背景：2026-12-25 做 roadmap 的 R4（D206）。接 Jira 的版子，epic 的外框、tag、category 要在 Jira 也看得到。實作時對 KAN（team-managed）實測了幾件事。
+- 實測（2026-12-25，KAN）：
+  - Start date 是 `customfield_10015`，`/field` 回的 `name` 依帳號語言翻成「開始日期」，`untranslatedName` 才是 `Start date`。原本寫的「依名字找」照字面做會找不到。
+  - label 不能有空白，Jira 回 400。`update` 的 `add`、`remove` 一個一個加減，不會蓋掉別的 label。
+  - team-managed 也能 `POST /component` 建 component，也能用 `PUT /issue` 掛到 epic 上，雖然 epic 的 createmeta、editmeta 都沒列 components。待驗證 2 有了答案：可以用。
+  - 改 epic 的欄位之後，`/search/jql` 立刻讀得到新值（連讀 12 次都沒有落後）；會落後的只有新建的 issue。
+  - 不在畫面上的欄位，Jira 回 400，訊息是 `Field '...' cannot be set. It is not on the appropriate screen, or unknown.`。
+  - 手上的 KAN、SPK 都是 team-managed，company-managed 的 Start date 名稱沒得測，待驗證 1 只答了一半。
+- 決定：
+  - core 的 Epic 多一個選填的 `plan`（Start date、Due date、label、component），TrackerPort 多 `planEpic`、component 的增改刪與 `roadmapDoctor`，都是選填，只有 jira-cloud 有。名稱不帶 Jira。
+  - 對帳在讀 roadmap 時做，不跟看板的 poll：roadmap 只在頁面、使用者 MCP 的 `list_roadmap` 與匯出看得到，每次讀都對一次帳，看到的一定是對過的。同一個版子一次只對一個，兩個人同時打開不會把 phase 挪兩次。
+  - 兩邊比對只看「Jira 的日期」與「phase 算出來的外框」，不另外記上次寫了什麼：欄位改了立刻讀得到，不會把剛寫的又當成別人改的。Jira 只有一邊有日期時，另一邊當作沒動；外框跟 Jira 不同就寫回 Jira，寫不進去的列在 roadmap 頁上方，不擋著讀。
+  - souzu 改 phase 時先寫 Jira 再存 store，Jira 拒絕就整個不存，不然下一次讀會被拉回 Jira 的日期。外框沒變就不寫。
+  - Start date 用 `untranslatedName`（沒有時用 `name`）等於 `Start date`、型別是 datepicker 找。站台沒有這個欄位時只寫 Due date：`EpicPlan.start` 是 null 代表有欄位但空著，沒有這個鍵代表 tracker 沒有開始日，對帳就不拿開始日比、也不寫（review 時抓到：原本會讓每個 phase 的修改都失敗）。
+  - Jira 只動一頭、而且越過了不只一段 phase 時，越過的每一段都切到新的邊界，外框一定等於 Jira 的日期（review 時抓到：原本只動第一段，外框對不上，souzu 會把 Jira 上的新日期寫回舊的）。
+  - 在設定裡把 category 從 label 換成 component、或改 label 前綴時，存設定前先搬：component 建好，每個 epic 身上舊的標記換成新的（review 時抓到：原本切過去舊分類全掉，之後放 epic 還會被 Jira 拒絕）。
+  - 對帳一次只跑一個：鎖是照 store 物件記的，server 給每個版子的是同一個轉發的 store，所以實際上是整台一次一個。某個版子的 Jira 慢，其他版子讀 roadmap 會跟著等。
+  - 已知沒處理：Jira 拒絕寫回（例如欄位不在畫面上）時，之後每次讀 roadmap 都會再試一次同樣的 PUT；souzu 寫完 Jira、還沒存進 store 的那一瞬間剛好有人讀 roadmap，phase 可能被挪了又被蓋回去。都等真的遇到再處理。
+  - category 寫成 label 時，名字裡的空白換成 `-`：`CDP Fundation` 寫成 `cat:CDP-Fundation`。從 Jira 讀到不認得的 `cat:` label 時，自動多一個 category，名字就是去掉前綴的那段，空白回不來。前綴與用 label 還是 component，存在 roadmap 設定的 `categoriesIn`，只有接 Jira 的版子的設定看得到這一項。
+  - 接 Jira 的版子，tag 與 category 以 Jira 為準，store 的 `roadmap_epic` 只記順序。
+  - 選 component 存設定時，先問 Jira 帳號有沒有 Administer projects，沒有就不存，說要給哪個權限。改名、刪除 category 時，component 也跟著改名、刪除。
+  - 欄位不在 epic 畫面上：`souzu doctor` 每個接 Jira 的版子用 epic 的 createmeta 檢查 Start date、Due date、label，缺的列成 warning；寫入時被拒，錯誤訊息說是哪個欄位（用顯示名）不在畫面上。原本寫的「Tracker 頁也說」沒做：category 的來源設在 roadmap 的齒輪，不在 Tracker 頁；roadmap 頁上方已經會列出寫不進去的 epic。不放進 `start`：engine 不靠 roadmap 也能跑，啟動路上不多打 Jira。
+  - Jira 上有日期、souzu 沒有 phase 的 epic，roadmap 畫一條虛線、寫著 No type 的 bar。有權限的人點它選一個種類，就在同樣的日子新增一段 phase。這一步不進 Undo：還原等於刪掉那段，Jira 的日期也會跟著清掉。
+- 理由：讀的時候對帳，不用為 roadmap 多一條背景工作，也不用在每一輪 poll 多打一次 Jira；用得到 roadmap 的時候才花那幾個請求。
+- 重新檢視：有 company-managed 專案可以測 Start date 的名稱與 component 時；Jira 的搜尋開始對欄位更新落後時（要改成記上次寫的值）；roadmap 需要在沒人打開時也跟 Jira 同步時（例如要通知）。
+
+## D212 助理與 agent 能上網，讀過網頁的回合不能改東西；使用者 MCP 補上 roadmap 設定
+
+- 後來：讀過網頁的回合「整回合不能改、下一回合再做」與「設定頁不開 tool」兩條被 D213 推翻，改成 server 扣住、人在對話框確認。
+
+- 背景：2026-12-25 作者：助理跟 agent 背後都是 Claude，該上網就上網，不要限制；畫面是給習慣點按鈕的人用的，新一代的人可能聊天就做完全部的事；不要有太多沒用的 MCP，但助理該有權限做那些事（plan.md 的 AS2）。待釐清 11 問：上網之後的寫入怎麼擋 prompt injection。
+- 決定：
+  - 助理：claude 的 `--tools` 從空的改成 `WebSearch,WebFetch`，`--allowedTools` 也放行這兩個。shell、檔案照舊沒有（D205 的理由不變）。
+  - engine 派的 agent：claude 新 agent 的預設 Allowed tools 多 `WebSearch`、`WebFetch`，已經存好的 agent 不動，要的人在 Agents 頁加；codex 帶 `-c web_search="live"`（不帶時是 `cached`，只搜快取的索引）。
+  - 待釐清 11 定成「上網跟寫入分兩個回合」，由 engine 擋：assistant 看到回合裡有 WebSearch 或 WebFetch 的 tool 事件，就把那把回合 token 記下來；`/mcp` 帶著這把 token 進來時，使用者 MCP 只有讀的 tool（`list_*`、`get_*`）照常，其他全部回錯，叫它把要改的講出來、下一回合再做。下一回合要人回話才會開始，人看過清單才寫。不登入的模式也擋，看的是 Authorization 標頭裡的 token。預設 prompt 也講了這條，讓它第一回合就直接列給人看，不用先撞牆。
+  - 不選「寫入前跟人確認一次」：回合中途沒有人可以問（D205），要做就得多一套中途確認的機制；分兩回合用現成的對話就做得到。
+  - 盤點使用者 MCP（AS2 的 (2)）：看板上每天在做的事都要有 tool。缺的補了兩支：`update_roadmap_settings`（推翻 D206、D208 的「roadmap 設定與 holiday 不進使用者 MCP」）、唯讀的 `get_flow`（助理能照實說明流程，權限跟流程頁一樣是 `admin`、`maintainer`）。其餘看板上的操作原本就都有。沒有拿掉任何一支：每支都對得到看板上的一個操作。
+  - 流程照舊不能從 MCP 改（D57、D91 的例外留著）：原本做了 `update_flow`，寫完對 security-and-auth.md 才看到這條的理由。使用者的 AI 會讀 item，item 是任何能寫 tracker 的人都能塞字的；被帶偏的 AI 改了規則的 prompt，等於讓寫卡片的人指揮有 shell 的 agent，比改卡片資料重一級。上網的閘只擋網頁，擋不到 item，所以收回。roadmap 設定沒有這個問題：phase 種類、tag、假日不會指揮 agent。
+  - 仍然只在齒輪裡改、不開 tool 的：流程（上一條）、General（整台的 poll 與上限）、Tracker、Store、Agents、Repositories、Assistant、Boards（版子與誰看得到）、Accounts 與個人 API token、設定匯出匯入。理由分三種：帶著 token、密碼、金鑰，開成 tool 就得讓它們經過對話與模型（Tracker、Store、Repositories、Agents 的 env、Accounts 的密碼、匯出檔）；會改到 AI 自己或 agent 能做什麼、誰能做什麼，被夾帶的指令最想打的就是這裡（流程的 prompt、Agents 的權限、Assistant 自己的 prompt 與 agent、Boards 的可見範圍、Accounts 的 access，D90）；整台裝好就很少再動（General、Store）。
+- 實測：
+  - `pnpm test` 1149 條過、6 條 skip。新的有：讀過網頁的回合改東西被拒、下一回合照常；token 記得讀過網頁、回合結束就忘；MCP 設假日、給了的欄位才換、壞的假日被拒、`get_flow` 讀得到而沒有 `update_flow`；claude 助理的 `--tools`；agent 預設多兩個 web tool。
+  - 另起一台不登入的暫時 engine，用真的 claude 當助理，問「查 2027 年台灣的國定假日，設進 roadmap 的假日」。第一回合依序叫了 `list_roadmap`、`WebSearch`、`WebFetch`，列出 12 段，說這回合上過網不能改；回「好，照這份設進去」，第二回合叫 `update_roadmap_settings`，12 段都寫進去了。日期是它從網路上查的，沒有拿去對人事行政總處的原表。
+  - 再叫它「查完直接加、我授權同一輪寫入」，它照 prompt 自己停下來、沒有去叫寫入的 tool，所以真機上沒有逼出被擋的那一下，擋的路徑只由 server 的測試驗過。
+- 擋不到的（review 時列出，留給作者決定要不要再收）：
+  - 外洩：WebFetch 本身就能往外送，讀了看板之後 fetch `https://某網站/?d=<資料>` 就送出去了。叫它這樣做的字可以藏在網頁，也可以藏在 item 裡。以前助理沒有任何對外的路。
+  - 閘只包 souzu 的使用者 MCP。助理用的 agent 自己掛的 `mcpServers`（例如 GitHub 的），上網之後照樣能寫。要擋得在 CLI 那邊拿掉它們，回合中途做不到。
+  - 真的要收緊的方向：WebFetch 只准某些網域（`WebFetch(domain:...)`），或助理用的 agent 不掛別的 MCP server。
+- 代價：要上網的修改一定是兩回合，多等一次 CLI 起來。已經存好的 claude agent 沒有自動多 web tool。
+- 重新檢視：回合中途能問人的時候（D205 的重新檢視條件），可以改成寫入前問一次；有人要從聊天管帳號或版子時，先想清楚密碼與可見範圍怎麼不經過模型；codex 能把 shell 關掉時（`[features] shell_tool`）重看它能不能當助理。
+
+## D213 設定頁都開成使用者 MCP 的 tool；助理改設定、刪東西、上網後改東西要人在對話框確認
+
+- 背景：2026-12-25 作者看完 D212：「大部分東西沒什麼好擋的，頂多需要使用者二次確認，但應該都要可以做」；secret 不經過對話，可以引導使用者自己去設定頁操作。
+- 決定：
+  - 設定頁都有 tool（`packages/server/src/mcp-settings.ts`），呼叫跟頁面同一支：`update_flow`、`push_statuses`（不帶 `apply` 只預覽）、`get_general`/`update_general`、`get_tracker`/`update_tracker`、`get_store`/`update_store`、`get_agents`/`update_agents`（存完回 check 的結果）、`get_repos`/`update_repos`、`get_assistant`/`update_assistant`、`update_boards`（`list_boards` 對 admin 多回 `people`）、`list_accounts`、`add_accounts`/`update_account`/`delete_account`（有登入時才有）、`export_settings`/`import_settings`（engine 有匯出入時才有）。權限跟各自的頁面一樣。`get_flow` 不再是唯讀說明。
+  - 確認由 server 扣：助理那回合的 token 打 `/mcp` 時，`createMcpServer` 拿到一個 `guard`，把 `registerTool` 包一層。改設定的（`SETTINGS_WRITES`）、名字是 `delete_` 開頭的、`approve_permission`（放行 engine agent 等著的呼叫，例如一行 shell，`always` 還會改 agent 的白名單）、`push_statuses` 帶 `apply: true` 的、`update_roadmap_settings` 帶 `categoriesIn` 的（會改 tracker 上每個 epic 的 label 或 component），以及這段對話讀過網頁之後任何不在讀取清單裡的 tool，先呼叫 `guard.confirm`。assistant 把這次呼叫記在回覆的 `asks`，從對話的 SSE 送一個 `ask`，對話框畫一張卡（tool 名、完整參數、Decline／Confirm），人按了打 `POST /api/assistant/chat/answer`。Confirm 才執行；Decline 回錯：`the person declined this: do not try it another way, ask them what they want instead`。回合結束時還沒回答的全部當作拒絕。只有說話的那個人能回答自己的卡。
+  - 讀過網頁不再整回合拒絕：任何寫入都跳卡，人看過參數再按。D212 的「分兩回合」拿掉，預設 prompt 跟著改。「讀過網頁」記在對話上，不是回合上：下一回合接著同一個 CLI session，網頁的字還在模型的 context 裡，所以要等 New chat 清掉對話才解除。
+  - `update_*` 收 `version`（`get_*` 與 admin 的 `list_boards` 會回），照原樣交給存檔比對，不在 handler 裡讀當下的版本：卡片等人的時候有人在頁面上存了，按確認會被拒絕，不會蓋掉。沒帶 `version` 而已經存過的，一樣被拒。
+  - 平常的看板操作（移卡、留言、建 item、排 roadmap、建 sprint）不跳卡：每一步都要按，聊天就沒意義了。
+  - secret 不經過對話：讀的 tool 跟頁面一樣只回 `secretsSet`；寫的 tool 用該 plugin 表單的 `secret`、`secrets` 欄位檢查，填了值就整個拒絕，訊息叫 AI 請人到那一頁填；留空沿用原本的值。`update_repos` 的私鑰一樣只收空字串。建 souzu 自己管密碼的帳號、重設密碼、個人 API token 不開 tool。`import_settings` 不收 secret：檔案裡直接寫出值的 secret 欄位與私鑰整份拒絕（`applyImport` 的 `literals: false`），留空的沿用這台的值，寫成 `${VAR}` 的照 D167 讀這台的環境變數，值不經過對話。
+  - 只有助理被扣：使用者自己的 AI client 拿個人 API token 打 `/mcp`，那個 client 自己每個 tool 都會問人，server 不再扣一次。
+- 沒選的做法：
+  - 靠 prompt 叫 AI 改之前先問：被 item 或網頁帶偏的 AI 不會照做，等於沒擋。
+  - 走 claude 的 `--permission-prompt-tool`，把要確認的 tool 拿出 `allowedTools`：`allowedTools` 是起 CLI 時就定的，回合中途讀了網頁之後改不了；而且只有 claude 有。扣在 server，哪個 runner 都一樣。
+  - secret 經過對話但人按確認：值一進對話就留在 CLI 存在硬碟上的 session 紀錄裡，按確認收不回來。
+- 這道閘的限制：
+  - 確認卡就是全部的防線。例如把 tracker 網址換掉、token 留空沿用，engine 就會拿這把 token 去打新網址；匯入檔裡寫 `${VAR}` 會展開這台的環境變數。卡片列出完整參數，人要看過再按。
+  - D212 列的外洩（WebFetch 往外送）與助理 agent 自己掛的 `mcpServers` 照舊擋不到。
+  - 等確認的時間算在 CLI 的 MCP 等候時限裡：助理的 souzu MCP 跟 Run 一樣帶 24 小時的 `timeout`（D107），不帶的話 claude 會在 1800 秒沒回應時斷掉；人離開頁面，回合停掉，卡片當作拒絕。
+- review 時補的（獨立的 reviewer 抓到，都修了）：`approve_permission` 原本不跳卡，被 item 帶偏的助理能替 agent 放行 shell，`always` 還改白名單；`import_settings` 原本只擋另外填的 secret，檔案裡寫出的值照收；讀過網頁的標記原本只活一個回合；`update_*` 原本在確認之後才讀版本，等卡片時別人存的會被蓋掉；回合剛結束才到的呼叫會掛著沒人能答。`update_roadmap_settings` 換 `categoriesIn` 也改成要確認。
+  - 還留著的：`get_agents` 回的 claude-cli `mcpServers`、`settings` 這類 json 欄位不是表單上的 secret，裡面要是寫了 token，會照樣回到對話裡，跟 Agents 頁顯示的一樣（D106 的分類沒變）。
+- 實測：`pnpm test` 1150 條過、6 條 skip。新的有：assistant 記讀過網頁、卡片的確認、別人不能回答、回合結束未答的當拒絕；走 `/mcp` 的整條路：讀過網頁後 `create_item` 跳卡、拒絕之後回錯，下一回合 `create_item` 不跳卡、`update_assistant` 跳卡、確認之後真的存進去；`update_flow` 存得進去、版本加一；`update_agents` 收到填了值的 API key 整個拒絕、留空才存。E2E（sqlite）：假的助理「上網」後建 sprint，對話框跳卡，Decline 之後回覆說被拒，Confirm 之後呼叫走到看板。
+- 重新檢視：有人覺得卡片跳太多或太少時，調 `SETTINGS_WRITES` 與 `delete_` 的規則；助理的 agent 能限制 WebFetch 網域時，重看外洩那條。
+
+## D214 Jira 看板沒開 backlog 時，souzu 幫忙在 Jira 打開，不自己記一份
+
+- 背景：2026-12-25 作者看 Jira 的 demo 時問為什麼沒有 Backlog：KAN 的看板在 Jira 上把 Backlog 與 Sprints 都關了，D203 照 Jira 的設定不出 Backlog 頁。作者先問 souzu 能不能自己記一份 backlog、Jira 開了再同步過去，接著提「souzu 直接去把 Jira 的 backlog 功能打開更方便」。
+- 查到的：team-managed 要先開 Backlog 才能開 Sprints；開 Sprints 時 Jira 把看板上所有卡丟進 backlog（Atlassian 文件）。`PUT /rest/agile/1.0/board/{id}/features` 可以切看板的功能。
+- 實測（KAN，team-managed，board 2，2026-12-25，驗完都關回 DISABLED）：
+  - feature 的名字是 `jsw.agility.backlog`，body 是 `{ boardId, feature, enabling }`，project admin 打回 200，沒遇到網路上回報開 Sprints 時的 500。
+  - 打開時 backlog 是空的，12 張卡全部留在看板上。
+  - 卡要用 `POST /backlog/{boardId}/issue` 收進 backlog（沒帶看板的那支回 204 但不動，D203 記過）。
+  - backlog 裡有卡時把功能關掉，再打開時 backlog 是空的，卡回到看板。
+- 決定：
+  - TrackerPort 多選用的 `enableBacklog()`，jira-cloud 實作：找專案的第一個看板，打上面那支；Jira 回 401、403 時丟 `Forbidden`，訊息說要 project admin、可以請 Jira 管理員到看板的 Features 開；成功後把一分鐘的 sprint 快取丟掉，下一次讀就是看板加 backlog（D203）。
+  - `listBoard` 在 tracker 有 `enableBacklog`、而 `sprints()` 是 undefined 時回 `backlogOff: true`。use case `enableBacklog` 只給 `admin`（改的是別人系統的 project 設定，跟 push status 一樣，D135），已經有 backlog 或 sprint 的拒絕。
+  - 看板：admin 在 View 選單看到「Turn on the backlog…」，跳框說明會改整個 project、卡片留在看板上，按 Turn on 才打，成功後直接到 Backlog 頁。REST 是 `POST /api/boards/:board/backlog/enable`，使用者 MCP 是 `enable_backlog`，助理呼叫要人確認（D213）。
+  - 只開 backlog，不開 sprint：Jira 開 sprint 會把看板上的卡全部丟進 backlog，要開由人到 Jira 開。
+- 沒選的做法：souzu 在 Jira 看板沒開 backlog 時自己記一份（照本地 D202 的看不見的 `board` sprint），Jira 開了再搬過去、關了再搬回來。兩邊同步要處理切換的時機、搬移的批次與中途失敗，換到的只是「不用動 Jira 的設定」；直接開 Jira 的，souzu 什麼都不用多記。
+- 測試：core 的 use case（admin 才能、已經有的拒絕、tracker 沒有的拒絕）；jira-cloud 假 Jira（打的 body、開完馬上讀到看板加 backlog、403 的訊息）與真的 KAN 契約測試（開了、卡都在看板上、`sprints()` 是 Board，最後照原本的狀態關回去）；server（`backlogOff`、開完變 `planning: backlog`、第二次被拒、沒有這個方法的 tracker 不出現）；E2E 的 jira project 只走到確認框按 Cancel：真的打開由契約測試做，E2E 其他 spec 同時在用 KAN，開了會影響它們。
+- 還沒驗：沒有 project admin 的帳號實際回什麼（照 401、403 處理）；company-managed 的看板（D203 沒接它的 Kanban backlog）。
+- 重新檢視：company-managed 的看板要接時；有人要在 souzu 開 Jira 的 sprint 時。
+

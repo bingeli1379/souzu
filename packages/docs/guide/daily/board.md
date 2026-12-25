@@ -26,7 +26,7 @@ Each card shows its ref, its title, and a few badges when they apply:
 | **On hold**                             | The hold label is on the card, so no agent touches it                                                                                                     |
 | **2/5 tasks**                           | How many of its tasks are done                                                                                                                            |
 
-If the tracker has epics, the card also shows its epic. If the board knows people, the avatar at the bottom right is the assignee, and you can click it to change who the card is assigned to.
+A card under an epic also shows its epic. If the board knows people, the avatar at the bottom right is the assignee, and you can click it to change who the card is assigned to.
 
 To move a card, drag it to another column. Drop it between two cards to put it at that spot. Dragging inside a column reorders it. If someone else moved the card a moment before you did, you get a notice saying so and the card shows where it really is.
 
@@ -58,6 +58,12 @@ Click a card to open its detail. The header shows the ref, the current status, t
 | **⋯**                  | **Move to** another status, or **Delete item**                                                                                                                                           |
 
 Deleting asks you to confirm, and it removes the card with its tasks, comments and attachments for good.
+
+### Epics
+
+Click the epic in the detail's header to put the card under another one, or under none. Jira keeps its own epics, so you make them in Jira. On every other tracker Souzu keeps them: an admin or a maintainer types a new name in the picker and picks **Create "…"**, and the card goes under the new epic. Renaming or deleting one goes through the [user MCP](/reference/user-mcp-tools) for now. Deleting leaves its cards under no epic.
+
+On GitHub each epic is also an issue, and a card that came from an issue becomes its sub-issue. See [GitHub Issues](/guide/trackers/github#epics).
 
 ### Edit conflicts
 

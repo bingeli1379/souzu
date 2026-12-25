@@ -6,6 +6,7 @@ import type { Roles } from '../../domain/workflow'
 import { storeStub } from '../../testing/store-stub'
 import { trackerStub } from '../../testing/tracker-stub'
 import type { SourceIssue, SourcePort } from '../ports/source'
+import type { KeptEpic } from '../ports/store'
 import { withSourcedItems } from '../sourced-items'
 import { StatusConflict } from '../status-conflict'
 import { syncSource } from './sync-source'
@@ -47,6 +48,10 @@ function world(setup: {
   issues?: SourceIssue[]
   runs?: Run[]
   conflict?: boolean
+  // Issues nest over there, as GitHub's sub-issues (D207).
+  nesting?: boolean
+  epics?: KeptEpic[]
+  under?: [string, string][]
 }) {
   const items = new Map<string, WorkUnit>(
     (setup.items ?? []).map(([ref, status]) => [
@@ -89,10 +94,25 @@ function world(setup: {
       }
     },
   })
+  const epics: KeptEpic[] = [...(setup.epics ?? [])]
+  const under = new Map<string, string>(setup.under ?? [])
   const store = storeStub({
     sourceLinks: async () => [...links.values()],
     saveSourceLink: async (l) => void links.set(l.issue, l),
     runsFor: async (ref) => (setup.runs ?? []).filter((r) => r.item === ref),
+    epics: async () => epics.map((e) => ({ ...e })),
+    saveEpic: async (e) => {
+      const at = epics.findIndex((x) => x.ref === e.ref)
+      if (at === -1) epics.push(e)
+      else epics[at] = e
+    },
+    itemEpics: async (refs) =>
+      Object.fromEntries(refs.flatMap((r) => (under.has(r) ? [[r, under.get(r) ?? '']] : []))),
+    setItemEpic: async (refs, epic) => {
+      for (const r of refs)
+        if (epic === undefined) under.delete(r)
+        else under.set(r, epic)
+    },
   })
   const source: SourcePort = {
     list: async () => [...issues.values()].filter((i) => !i.closed && !i.title.includes('theirs')),
@@ -111,10 +131,11 @@ function world(setup: {
       const found = issues.get(key)
       if (found !== undefined) found.closed = false
     },
+    ...(setup.nesting === true ? { setParent: async () => {} } : {}),
   }
   const sync = () =>
     syncSource({ tracker, store, source, named: (s) => s.toUpperCase() }, roles, stations)
-  return { items, links, log, authors, said, sync, tracker, store, source }
+  return { items, links, log, authors, said, sync, tracker, store, source, issues, epics, under }
 }
 
 const link = (n: number, ref: string, closed = false, more: Partial<SourceLink> = {}) => ({
@@ -378,5 +399,88 @@ describe('syncSource against a list that lags (D154)', () => {
     await w.sync()
     expect(w.items.get('TSK-1')?.status).toBe('done')
     expect(w.links.get(`${URL}12`)?.closed).toBe(true)
+  })
+})
+
+describe('epics as issues others sit under (D207)', () => {
+  const epicIssue = (n: number, title = `Epic ${n}`): SourceIssue => ({
+    ...issue(n),
+    title,
+    nests: true,
+  })
+
+  it('takes an issue others sit under as an epic, not an item, and follows its title', async () => {
+    const w = world({ nesting: true, issues: [epicIssue(20, 'Billing')] })
+    await w.sync()
+    expect(w.items.size).toBe(0)
+    expect(w.epics).toEqual([{ ref: 'EPIC-1', title: 'Billing', issue: `${URL}20` }])
+    w.issues.set(`${URL}20`, epicIssue(20, 'Payments'))
+    await w.sync()
+    expect(w.epics.map((e) => e.title)).toEqual(['Payments'])
+    expect(w.items.size).toBe(0)
+  })
+
+  it('leaves a title just changed here while the list is behind', async () => {
+    const w = world({
+      nesting: true,
+      issues: [epicIssue(20, 'Payments')],
+      epics: [{ ref: 'EPIC-1', title: 'Payments', issue: `${URL}20` }],
+    })
+    w.source.list = async () => [epicIssue(20, 'Billing')]
+    await w.sync()
+    expect(w.epics.map((e) => e.title)).toEqual(['Payments'])
+  })
+
+  it('does not bring back an epic deleted here while the list still shows its issue open', async () => {
+    const w = world({ nesting: true, issues: [{ ...epicIssue(20), closed: true }] })
+    w.source.list = async () => [epicIssue(20)]
+    await w.sync()
+    expect(w.epics).toEqual([])
+    expect(w.items.size).toBe(0)
+  })
+
+  it('puts an item under the epic its issue sits under, as read off the issue itself', async () => {
+    const w = world({
+      nesting: true,
+      items: [['TSK-1', 'to-do']],
+      links: [link(12, 'TSK-1')],
+      issues: [epicIssue(20, 'Billing'), { ...issue(12), parent: `${URL}20` }],
+      epics: [{ ref: 'EPIC-1', title: 'Billing', issue: `${URL}20` }],
+    })
+    await w.sync()
+    expect(w.under.get('TSK-1')).toBe('EPIC-1')
+    expect(w.log).toEqual(['TSK-1: Put under the epic **Billing** on #12.'])
+
+    // Moved out here a moment ago: the list is behind, the issue itself is not.
+    w.under.delete('TSK-1')
+    w.issues.set(`${URL}12`, issue(12))
+    w.source.list = async () => [epicIssue(20, 'Billing'), { ...issue(12), parent: `${URL}20` }]
+    await w.sync()
+    expect(w.under.has('TSK-1')).toBe(false)
+
+    // Taken out over there.
+    w.under.set('TSK-1', 'EPIC-1')
+    w.source.list = async () => [epicIssue(20, 'Billing'), issue(12)]
+    await w.sync()
+    expect(w.under.has('TSK-1')).toBe(false)
+    expect(w.log.at(-1)).toBe('TSK-1: Taken out of its epic on #12.')
+  })
+
+  it('keeps an item under an epic souzu keeps alone, and nests nothing where issues do not', async () => {
+    const w = world({
+      nesting: true,
+      items: [['TSK-1', 'to-do']],
+      links: [link(12, 'TSK-1')],
+      issues: [issue(12)],
+      epics: [{ ref: 'EPIC-1', title: 'Mine' }],
+      under: [['TSK-1', 'EPIC-1']],
+    })
+    await w.sync()
+    expect(w.under.get('TSK-1')).toBe('EPIC-1')
+
+    // A source whose issues do not nest brings every one in as an item.
+    const flat = world({ issues: [epicIssue(20)] })
+    await flat.sync()
+    expect(flat.items.size).toBe(1)
   })
 })

@@ -30,6 +30,7 @@ const guide = (p: string, t: Labels): DefaultTheme.SidebarItem[] => [
     items: [
       { text: t.agents, link: `${p}/guide/ai/agents` },
       { text: t.userMcp, link: `${p}/guide/ai/mcp` },
+      { text: t.assistant, link: `${p}/guide/ai/assistant` },
     ],
   },
   {
@@ -47,6 +48,7 @@ const guide = (p: string, t: Labels): DefaultTheme.SidebarItem[] => [
     items: [
       { text: t.board, link: `${p}/guide/daily/board` },
       { text: t.sprints, link: `${p}/guide/daily/sprints` },
+      { text: t.roadmap, link: `${p}/guide/daily/roadmap` },
       { text: t.stop, link: `${p}/guide/daily/stop-and-recover` },
       { text: t.backup, link: `${p}/guide/daily/backup` },
     ],
@@ -104,7 +106,9 @@ const en: Labels = {
   daily: 'Day to Day',
   board: 'The Board',
   sprints: 'Sprints and Backlog',
+  roadmap: 'Roadmap',
   userMcp: 'From Your AI Client',
+  assistant: 'The Board Assistant',
   stop: 'Stop and Recover',
   backup: 'Backup',
   advanced: 'Advanced',
@@ -142,7 +146,9 @@ const zh: Labels = {
   daily: '日常操作',
   board: '看板',
   sprints: 'Sprint 與 backlog',
+  roadmap: 'Roadmap',
   userMcp: '用 AI 操作看板',
+  assistant: '看板上的助理',
   stop: '停止與復原',
   backup: '備份與搬家',
   advanced: '進階',

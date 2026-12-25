@@ -10,6 +10,7 @@ import {
   restoreItems,
   listArchived,
   createSprint,
+  enableBacklog,
   updateSprint,
   startSprint,
   completeSprint,
@@ -63,6 +64,20 @@ import {
   updateItem,
   assignItem,
   setEpic,
+  createEpic,
+  renameEpic,
+  deleteEpic,
+  readRoadmap,
+  saveRoadmapSettings,
+  createCategory,
+  renameCategory,
+  deleteCategory,
+  moveCategory,
+  placeEpic,
+  addPhase,
+  updatePhase,
+  deletePhase,
+  epicItems,
   pushStatuses,
   updateTask,
   type Comment,
@@ -73,6 +88,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
+import { streamSSE } from 'hono/streaming'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { isIP } from 'node:net'
 import { createAgentMcpServer } from './agent-mcp'
@@ -86,6 +102,7 @@ import type { LiveRepos } from './repos'
 import type { Approvals, Decision } from './approvals'
 import { applyPicks, flowPicks } from './flow-apply'
 import { describeChanges } from './flow-changes'
+import type { ChatUpdate, LiveAssistant } from './assistant'
 import { createMcpServer } from './mcp'
 import { TEMPLATES } from './prompts'
 import type { RunTokens } from './run-tokens'
@@ -121,6 +138,8 @@ export interface AppDeps {
   storeSettings: StoreSettings
   // The agents rules pick from, edited by an admin on the Agents page (D107).
   agentSettings: LiveAgents
+  // The board's assistant (D205); unset, the board shows none.
+  assistant?: LiveAssistant
   // The settings export and import (D167).
   settingsIO?: SettingsIO
   // The repositories agents work in, edited by an admin on the Repositories page (D120).
@@ -228,6 +247,7 @@ export function createApp({
   instance,
   storeSettings,
   agentSettings,
+  assistant,
   settingsIO,
   repos,
   approvals,
@@ -321,11 +341,12 @@ export function createApp({
     if (auth !== undefined) {
       // /mcp takes the Bearer token only, never the board's cookie.
       const bearer = /^Bearer (.+)$/.exec(c.req.header('Authorization') ?? '')?.[1]
+      // An assistant's turn acts as its person through a token of its own (D205).
       actor =
         path === '/mcp'
           ? bearer === undefined
             ? undefined
-            : await auth.signIns.resolveApiToken(bearer)
+            : (assistant?.resolveToken(bearer) ?? (await auth.signIns.resolveApiToken(bearer)))
           : await sessionOf(c)
     }
     if (actor === undefined) return c.json({ error: 'sign in first' }, 401)
@@ -474,8 +495,7 @@ export function createApp({
     await store.deleteApiToken(id)
     return c.json({ ok: true })
   })
-  // The settings page (D91): not in the user MCP, since an agent tricked by an item would
-  // otherwise rewrite the prompts (the D57 exception, as for accounts).
+  // The settings page (D91); the user MCP has it as get_flow and update_flow (D213).
   app.get('/api/boards/:board/flow', async (c) => {
     assertEditsFlow(c.var.actor)
     return c.json({
@@ -579,8 +599,7 @@ export function createApp({
     const saved = await flow.save({ tracker, store }, c.var.actor, version, body.flow)
     return c.json({ version: saved.version })
   })
-  // The General page (D105): what the instance runs on, for an admin only. Like the flow, not
-  // in the user MCP.
+  // The General page (D105): what the instance runs on, for an admin only.
   app.get('/api/instance', async (c) => {
     assertEditsInstance(c.var.actor)
     const { version } = instance.saved()
@@ -590,16 +609,19 @@ export function createApp({
       instance: { poll: { intervalSeconds: pollSeconds }, limits },
     })
   })
-  app.put('/api/instance', async (c) => {
-    const body = await c.req.json<{ version?: unknown; instance?: unknown }>()
-    const version = typeof body.version === 'number' ? body.version : undefined
-    await instance.save(store, c.var.actor, version, body.instance)
+  const saveGeneral = async (actor: Account, version: number | undefined, raw: unknown) => {
+    await instance.save(store, actor, version, raw)
     const { defaultMaxAttempts } = instance.current().limits
     // A rule that sets no attempts takes the instance's.
     for (const { flow } of boards.all())
       if (defaultMaxAttempts !== flow.context.defaultMaxAttempts)
         flow.rebase({ ...flow.context, defaultMaxAttempts })
-    return c.json({ version: instance.saved().version })
+    return instance.saved().version
+  }
+  app.put('/api/instance', async (c) => {
+    const body = await c.req.json<{ version?: unknown; instance?: unknown }>()
+    const version = typeof body.version === 'number' ? body.version : undefined
+    return c.json({ version: await saveGeneral(c.var.actor, version, body.instance) })
   })
   // The Tracker page (D105): which tracker and its options, for an admin only. A secret is
   // never sent back, only whether it is set (D106).
@@ -649,8 +671,7 @@ export function createApp({
     const body = await c.req.json<{ plugin?: unknown; options?: unknown }>()
     return c.json(await storeSettings.save(c.var.actor, body.plugin, body.options))
   })
-  // The settings export (D167), for an admin only: it overwrites the agents and trackers, and
-  // like them it is not in the user MCP (the D57 exception).
+  // The settings export (D167), for an admin only: it overwrites the agents and trackers.
   const io = (actor: Account): SettingsIO => {
     assertEditsInstance(actor)
     if (settingsIO === undefined) throw new InvalidInput('this engine takes no settings import')
@@ -702,6 +723,67 @@ export function createApp({
       ),
     )
   })
+  // The assistant (D205): its settings for an admin, and each person's own conversation.
+  app.get('/api/assistant', async (c) => {
+    assertEditsInstance(c.var.actor)
+    return c.json(await assistant?.view(c.var.actor))
+  })
+  app.put('/api/assistant', async (c) => {
+    if (assistant === undefined) throw new NotFound('no assistant here')
+    const body = await c.req.json<{ version?: unknown; settings?: unknown }>()
+    const version = typeof body.version === 'number' ? body.version : undefined
+    return c.json({ version: await assistant.save(c.var.actor, version, body.settings) })
+  })
+  app.get('/api/assistant/chat', (c) =>
+    c.json(
+      assistant?.chat(c.var.actor) ?? {
+        messages: [],
+        busy: false,
+        unavailable: 'No assistant here.',
+      },
+    ),
+  )
+  // The person's answer to a call the assistant waits on (D213).
+  app.post('/api/assistant/chat/answer', async (c) => {
+    if (assistant === undefined) throw new NotFound('no assistant here')
+    const body = await c.req.json<{ id?: unknown; confirm?: unknown }>()
+    if (typeof body.id !== 'string' || typeof body.confirm !== 'boolean')
+      throw new InvalidInput('id and confirm are required')
+    assistant.answer(c.var.actor, body.id, body.confirm)
+    return c.json({ ok: true })
+  })
+  app.delete('/api/assistant/chat', (c) => {
+    assistant?.reset(c.var.actor)
+    return c.json({})
+  })
+  // One turn, its reply streamed as it comes: tools called, text, then done.
+  app.post('/api/assistant/chat', async (c) => {
+    if (assistant === undefined) throw new NotFound('no assistant here')
+    const body = await c.req.json<{ board?: unknown; message?: unknown }>()
+    if (typeof body.board !== 'string' || typeof body.message !== 'string')
+      throw new InvalidInput('board and message are required')
+    const actor = c.var.actor
+    // Only a board this person sees.
+    const id = boards.get(actor, body.board).board.id
+    const updates: ChatUpdate[] = []
+    let wake = (): void => {}
+    assistant.send(actor, id, body.message, (u) => {
+      updates.push(u)
+      wake()
+    })
+    return streamSSE(c, async (stream) => {
+      // The page went away: the turn ends, what was said so far stays.
+      stream.onAbort(() => assistant.stop(actor))
+      for (;;) {
+        while (updates.length === 0) await new Promise<void>((r) => (wake = r))
+        const u = updates.shift()
+        if (u === undefined) continue
+        await stream.writeSSE({ data: JSON.stringify(u) })
+        if (u.type === 'done') return
+      }
+    })
+  })
+
   // The Agents page (D107): which agents rules pick from, for an admin only. A secret is never
   // sent back, only whether it is set (D106).
   app.get('/api/agents', async (c) => {
@@ -741,7 +823,7 @@ export function createApp({
     return c.json({ findings, connections: agentSettings.connections() })
   })
   // The Repositories page (D120), for an admin only. A deploy key is never sent back, only
-  // whether there is one. Like the agents, not in the user MCP.
+  // whether there is one.
   app.get('/api/repos', (c) => {
     assertEditsInstance(c.var.actor)
     return c.json(repos?.view() ?? { keys: [], repos: [] })
@@ -879,6 +961,11 @@ export function createApp({
       weeks: trackerSettings.current().sprintWeeks ?? 2,
     }),
   )
+  // Turns the tracker's own backlog on for a board with neither sprints nor one (D214).
+  app.post('/api/boards/:board/backlog/enable', async (c) => {
+    await enableBacklog(tracker, c.var.actor)
+    return c.json({ ok: true })
+  })
   app.post('/api/boards/:board/sprints', async (c) =>
     c.json(await createSprint(tracker, c.var.actor, sprintPatch(await c.req.json())), 201),
   )
@@ -1003,8 +1090,142 @@ export function createApp({
     return c.json(await assignItem(tracker, c.req.param('ref'), body.assignee ?? undefined))
   })
   app.get('/api/boards/:board/people', async (c) => c.json((await tracker.people?.()) ?? []))
-  // Empty when the tracker has no epics, as people is with no assignees (D184).
-  app.get('/api/boards/:board/epics', async (c) => c.json((await tracker.epics?.()) ?? []))
+  // Empty when the tracker has no epics, as people is with no assignees (D184). makes: the
+  // person can add one here, which only souzu's own epics take (D207).
+  app.get('/api/boards/:board/epics', async (c) =>
+    c.json({
+      epics: (await tracker.epics?.()) ?? [],
+      makes: tracker.createEpic !== undefined && c.var.actor.access !== 'member',
+    }),
+  )
+  const epicTitle = async (c: { req: { json: <T>() => Promise<T> } }): Promise<string> => {
+    const body = await c.req.json<{ title?: unknown }>()
+    if (typeof body.title !== 'string') throw new InvalidInput("title is the epic's name")
+    return body.title
+  }
+  app.post('/api/boards/:board/epics', async (c) =>
+    c.json(await createEpic(tracker, c.var.actor, await epicTitle(c)), 201),
+  )
+  app.patch('/api/boards/:board/epics/:ref', async (c) =>
+    c.json(await renameEpic(tracker, c.var.actor, c.req.param('ref'), await epicTitle(c))),
+  )
+  // The roadmap (D206, D208): anyone reads it; edits says whether this person changes it, and
+  // makesEpics whether epics are made here, as souzu's own are (D207).
+  app.get('/api/boards/:board/roadmap', async (c) => {
+    const edits = c.var.actor.access !== 'member'
+    return c.json({
+      ...(await readRoadmap(tracker, store)),
+      edits,
+      makesEpics: edits && tracker.createEpic !== undefined,
+    })
+  })
+  app.get('/api/boards/:board/roadmap/epics/:ref/items', async (c) =>
+    c.json(await epicItems(tracker, flow.current().workflow, c.req.param('ref'))),
+  )
+  app.put('/api/boards/:board/roadmap/settings', async (c) => {
+    const body = await c.req.json<{ version?: unknown; settings?: unknown }>()
+    if (body.version !== undefined && typeof body.version !== 'number')
+      throw new InvalidInput('version is the number the settings were read at')
+    return c.json({
+      version: await saveRoadmapSettings(
+        { tracker, store },
+        c.var.actor,
+        body.version,
+        body.settings,
+      ),
+    })
+  })
+  const named = async (c: { req: { json: <T>() => Promise<T> } }): Promise<string> => {
+    const body = await c.req.json<{ name?: unknown }>()
+    if (typeof body.name !== 'string') throw new InvalidInput("name is the category's name")
+    return body.name
+  }
+  app.post('/api/boards/:board/roadmap/categories', async (c) =>
+    c.json(await createCategory({ tracker, store }, c.var.actor, await named(c)), 201),
+  )
+  // A new name, a new place among the categories (0 is first), or both.
+  app.patch('/api/boards/:board/roadmap/categories/:id', async (c) => {
+    const body = await c.req.json<{ name?: unknown; position?: unknown }>()
+    const id = c.req.param('id')
+    if (body.name === undefined && body.position === undefined)
+      throw new InvalidInput('give a name, a position or both')
+    if (body.name !== undefined && typeof body.name !== 'string')
+      throw new InvalidInput("name is the category's name")
+    if (body.position !== undefined && typeof body.position !== 'number')
+      throw new InvalidInput('position is a number')
+    const renamed =
+      body.name === undefined
+        ? undefined
+        : await renameCategory({ tracker, store }, c.var.actor, id, body.name)
+    const moved =
+      body.position === undefined
+        ? undefined
+        : await moveCategory(store, c.var.actor, id, body.position)
+    return c.json(renamed ?? moved?.find((x) => x.id === id))
+  })
+  app.delete('/api/boards/:board/roadmap/categories/:id', async (c) => {
+    await deleteCategory({ tracker, store }, c.var.actor, c.req.param('id'))
+    return c.json({ ok: true })
+  })
+  app.patch('/api/boards/:board/roadmap/epics/:ref', async (c) => {
+    const body = await c.req.json<{ tag?: unknown; category?: unknown; position?: unknown }>()
+    const orNull = (v: unknown, what: string): string | null | undefined => {
+      if (v === undefined || v === null || typeof v === 'string') return v
+      throw new InvalidInput(`${what} is a string, or null to take it off`)
+    }
+    if (body.position !== undefined && typeof body.position !== 'number')
+      throw new InvalidInput('position is a number')
+    return c.json(
+      await placeEpic({ tracker, store }, c.var.actor, c.req.param('ref'), {
+        ...(body.tag === undefined ? {} : { tag: orNull(body.tag, 'tag') }),
+        ...(body.category === undefined ? {} : { category: orNull(body.category, 'category') }),
+        ...(body.position === undefined ? {} : { position: body.position }),
+      }),
+    )
+  })
+  const phaseFields = (body: Record<string, unknown>) => {
+    const out: { type?: string; start?: string; end?: string } = {}
+    for (const key of ['type', 'start', 'end'] as const) {
+      const v = body[key]
+      if (v === undefined) continue
+      if (typeof v !== 'string') throw new InvalidInput(`${key} is a string`)
+      out[key] = v
+    }
+    return out
+  }
+  app.post('/api/boards/:board/roadmap/phases', async (c) => {
+    const body = await c.req.json<Record<string, unknown>>()
+    const { type, start, end } = phaseFields(body)
+    if (
+      typeof body['epic'] !== 'string' ||
+      type === undefined ||
+      start === undefined ||
+      end === undefined
+    )
+      throw new InvalidInput('a phase takes epic, type, start and end')
+    return c.json(
+      await addPhase({ tracker, store }, c.var.actor, body['epic'], { type, start, end }),
+      201,
+    )
+  })
+  app.patch('/api/boards/:board/roadmap/phases/:id', async (c) =>
+    c.json(
+      await updatePhase(
+        { tracker, store },
+        c.var.actor,
+        c.req.param('id'),
+        phaseFields(await c.req.json<Record<string, unknown>>()),
+      ),
+    ),
+  )
+  app.delete('/api/boards/:board/roadmap/phases/:id', async (c) => {
+    await deletePhase({ tracker, store }, c.var.actor, c.req.param('id'))
+    return c.json({ ok: true })
+  })
+  app.delete('/api/boards/:board/epics/:ref', async (c) => {
+    await deleteEpic({ tracker, store }, c.var.actor, c.req.param('ref'))
+    return c.json({ ok: true })
+  })
   app.put('/api/boards/:board/items/:ref/epic', async (c) => {
     const body = await c.req.json<{ epic?: unknown }>()
     if (body.epic !== null && typeof body.epic !== 'string')
@@ -1124,6 +1345,9 @@ export function createApp({
     if (runtime === undefined) return c.json({ error: 'you see no board' }, 403)
     return here.run(runtime, async () => {
       const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true })
+      const bearer = /^Bearer (.+)$/.exec(c.req.header('Authorization') ?? '')?.[1]
+      const guard = bearer === undefined ? undefined : assistant?.guard(bearer)
+      const listed = boards.view(c.var.actor)
       await createMcpServer({
         tracker,
         store,
@@ -1133,6 +1357,19 @@ export function createApp({
         actor: c.var.actor,
         board: runtime.board,
         boards: boards.visible(c.var.actor).map((r) => r.board),
+        ...(listed.version === undefined ? {} : { boardsVersion: listed.version }),
+        ...(guard === undefined ? {} : { guard }),
+        settings: {
+          instance: { saved: () => instance.saved(), save: saveGeneral },
+          trackerSettings,
+          storeSettings,
+          agentSettings,
+          ...(repos === undefined ? {} : { repos }),
+          ...(assistant === undefined ? {} : { assistant }),
+          boards,
+          ...(settingsIO === undefined ? {} : { settingsIO }),
+          ...(auth === undefined ? {} : { auth: auth.port }),
+        },
       }).connect(transport)
       return transport.handleRequest(c.req.raw)
     })

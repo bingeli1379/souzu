@@ -10,6 +10,7 @@ import {
   type Board,
   type DoctorFinding,
   type StorePort,
+  type RoadmapSettings,
   type RunnerPort,
   type TrackerPort,
 } from '@souzu/core'
@@ -89,6 +90,21 @@ export async function trackerChecks(
     ...unmatched,
     ...(await asked(where, async () => (await tracker.doctor?.(transitions)) ?? [])).map(told),
   ]
+}
+
+// What the roadmap needs to write epics on a tracker that plans them (R4): their fields on
+// the epic's screen, and with categories as components, the right to make them. Only doctor
+// asks: the engine starts without the roadmap.
+export async function roadmapChecks(
+  tracker: TrackerPort,
+  trackerPlugin: string,
+  store: StorePort,
+): Promise<Finding[]> {
+  if (tracker.roadmapDoctor === undefined) return []
+  return asked(`roadmap on ${trackerPlugin}`, async () => {
+    const saved = (await store.latestSettings('roadmap'))?.value as RoadmapSettings | undefined
+    return (await tracker.roadmapDoctor?.(saved?.categoriesIn?.kind === 'components')) ?? []
+  })
 }
 
 // The agent preflight (checks 9 and 10), one runner after another: a CLI probe may take a
@@ -243,6 +259,7 @@ export async function runDoctor(configPath: string | undefined, clock: Clock): P
           )
         ).map(named),
         ...(await trackerChecks(port, tracker.plugin, flow)).map(named),
+        ...(await roadmapChecks(port, tracker.plugin, scoped)).map(named),
       )
     } catch (e) {
       fail(`tracker ${tracker.plugin} on ${board.name}`, e)

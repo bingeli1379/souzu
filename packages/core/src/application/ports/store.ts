@@ -1,7 +1,8 @@
 import type { Access, Account } from '../../domain/account'
 import type { CancelMode, CancelReason, Denial, Outcome, Run, Verdict } from '../../domain/run'
-import type { Ref } from '../../domain/work-unit'
+import type { Epic, Ref } from '../../domain/work-unit'
 import type { SourceLink } from '../../domain/source-link'
+import type { EpicPlacement, Phase } from '../../domain/roadmap'
 import type { Sprint } from '../../domain/sprint'
 
 export interface NewRun {
@@ -45,15 +46,16 @@ export interface Session {
 
 // The settings kept in the store, each with versions of its own: the flow (D91), edited by
 // an admin or a maintainer; the instance's, the tracker's (D105), the agents (D107), the
-// repositories (D120) and the list of boards (D155), by an admin only. The flow, the tracker
+// repositories (D120), the list of boards (D155) and the assistant (D205), by an admin only. The flow, the tracker
 // and the board document are each board's own, kept as doc@board (scopedStore).
-export type BoardDoc = 'flow' | 'tracker' | 'board'
+export type BoardDoc = 'flow' | 'tracker' | 'board' | 'roadmap'
 export type SettingsDoc =
   | BoardDoc
   | 'instance'
   | 'agents'
   | 'repos'
   | 'boards'
+  | 'assistant'
   | `${BoardDoc}@${string}`
 
 // One save of a settings document. The store keeps it as given; the engine checks it.
@@ -88,6 +90,11 @@ export interface UnitStation {
 // The compare in setUnitStatus's compare-and-set, for a store that compares in code.
 export const sameUnitStation = (a?: UnitStation, b?: UnitStation): boolean =>
   a?.status === b?.status && a?.from === b?.from && a?.at === b?.at
+
+// An epic souzu keeps, with the issue it is over there where a source's issues nest (D207).
+export interface KeptEpic extends Epic {
+  issue?: string
+}
 
 export interface StorePort {
   // Throws RunConflict when the target already has a live Run (invariant 1).
@@ -162,6 +169,31 @@ export interface StorePort {
   itemSprints(refs: readonly Ref[]): Promise<Record<Ref, string>>
   // undefined takes them out of any sprint.
   setItemSprint(refs: readonly Ref[], sprint: string | undefined): Promise<void>
+
+  // A local tracker's epics (D207), in the order first saved; core keeps them for trackers
+  // without epics of their own.
+  epics(): Promise<KeptEpic[]>
+  // Writes the epic of epic.ref, replacing the one it had.
+  saveEpic(epic: KeptEpic): Promise<void>
+  // Removes the epic and takes every item out of it. Removing one it lacks changes nothing.
+  deleteEpic(ref: Ref): Promise<void>
+  // Which epic each item is under. Only refs that have one come back.
+  itemEpics(refs: readonly Ref[]): Promise<Record<Ref, Ref>>
+  // undefined takes them out of any epic.
+  setItemEpic(refs: readonly Ref[], epic: Ref | undefined): Promise<void>
+
+  // A board's roadmap (D206, D208): the phases of its epics, oldest first, and where each epic
+  // sits. Keyed by epic ref, whether the epic is the tracker's or souzu's.
+  roadmapPhases(): Promise<Phase[]>
+  // Writes the phase of phase.id, replacing the one it had.
+  savePhase(phase: Phase): Promise<void>
+  // Removing one it lacks changes nothing.
+  deletePhase(id: string): Promise<void>
+  epicPlacements(): Promise<EpicPlacement[]>
+  // Writes the placement of placement.epic, replacing the one it had.
+  savePlacement(placement: EpicPlacement): Promise<void>
+  // Takes the epic off the roadmap: its placement and every phase of it.
+  forgetEpic(epic: Ref): Promise<void>
 
   // The items a person archived (D203), each with when, oldest first. The tracker keeps them;
   // what is archived is off the board, the backlog and the history.

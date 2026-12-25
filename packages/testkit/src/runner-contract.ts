@@ -1,4 +1,4 @@
-import type { RunExit, RunnerPort, RunSpec } from '@souzu/core'
+import type { ChatHandle, RunExit, RunnerPort, RunSpec } from '@souzu/core'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -91,6 +91,51 @@ export function describeRunnerContract(name: string, setup: () => Promise<Runner
     it('ends with no code when the CLI is not there, which the engine records as not started', async () => {
       const run = start((await setup()).missing())
       expect(await run.exit).toEqual({ code: null, signal: null })
+    })
+  })
+
+  // A runner that can hold the assistant's conversation (D205); one without chat skips these.
+  describe(`RunnerPort chat contract: ${name}`, () => {
+    const chat = (runner: RunnerPort, resume?: string): ChatHandle | undefined => {
+      const cwd = mkdtempSync(join(tmpdir(), 'souzu-chat-'))
+      return runner.chat?.({
+        mcp: { url: 'http://127.0.0.1:1/mcp?board=main', token: 'turn-token' },
+        message: 'What waits in To Do?',
+        instructions: 'You are the board assistant.',
+        ...(resume === undefined ? {} : { resume }),
+        cwd,
+        onEvent: () => {},
+      })
+    }
+
+    it('finishes a turn without an error when the CLI does', async (ctx) => {
+      const turn = chat((await setup()).runner('succeed'))
+      if (turn === undefined) return ctx.skip()
+      expect(await turn.done).toEqual({})
+    })
+
+    it('starts a new conversation when the one to resume is gone, rather than failing', async (ctx) => {
+      const turn = chat((await setup()).runner('no-session'), 'gone-session')
+      if (turn === undefined) return ctx.skip()
+      expect(await turn.done).toEqual({})
+    })
+
+    it('ends a turn once stopped', async (ctx) => {
+      const turn = chat((await setup()).runner('hang'))
+      if (turn === undefined) return ctx.skip()
+      await new Promise((r) => setTimeout(r, 300))
+      turn.stop()
+      const done = await Promise.race([
+        turn.done,
+        new Promise<'still running'>((r) => setTimeout(() => r('still running'), 5000)),
+      ])
+      expect(done).not.toBe('still running')
+    })
+
+    it('says why when the CLI is not there', async (ctx) => {
+      const turn = chat((await setup()).missing())
+      if (turn === undefined) return ctx.skip()
+      expect((await turn.done).error).toMatch(/\S/)
     })
   })
 }

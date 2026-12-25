@@ -10,6 +10,7 @@ export function trackerStub(methods: Partial<TrackerPort>): TrackerPort {
           key === 'assignee' ||
             key === 'inScope' ||
             key === 'setEpic' ||
+            key === 'createEpic' ||
             key === 'sprints' ||
             key === 'moveToSprint' ||
             key === 'closedSprints' ||
@@ -17,7 +18,11 @@ export function trackerStub(methods: Partial<TrackerPort>): TrackerPort {
             key === 'archive' ||
             key === 'restore' ||
             key === 'archived' ||
-            key === 'nextSprintName'
+            key === 'nextSprintName' ||
+            key === 'planEpic' ||
+            key === 'components' ||
+            key === 'roadmapDoctor' ||
+            key === 'enableBacklog'
           ? undefined
           : () => Promise.reject(new Error(`tracker.${key} was not expected`)),
   })

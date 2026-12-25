@@ -18,6 +18,8 @@ import AccountMenu from './components/AccountMenu.vue'
 import Boards from './components/Boards.vue'
 import Accounts from './components/Accounts.vue'
 import Agents from './components/Agents.vue'
+import Assistant from './components/Assistant.vue'
+import AssistantChat from './components/AssistantChat.vue'
 import General from './components/General.vue'
 import ExportSettings from './components/ExportSettings.vue'
 import ImportSettings from './components/ImportSettings.vue'
@@ -28,6 +30,7 @@ import ItemDetail from './components/ItemDetail.vue'
 import Settings from './components/Settings.vue'
 import Backlog from './components/Backlog.vue'
 import History from './components/History.vue'
+import Roadmap from './components/Roadmap.vue'
 import CompleteSprint from './components/CompleteSprint.vue'
 import { timeLeft, type Sprint } from './sprint'
 import SignIn from './components/SignIn.vue'
@@ -182,6 +185,7 @@ const reposOpen = ref(false)
 const trackerOpen = ref(false)
 const storeOpen = ref(false)
 const agentsOpen = ref(false)
+const assistantOpen = ref(false)
 const accountsOpen = ref(false)
 const editsFlow = computed(
   () =>
@@ -203,6 +207,7 @@ const settingsItems = computed(() =>
         ...(isAdmin.value
           ? [
               { label: 'Agents', onSelect: () => (agentsOpen.value = true) },
+              { label: 'Assistant', onSelect: () => (assistantOpen.value = true) },
               { label: 'Repositories', onSelect: () => (reposOpen.value = true) },
             ]
           : []),
@@ -430,16 +435,34 @@ const cleared = ref(0)
 const sprints = ref<Sprint[]>()
 // Whether the board keeps items off it to plan: sprints, or a backlog alone.
 const planning = ref<'sprints' | 'backlog'>()
-// The Backlog or History page in place of the board, named in the address as ?view= (D201,
-// D203).
-type View = 'board' | 'backlog' | 'history'
+// Neither sprints nor a backlog, on a tracker an admin can turn its own backlog on in (D214).
+const backlogOff = ref(false)
+const turningOn = ref(false)
+const turnOnOpen = ref(false)
+async function turnOnBacklog(): Promise<void> {
+  turningOn.value = true
+  try {
+    await call('/api/backlog/enable', sendJson('POST', {}))
+    turnOnOpen.value = false
+    await load()
+    showView('backlog')
+  } catch (e) {
+    toast.add({ title: messageOf(e), color: 'error' })
+  } finally {
+    turningOn.value = false
+  }
+}
+// The Backlog, History or Roadmap page in place of the board, named in the address as ?view=
+// (D201, D203, D208).
+type View = 'board' | 'backlog' | 'history' | 'roadmap'
 const VIEWS = {
   board: { label: 'Board', icon: 'i-lucide-kanban' },
   backlog: { label: 'Backlog', icon: 'i-lucide-list-todo' },
   history: { label: 'History', icon: 'i-lucide-history' },
+  roadmap: { label: 'Roadmap', icon: 'i-lucide-gantt-chart' },
 } as const
 const view = ref<View>(
-  ((v) => (v === 'backlog' || v === 'history' ? v : 'board'))(
+  ((v) => (v === 'backlog' || v === 'history' || v === 'roadmap' ? v : 'board'))(
     new URLSearchParams(globalThis.location?.search ?? '').get('view'),
   ),
 )
@@ -452,12 +475,13 @@ function showView(next: View): void {
 }
 const onBacklog = computed(() => view.value === 'backlog' && planning.value !== undefined)
 const onHistory = computed(() => view.value === 'history')
+const onRoadmap = computed(() => view.value === 'roadmap')
 // The page shown now, and the others to switch to.
 const shownView = computed<View>(() =>
-  onBacklog.value ? 'backlog' : onHistory.value ? 'history' : 'board',
+  onBacklog.value ? 'backlog' : onHistory.value ? 'history' : onRoadmap.value ? 'roadmap' : 'board',
 )
-const viewItems = computed(() =>
-  (['board', 'backlog', 'history'] as const)
+const viewItems = computed(() => [
+  (['board', 'backlog', 'history', 'roadmap'] as const)
     .filter((v) => v !== 'backlog' || planning.value !== undefined)
     .map((v) => ({
       label: VIEWS[v].label,
@@ -466,7 +490,18 @@ const viewItems = computed(() =>
       checked: shownView.value === v,
       onSelect: () => showView(v),
     })),
-)
+  ...(backlogOff.value && isAdmin.value
+    ? [
+        [
+          {
+            label: 'Turn on the backlog…',
+            icon: VIEWS.backlog.icon,
+            onSelect: () => (turnOnOpen.value = true),
+          },
+        ],
+      ]
+    : []),
+])
 // Read the Backlog page again from scratch, after a sprint was completed above it.
 const backlogRound = ref(0)
 const completing = ref<Sprint>()
@@ -515,6 +550,7 @@ async function load(): Promise<void> {
       assignee?: string
       planning?: 'sprints' | 'backlog'
       sprints?: Sprint[]
+      backlogOff?: boolean
     }>(url)
     // A read for a pick since changed is older than the one now on its way.
     if (url !== boardUrl.value) return
@@ -547,6 +583,7 @@ async function load(): Promise<void> {
     sourced.value = board.sourced
     cleared.value = board.cleared
     planning.value = board.planning
+    backlogOff.value = board.backlogOff === true
     sprints.value = board.sprints
     blockedAgents.value = board.blockedAgents
     unmatched.value = board.unmatched
@@ -838,6 +875,9 @@ async function start(): Promise<void> {
 }
 
 // The board in the address when this person sees it, else their first (D155).
+// Set once the board is picked: a page that reads it on opening, as History or Roadmap opened
+// straight from ?view= without ?board=, waits for it rather than asking an empty board id.
+const boardKnown = ref(false)
 async function openBoard(): Promise<void> {
   try {
     boards.value = (await call<{ boards: Board[] }>('/api/boards')).boards
@@ -851,6 +891,7 @@ async function openBoard(): Promise<void> {
     return
   }
   showBoard(boards.value.some((b) => b.id === currentBoard()) ? currentBoard() : first.id)
+  boardKnown.value = true
   await Promise.all([load(), loadPeople()])
 }
 
@@ -863,7 +904,8 @@ onMounted(start)
 </script>
 
 <template>
-  <UApp>
+  <!-- Toasts at the top: the assistant's button holds the bottom right (D205). -->
+  <UApp :toaster="{ position: 'top-right' }">
     <SignIn v-if="auth && !signedIn" :state="auth" @signed-in="enter" />
     <template v-else-if="auth">
       <div class="flex h-screen flex-col bg-muted">
@@ -981,6 +1023,23 @@ onMounted(start)
                 :ui="NARROW_ICON"
               />
             </UDropdownMenu>
+            <UModal
+              v-model:open="turnOnOpen"
+              title="Turn on the backlog?"
+              description="This turns the backlog on in the tracker, for everyone on its project. Every item stays on the board; you can then keep items off it in the backlog."
+            >
+              <template #footer>
+                <span class="ms-auto flex gap-2">
+                  <UButton
+                    label="Cancel"
+                    color="neutral"
+                    variant="ghost"
+                    @click="turnOnOpen = false"
+                  />
+                  <UButton label="Turn on" :loading="turningOn" @click="turnOnBacklog" />
+                </span>
+              </template>
+            </UModal>
             <UModal
               v-model:open="open"
               title="New item"
@@ -1113,6 +1172,8 @@ onMounted(start)
             />
             <Store v-if="isAdmin" v-model:open="storeOpen" />
             <Agents v-if="isAdmin" v-model:open="agentsOpen" />
+            <Assistant v-if="isAdmin" v-model:open="assistantOpen" />
+            <AssistantChat />
             <Repositories v-if="isAdmin" v-model:open="reposOpen" />
             <General v-if="isAdmin" v-model:open="generalOpen" />
             <ExportSettings v-if="isAdmin" v-model:open="exportOpen" />
@@ -1204,7 +1265,8 @@ onMounted(start)
               @click="completing = sprint"
             />
           </div>
-          <History v-if="onHistory" :key="backlogRound" @changed="load" />
+          <History v-if="onHistory && boardKnown" :key="backlogRound" @changed="load" />
+          <Roadmap v-if="onRoadmap && boardKnown" :names="stationNames" @open="openDetail" />
           <Backlog
             v-if="onBacklog"
             :key="backlogRound"

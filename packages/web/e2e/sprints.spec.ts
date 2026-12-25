@@ -228,3 +228,37 @@ test('a local board keeps a backlog, turns to sprints keeping its cards, and sta
     })
   }
 })
+
+// The History page opened straight from its address waits for the board before reading it.
+test('the History page opens straight from its address', async ({ page }) => {
+  await page.goto('/?view=history')
+  await expect(page.getByRole('textbox', { name: 'Search the history' })).toBeVisible()
+  await expect(page.getByText(/not valid JSON|after JSON/)).toHaveCount(0)
+})
+
+// D214: a Jira board with neither sprints nor a backlog offers an admin to turn the backlog on,
+// after saying what it changes. The call is answered here rather than by Jira: turning it on for
+// real is the jira-cloud contract test's, which turns it back off, while the other Jira specs
+// share the project.
+test('a Jira board without a backlog offers to turn it on in Jira', async ({ page }) => {
+  test.skip(test.info().project.name !== 'jira', 'a Jira board with its backlog off')
+  await page.goto('/')
+  await page.getByRole('button', { name: 'View' }).click()
+  await expect(page.getByRole('menuitemcheckbox', { name: 'Backlog' })).toHaveCount(0)
+  await page.getByRole('menuitem', { name: 'Turn on the backlog…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Turn on the backlog?' })
+  await expect(dialog).toContainText('for everyone on its project')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
+
+  let asked = false
+  await page.route('**/api/boards/main/backlog/enable', async (route) => {
+    asked = true
+    await route.fulfill({ json: { ok: true } })
+  })
+  await page.getByRole('button', { name: 'View' }).click()
+  await page.getByRole('menuitem', { name: 'Turn on the backlog…' }).click()
+  await dialog.getByRole('button', { name: 'Turn on' }).click()
+  await expect(dialog).toBeHidden()
+  expect(asked).toBe(true)
+})

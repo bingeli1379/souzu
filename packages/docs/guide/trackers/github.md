@@ -37,6 +37,16 @@ Closing issues needs a Done column in the flow. You set it on the **Workflow** p
 
 Every open issue comes in, but the AI only works on cards on the board that are assigned to the person you pick in **Assignee**. Left empty, it works on everyone's. Each issue's assignee is refreshed every round.
 
+### Epics
+
+An epic is an issue with sub-issues, which every GitHub plan has.
+
+- An open issue with sub-issues doesn't come in as a card. It shows up as an epic under its own title.
+- An epic you create in Souzu opens an issue with that title on GitHub. Renaming it renames the issue, and deleting it closes the issue.
+- Putting a card under an epic makes the card's issue a sub-issue of the epic's issue. Moving the sub-issue on GitHub moves the card to that epic on the next round.
+- A card you created on the board has no issue, so its epic stays in Souzu only.
+- An issue that already came in as a card stays a card, even if it gets sub-issues later.
+
 ## Set it up
 
 Install the plugin first:

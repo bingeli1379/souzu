@@ -1,4 +1,4 @@
-import { scopedStore, type Account, type StorePort } from '@souzu/core'
+import { DEFAULT_ROADMAP, scopedStore, type Account, type StorePort } from '@souzu/core'
 import { createSqliteStore, migrate, openDatabase, STORE_MIGRATIONS } from '@souzu/sqlite'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -106,6 +106,12 @@ async function setUp(i: Instance): Promise<void> {
   )
   await i.store.saveSettings('instance', undefined, { poll: { intervalSeconds: 7 } }, 'Eli')
   await i.store.saveSettings(
+    'assistant',
+    undefined,
+    { agent: 'claude', prompt: 'Be brief.' },
+    'Eli',
+  )
+  await i.store.saveSettings(
     'repos',
     undefined,
     {
@@ -136,6 +142,7 @@ const exported = (i: Instance, picks?: string[]): Promise<SettingsExport> =>
 
 const everything = (file: SettingsExport): string[] => [
   'instance',
+  'assistant',
   'agents',
   'repos',
   'boards',
@@ -186,6 +193,7 @@ describe('the settings export', () => {
       repos: { app: { url: 'git@github.com:acme/app.git', key: 'deploy' } },
     })
     expect(file.instance).toEqual({ poll: { intervalSeconds: 7 } })
+    expect(file.assistant).toEqual({ agent: 'claude', prompt: 'Be brief.' })
     expect(file.plugins).toEqual(['@souzu/claude-cli', '@souzu/fake-runner', TRACKER])
   })
 
@@ -208,7 +216,19 @@ describe('the settings export', () => {
       'repos:deploy': PEM,
       'tracker@main:token': 't-2',
     })
-    expect(written).toEqual(['agents', 'instance', 'repos', 'boards', 'tracker@main', 'flow@main'])
+    expect(written).toEqual([
+      'agents',
+      'instance',
+      'assistant',
+      'repos',
+      'boards',
+      'tracker@main',
+      'flow@main',
+    ])
+    expect((await to.store.latestSettings('assistant'))?.value).toEqual({
+      agent: 'claude',
+      prompt: 'Be brief.',
+    })
     expect(to.probed).toEqual(['main'])
     expect(await trackerOf(to)).toEqual({
       plugin: TRACKER,
@@ -258,6 +278,41 @@ describe('the settings export', () => {
     await expect(applyImport(i.deps, admin, withVar, ['tracker@main'], {})).rejects.toThrow(
       'MEM_TOKEN is not set',
     )
+  })
+
+  it('takes no secret written out in a file that came through a conversation (D213)', async () => {
+    const i = instance()
+    await setUp(i)
+    const file = await exported(i)
+    const literal = structuredClone(file)
+    literal.trackers!['main']!.options['token'] = 't-typed'
+    await expect(
+      applyImport(i.deps, admin, literal, ['tracker@main'], {}, {}, false),
+    ).rejects.toThrow('Main tracker token: a secret never goes through a conversation')
+    const key = structuredClone(file)
+    key.repos!.keys['deploy'] = PEM
+    await expect(applyImport(i.deps, admin, key, ['repos'], {}, {}, false)).rejects.toThrow(
+      'SSH key deploy: a secret never goes through a conversation',
+    )
+    expect((await trackerOf(i)).options['token']).toBe('t-1')
+    // Blank keeps this instance's, and ${VAR} is read here, never sent.
+    process.env['MEM_TOKEN'] = 't-env'
+    const withVar = structuredClone(file)
+    withVar.trackers!['main']!.options['token'] = '${MEM_TOKEN}'
+    await applyImport(i.deps, admin, withVar, ['tracker@main'], {}, {}, false)
+    expect((await trackerOf(i)).options['token']).toBe('t-env')
+    delete process.env['MEM_TOKEN']
+  })
+
+  it('refuses an assistant on an agent the instance will not have, and writes nothing', async () => {
+    const from = instance()
+    await setUp(from)
+    const file = { ...(await exported(from)), assistant: { agent: 'gone' } }
+    const to = instance()
+    await expect(applyImport(to.deps, admin, file, everything(file), {})).rejects.toThrow(
+      /assistant: agent: "gone"/,
+    )
+    expect(await isFresh(to.store)).toBe(true)
   })
 
   it('refuses agents that leave a rule without its agent, and writes none of them', async () => {
@@ -343,6 +398,7 @@ describe('the settings export', () => {
     expect((await exportParts(exportDeps(from))).map((p) => p.pick)).toEqual([
       'instance',
       'agents',
+      'assistant',
       'repos',
       'boards',
       'flow@main',
@@ -386,6 +442,53 @@ describe('the settings export', () => {
       plugin: TRACKER,
       options: { site: 'acme', token: 't-2' },
     })
+  })
+
+  it("carries a board's saved roadmap, and keeps the phase types the board's phases are (D209)", async () => {
+    const from = instance()
+    await setUp(from)
+    const roadmap = {
+      ...DEFAULT_ROADMAP,
+      tags: ['MVP', 'MLP'],
+      holidays: [{ name: 'New Year', start: '2026-12-31', end: '2027-01-02' }],
+    }
+    await scopedStore(from.store, 'main').saveSettings('roadmap', undefined, roadmap, 'Eli')
+    expect((await exportParts(exportDeps(from))).map((p) => p.pick)).toContain('roadmap@main')
+    const file = await exported(from, ['roadmap@main'])
+    expect(file.roadmaps).toEqual({ main: { name: 'Main', roadmap } })
+
+    const to = instance()
+    const { written } = await applyImport(to.deps, admin, file, ['roadmap@main'], {})
+    expect(written).toEqual(['roadmap@main'])
+    expect((await scopedStore(to.store, 'main').latestSettings('roadmap'))?.value).toEqual(roadmap)
+
+    // A phase here is Research, which a file without it would orphan.
+    await scopedStore(to.store, 'main').savePhase({
+      id: 'p1',
+      epic: 'EPIC-1',
+      type: 'research',
+      start: '2026-12-21',
+      end: '2026-12-25',
+    })
+    const dropping = {
+      ...file,
+      roadmaps: {
+        main: {
+          name: 'Main',
+          roadmap: {
+            ...roadmap,
+            phaseTypes: roadmap.phaseTypes.filter((t) => t.id !== 'research'),
+          },
+        },
+      },
+    }
+    await expect(applyImport(to.deps, admin, dropping, ['roadmap@main'], {})).rejects.toThrow(
+      'Main roadmap: 1 of its phases are of a type the file drops',
+    )
+    const broken = { ...file, roadmaps: { main: { name: 'Main', roadmap: { tags: 'x' } } } }
+    await expect(applyImport(to.deps, admin, broken, ['roadmap@main'], {})).rejects.toThrow(
+      'Main roadmap:',
+    )
   })
 
   it("puts a board's parts into another board when asked, one source to a board", async () => {

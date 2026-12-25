@@ -47,6 +47,8 @@ So if a card is in Jira but missing from Souzu, check whether it's in an active 
 
 You can also run the sprints from Souzu: plan cards on the Backlog page, create and start sprints there, and complete them on the board. Each of these is written back to Jira, and the Jira account needs the Manage sprints permission. See [Sprints and Backlog](/guide/daily/sprints).
 
+A Jira board can have its backlog turned off too, and then Souzu has no Backlog page for it. An admin can turn it on from Souzu: open the **View** menu, pick **Turn on the backlog…**, and confirm. This turns the backlog on in Jira for everyone on the project. Every card stays on the board, and from then on you can keep cards off it in the backlog. The Jira account needs to be a project admin; if it isn't, Souzu says so, and a Jira admin can turn it on under the board's Features. Souzu does not turn sprints on, because Jira moves every card on the board to the backlog when they are.
+
 ## How the flow maps to Jira statuses
 
 Souzu's flow is a list of statuses, and each one is a column on the board. Each status maps to a Jira status. You set that on the **Workflow** page in the gear menu, in the **Tracker status** dropdown under each status.
@@ -124,3 +126,7 @@ The part before the `|` is a label for people to read. The part after it is the 
 Deleting the token deletes that content in Jira too. To change that content itself, edit it in Jira.
 
 Underline, text colour, sub/superscript and alignment have no markdown form, so they're lost when you save from the board back to Jira. The text stays.
+
+## The roadmap
+
+An epic on the [roadmap](/guide/daily/roadmap#on-jira) keeps its Start date, Due date, tag and category in Jira. Put **Start date**, **Due date** and **Labels** on the epic's screen, and run `souzu doctor` to check they're there.

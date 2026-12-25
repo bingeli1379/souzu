@@ -31,7 +31,7 @@ warning: agent claude-main: ...
 1. 設定檔。
 2. store。
 3. 已存的設定：agent、repository、看板、tracker、輪詢間隔，還有每個看板的流程。
-4. 每個看板：tracker、有沒有另一個 engine 在跑它，還有流程跟 tracker 對不對得上。
+4. 每個看板：tracker、有沒有另一個 engine 在跑它、流程跟 tracker 對不對得上，接 Jira 的還有 roadmap 要寫的東西。
 5. 規則有用到的 agent。
 6. 有設 `auth` 的話，檢查 auth plugin。
 
@@ -99,6 +99,17 @@ warning: agent claude-main: ...
 | `the Jira account cannot manage sprints in <project>: ...`                                      | warning | 看板有用 sprint，但帳號沒有 Jira 的 Manage sprints 權限。卡片照樣會跑，只是在 Souzu 建立、開始、完成 sprint 會失敗。到 Jira 把權限開給這個帳號。 |
 
 GitHub、GitLab 跟 SQLite 的 tracker，除了能不能打開，還有 status 對不對得上之外，沒有別的檢查。
+
+## Roadmap
+
+顯示為 `roadmap on <plugin> on <board>`，只有接 Jira 的看板有，而且只有 `souzu doctor` 會跑。啟動 Souzu 時不跑，engine 不靠 roadmap 也能運作。
+
+| 訊息                                                                                 | 等級    | 怎麼處理                                                                                                             |
+| ------------------------------------------------------------------------------------ | ------- | -------------------------------------------------------------------------------------------------------------------- |
+| `the epic's screen in <project> has no <field> (<id>): ...`                          | warning | roadmap 會寫 epic 的 Start date、Due date 跟 label。到 Jira 把這個欄位加到 epic 的畫面上，不然那部分只會留在 Souzu。 |
+| `this Jira site has no Start date field: ...`                                        | warning | 只會寫 Due date。                                                                                                    |
+| `project <project> has no epic issue type for the roadmap to plan`                   | warning | 這個專案沒有 epic，roadmap 上不會有任何一列。                                                                        |
+| `souzu's Jira account needs Administer projects on <project> to make components ...` | error   | roadmap 設定把 category 放在 component。到 Jira 把權限開給這個帳號，或改回用 label。                                 |
 
 ## Engine
 

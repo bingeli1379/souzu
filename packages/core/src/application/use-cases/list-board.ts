@@ -42,6 +42,8 @@ export interface BoardView {
   planning?: 'sprints' | 'backlog'
   // With sprints, the ones under way: what the columns hold. Empty while none is.
   sprints?: Sprint[]
+  // Neither, on a tracker that can turn its own backlog on (D214): an admin may.
+  backlogOff?: true
 }
 
 // Whose items a board lists (D144): the given people's, and with `unassigned` the ones nobody
@@ -144,7 +146,9 @@ export async function listBoard(
     cleared: items.filter(hidden).length,
     ...(assignee === undefined ? {} : { assignee }),
     ...(sprints === undefined
-      ? {}
+      ? tracker.enableBacklog === undefined
+        ? {}
+        : { backlogOff: true as const }
       : sprints.some((s) => s.board === true)
         ? { planning: 'backlog' as const }
         : { planning: 'sprints' as const, sprints: sprints.filter((s) => s.state === 'active') }),

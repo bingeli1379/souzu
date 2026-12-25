@@ -26,7 +26,7 @@
 | **On hold**                             | 卡片貼了 hold label，agent 不會碰它                                                                              |
 | **2/5 tasks**                           | 底下 task 做完了幾個                                                                                             |
 
-tracker 有 epic 的話，卡片上也會顯示 epic。版子知道有哪些人的時候，右下角的頭像是 assignee，點下去可以換指派的人。
+卡片放在某個 epic 底下的話，卡片上也會顯示 epic。版子知道有哪些人的時候，右下角的頭像是 assignee，點下去可以換指派的人。
 
 要移動卡片，把它拖到別欄就好。放在兩張卡之間，就會排在那個位置。在同一欄裡拖，則是調整順序。如果你拖的那一刻，別人剛好先移走了這張卡，畫面會跳出提醒，卡片也會顯示它實際所在的位置。
 
@@ -58,6 +58,12 @@ Engine 暫停時，最上面會有一條提示。怎麼暫停跟恢復，看[暫
 | **⋯**                  | **Move to** 移到別的 status，或 **Delete item**                                                                                 |
 
 刪除前會再確認一次，刪掉之後卡片連同它的 task、留言跟附件就都沒了。
+
+### Epic
+
+點詳情最上面的 epic，可以把卡片換到別的 epic，或是移出來。Jira 有自己的 epic，要在 Jira 上建。其他 tracker 的 epic 由 Souzu 自己存：admin 或 maintainer 在選單裡打一個新名字，點 **Create "…"**，就會建好 epic，並把這張卡放進去。改名跟刪除目前要透過[使用者 MCP](/zh/reference/user-mcp-tools)。刪掉 epic 之後，底下的卡片就不在任何 epic 裡。
+
+接 GitHub 時，每個 epic 也是一張 issue，從 issue 拉進來的卡會變成它的 sub-issue，見 [GitHub Issues](/zh/guide/trackers/github#epic)。
 
 ### 編輯衝突
 

@@ -155,11 +155,16 @@ const assigneeAvatar = computed(
 )
 
 // Which epic the item goes under; nothing to pick when the tracker has none (D184). A closed
-// epic the item still sits under is kept in the list, so the select shows it.
+// epic the item still sits under is kept in the list, so the select shows it. Where souzu
+// keeps the epics, an admin or a maintainer adds one by typing its name (D207).
 const NO_EPIC = '-'
 const epics = ref<{ ref: string; title: string }[]>([])
-call<{ ref: string; title: string }[]>('/api/epics')
-  .then((list) => (epics.value = list))
+const makesEpics = ref(false)
+call<{ epics: { ref: string; title: string }[]; makes: boolean }>('/api/epics')
+  .then((found) => {
+    epics.value = found.epics
+    makesEpics.value = found.makes
+  })
   .catch(() => {})
 const epicChoices = computed(() => {
   const current = item.value?.epic
@@ -181,6 +186,19 @@ async function putUnder(epic: string): Promise<void> {
     )
     current.item = moved
     emit('updated', moved)
+  } catch (e) {
+    toast.add({ title: messageOf(e), color: 'error' })
+  }
+}
+
+async function makeEpic(title: string): Promise<void> {
+  try {
+    const made = await call<{ ref: string; title: string }>(
+      '/api/epics',
+      sendJson('POST', { title }),
+    )
+    epics.value = [...epics.value, made]
+    await putUnder(made.ref)
   } catch (e) {
     toast.add({ title: messageOf(e), color: 'error' })
   }
@@ -725,17 +743,19 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
           size="sm"
         />
         <USelectMenu
-          v-if="item && (epics.length > 0 || item.epic)"
+          v-if="item && (epics.length > 0 || item.epic || makesEpics)"
           :model-value="item.epic?.ref ?? NO_EPIC"
           :disabled="!detail"
           :items="epicChoices"
           value-key="value"
-          :search-input="{ placeholder: 'Search epics' }"
+          :create-item="makesEpics"
+          :search-input="{ placeholder: makesEpics ? 'Search or add an epic' : 'Search epics' }"
           :content="{ align: 'end' }"
           variant="none"
           aria-label="Epic"
           :ui="{ base: 'p-0', trailing: 'hidden', content: 'min-w-64' }"
           @update:model-value="(v) => putUnder(String(v))"
+          @create="makeEpic"
         >
           <!-- The card's tag, colour and all, so the two read as one epic (D176). -->
           <UBadge

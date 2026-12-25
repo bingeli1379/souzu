@@ -9,6 +9,30 @@ export type Origin = 'refine' | 'splitter' | 'human'
 export interface Epic {
   ref: Ref
   title: string
+  // What the tracker holds of its roadmap itself (R4), as Jira's epics do; left out by a
+  // tracker that keeps none, whose roadmap lives in the store alone.
+  plan?: EpicPlan
+}
+
+// An epic's span and marks as the tracker holds them, both days included as YYYY-MM-DD.
+export interface EpicPlan {
+  // null: the tracker has a start day for epics and this one has none; left out: it has none
+  // to keep, as a Jira site without Start date.
+  start?: string | null
+  end?: string
+  labels: string[]
+  components: string[]
+}
+
+// What to write of an epic's plan: undefined leaves a field, null clears a day. Labels and
+// components are added and taken off one by one, so those the roadmap does not use stay.
+export interface EpicPlanChange {
+  start?: string | null
+  end?: string | null
+  addLabels?: string[]
+  removeLabels?: string[]
+  addComponents?: string[]
+  removeComponents?: string[]
 }
 
 export interface WorkUnit {

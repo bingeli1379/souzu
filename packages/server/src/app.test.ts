@@ -1,10 +1,13 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import {
+  BOARD_SPRINT,
   createStatusMap,
   withArchive,
   withLocalSprints,
+  withLocalEpics,
   type StatusMapping,
+  type TrackerPort,
   type WorkUnit,
   type Workflow,
 } from '@souzu/core'
@@ -83,24 +86,30 @@ const liveFlow = (statuses: StatusMapping) =>
   )
 
 // sprintWeeks: a board running sprints of souzu's own (D201).
-const appWith = (sprintWeeks?: number): ReturnType<typeof createApp> => {
+const appWith = (
+  sprintWeeks?: number,
+  agentSettings: LiveAgents = AGENTS,
+  // A tracker of its own made of the board's, e.g. one with a backlog to turn on.
+  wrap: (tracker: TrackerPort) => TrackerPort = (t) => t,
+): ReturnType<typeof createApp> => {
   const store = memoryStore()
   const clock = { now: () => new Date() }
-  const tracker = withArchive(
-    sprintWeeks === undefined
-      ? memoryTracker()
-      : withLocalSprints(memoryTracker(), store, clock, true, () =>
-          workflow.statuses.map((s) => s.id),
-        ),
-    store,
-    clock,
+  const own = withLocalEpics(memoryTracker(), store)
+  const tracker = wrap(
+    withArchive(
+      sprintWeeks === undefined
+        ? own
+        : withLocalSprints(own, store, clock, true, () => workflow.statuses.map((s) => s.id)),
+      store,
+      clock,
+    ),
   )
   return createApp({
     boards: oneBoard({ tracker, store, flow: liveFlow(mapping), trackerSettings: PINNED }),
     store: memoryStore(),
     instance: createLiveInstance({ pollSeconds: 5 }),
     storeSettings: STORE_PAGE,
-    agentSettings: AGENTS,
+    agentSettings,
     approvals: APPROVALS,
     tokens: createRunTokens(),
   })
@@ -147,6 +156,14 @@ describe('items on the board', () => {
   })
 })
 
+const BOARD_SPRINT_ROW = {
+  id: BOARD_SPRINT,
+  name: 'Board',
+  goal: '',
+  state: 'active' as const,
+  board: true as const,
+}
+
 describe('sprints and the backlog (D201)', () => {
   const json = (body: unknown) => ({
     method: 'POST',
@@ -159,6 +176,36 @@ describe('sprints and the backlog (D201)', () => {
         columns: { items: { title: string }[] }[]
       }
     ).columns.flatMap((c) => c.items.map((i) => i.title))
+
+  it("offers to turn the tracker's backlog on where it has neither, and then keeps one (D214)", async () => {
+    let on = false
+    const app = appWith(undefined, AGENTS, (t) =>
+      Object.assign(Object.create(t) as TrackerPort, {
+        sprints: async () => (on ? [{ ...BOARD_SPRINT_ROW }] : undefined),
+        enableBacklog: async () => {
+          on = true
+        },
+      }),
+    )
+    const board = async () =>
+      (await (await app.request('/api/boards/main/board')).json()) as {
+        backlogOff?: boolean
+        planning?: string
+      }
+    expect(await board()).toMatchObject({ backlogOff: true })
+    expect((await board()).planning).toBeUndefined()
+    expect((await app.request('/api/boards/main/backlog/enable', json({}))).status).toBe(200)
+    const after = await board()
+    expect(after.backlogOff).toBeUndefined()
+    expect(after.planning).toBe('backlog')
+    // Twice is refused: it has one now.
+    expect((await app.request('/api/boards/main/backlog/enable', json({}))).status).toBe(400)
+    // A tracker that cannot turn one on offers nothing.
+    const plain = (await (await appWith().request('/api/boards/main/board')).json()) as {
+      backlogOff?: boolean
+    }
+    expect(plain.backlogOff).toBeUndefined()
+  })
 
   it('plans a sprint, starts it, and completes it with the unfinished sent to the backlog', async () => {
     const app = appWith(2)
@@ -242,6 +289,120 @@ describe('sprints and the backlog (D201)', () => {
     expect((await app.request('/api/boards/main/sprints/move', json({ refs: 'M-1' }))).status).toBe(
       400,
     )
+  })
+})
+
+describe("epics of souzu's own (D207)", () => {
+  it('makes an epic, puts an item under it, and the card carries it', async () => {
+    const app = appWith()
+    const send = (method: string, path: string, body: unknown) =>
+      app.request(`/api/boards/main${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    expect(await (await app.request('/api/boards/main/epics')).json()).toEqual({
+      epics: [],
+      makes: true,
+    })
+    const made = await send('POST', '/epics', { title: 'Billing' })
+    expect(made.status).toBe(201)
+    expect(await made.json()).toEqual({ ref: 'EPIC-1', title: 'Billing' })
+    const item = (await (
+      await send('POST', '/items', { title: 'Invoice', body: '' })
+    ).json()) as WorkUnit
+    const under = (await (
+      await send('PUT', `/items/${item.ref}/epic`, { epic: 'EPIC-1' })
+    ).json()) as WorkUnit
+    expect(under.epic).toEqual({ ref: 'EPIC-1', title: 'Billing' })
+
+    expect(await (await send('PATCH', '/epics/EPIC-1', { title: 'Payments' })).json()).toEqual({
+      ref: 'EPIC-1',
+      title: 'Payments',
+    })
+    const board = (await (await app.request('/api/boards/main/board')).json()) as {
+      columns: { items: WorkUnit[] }[]
+    }
+    expect(board.columns.flatMap((c) => c.items.map((i) => i.epic?.title))).toEqual(['Payments'])
+
+    expect((await send('PATCH', '/epics/EPIC-1', { title: 3 })).status).toBe(400)
+    expect((await send('DELETE', '/epics/EPIC-1', {})).status).toBe(200)
+    expect((await send('DELETE', '/epics/EPIC-1', {})).status).toBe(404)
+    expect((await app.request(`/api/boards/main/items/${item.ref}`)).ok).toBe(true)
+    const after = (await (await app.request(`/api/boards/main/items/${item.ref}`)).json()) as {
+      item: WorkUnit
+    }
+    expect(after.item.epic).toBeUndefined()
+  })
+})
+
+describe('the roadmap (D208)', () => {
+  it('reads back the categories, placements and phases written through the API', async () => {
+    const app = appWith()
+    const send = async (method: string, path: string, body: unknown) =>
+      app.request(`/api/boards/main${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    await send('POST', '/epics', { title: 'SMS' })
+    const category = (await (
+      await send('POST', '/roadmap/categories', { name: 'Journey' })
+    ).json()) as {
+      id: string
+    }
+    expect(
+      (await send('PATCH', '/roadmap/epics/EPIC-1', { tag: 'MVP', category: category.id })).status,
+    ).toBe(200)
+    const made = await send('POST', '/roadmap/phases', {
+      epic: 'EPIC-1',
+      type: 'dev',
+      start: '2026-12-21',
+      end: '2027-01-08',
+    })
+    expect(made.status).toBe(201)
+    const phase = (await made.json()) as { id: string }
+    expect((await send('PATCH', `/roadmap/phases/${phase.id}`, { end: '2027-01-15' })).status).toBe(
+      200,
+    )
+    const map = (await (await app.request('/api/boards/main/roadmap')).json()) as {
+      edits: boolean
+      makesEpics: boolean
+      epics: { ref: string; tag?: string; category?: string; phases: { end: string }[] }[]
+    }
+    expect(map.edits).toBe(true)
+    expect(map.makesEpics).toBe(true)
+    const item = (await (await send('POST', '/items', { title: 'Texts', body: '' })).json()) as {
+      ref: string
+    }
+    await send('PUT', `/items/${item.ref}/epic`, { epic: 'EPIC-1' })
+    const under = (await (
+      await app.request('/api/boards/main/roadmap/epics/EPIC-1/items')
+    ).json()) as { title: string }[]
+    expect(under.map((i) => i.title)).toEqual(['Texts'])
+    expect(map.epics).toMatchObject([
+      { ref: 'EPIC-1', tag: 'MVP', category: category.id, phases: [{ end: '2027-01-15' }] },
+    ])
+    expect(
+      (await send('POST', '/roadmap/phases', { epic: 'EPIC-1', type: 'dev', start: 'soon' }))
+        .status,
+    ).toBe(400)
+    const settings = (await (await app.request('/api/boards/main/roadmap')).json()) as {
+      version: number
+      settings: { tags: string[] }
+    }
+    const saved = await send('PUT', '/roadmap/settings', {
+      version: settings.version,
+      settings: { ...settings.settings, tags: ['MVP', 'MMP', 'MLP'] },
+    })
+    expect(await saved.json()).toEqual({ version: settings.version + 1 })
+    // Deleting the epic takes it off the roadmap, phases and all.
+    await send('DELETE', '/epics/EPIC-1', {})
+    await send('POST', '/epics', { title: 'Again' })
+    const after = (await (await app.request('/api/boards/main/roadmap')).json()) as {
+      epics: { phases: unknown[]; tag?: string }[]
+    }
+    expect(after.epics).toEqual([{ ref: 'EPIC-1', title: 'Again', phases: [] }])
   })
 })
 
@@ -560,8 +721,7 @@ describe('tasks', () => {
 })
 
 describe("MCP for the user's AI client", () => {
-  const connect = async (): Promise<Client> => {
-    const app = appWith()
+  const connect = async (app = appWith()): Promise<Client> => {
     const client = new Client({ name: 'test', version: '0' })
     await client.connect(
       new StreamableHTTPClientTransport(new URL('http://localhost/mcp'), {
@@ -584,6 +744,7 @@ describe("MCP for the user's AI client", () => {
       'archive_items',
       'restore_items',
       'list_archived',
+      'enable_backlog',
       'create_sprint',
       'update_sprint',
       'start_sprint',
@@ -604,6 +765,17 @@ describe("MCP for the user's AI client", () => {
       'assign_item',
       'list_epics',
       'set_epic',
+      'create_epic',
+      'update_epic',
+      'list_roadmap',
+      'update_roadmap_settings',
+      'add_phase',
+      'update_phase',
+      'delete_phase',
+      'create_category',
+      'update_category',
+      'delete_category',
+      'delete_epic',
       'delete_item',
       'get_task',
       'move_task',
@@ -615,9 +787,26 @@ describe("MCP for the user's AI client", () => {
       'add_attachment',
       'delete_attachment',
       'get_attachment',
+      'get_flow',
       'list_approvals',
       'approve_permission',
       'deny_permission',
+      'update_flow',
+      'push_statuses',
+      'get_general',
+      'update_general',
+      'get_tracker',
+      'update_tracker',
+      'get_store',
+      'update_store',
+      'get_agents',
+      'update_agents',
+      'get_repos',
+      'update_repos',
+      'get_assistant',
+      'update_assistant',
+      'update_boards',
+      'list_accounts',
     ])
   })
 
@@ -637,6 +826,91 @@ describe("MCP for the user's AI client", () => {
     await client.callTool({ name: 'approve_permission', arguments: { id: listed[0]?.id } })
     expect(await answered).toEqual({ behavior: 'allow', updatedInput: { command: 'git push' } })
     expect(APPROVALS.pending()).toEqual([])
+  })
+
+  it('sets the roadmap holidays by chat, and changes the flow (D212, D213)', async () => {
+    const client = await connect()
+    const saved = JSON.parse(
+      text(
+        await client.callTool({
+          name: 'update_roadmap_settings',
+          arguments: {
+            holidays: [{ name: 'New Year', start: '2027-01-01', end: '2027-01-01' }],
+          },
+        }),
+      ),
+    ) as { holidays: unknown[]; tags: string[] }
+    expect(saved.holidays).toEqual([{ name: 'New Year', start: '2027-01-01', end: '2027-01-01' }])
+    // What was not given stays.
+    expect(saved.tags).toEqual(['MVP', 'MMP'])
+    const bad = await client.callTool({
+      name: 'update_roadmap_settings',
+      arguments: { holidays: [{ name: 'x', start: '2027-01-02', end: '2027-01-01' }] },
+    })
+    expect(bad.isError).toBe(true)
+
+    const read = JSON.parse(text(await client.callTool({ name: 'get_flow', arguments: {} }))) as {
+      version?: number
+    }
+    const flow = structuredClone({ ...DEFAULT_FLOW, rules: [] }) as unknown as {
+      workflow: { statuses: { name: string }[] }
+    }
+    flow.workflow.statuses[0]!.name = 'Shaping'
+    const changed = await client.callTool({
+      name: 'update_flow',
+      arguments: { flow, ...(read.version === undefined ? {} : { version: read.version }) },
+    })
+    expect(text(changed)).toContain('"version"')
+    const after = JSON.parse(text(await client.callTool({ name: 'get_flow', arguments: {} }))) as {
+      version: number
+      flow: { workflow: { statuses: { name: string }[] } }
+    }
+    expect(after.version).toBe((read.version ?? 0) + 1)
+    expect(after.flow.workflow.statuses[0]?.name).toBe('Shaping')
+    // Saved on a version that is no longer the latest: refused, not written over it.
+    const stale = await client.callTool({
+      name: 'update_flow',
+      arguments: { flow, ...(read.version === undefined ? {} : { version: read.version }) },
+    })
+    expect(stale.isError).toBe(true)
+  })
+
+  it('never takes a secret through a conversation, and keeps the one set (D213)', async () => {
+    const saved: unknown[] = []
+    const agents = {
+      blocked: () => new Set<string>(),
+      form: async () => ({
+        fields: [{ key: 'env.ANTHROPIC_API_KEY', label: 'API key', type: 'secret' }],
+        defaults: {},
+      }),
+      view: async () => ({ version: 3, agents: [] }),
+      save: async (_: unknown, version: unknown, raw: unknown) => {
+        saved.push([version, raw])
+        return 4
+      },
+      check: async () => [],
+    } as unknown as LiveAgents
+    const client = await connect(appWith(undefined, agents))
+    const update = (key: string) =>
+      client.callTool({
+        name: 'update_agents',
+        arguments: {
+          agents: {
+            claude: { plugin: '@souzu/claude-cli', options: { env: { ANTHROPIC_API_KEY: key } } },
+          },
+        },
+      })
+    const refused = await update('sk-ant-api03-x')
+    expect(refused.isError).toBe(true)
+    expect(text(refused)).toContain('agent claude: env.ANTHROPIC_API_KEY is a secret')
+    expect(saved).toEqual([])
+    expect((await update('')).isError).not.toBe(true)
+    expect(saved).toEqual([
+      [
+        undefined,
+        { claude: { plugin: '@souzu/claude-cli', options: { env: { ANTHROPIC_API_KEY: '' } } } },
+      ],
+    ])
   })
 
   it('an item created through MCP is on the board', async () => {

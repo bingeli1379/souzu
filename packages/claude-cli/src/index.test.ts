@@ -3,6 +3,8 @@ import {
   DEFAULT_WORKFLOW,
   TASK_STATUS_DISPLAY,
   type RunExit,
+  type ChatEvent,
+  type ChatSpec,
   type RunnerPort,
   type RunSpec,
 } from '@souzu/core'
@@ -78,6 +80,13 @@ if (process.env.FAKE === 'init' && !args.includes('--version')) {
   const child = spawn('sleep', ['1000'], { stdio: 'ignore' })
   writeFileSync(process.env.FAKE_OUT + '.child', String(child.pid))
   setInterval(() => {}, 1000)
+} else if (process.env.FAKE === 'chat') {
+  console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: 's-1' }))
+  console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'mcp__souzu__list_board' }] } }))
+  console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Two items wait in To Do.' }] } }))
+  console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false }))
+} else if (process.env.FAKE === 'chat-error') {
+  console.log(JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'Credit balance is too low' }))
 } else {
   console.log(JSON.stringify({ type: 'result', subtype: 'success' }))
 }
@@ -569,3 +578,70 @@ describeRunnerContract('claude-cli', async () => ({
       { command: '/nowhere/claude' },
     ) as RunnerPort,
 }))
+
+describe('claude-cli assistant chat (D205)', () => {
+  const chat = (t: ReturnType<typeof setup>, more: Partial<ChatSpec> = {}) => {
+    const events: ChatEvent[] = []
+    const handle = t.runner.chat?.({
+      mcp: { url: 'http://127.0.0.1:8787/mcp?board=main', token: 'person-token' },
+      message: 'What waits in To Do?',
+      instructions: 'You are the board assistant.',
+      cwd: t.dir,
+      onEvent: (e) => events.push(e),
+      ...more,
+    })
+    return { handle, events }
+  }
+
+  it('runs with only the web tools built in, the person on the user MCP, and only MCP and web tools allowed', async () => {
+    const t = setup('chat', {
+      allowedTools: ['Read', 'Bash(git:*)', 'mcp__gitlab'],
+      appendSystemPrompt: 'Answer in English.',
+      mcpServers: { gitlab: { type: 'http', url: 'https://gitlab.example/mcp' } },
+    })
+    const { handle, events } = chat(t)
+    expect(await handle?.done).toEqual({})
+    const [call] = t.calls()
+    expect(call?.cwd).toBe(realpathSync(t.dir))
+    expect(t.arg(call?.args ?? [], '-p')).toBe('What waits in To Do?')
+    // Web search and fetch, and no shell or files on the engine's machine (D212).
+    expect(t.arg(call?.args ?? [], '--tools')).toBe('WebSearch,WebFetch')
+    expect(t.arg(call?.args ?? [], '--allowedTools')).toBe(
+      'mcp__souzu,WebSearch,WebFetch,mcp__gitlab',
+    )
+    expect(call?.args).not.toContain('--permission-prompt-tool')
+    const mcp = JSON.parse(t.arg(call?.args ?? [], '--mcp-config') ?? '{}') as {
+      mcpServers: Record<string, { url: string; headers?: Record<string, string> }>
+    }
+    expect(mcp.mcpServers['souzu']).toMatchObject({
+      url: 'http://127.0.0.1:8787/mcp?board=main',
+      headers: { Authorization: 'Bearer person-token' },
+      // A call can wait on the person's confirmation in the chat (D213).
+      timeout: 86400000,
+    })
+    expect(mcp.mcpServers['gitlab']?.url).toBe('https://gitlab.example/mcp')
+    expect(t.arg(call?.args ?? [], '--append-system-prompt')).toBe(
+      'Answer in English.\n\nYou are the board assistant.',
+    )
+    expect(events).toEqual<ChatEvent[]>([
+      { type: 'session', id: 's-1' },
+      { type: 'tool', name: 'mcp__souzu__list_board' },
+      { type: 'text', text: 'Two items wait in To Do.' },
+    ])
+  })
+
+  it('carries on a conversation, and starts a new one when it is gone', async () => {
+    const t = setup('no-session')
+    const { handle } = chat(t, { resume: 'old' })
+    await handle?.done
+    const [first, second] = t.calls()
+    expect(t.arg(first?.args ?? [], '--resume')).toBe('old')
+    expect(second?.args).toContain('--session-id')
+  })
+
+  it("says why a turn failed in the CLI's own words", async () => {
+    const t = setup('chat-error')
+    const { handle } = chat(t)
+    expect(await handle?.done).toEqual({ error: 'Credit balance is too low' })
+  })
+})

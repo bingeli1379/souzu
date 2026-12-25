@@ -51,7 +51,7 @@ auth 是 plugin 的一個角色，config 寫法跟其他角色一樣（`plugin` 
 | access | 能做的事 |
 |---|---|
 | `admin` | 下面全部，加上管帳號：建帳號或加人、重設密碼（builtin）、改別人的 access、停用與刪除帳號；改實例設定（Tracker 頁的 tracker 與它的 token、Agents 頁的 agent 與它們的 key 或 token、General 頁的 poll 與 limits，D105、D107）。在看板上對 agent 等著的呼叫按 Always allow（會寫進那個 agent 的白名單，D107）。 |
-| `maintainer` | 下面全部，加上改流程設定（stage、規則、prompt）。 |
+| `maintainer` | 下面全部，加上改流程設定（stage、規則、prompt）；建立、開始、完成 sprint（D201）；新增、改名、刪除 souzu 存的 epic（D207）；改 roadmap 的 phase、tag、category 與設定（D208）。 |
 | `member` | 用看板與 `/mcp` 做所有操作：建 item、移動、留言、Stop、hold、刪 item，對 agent 等著的呼叫按 Approve 或 Deny（D107）。 |
 
 - 版子（D155）：每個版子可以指定誰看得到（userId 清單），沒指定是每個人，`admin` 永遠看得到全部。看不到的版子不在 header 的選單上，它的 REST（`/api/boards/<id>/...`）與 `/mcp?board=<id>` 回 404，跟不存在的版子一樣，不透露名字。版子清單在齒輪的 Boards 頁，只給 `admin`。access 等級整台一個，不分版子。
@@ -62,7 +62,7 @@ auth 是 plugin 的一個角色，config 寫法跟其他角色一樣（`plugin` 
 - 刪除帳號連同它的 session 與個人 API token 一起刪。外部帳號刪掉就是從名單拿掉，要再加一次才進得來。它寫過的 comment 與紀錄照樣顯示當時的名字，因為名字是寫入當下複製過去的。自己不能刪自己。
 - 最後一個啟用中的 `admin` 不能被降級、停用或刪除，不然就沒有人能管帳號了。還有別的 `admin` 時可以。
 - 身分用來記錄操作者：人寫的 comment 與按鈕留的 `system` 紀錄帶登入者的顯示名（`authorName`）。Jira 上 souzu 寫的 comment 都顯示 engine 的帳號，所以名字放在 comment property `souzu` 的 `name`，看板讀它；Jira 網頁照樣顯示 engine 的帳號。
-- 管帳號（建帳號、加人、重設密碼、改 access、停用、刪除）與個人 API token 只在看板上做，不進使用者 MCP，是 D57 的例外：重設密碼走 MCP，密碼就會留在 AI 的對話紀錄裡；加人與改 access 走 MCP，讀到夾帶指令的 item 的 AI 就能替攻擊者開帳號（D90）。大量加人用帳號頁的貼上。
+- 管帳號：列帳號、從外部系統加人、改 access、停用、刪除都有使用者 MCP 的 tool（D213）；助理做這些要人在對話框按確認。建 souzu 自己管密碼的帳號、重設密碼、個人 API token 只在看板上做：密碼與 token 走 MCP 就會留在 AI 的對話紀錄裡（D90、D213）。大量加人用帳號頁的貼上。
 
 ### 第一個 admin
 
@@ -112,6 +112,18 @@ builtin 與 http 用同一招：
 - agent 帶著它打 `/agent-mcp`（`Authorization: Bearer <token>`），對不到存活的 Run 一律 401。
 - agent 拿不到 tracker 的 token。Jira 的 token 只存在 engine 裡。
 
+## 助理的 token
+
+看板的助理（D205）每一回合拿一把自己的 token 打 `/mcp`：
+
+- 隨機產生，只放 engine 的記憶體，綁正在說話的那個人。權限跟他的 access 一樣，`/mcp` 先認它，再認個人 API token。
+- 回合結束（回完、失敗、人關掉頁面）立刻作廢，不能拿來做下一件事。
+- 助理的 CLI 內建工具只有 WebSearch、WebFetch（claude 的 `--tools WebSearch,WebFetch`，D212），沒有 shell、檔案；其他都是 MCP：這個人的 souzu，加上 agent 自己設定的 `mcpServers`。對話框是任何登入的人都能用的，給了 shell 就等於讓每個登入的人在 engine 那台機器上下指令。
+- CLI 那層不會中途問人，`allowedTools` 以外的 MCP tool 直接被拒。要人點頭的是 souzu 自己扣的（下一條）。
+- 要人確認的呼叫（D213）：助理拿這把 token 打 `/mcp` 時，改設定的 tool（`SETTINGS_WRITES`）、`delete_` 開頭的、`approve_permission`、在 tracker 上打開 backlog 的 `enable_backlog`（D214）、真的去改 tracker 的 `push_statuses`、換 `categoriesIn` 的 `update_roadmap_settings`，還有這段對話讀過網頁之後任何會改東西的 tool，server 都先扣住不跑：對話框跳一張卡，寫著 tool 名與完整的參數，人按 Confirm 才執行，按 Decline 回錯給 AI，叫它不要繞路、問人要什麼。回合結束時還沒回答的一律當作拒絕。扣在 server，不是靠 prompt 請 AI 先問，被 item 或網頁帶偏的 AI 跳不過去。回合裡一出現 WebSearch 或 WebFetch 就把這段對話記成讀過網頁，按 New chat 才清掉，因為下一回合接著同一個 session，網頁的字還在（D212、D213）。不登入的模式也一樣：看的是 Authorization 裡的 token，不是登入身分。只有助理的回合 token 會被扣；使用者自己的 AI client 拿個人 API token 打 `/mcp` 不扣，由那個 client 自己每個 tool 先問人。
+- 確認卡是這道閘的全部：例如把 tracker 的網址換掉而 token 留空沿用，engine 就會拿這把 token 去打新網址。卡片上一定列出完整參數，人要看過再按。
+- 這道閘擋不到的：WebFetch 本身可以把讀到的看板資料帶在網址裡送出去（網頁或 item 裡的字都能叫它這樣做）；助理那個 agent 自己掛的 `mcpServers`，上網之後照樣能寫。要收緊就限制 WebFetch 的網域，或不給助理的 agent 掛別的 MCP server（D212）。
+
 ## 使用者 MCP
 
 `/mcp` 的身分是使用者，能做的事跟看板一樣，包含改 item status，所以它跟 REST API 是同一個威脅面，套同樣的綁定與 auth（D57）。S9 之前只綁 `127.0.0.1`，沒有登入。
@@ -160,9 +172,11 @@ bearer_token_env_var = "SOUZU_USER_MCP_TOKEN"
 - tracker 的 secret（Jira token）在 Tracker 頁輸入，agent 的 secret（Anthropic、OpenAI 的 API key、claude 的 OAuth token）在 Agents 頁輸入，一樣處理（W7）。兩邊都在存進 store 前用 AES-256-GCM 加密，API 只回傳有沒有設、不回傳值（D106）。金鑰是 `SOUZU_SECRET_KEY`，沒給時第一次存 secret 才在 `dataDir` 產生 `secret.key`（權限 600）。只拿到 store 解不開；拿到整個 `dataDir` 就解得開，正式環境用環境變數給金鑰。金鑰換了，存過的 secret 解不開，啟動時說明，重填就好。
 - SSH key 在 Repositories 頁輸入，有名字，跟 repo 分開存，一樣加密存進 store、API 只回傳名字（D120）。輸入框跟 token 一樣是密碼框，key 不會出現在畫面上；密碼框貼上會吃掉換行（Chrome 刪掉、Firefox 換成空白），server 存之前把 `-----BEGIN … PRIVATE KEY-----` 中間的內容去掉空白、每 64 字換一行排回去，OpenSSH 格式與 PEM 都讀得到。git 要讀得到檔案，所以 engine 另外把每把解開寫成 `<dataDir>/repos/keys/<名字>`（資料夾 700、檔案 600），用它的 repo 在 clone 自己的 `core.sshCommand` 指到它，加 `IdentitiesOnly=yes`，git 只用這把，不會拿 `~/.ssh` 裡的；第一次連的主機照 `StrictHostKeyChecking=accept-new` 信任。這份明文跟 `secret.key` 一樣，拿到整個 `dataDir` 就拿得到。key 拿掉時檔案跟著刪。agent 跑在同一個使用者底下，讀得到這些檔案，所以給 agent 用的 key 權限越小越好：deploy key 只開那個 repo，帳號 key 用專門的機器人帳號。沒給 key 的 repo 用這台機器的 git 登入，runner 因此多放行 `SSH_AUTH_SOCK`。Agents 頁的 plugin 從 git 拉的網址落在有 key 的那一列底下，也用同一把 key 拉（`GIT_SSH_COMMAND`），key 只交給 git，不進 plugin 的 options。
 - engine 不把 secret 寫進 log、`system` comment 或 API 回應。
-- 設定匯出檔不帶 secret：plugin 表單標成 secret 的欄位、SSH key、帳號、session、API token 都不寫進去。匯入畫面列出要填的 secret，跟設定頁一樣是密碼框；留空的沿用這台同一個 plugin 原本的值；檔案裡寫 `${VAR}` 的，匯入時展開、加密後存（D167）。匯出入只給 `admin`，不進使用者 MCP，理由跟流程設定一樣（D57 的例外）。
+- 設定匯出檔不帶 secret：plugin 表單標成 secret 的欄位、SSH key、帳號、session、API token 都不寫進去。匯入畫面列出要填的 secret，跟設定頁一樣是密碼框；留空的沿用這台同一個 plugin 原本的值；檔案裡寫 `${VAR}` 的，匯入時展開、加密後存（D167）。匯出入只給 `admin`。使用者 MCP 有 `export_settings` 與 `import_settings`（D213）：匯出一樣不帶 secret；匯入不收 secret：檔案裡直接寫出的 secret 值與私鑰整份拒絕，留空沿用這台的值、寫成 `${VAR}` 讀這台的環境變數，這台沒有的要人匯入後到設定頁填。
 - 只備份外部 DB 不夠：secret 的金鑰在 `dataDir` 的 `secret.key` 或 `SOUZU_SECRET_KEY`，不在 DB 裡，沒帶走就解不開（D167）。
-- 流程設定（store 裡、設定頁上改的那份）沒有 secret 也沒有機器上的路徑，agent 的 `env`、`plugins`、`allowedTools` 都在檔案裡（D91）。流程設定不進使用者 MCP：使用者的 AI 會讀 item，被 item 帶偏時不能拿它改規則的 prompt（D57 的例外，跟帳號一樣）。
+- 流程設定（store 裡、設定頁上改的那份）沒有 secret 也沒有機器上的路徑，agent 的 `env`、`plugins`、`allowedTools` 都在檔案裡（D91）。
+- 設定頁都有使用者 MCP 的 tool（D213）：`get_flow`/`update_flow`、`get_general`/`update_general`、`get_tracker`/`update_tracker`、`get_store`/`update_store`、`get_agents`/`update_agents`、`get_repos`/`update_repos`、`get_assistant`/`update_assistant`、`update_boards`、`push_statuses`，權限跟各自的頁面一樣。被 item 帶偏的 AI 改規則的 prompt 是最重的那種（D57、D91 原本的理由），擋法是助理改設定一律要人在卡片上確認。
+- secret 不經過對話（D213）：讀設定的 tool 跟頁面一樣只回哪些 secret 有設（`secretsSet`），不回值；寫設定的 tool 收到填了值的 secret 欄位（表單標成 `secret`、`secrets` 的，`update_repos` 的私鑰）整個拒絕，留空的沿用原本的值。要換 secret 由 AI 請人到設定頁填。原因是值一進對話，就留在 AI CLI 存在硬碟上的 session 紀錄裡，人按確認也收不回來。
 
 ## Agent 的權限
 

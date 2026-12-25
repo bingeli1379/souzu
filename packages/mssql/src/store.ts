@@ -396,6 +396,98 @@ export function createMssqlStore(
       )
       return Object.fromEntries(found.map((r) => [String(r['ref']), String(r['sprint'])]))
     },
+    async epics() {
+      return (await rows(`SELECT ref, title, issue FROM ${s}.epic ORDER BY seq`)).map((r) => ({
+        ref: String(r['ref']),
+        title: String(r['title']),
+        ...optional('issue', r['issue']),
+      }))
+    },
+    async saveEpic(epic) {
+      await rows(
+        `MERGE ${s}.epic WITH (HOLDLOCK) AS t USING (SELECT @ref AS ref) AS n ON t.ref = n.ref
+         WHEN MATCHED THEN UPDATE SET title = @title, issue = @issue
+         WHEN NOT MATCHED THEN INSERT (ref, title, issue) VALUES (@ref, @title, @issue);`,
+        { ref: epic.ref, title: epic.title, issue: epic.issue ?? null },
+      )
+    },
+    async deleteEpic(ref) {
+      await rows(`DELETE FROM ${s}.epic_item WHERE epic = @ref`, { ref })
+      await rows(`DELETE FROM ${s}.epic WHERE ref = @ref`, { ref })
+    },
+    async itemEpics(refs) {
+      if (refs.length === 0) return {}
+      const found = await rows(
+        `SELECT ref, epic FROM ${s}.epic_item WHERE ref IN (SELECT value FROM OPENJSON(@refs))`,
+        { refs: JSON.stringify(refs) },
+      )
+      return Object.fromEntries(found.map((r) => [String(r['ref']), String(r['epic'])]))
+    },
+    async setItemEpic(refs, epic) {
+      if (refs.length === 0) return
+      if (epic === undefined)
+        await rows(`DELETE FROM ${s}.epic_item WHERE ref IN (SELECT value FROM OPENJSON(@refs))`, {
+          refs: JSON.stringify(refs),
+        })
+      else
+        await rows(
+          `MERGE ${s}.epic_item WITH (HOLDLOCK) AS t
+           USING (SELECT value AS ref FROM OPENJSON(@refs)) AS n ON t.ref = n.ref
+           WHEN MATCHED THEN UPDATE SET epic = @epic
+           WHEN NOT MATCHED THEN INSERT (ref, epic) VALUES (n.ref, @epic);`,
+          { refs: JSON.stringify(refs), epic },
+        )
+    },
+    async roadmapPhases() {
+      return (
+        await rows(
+          `SELECT id, epic, type, start_date, end_date FROM ${s}.roadmap_phase ORDER BY seq`,
+        )
+      ).map((r) => ({
+        id: String(r['id']),
+        epic: String(r['epic']),
+        type: String(r['type']),
+        start: String(r['start_date']),
+        end: String(r['end_date']),
+      }))
+    },
+    async savePhase(p) {
+      await rows(
+        `MERGE ${s}.roadmap_phase WITH (HOLDLOCK) AS t USING (SELECT @id AS id) AS n ON t.id = n.id
+         WHEN MATCHED THEN UPDATE SET epic = @epic, type = @type, start_date = @start,
+           end_date = @end
+         WHEN NOT MATCHED THEN INSERT (id, epic, type, start_date, end_date)
+           VALUES (@id, @epic, @type, @start, @end);`,
+        { id: p.id, epic: p.epic, type: p.type, start: p.start, end: p.end },
+      )
+    },
+    async deletePhase(id) {
+      await rows(`DELETE FROM ${s}.roadmap_phase WHERE id = @id`, { id })
+    },
+    async epicPlacements() {
+      return (
+        await rows(`SELECT epic, tag, category, position FROM ${s}.roadmap_epic ORDER BY epic`)
+      ).map((r) => ({
+        epic: String(r['epic']),
+        ...optional('tag', r['tag']),
+        ...optional('category', r['category']),
+        position: Number(r['position']),
+      }))
+    },
+    async savePlacement(p) {
+      await rows(
+        `MERGE ${s}.roadmap_epic WITH (HOLDLOCK) AS t USING (SELECT @epic AS epic) AS n
+           ON t.epic = n.epic
+         WHEN MATCHED THEN UPDATE SET tag = @tag, category = @category, position = @position
+         WHEN NOT MATCHED THEN INSERT (epic, tag, category, position)
+           VALUES (@epic, @tag, @category, @position);`,
+        { epic: p.epic, tag: p.tag ?? null, category: p.category ?? null, position: p.position },
+      )
+    },
+    async forgetEpic(epic) {
+      await rows(`DELETE FROM ${s}.roadmap_phase WHERE epic = @epic`, { epic })
+      await rows(`DELETE FROM ${s}.roadmap_epic WHERE epic = @epic`, { epic })
+    },
     async archivedItems() {
       return (
         await rows(`SELECT ref, archived_at FROM ${s}.archived_item ORDER BY archived_at, ref`)

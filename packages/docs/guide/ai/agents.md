@@ -55,7 +55,7 @@ Souzu doesn't check whether the verdict is right. If the agent reports `succeede
 
 ## Tools that wait for you
 
-What happens when an agent wants a tool that isn't pre-approved depends on that agent's **Permissions** setting on the **Agents** page. With the default, **Default mode: Allowed tools, the rest asked on the board**, tools on the list and Souzu's own tools run straight away, and anything else stops and waits for you.
+What happens when an agent wants a tool that isn't pre-approved depends on that agent's **Permissions** setting on the **Agents** page. With the default, **Default mode: Allowed tools, the rest asked on the board**, tools on the list and Souzu's own tools run straight away, and anything else stops and waits for you. A new Claude agent's list starts with reading and editing files, `git` and `node` commands, and searching and reading the web.
 
 The card then shows **Waiting for you**, and the card detail lists what it wants to run, with three buttons:
 

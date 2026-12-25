@@ -2,6 +2,7 @@ import {
   boardProblems,
   InvalidInput,
   MAIN_BOARD,
+  parseRoadmapSettings,
   scopedStore,
   strandedUnits,
   type Account,
@@ -14,6 +15,7 @@ import { readBoards, type LiveBoards } from './boards'
 import { configFileIn, souzuHome } from './config'
 import { defaultFlow, parseFlow } from './flow'
 import { parseInstance, pollDefaultFor } from './instance'
+import { parseAssistant, type AssistantSettings } from './assistant'
 import {
   checkRequired,
   getPath,
@@ -50,6 +52,8 @@ export interface SettingsExport {
   plugins: string[]
   // As the General page saved it; never offered when it never was.
   instance?: unknown
+  // As the Assistant page saved it (D205); never offered when it never was.
+  assistant?: unknown
   agents?: Record<string, PluginSettings>
   // A key's name with its private key blank; a ${VAR} there is read at import.
   repos?: { keys: Record<string, string>; repos: ReposSettings['repos'] }
@@ -58,6 +62,8 @@ export interface SettingsExport {
   boards?: { id: string; name: string }[]
   // By board id, with the board's name to show it by.
   flows?: Record<string, { name: string; flow: unknown }>
+  // A board's roadmap settings, only where they were saved (D209).
+  roadmaps?: Record<string, { name: string; roadmap: unknown }>
   trackers?: Record<string, { name: string; sprintWeeks?: number } & PluginSettings>
 }
 
@@ -146,6 +152,7 @@ async function exportAll(deps: ExportDeps): Promise<SettingsExport> {
   const repos = (await readRepoSettings(store, secrets)).settings
   const boards = (await readBoards(store)).boards
   const flows: NonNullable<SettingsExport['flows']> = {}
+  const roadmaps: NonNullable<SettingsExport['roadmaps']> = {}
   const trackers: NonNullable<SettingsExport['trackers']> = {}
   for (const b of boards) {
     const scoped = scopedStore(store, b.id)
@@ -153,6 +160,8 @@ async function exportAll(deps: ExportDeps): Promise<SettingsExport> {
       .settings
     const form = await formOf('tracker', tracker.plugin, configDir)
     flows[b.id] = { name: b.name, flow: await flowOf(scoped, agents) }
+    const roadmap = (await scoped.latestSettings('roadmap'))?.value
+    if (roadmap !== undefined) roadmaps[b.id] = { name: b.name, roadmap }
     trackers[b.id] = {
       name: b.name,
       plugin: tracker.plugin,
@@ -167,11 +176,13 @@ async function exportAll(deps: ExportDeps): Promise<SettingsExport> {
       options: blanked(agent.options, await formOf('runner', agent.plugin, configDir)),
     }
   const instance = (await store.latestSettings('instance'))?.value
+  const assistant = (await store.latestSettings('assistant'))?.value
   return {
     souzu: 'settings',
     version: VERSION,
     plugins: [],
     ...(instance === undefined ? {} : { instance }),
+    ...(assistant === undefined ? {} : { assistant }),
     agents: exported,
     repos: {
       keys: Object.fromEntries(Object.keys(repos.keys).map((name) => [name, ''])),
@@ -179,6 +190,7 @@ async function exportAll(deps: ExportDeps): Promise<SettingsExport> {
     },
     boards: boards.map((b) => ({ id: b.id, name: b.name })),
     flows,
+    roadmaps,
     trackers,
   }
 }
@@ -205,6 +217,7 @@ export async function exportSettings(
   }
   const agents = picked('agents') ? all.agents : undefined
   const flows = pickedOf('flow', all.flows ?? {})
+  const roadmaps = pickedOf('roadmap', all.roadmaps ?? {})
   const trackers = pickedOf('tracker', all.trackers ?? {})
   return {
     souzu: 'settings',
@@ -216,10 +229,12 @@ export async function exportSettings(
       ]),
     ],
     ...(picked('instance') ? { instance: all.instance } : {}),
+    ...(picked('assistant') ? { assistant: all.assistant } : {}),
     ...(agents === undefined ? {} : { agents }),
     ...(picked('repos') ? { repos: all.repos } : {}),
     ...(picked('boards') ? { boards: all.boards } : {}),
     ...(flows === undefined ? {} : { flows }),
+    ...(roadmaps === undefined ? {} : { roadmaps }),
     ...(trackers === undefined ? {} : { trackers }),
   }
 }
@@ -239,6 +254,8 @@ export function parseExport(raw: unknown): SettingsExport {
   const agents = raw['agents']
   if (agents !== undefined && (!isObject(agents) || !Object.values(agents).every(isPluginSettings)))
     return fail('agents must map names to { plugin, options }')
+  if (raw['assistant'] !== undefined && !isObject(raw['assistant']))
+    return fail('assistant must be { agent, prompt }')
   const repos = raw['repos']
   if (repos !== undefined) {
     if (!isObject(repos) || !isObject(repos['keys']) || !isObject(repos['repos']))
@@ -259,6 +276,9 @@ export function parseExport(raw: unknown): SettingsExport {
   const flows = raw['flows']
   if (flows !== undefined && (!isObject(flows) || !Object.values(flows).every(named)))
     return fail('flows must map board ids to { name, flow }')
+  const roadmaps = raw['roadmaps']
+  if (roadmaps !== undefined && (!isObject(roadmaps) || !Object.values(roadmaps).every(named)))
+    return fail('roadmaps must map board ids to { name, roadmap }')
   const trackers = raw['trackers']
   if (
     trackers !== undefined &&
@@ -268,18 +288,23 @@ export function parseExport(raw: unknown): SettingsExport {
   return raw as unknown as SettingsExport
 }
 
-// The boards the file has a flow or a tracker for, in the order it lists them.
+// The boards the file has a flow, a roadmap or a tracker for, in the order it lists them.
 const partBoards = (file: SettingsExport): string[] => [
-  ...new Set([...Object.keys(file.flows ?? {}), ...Object.keys(file.trackers ?? {})]),
+  ...new Set([
+    ...Object.keys(file.flows ?? {}),
+    ...Object.keys(file.roadmaps ?? {}),
+    ...Object.keys(file.trackers ?? {}),
+  ]),
 ]
 
 function partsOf(file: SettingsExport): Part[] {
-  const { agents, repos, boards, flows, trackers } = file
+  const { agents, repos, boards, flows, roadmaps, trackers } = file
   return [
     ...(file.instance === undefined ? [] : [{ pick: 'instance', label: 'General' }]),
     ...(agents === undefined
       ? []
       : [{ pick: 'agents', label: `Agents: ${Object.keys(agents).join(', ') || 'none'}` }]),
+    ...(file.assistant === undefined ? [] : [{ pick: 'assistant', label: 'Assistant' }]),
     ...(repos === undefined
       ? []
       : [
@@ -293,10 +318,12 @@ function partsOf(file: SettingsExport): Part[] {
       : [{ pick: 'boards', label: `Boards: ${boards.map((b) => b.name).join(', ')}` }]),
     ...partBoards(file).flatMap((id) => {
       const flow = flows?.[id]
+      const roadmap = roadmaps?.[id]
       const tracker = trackers?.[id]
-      const board = { id, name: flow?.name ?? tracker?.name ?? id }
+      const board = { id, name: flow?.name ?? roadmap?.name ?? tracker?.name ?? id }
       return [
         ...(flow === undefined ? [] : [{ pick: `flow@${id}`, label: 'Workflow', board }]),
+        ...(roadmap === undefined ? [] : [{ pick: `roadmap@${id}`, label: 'Roadmap', board }]),
         ...(tracker === undefined
           ? []
           : [{ pick: `tracker@${id}`, label: `Tracker (${tracker.plugin})`, board }]),
@@ -317,10 +344,20 @@ function expanded(value: string, where: string): string {
   })
 }
 
+// A secret written out in the file itself, not as ${VAR}: refused when the file came through a
+// conversation, where the value would stay in the AI's log (D213).
+function notLiteral(value: string, where: string, literals: boolean): string {
+  if (!literals && value.replace(VAR, '').trim() !== '')
+    fail(
+      `${where}: a secret never goes through a conversation: leave it empty or write it as \${VAR}, and fill it in on the settings page after the import`,
+    )
+  return value
+}
+
 // Whether the store holds nothing a person saved: no settings document, and at most the
 // default flow that init or a store switch writes onto the main board (D114, D131).
 export async function isFresh(store: StorePort): Promise<boolean> {
-  for (const doc of ['instance', 'agents', 'repos', 'boards'] as const)
+  for (const doc of ['instance', 'agents', 'repos', 'boards', 'assistant'] as const)
     if ((await store.latestSettings(doc)) !== undefined) return false
   const main = scopedStore(store, MAIN_BOARD.id)
   if ((await main.latestSettings('tracker')) !== undefined) return false
@@ -342,6 +379,7 @@ function filled(
   before: PluginSettings | undefined,
   plugin: string,
   where: string,
+  literals: boolean,
 ): Raw {
   let out = options
   for (const key of secretKeys(form, options)) {
@@ -352,7 +390,7 @@ function filled(
       typed !== undefined && typed !== ''
         ? typed
         : typeof inFile === 'string' && inFile !== ''
-          ? expanded(inFile, `${where} ${key}`)
+          ? expanded(notLiteral(inFile, `${where} ${key}`, literals), `${where} ${key}`)
           : kept
     out = setPath(out, key, value === '' ? undefined : value)
   }
@@ -496,6 +534,8 @@ export async function applyImport(
   picks: readonly string[],
   given: Readonly<Record<string, string>>,
   into: Readonly<Record<string, string>> = {},
+  // false: a secret written out in the file is refused, as for the user MCP (D213).
+  literals = true,
 ): Promise<{ written: string[] }> {
   const { store, secrets, configDir } = deps
   const file = parseExport(raw)
@@ -533,6 +573,7 @@ export async function applyImport(
         now.agents.settings[name],
         agent.plugin,
         `agent ${name}`,
+        literals,
       )
       const missing = checkRequired(options, form)
       if (missing !== undefined) fail(`agent ${name}: ${missing}`)
@@ -540,12 +581,25 @@ export async function applyImport(
     }
   }
   const agentNames = Object.keys(agents)
+  // Its agent has to be one this instance will have; whether that one can chat shows once it
+  // runs, and the page says so then.
+  let assistant: AssistantSettings | undefined
+  if (picked('assistant') && file.assistant !== undefined)
+    try {
+      assistant = parseAssistant(file.assistant, agentNames)
+    } catch (e) {
+      fail(`assistant: ${e instanceof Error ? e.message : String(e)}`)
+    }
 
   let repos = now.repos.settings
   if (picked('repos') && file.repos !== undefined) {
     const keys: Record<string, { key: string }> = {}
     for (const [name, key] of Object.entries(file.repos.keys)) {
-      const value = typed(`repos:${name}`) ?? (key === '' ? '' : expanded(key, `SSH key ${name}`))
+      const value =
+        typed(`repos:${name}`) ??
+        (key === ''
+          ? ''
+          : expanded(notLiteral(key, `SSH key ${name}`, literals), `SSH key ${name}`))
       // Blank keeps this instance's key of that name; parseRepos asks for one it lacks.
       keys[name] = { key: value }
     }
@@ -567,16 +621,19 @@ export async function applyImport(
     if (problems.length > 0) fail(problems.join('; '))
   }
   // Which board in the file each board here takes its flow and tracker from.
-  const inFileName = (id: string) => file.flows?.[id]?.name ?? file.trackers?.[id]?.name ?? id
+  const inFileName = (id: string) =>
+    file.flows?.[id]?.name ?? file.roadmaps?.[id]?.name ?? file.trackers?.[id]?.name ?? id
   for (const from of Object.keys(into))
     if (!partBoards(file).includes(from)) fail(`${from} is not a board in this file`)
   const flowFrom = new Map<string, string>()
+  const roadmapFrom = new Map<string, string>()
   const trackerFrom = new Map<string, string>()
   for (const id of partBoards(file)) {
     const to = into[id] ?? id
     const name = inFileName(id)
     for (const [part, from] of [
       ['flow', flowFrom],
+      ['roadmap', roadmapFrom],
       ['tracker', trackerFrom],
     ] as const) {
       if (!picked(`${part}@${id}`)) continue
@@ -608,6 +665,7 @@ export async function applyImport(
         before,
         inFile.plugin,
         `${b.name} tracker`,
+        literals,
       )
       const missing = checkRequired(options, form)
       if (missing !== undefined) fail(`${b.name} tracker: ${missing}`)
@@ -662,6 +720,27 @@ export async function applyImport(
     }
     if (inFile !== undefined) flows.set(b.id, flow)
   }
+  // A roadmap is checked whole, as its own save does, and keeps every phase type the board's
+  // phases are (D209).
+  const roadmaps = new Map<string, unknown>()
+  for (const b of boards) {
+    const source = roadmapFrom.get(b.id)
+    const inFile = source === undefined ? undefined : file.roadmaps?.[source]
+    if (inFile === undefined) continue
+    let parsed: ReturnType<typeof parseRoadmapSettings>
+    try {
+      parsed = parseRoadmapSettings(inFile.roadmap)
+    } catch (e) {
+      return fail(`${b.name} roadmap: ${e instanceof Error ? e.message : String(e)}`)
+    }
+    const kept = new Set(parsed.phaseTypes.map((t) => t.id))
+    const orphaned = (await scopedStore(store, b.id).roadmapPhases()).filter(
+      (ph) => !kept.has(ph.type),
+    )
+    if (orphaned.length > 0)
+      fail(`${b.name} roadmap: ${orphaned.length} of its phases are of a type the file drops`)
+    roadmaps.set(b.id, parsed)
+  }
 
   // A tracker that changes needs an empty board, as on the Tracker page; then it has to open
   // and be nobody else's.
@@ -715,6 +794,10 @@ export async function applyImport(
     await store.saveSettings('instance', await version(store, 'instance'), instanceRaw, by)
     written.push('instance')
   }
+  if (assistant !== undefined) {
+    await store.saveSettings('assistant', await version(store, 'assistant'), assistant, by)
+    written.push('assistant')
+  }
   if (picked('repos')) {
     const sealed: ReposSettings = {
       keys: Object.fromEntries(
@@ -749,6 +832,10 @@ export async function applyImport(
       await scoped.saveSettings('flow', await version(scoped, 'flow'), flows.get(b.id), by)
       written.push(`flow@${b.id}`)
     }
+    if (roadmaps.has(b.id)) {
+      await scoped.saveSettings('roadmap', await version(scoped, 'roadmap'), roadmaps.get(b.id), by)
+      written.push(`roadmap@${b.id}`)
+    }
   }
   return { written }
 }
@@ -766,5 +853,7 @@ export interface SettingsIO {
     picks: readonly string[],
     given: Readonly<Record<string, string>>,
     into: Readonly<Record<string, string>>,
+    // false: a secret written out in the file is refused (D213).
+    literals?: boolean,
   ): Promise<{ written: string[] }>
 }

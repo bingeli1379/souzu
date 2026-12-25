@@ -31,7 +31,7 @@ Where a finding names a board (`... on Main`), the check ran against that board'
 1. The config file.
 2. The store.
 3. The saved settings: agents, repositories, boards, trackers, the poll interval, and each board's flow.
-4. For each board: the tracker, whether another engine is running on it, and the flow against the tracker.
+4. For each board: the tracker, whether another engine is running on it, the flow against the tracker, and on Jira what the roadmap writes.
 5. The agents that a rule uses.
 6. The auth plugin, when `auth` is set.
 
@@ -99,6 +99,17 @@ Jira adds more checks when the flow's rules use transitions:
 | `the Jira account cannot manage sprints in <project>: ...`                                      | warning | The board has sprints but the account lacks Jira's Manage sprints permission. Cards still run; creating, starting and completing sprints from Souzu fails. Grant the permission in Jira. |
 
 The GitHub, GitLab and SQLite trackers have no checks beyond opening and the unmatched statuses.
+
+## Roadmap
+
+Reported as `roadmap on <plugin> on <board>`, only on Jira, and only by `souzu doctor`: starting Souzu skips it, since the engine runs without the roadmap.
+
+| Message                                                                              | Level   | What to do                                                                                                                                            |
+| ------------------------------------------------------------------------------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `the epic's screen in <project> has no <field> (<id>): ...`                          | warning | The roadmap writes an epic's Start date, Due date and labels. Add the field to the epic's screen in Jira, or that part of the roadmap stays in Souzu. |
+| `this Jira site has no Start date field: ...`                                        | warning | Only the Due date is written.                                                                                                                         |
+| `project <project> has no epic issue type for the roadmap to plan`                   | warning | The project has no epics, so the roadmap has no rows.                                                                                                 |
+| `souzu's Jira account needs Administer projects on <project> to make components ...` | error   | The roadmap settings keep categories as components. Grant the permission in Jira, or keep them as labels.                                             |
 
 ## Engine
 

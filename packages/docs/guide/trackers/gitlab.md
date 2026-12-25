@@ -37,6 +37,10 @@ Closing issues needs a Done column in the flow. You set it on the **Workflow** p
 
 Every open issue comes in, but the AI only works on cards on the board that are assigned to the person you pick in **Assignee**. Left empty, it works on everyone's. Each issue's assignee is refreshed every round.
 
+### Epics
+
+GitLab's epics need a paid plan, so Souzu keeps the epics of a GitLab board itself. You create them from the card detail, and nothing about them reaches GitLab.
+
 ## Set it up
 
 Install the plugin first:

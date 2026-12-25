@@ -7,6 +7,7 @@ import {
   restoreItems,
   listArchived,
   createSprint,
+  enableBacklog,
   updateSprint,
   startSprint,
   completeSprint,
@@ -34,7 +35,22 @@ import {
   updateItem,
   assignItem,
   setEpic,
+  createEpic,
+  renameEpic,
+  deleteEpic,
+  readRoadmap,
+  createCategory,
+  renameCategory,
+  deleteCategory,
+  moveCategory,
+  placeEpic,
+  addPhase,
+  updatePhase,
+  deletePhase,
   updateTask,
+  saveRoadmapSettings,
+  assertEditsFlow,
+  Forbidden,
   type Account,
   type Board,
   type StorePort,
@@ -46,6 +62,12 @@ import { z } from 'zod'
 import type { Approvals } from './approvals'
 import type { LiveFlow } from './flow'
 import type { LiveTracker } from './tracker-settings'
+import {
+  registerSettingsTools,
+  SETTINGS_READS,
+  SETTINGS_WRITES,
+  type SettingsDeps,
+} from './mcp-settings'
 
 export interface McpDeps {
   tracker: TrackerPort
@@ -59,7 +81,53 @@ export interface McpDeps {
   // The board this address serves, and every board the person sees, for list_boards (D155).
   board: Board
   boards: readonly Board[]
+  // The version of the list of boards, for update_boards.
+  boardsVersion?: number
+  // The board's assistant (D205): what it changes waits for the person's yes on the board.
+  guard?: McpGuard
+  // The settings pages' tools; left out, the server has none of them.
+  settings?: SettingsDeps
 }
+
+// A turn of the board's assistant, which the person watches in the chat.
+export interface McpGuard {
+  // Whether the conversation has searched or read the web, in this turn or an earlier one.
+  webbed(): boolean
+  // Shows the call in the chat and waits for the person: true once they confirm it.
+  confirm(tool: string, input: unknown): Promise<boolean>
+}
+
+// The tools that only read; every other one changes something.
+const READS = new Set([
+  'list_boards',
+  'list_board',
+  'list_sprints',
+  'list_completed',
+  'list_archived',
+  'get_item',
+  'list_people',
+  'list_epics',
+  'list_roadmap',
+  'get_flow',
+  'get_task',
+  'get_attachment',
+  'list_approvals',
+  ...SETTINGS_READS,
+])
+
+// What the assistant does only once the person confirms it: what an admin sets up, and what
+// cannot be taken back.
+// approve_permission lets an engine agent run the call it waits on, e.g. a shell command.
+const confirms = (name: string, input: unknown): boolean =>
+  SETTINGS_WRITES.has(name) ||
+  name.startsWith('delete_') ||
+  name === 'approve_permission' ||
+  // Turns a feature of the tracker's project on for everyone on it.
+  name === 'enable_backlog' ||
+  (name === 'push_statuses' && (input as { apply?: unknown }).apply === true) ||
+  // Moving the categories rewrites a label or component on every epic of the tracker.
+  (name === 'update_roadmap_settings' &&
+    (input as { categoriesIn?: unknown }).categoriesIn !== undefined)
 
 const json = (value: unknown): { content: { type: 'text'; text: string }[] } => ({
   content: [{ type: 'text', text: JSON.stringify(value, null, 2) }],
@@ -76,10 +144,36 @@ export function createMcpServer({
   actor,
   board,
   boards,
+  boardsVersion,
+  guard,
+  settings,
 }: McpDeps): McpServer {
   const { workflow, rules, holdLabel } = flow.current()
   const statuses = flow.statuses
   const server = new McpServer({ name: 'souzu', version: manifest.version })
+  // An assistant's call waits for the person when it changes settings or deletes, and so does
+  // every change in a turn that read the web, since a page can carry instructions (D213).
+  if (guard !== undefined) {
+    const register = server.registerTool.bind(server) as (...args: unknown[]) => unknown
+    ;(server as { registerTool: unknown }).registerTool = (
+      name: string,
+      config: { inputSchema?: unknown },
+      handler: (...args: unknown[]) => unknown,
+    ) =>
+      register(name, config, async (...args: unknown[]) => {
+        // A tool without an input schema is called with the request context alone.
+        const input = config.inputSchema === undefined ? {} : args[0]
+        if (
+          !READS.has(name) &&
+          (confirms(name, input) || guard.webbed()) &&
+          !(await guard.confirm(name, input))
+        )
+          throw new Forbidden(
+            'the person declined this: do not try it another way, ask them what they want instead',
+          )
+        return handler(...args)
+      })
+  }
   const { entry } = workflow.roles
   const noAgent = 'while no agent works on its item (stop_run first)'
   server.registerTool(
@@ -88,11 +182,18 @@ export function createMcpServer({
       description:
         `Every board you can see; this address serves ${board.name} (id ${board.id}). Each board ` +
         'has its own tracker, flow and items; reach another one at this address with ' +
-        '?board=<id> in place of what it has now.',
+        '?board=<id> in place of what it has now. An admin also gets who sees each (people).',
       inputSchema: {},
     },
     async () =>
-      json({ serving: board.id, boards: boards.map((b) => ({ id: b.id, name: b.name })) }),
+      json({
+        serving: board.id,
+        // Who sees each and the list's version, for an admin to change with update_boards.
+        boards: boards.map((b) => (actor.access === 'admin' ? b : { id: b.id, name: b.name })),
+        ...(actor.access === 'admin' && boardsVersion !== undefined
+          ? { version: boardsVersion }
+          : {}),
+      }),
   )
   server.registerTool(
     'list_board',
@@ -229,6 +330,20 @@ export function createMcpServer({
       inputSchema: {},
     },
     async () => json(await listArchived(tracker)),
+  )
+  server.registerTool(
+    'enable_backlog',
+    {
+      description:
+        "Turn the tracker's own backlog on for this board, when list_board says backlogOff: " +
+        'every item stays on the board, and items can then be kept off it in the backlog. It ' +
+        'changes the tracker project for everyone on it. Only an admin.',
+      inputSchema: {},
+    },
+    async () => {
+      await enableBacklog(tracker, actor)
+      return json({ ok: true })
+    },
   )
   server.registerTool(
     'create_sprint',
@@ -529,6 +644,183 @@ export function createMcpServer({
     async ({ ref, epic }) => json(await setEpic(tracker, ref, epic)),
   )
   server.registerTool(
+    'create_epic',
+    {
+      description:
+        'Create an epic items can go under. Only on a board whose tracker has no epics of its ' +
+        'own (a Jira epic is made in Jira), and only an admin or a maintainer. Returns the epic.',
+      inputSchema: { title: z.string().describe("The epic's name") },
+    },
+    async ({ title }) => json(await createEpic(tracker, actor, title)),
+  )
+  server.registerTool(
+    'update_epic',
+    {
+      description:
+        'Change an epic: rename one made with create_epic, or set its roadmap tag, category or ' +
+        'place among the epics of its category. Fields left out stay; null takes a tag or a ' +
+        'category off. Only an admin or a maintainer. Returns the epic as the roadmap has it.',
+      inputSchema: {
+        ref: z.string().describe('A ref from list_epics'),
+        title: z.string().optional().describe('The new name'),
+        tag: z.string().nullable().optional().describe('A tag from list_roadmap'),
+        category: z.string().nullable().optional().describe('A category id from list_roadmap'),
+        position: z.number().int().optional().describe('Smallest first within its category'),
+      },
+    },
+    async ({ ref, title, ...placement }) => {
+      if (title !== undefined) await renameEpic(tracker, actor, ref, title)
+      const placed = Object.fromEntries(
+        Object.entries(placement).filter(([, v]) => v !== undefined),
+      )
+      if (Object.keys(placed).length > 0) await placeEpic({ tracker, store }, actor, ref, placed)
+      return json((await readRoadmap(tracker, store)).epics.find((e) => e.ref === ref))
+    },
+  )
+  server.registerTool(
+    'list_roadmap',
+    {
+      description:
+        "The board's roadmap: its settings (phase types, tags, the phase type counted at once, " +
+        'holidays, categories in order) and every epic in roadmap order with its tag, category ' +
+        'and phases. Days are YYYY-MM-DD, both ends included. On a tracker that holds epic dates ' +
+        '(synced, as Jira), an epic with dates there and no phases has a span to give a type with ' +
+        'add_phase, and unsynced says what the tracker refused.',
+    },
+    async () => json(await readRoadmap(tracker, store)),
+  )
+  server.registerTool(
+    'update_roadmap_settings',
+    {
+      description:
+        "Change the roadmap's settings: phase types, tags, the phase type the bottom row counts, " +
+        'holidays, and on a tracker that holds epic categories where it keeps them. Each field ' +
+        'given replaces that list whole; fields left out stay. Categories have their own tools. ' +
+        'A phase type some phase still is cannot be removed. Only an admin or a maintainer. ' +
+        'Returns the settings as saved.',
+      inputSchema: {
+        phaseTypes: z
+          .array(z.object({ id: z.string(), name: z.string(), colour: z.string() }))
+          .optional()
+          .describe(
+            'Every phase type; colour is one of cyan, amber, indigo, emerald, rose, violet, lime, sky',
+          ),
+        tags: z.array(z.string()).optional().describe('Every tag, such as MVP'),
+        counted: z.string().optional().describe('The id of the phase type the bottom row counts'),
+        holidays: z
+          .array(z.object({ name: z.string(), start: z.string(), end: z.string() }))
+          .optional()
+          .describe('Every holiday; days are YYYY-MM-DD, both included'),
+        categoriesIn: z
+          .union([
+            z.object({ kind: z.literal('labels'), prefix: z.string() }),
+            z.object({ kind: z.literal('components') }),
+          ])
+          .optional()
+          .describe('On Jira: categories as labels with this prefix, or as components'),
+      },
+    },
+    async (patch) => {
+      const { settings, version } = await readRoadmap(tracker, store)
+      const given = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined))
+      const next = { ...settings, ...given }
+      await saveRoadmapSettings({ tracker, store }, actor, version, next)
+      return json((await readRoadmap(tracker, store)).settings)
+    },
+  )
+  const phaseFields = {
+    type: z.string().describe('A phase type id from list_roadmap'),
+    start: z.string().describe('The first day, YYYY-MM-DD'),
+    end: z.string().describe('The last day, YYYY-MM-DD'),
+  }
+  server.registerTool(
+    'add_phase',
+    {
+      description:
+        'Add a phase to an epic on the roadmap. Only an admin or a maintainer. Returns the phase.',
+      inputSchema: { epic: z.string().describe('A ref from list_epics'), ...phaseFields },
+    },
+    async ({ epic, ...phase }) => json(await addPhase({ tracker, store }, actor, epic, phase)),
+  )
+  server.registerTool(
+    'update_phase',
+    {
+      description:
+        "Change a phase's type or days; fields left out stay. Only an admin or a maintainer. " +
+        'Returns the phase.',
+      inputSchema: {
+        id: z.string().describe('A phase id from list_roadmap'),
+        type: phaseFields.type.optional(),
+        start: phaseFields.start.optional(),
+        end: phaseFields.end.optional(),
+      },
+    },
+    async ({ id, ...patch }) => json(await updatePhase({ tracker, store }, actor, id, patch)),
+  )
+  server.registerTool(
+    'delete_phase',
+    {
+      description: 'Remove a phase from the roadmap. Only an admin or a maintainer.',
+      inputSchema: { id: z.string().describe('A phase id from list_roadmap') },
+    },
+    async ({ id }) => {
+      await deletePhase({ tracker, store }, actor, id)
+      return json({ ok: true })
+    },
+  )
+  server.registerTool(
+    'create_category',
+    {
+      description:
+        'Add a category to group epics under on the roadmap, after the others. Only an admin ' +
+        'or a maintainer. Returns it with its id.',
+      inputSchema: { name: z.string() },
+    },
+    async ({ name }) => json(await createCategory({ tracker, store }, actor, name)),
+  )
+  server.registerTool(
+    'update_category',
+    {
+      description:
+        'Rename a category, or move it among the categories; fields left out stay. Only an ' +
+        'admin or a maintainer. Returns the categories in order.',
+      inputSchema: {
+        id: z.string().describe('A category id from list_roadmap'),
+        name: z.string().optional(),
+        position: z.number().int().min(0).optional().describe('Its place, 0 being first'),
+      },
+    },
+    async ({ id, name, position }) => {
+      if (name !== undefined) await renameCategory({ tracker, store }, actor, id, name)
+      if (position !== undefined) await moveCategory(store, actor, id, position)
+      return json((await readRoadmap(tracker, store)).settings.categories)
+    },
+  )
+  server.registerTool(
+    'delete_category',
+    {
+      description: 'Remove a category; its epics are left in none. Only an admin or a maintainer.',
+      inputSchema: { id: z.string().describe('A category id from list_roadmap') },
+    },
+    async ({ id }) => {
+      await deleteCategory({ tracker, store }, actor, id)
+      return json({ ok: true })
+    },
+  )
+  server.registerTool(
+    'delete_epic',
+    {
+      description:
+        'Delete an epic made with create_epic; its items are left under no epic. Only an admin ' +
+        'or a maintainer.',
+      inputSchema: { ref: z.string().describe('A ref from list_epics') },
+    },
+    async ({ ref }) => {
+      await deleteEpic({ tracker, store }, actor, ref)
+      return json({ ok: true })
+    },
+  )
+  server.registerTool(
     'delete_item',
     {
       description:
@@ -712,6 +1004,22 @@ export function createMcpServer({
     },
   )
   server.registerTool(
+    'get_flow',
+    {
+      description:
+        "This board's flow as its settings page shows it: workflow (the stations in board " +
+        'order, each with id, name, key on the tracker and the outcomes a person can send an ' +
+        'item to; roles: entry, failure, done) and rules (which agent works on which station, ' +
+        'its prompt, outcomes and attempts), and version. Change it with update_flow. Only an ' +
+        'admin or a maintainer.',
+      inputSchema: {},
+    },
+    async () => {
+      assertEditsFlow(actor)
+      return json(flow.saved())
+    },
+  )
+  server.registerTool(
     'list_approvals',
     {
       description:
@@ -746,5 +1054,7 @@ export function createMcpServer({
     },
     async ({ id }) => json(await approvals.answer(actor, id, 'deny')),
   )
+  if (settings !== undefined)
+    registerSettingsTools(server, { ...settings, tracker, store, flow, actor })
   return server
 }

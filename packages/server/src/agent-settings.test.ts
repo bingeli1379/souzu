@@ -107,7 +107,17 @@ describe('the agents settings (D107, D110)', () => {
           options: {
             permissions: 'allowlist',
             auth: 'inherit-login',
-            allowedTools: ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash(git:*)', 'Bash(node:*)'],
+            allowedTools: [
+              'Read',
+              'Edit',
+              'Write',
+              'Glob',
+              'Grep',
+              'Bash(git:*)',
+              'Bash(node:*)',
+              'WebSearch',
+              'WebFetch',
+            ],
           },
         },
         codex: {

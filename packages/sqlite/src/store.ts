@@ -362,6 +362,110 @@ export function createSqliteStore(db: DatabaseSync, clock: Clock): StorePort {
         .all(...refs)
       return Object.fromEntries(rows.map((r) => [String(r['ref']), String(r['sprint'])]))
     },
+    async epics() {
+      return db
+        .prepare('SELECT ref, title, issue FROM epic ORDER BY seq')
+        .all()
+        .map((r) => ({
+          ref: String(r['ref']),
+          title: String(r['title']),
+          ...optional('issue', r['issue']),
+        }))
+    },
+    async saveEpic(e) {
+      db.prepare(
+        `INSERT INTO epic (ref, title, issue) VALUES (?, ?, ?)
+         ON CONFLICT(ref) DO UPDATE SET title = excluded.title, issue = excluded.issue`,
+      ).run(e.ref, e.title, e.issue ?? null)
+    },
+    async deleteEpic(ref) {
+      db.exec('BEGIN')
+      try {
+        db.prepare('DELETE FROM epic_item WHERE epic = ?').run(ref)
+        db.prepare('DELETE FROM epic WHERE ref = ?').run(ref)
+        db.exec('COMMIT')
+      } catch (e) {
+        db.exec('ROLLBACK')
+        throw e
+      }
+    },
+    async itemEpics(refs) {
+      if (refs.length === 0) return {}
+      const rows = db
+        .prepare(`SELECT ref, epic FROM epic_item WHERE ref IN (${refs.map(() => '?').join()})`)
+        .all(...refs)
+      return Object.fromEntries(rows.map((r) => [String(r['ref']), String(r['epic'])]))
+    },
+    async setItemEpic(refs, epic) {
+      const put =
+        epic === undefined
+          ? db.prepare('DELETE FROM epic_item WHERE ref = ?')
+          : db.prepare(
+              `INSERT INTO epic_item (ref, epic) VALUES (?, ?)
+               ON CONFLICT(ref) DO UPDATE SET epic = excluded.epic`,
+            )
+      db.exec('BEGIN')
+      try {
+        for (const ref of refs)
+          if (epic === undefined) put.run(ref)
+          else put.run(ref, epic)
+        db.exec('COMMIT')
+      } catch (e) {
+        db.exec('ROLLBACK')
+        throw e
+      }
+    },
+    async roadmapPhases() {
+      return db
+        .prepare('SELECT id, epic, type, start_date, end_date FROM roadmap_phase ORDER BY seq')
+        .all()
+        .map((r) => ({
+          id: String(r['id']),
+          epic: String(r['epic']),
+          type: String(r['type']),
+          start: String(r['start_date']),
+          end: String(r['end_date']),
+        }))
+    },
+    async savePhase(p) {
+      db.prepare(
+        `INSERT INTO roadmap_phase (id, epic, type, start_date, end_date) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET epic = excluded.epic, type = excluded.type,
+         start_date = excluded.start_date, end_date = excluded.end_date`,
+      ).run(p.id, p.epic, p.type, p.start, p.end)
+    },
+    async deletePhase(id) {
+      db.prepare('DELETE FROM roadmap_phase WHERE id = ?').run(id)
+    },
+    async epicPlacements() {
+      return db
+        .prepare('SELECT epic, tag, category, position FROM roadmap_epic ORDER BY epic')
+        .all()
+        .map((r) => ({
+          epic: String(r['epic']),
+          ...optional('tag', r['tag']),
+          ...optional('category', r['category']),
+          position: Number(r['position']),
+        }))
+    },
+    async savePlacement(p) {
+      db.prepare(
+        `INSERT INTO roadmap_epic (epic, tag, category, position) VALUES (?, ?, ?, ?)
+         ON CONFLICT(epic) DO UPDATE SET tag = excluded.tag, category = excluded.category,
+         position = excluded.position`,
+      ).run(p.epic, p.tag ?? null, p.category ?? null, p.position)
+    },
+    async forgetEpic(epic) {
+      db.exec('BEGIN')
+      try {
+        db.prepare('DELETE FROM roadmap_phase WHERE epic = ?').run(epic)
+        db.prepare('DELETE FROM roadmap_epic WHERE epic = ?').run(epic)
+        db.exec('COMMIT')
+      } catch (e) {
+        db.exec('ROLLBACK')
+        throw e
+      }
+    },
     async archivedItems() {
       return db
         .prepare('SELECT ref, archived_at FROM archived_item ORDER BY archived_at, ref')
