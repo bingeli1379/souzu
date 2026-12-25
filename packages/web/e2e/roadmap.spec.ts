@@ -181,9 +181,10 @@ test('a person plans an epic on the roadmap by clicking and dragging, and undoes
   await page.keyboard.press('ControlOrMeta+Shift+z')
   await expect(row.getByRole('img', { name: /^Dev / })).toBeVisible()
 
-  // The tag goes through the list.
+  // The tag is picked from the list.
   await row.getByRole('button', { name: `Tag of ${name}: none` }).click()
-  await expect(row.getByRole('button', { name: `Tag of ${name}: MVP` })).toBeVisible()
+  await page.getByRole('menuitemcheckbox', { name: 'MMP' }).click()
+  await expect(row.getByRole('button', { name: `Tag of ${name}: MMP` })).toBeVisible()
 
   // Dragged onto a new category, the epic is in it.
   const category = `Payments ${stamp}`
@@ -192,6 +193,44 @@ test('a person plans an epic on the roadmap by clicking and dragging, and undoes
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   const group = page.getByRole('group', { name: category })
   await expect(group).toBeVisible()
+  // Moved up a place among the categories, and back with Undo.
+  const order = () =>
+    page
+      .getByRole('region', { name: 'Roadmap' })
+      .getByRole('group')
+      .evaluateAll((gs) => gs.map((g) => g.getAttribute('aria-label')))
+  const was = (await order()).indexOf(category)
+  // Over the category just after itself it would stay put: no line; one further, a line.
+  if (was > 0) {
+    const names = await order()
+    const prev = page.getByRole('group', { name: names[was - 1] ?? '' })
+    const line = page.getByRole('region', { name: 'Roadmap' }).locator('.h-0\\.5.bg-primary')
+    const drag = await page.evaluateHandle(() => new DataTransfer())
+    const over = async (target: typeof prev, upper: boolean) => {
+      const r = (await target.boundingBox())!
+      await target.dispatchEvent('dragover', {
+        dataTransfer: drag,
+        clientX: r.x + 100,
+        clientY: upper ? r.y + 4 : r.y + r.height - 4,
+      })
+    }
+    await prev
+      .getByLabel(`Drag ${names[was - 1]}`)
+      .dispatchEvent('dragstart', { dataTransfer: drag })
+    await over(group, true)
+    await expect(line).toHaveCount(0)
+    await over(group, false)
+    await expect(line).toHaveCount(1)
+    await prev.getByLabel(`Drag ${names[was - 1]}`).dispatchEvent('dragend', { dataTransfer: drag })
+    await expect(line).toHaveCount(0)
+  }
+  if (was > 0) {
+    const above = page.getByRole('group', { name: (await order())[was - 1] ?? '' })
+    await group.getByLabel(`Drag ${category}`).dragTo(above, { targetPosition: { x: 100, y: 4 } })
+    await expect.poll(async () => (await order()).indexOf(category)).toBe(was - 1)
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect.poll(async () => (await order()).indexOf(category)).toBe(was)
+  }
   await row.getByLabel(`Drag ${name}`).dragTo(group.getByText(category, { exact: true }))
   await expect(group.getByRole('row', { name })).toBeVisible()
   // A second one dropped on the lower half of the first lands after it, on the upper half before.

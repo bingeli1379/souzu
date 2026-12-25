@@ -7,6 +7,7 @@ const map: ExportedRoadmap = {
       { id: 'research', name: 'Research', colour: 'cyan' },
       { id: 'dev', name: 'Dev', colour: 'indigo' },
     ],
+    tags: ['MVP', 'MMP'],
     counted: 'dev',
     holidays: [{ name: 'New Year', start: '2026-12-31', end: '2027-01-02' }],
     categories: [{ id: 'c1', name: 'User Journey' }],
@@ -56,6 +57,8 @@ describe('the roadmap exports (D210)', () => {
     expect(html).toContain('left:calc(256px + (100% - 256px) * ')
     expect(html).toContain('class="holiday" title="New Year"')
     expect(html).toContain('Dev at once')
+    // MVP is the first tag, in the first colour.
+    expect(html).toContain('<span class="tag" style="background:#ede9fe;color:#5b21b6">MVP</span>')
     expect(html).not.toMatch(/<script|https?:\/\//)
   })
 })

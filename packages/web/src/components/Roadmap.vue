@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { call, messageOf, sendJson, type Item } from '../api'
 import { addDays, columns as axis, dayAt, overlaps, span, x as at, type Unit } from '../timeline'
+import { tagColour } from '../epic'
 import { toCsv, toHtml, toTsv } from '../roadmap-export'
 import RoadmapSettings, { type Settings } from './RoadmapSettings.vue'
 import SprintDates from './SprintDates.vue'
@@ -210,6 +211,61 @@ const api = {
     call(`/api/epics/${encodeURIComponent(ref)}`, sendJson('PATCH', { title })),
   renameCategory: (id: string, name: string) =>
     call(`/api/roadmap/categories/${id}`, sendJson('PATCH', { name })),
+  moveCategory: (id: string, position: number) =>
+    call(`/api/roadmap/categories/${id}`, sendJson('PATCH', { position })),
+}
+
+// Dragging a category by its handle over another one puts it before that one, or after it
+// from its lower half; over the epics in no category, last. A line shows where it lands.
+const carriedCategory = ref<string>()
+const categoryLanding = ref<number>()
+function hoverCategory(e: DragEvent, g: Group): void {
+  if (carriedCategory.value === undefined) return
+  e.preventDefault()
+  const all = map.value?.settings.categories ?? []
+  const at = all.findIndex((c) => c.id === g.id)
+  if (at === -1) {
+    categoryLanding.value = all.length
+    return
+  }
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+  categoryLanding.value = at + (e.clientY > r.top + r.height / 2 ? 1 : 0)
+}
+function stopCarryingCategory(): void {
+  carriedCategory.value = undefined
+  categoryLanding.value = undefined
+}
+// Where a line shows: above the index-th category, or under the last.
+// Just before or just after itself is where it already is: no line, and a drop there does
+// nothing.
+const categoryStays = () => {
+  const from = (map.value?.settings.categories ?? []).findIndex(
+    (c) => c.id === carriedCategory.value,
+  )
+  const to = categoryLanding.value
+  return to === undefined || to === from || to === from + 1
+}
+const categoryLandsAt = (g: Group, below: boolean) => {
+  const all = map.value?.settings.categories ?? []
+  const at = all.findIndex((c) => c.id === g.id)
+  if (categoryLanding.value === undefined || at === -1 || categoryStays()) return false
+  return below
+    ? at === all.length - 1 && categoryLanding.value === all.length
+    : categoryLanding.value === at
+}
+async function dropCategory(): Promise<void> {
+  const id = carriedCategory.value
+  const landing = categoryLanding.value
+  stopCarryingCategory()
+  const from = map.value?.settings.categories.findIndex((c) => c.id === id) ?? -1
+  if (id === undefined || landing === undefined || from === -1) return
+  // Its own place is taken out before it goes back in.
+  const to = from < landing ? landing - 1 : landing
+  if (to === from) return
+  await change(() => api.moveCategory(id, to), {
+    undo: () => api.moveCategory(id, from),
+    redo: () => api.moveCategory(id, to),
+  })
 }
 
 // A phase of the first type over the days dragged across.
@@ -240,12 +296,10 @@ async function removePhase(p: Phase): Promise<void> {
     redo: () => api.deletePhase(id),
   })
 }
-// The next tag of the list, and none after the last.
-async function nextTag(epic: Epic): Promise<void> {
-  const tags = map.value?.settings.tags ?? []
-  const at = epic.tag === undefined ? -1 : tags.indexOf(epic.tag)
-  const next = tags[at + 1] ?? null
+// A tag picked from the list, or none.
+async function setTag(epic: Epic, next: string | null): Promise<void> {
   const was = epic.tag ?? null
+  if (next === was) return
   await change(() => api.place(epic.ref, { tag: next }), {
     undo: () => api.place(epic.ref, { tag: was }),
     redo: () => api.place(epic.ref, { tag: next }),
@@ -372,8 +426,19 @@ function stopCarrying(): void {
   carried.value = undefined
   landing.value = undefined
 }
+// Just before or just after itself in its own category is where it already is: no line.
+const epicStays = () => {
+  const to = landing.value
+  const from = groups.value
+    .find((g) => g.id === to?.group)
+    ?.epics.findIndex((e) => e.ref === carried.value)
+  return (
+    to === undefined ||
+    (from !== undefined && from !== -1 && (to.index === from || to.index === from + 1))
+  )
+}
 const landsAt = (group: Group, index: number) =>
-  landing.value?.group === group.id && landing.value.index === index
+  !epicStays() && landing.value?.group === group.id && landing.value.index === index
 async function drop(group: Group): Promise<void> {
   const ref = carried.value
   const index = landing.value?.group === group.id ? landing.value.index : 0
@@ -470,21 +535,41 @@ const epicMenu = (epic: Epic) => [
     },
   ],
 ]
-const categoryMenu = (g: Group) => [
+const tagMenu = (epic: Epic) => [
+  (map.value?.settings.tags ?? []).map((t) => ({
+    label: t,
+    type: 'checkbox' as const,
+    checked: epic.tag === t,
+    onSelect: () => setTag(epic, t),
+  })),
   [
     {
-      label: 'Rename',
-      icon: 'i-lucide-pencil',
-      onSelect: () => (renaming.value = { kind: 'category' as const, id: g.id, name: g.name }),
-    },
-    {
-      label: 'Delete',
-      icon: 'i-lucide-trash-2',
-      color: 'error' as const,
-      onSelect: () => (deleting.value = { kind: 'category' as const, id: g.id, name: g.name }),
+      label: 'No tag',
+      type: 'checkbox' as const,
+      checked: epic.tag === undefined,
+      onSelect: () => setTag(epic, null),
     },
   ],
 ]
+const categoryMenu = (g: Group) => {
+  const all = map.value?.settings.categories ?? []
+  const at = all.findIndex((c) => c.id === g.id)
+  return [
+    [
+      {
+        label: 'Rename',
+        icon: 'i-lucide-pencil',
+        onSelect: () => (renaming.value = { kind: 'category' as const, id: g.id, name: g.name }),
+      },
+      {
+        label: 'Delete',
+        icon: 'i-lucide-trash-2',
+        color: 'error' as const,
+        onSelect: () => (deleting.value = { kind: 'category' as const, id: g.id, name: g.name }),
+      },
+    ],
+  ]
+}
 
 // Opening an epic lists the items under it, with no bars (D206).
 const opened = ref<Set<string>>(new Set())
@@ -767,7 +852,26 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
           </div>
         </div>
 
-        <div v-for="group in groups" :key="group.id" role="group" :aria-label="group.name">
+        <div
+          v-for="group in groups"
+          :key="group.id"
+          role="group"
+          :aria-label="group.name"
+          class="relative"
+          :class="carriedCategory === group.id ? 'opacity-50' : ''"
+          @dragover="hoverCategory($event, group)"
+          @drop.prevent="carriedCategory !== undefined && dropCategory()"
+        >
+          <div
+            v-if="categoryLandsAt(group, false)"
+            aria-hidden="true"
+            class="pointer-events-none absolute inset-x-0 -top-px z-30 h-0.5 bg-primary"
+          />
+          <div
+            v-if="categoryLandsAt(group, true)"
+            aria-hidden="true"
+            class="pointer-events-none absolute inset-x-0 -bottom-px z-30 h-0.5 bg-primary"
+          />
           <div
             class="relative flex border-b border-default"
             @dragover="hover($event, group, 0, false)"
@@ -796,6 +900,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                 />
               </form>
               <template v-else>
+                <span
+                  v-if="edits && group.id !== ''"
+                  draggable="true"
+                  :aria-label="`Drag ${group.name}`"
+                  class="-ms-2 flex cursor-grab text-dimmed hover:text-default"
+                  @dragstart="carriedCategory = group.id"
+                  @dragend="stopCarryingCategory"
+                >
+                  <UIcon name="i-lucide-grip-vertical" class="size-4" />
+                </span>
                 <span class="min-w-0 flex-1 truncate text-sm font-semibold">{{ group.name }}</span>
                 <UDropdownMenu
                   v-if="edits && group.id !== ''"
@@ -877,22 +991,35 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                 >
                   {{ epic.title }}
                 </span>
-                <component
-                  :is="edits ? 'button' : 'span'"
-                  v-if="epic.tag || (edits && (map?.settings.tags.length ?? 0) > 0)"
-                  :type="edits ? 'button' : undefined"
-                  :aria-label="edits ? `Tag of ${epic.title}: ${epic.tag ?? 'none'}` : undefined"
-                  :class="edits ? 'cursor-pointer' : ''"
-                  @click="edits && nextTag(epic)"
+                <UDropdownMenu
+                  v-if="edits && (map?.settings.tags.length ?? 0) > 0"
+                  :items="tagMenu(epic)"
+                  :content="{ align: 'end' }"
                 >
-                  <UBadge
-                    :label="epic.tag ?? '—'"
-                    color="neutral"
-                    :variant="epic.tag ? 'subtle' : 'outline'"
-                    size="sm"
-                    :class="epic.tag ? '' : 'text-dimmed'"
-                  />
-                </component>
+                  <button
+                    type="button"
+                    :aria-label="`Tag of ${epic.title}: ${epic.tag ?? 'none'}`"
+                    class="cursor-pointer"
+                  >
+                    <UBadge
+                      :label="epic.tag ?? '—'"
+                      color="neutral"
+                      :variant="epic.tag ? 'soft' : 'outline'"
+                      size="sm"
+                      :class="
+                        epic.tag ? tagColour(map?.settings.tags ?? [], epic.tag) : 'text-dimmed'
+                      "
+                    />
+                  </button>
+                </UDropdownMenu>
+                <UBadge
+                  v-else-if="epic.tag"
+                  :label="epic.tag"
+                  color="neutral"
+                  variant="soft"
+                  size="sm"
+                  :class="tagColour(map?.settings.tags ?? [], epic.tag)"
+                />
                 <UDropdownMenu
                   v-if="edits && map?.makesEpics"
                   :items="epicMenu(epic)"

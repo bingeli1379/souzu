@@ -71,6 +71,7 @@ import {
   createCategory,
   renameCategory,
   deleteCategory,
+  moveCategory,
   placeEpic,
   addPhase,
   updatePhase,
@@ -1122,9 +1123,24 @@ export function createApp({
   app.post('/api/boards/:board/roadmap/categories', async (c) =>
     c.json(await createCategory(store, c.var.actor, await named(c)), 201),
   )
-  app.patch('/api/boards/:board/roadmap/categories/:id', async (c) =>
-    c.json(await renameCategory(store, c.var.actor, c.req.param('id'), await named(c))),
-  )
+  // A new name, a new place among the categories (0 is first), or both.
+  app.patch('/api/boards/:board/roadmap/categories/:id', async (c) => {
+    const body = await c.req.json<{ name?: unknown; position?: unknown }>()
+    const id = c.req.param('id')
+    if (body.name === undefined && body.position === undefined)
+      throw new InvalidInput('give a name, a position or both')
+    if (body.name !== undefined && typeof body.name !== 'string')
+      throw new InvalidInput("name is the category's name")
+    if (body.position !== undefined && typeof body.position !== 'number')
+      throw new InvalidInput('position is a number')
+    const renamed =
+      body.name === undefined ? undefined : await renameCategory(store, c.var.actor, id, body.name)
+    const moved =
+      body.position === undefined
+        ? undefined
+        : await moveCategory(store, c.var.actor, id, body.position)
+    return c.json(renamed ?? moved?.find((x) => x.id === id))
+  })
   app.delete('/api/boards/:board/roadmap/categories/:id', async (c) => {
     await deleteCategory(store, c.var.actor, c.req.param('id'))
     return c.json({ ok: true })

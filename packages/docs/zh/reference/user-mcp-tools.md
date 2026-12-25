@@ -83,7 +83,7 @@
 | `update_phase`    | 改 phase 的種類或日期，沒填的不動。                                                                                                         | `id`、`type?`、`start?`、`end?`                 |
 | `delete_phase`    | 刪掉一段 phase。                                                                                                                            | `id`                                            |
 | `create_category` | 在最後面加一個 category，回傳它的 id。                                                                                                      | `name`                                          |
-| `update_category` | 幫 category 改名。                                                                                                                          | `id`、`name`                                    |
+| `update_category` | 幫 category 改名，或是調整它在 category 之間的順序（`position` 0 是第一個），沒填的不動。                                                   | `id`、`name?`、`position?`                      |
 | `delete_category` | 刪掉 category，底下的 epic 就不在任何 category 裡。                                                                                         | `id`                                            |
 
 tag、category 跟順序用 `update_epic` 設在每個 epic 上。

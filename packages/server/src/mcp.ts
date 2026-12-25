@@ -41,6 +41,7 @@ import {
   createCategory,
   renameCategory,
   deleteCategory,
+  moveCategory,
   placeEpic,
   addPhase,
   updatePhase,
@@ -636,13 +637,20 @@ export function createMcpServer({
   server.registerTool(
     'update_category',
     {
-      description: 'Rename a category. Only an admin or a maintainer.',
+      description:
+        'Rename a category, or move it among the categories; fields left out stay. Only an ' +
+        'admin or a maintainer. Returns the categories in order.',
       inputSchema: {
         id: z.string().describe('A category id from list_roadmap'),
-        name: z.string(),
+        name: z.string().optional(),
+        position: z.number().int().min(0).optional().describe('Its place, 0 being first'),
       },
     },
-    async ({ id, name }) => json(await renameCategory(store, actor, id, name)),
+    async ({ id, name, position }) => {
+      if (name !== undefined) await renameCategory(store, actor, id, name)
+      if (position !== undefined) await moveCategory(store, actor, id, position)
+      return json((await readRoadmap(tracker, store)).settings.categories)
+    },
   )
   server.registerTool(
     'delete_category',

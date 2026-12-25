@@ -213,6 +213,26 @@ export async function renameCategory(
   return category
 }
 
+// Moves a category to the index-th place among them, the first at 0; past the end, last.
+export async function moveCategory(
+  store: StorePort,
+  actor: Account,
+  id: string,
+  index: number,
+): Promise<Category[]> {
+  assertPlans(actor)
+  if (!Number.isInteger(index) || index < 0) throw new InvalidInput('position is 0 or more')
+  return (
+    await changeSettings(store, actor, (s) => {
+      const moving = s.categories.find((c) => c.id === id)
+      if (moving === undefined) throw new NotFound(`there is no category ${id}`)
+      const rest = s.categories.filter((c) => c.id !== id)
+      rest.splice(Math.min(index, rest.length), 0, moving)
+      return { ...s, categories: rest }
+    })
+  ).categories
+}
+
 // Its epics are left in no category.
 export async function deleteCategory(store: StorePort, actor: Account, id: string): Promise<void> {
   assertPlans(actor)

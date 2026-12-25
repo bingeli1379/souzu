@@ -159,7 +159,7 @@ async function save(): Promise<void> {
         </UFormField>
         <UFormField
           label="Tags"
-          description="What an epic's scope can be marked, such as MVP. Clicking a tag on the roadmap goes to the next."
+          description="What an epic's scope can be marked, such as MVP. Click a tag on the roadmap to pick another."
         >
           <UInputTags
             v-model="draft.tags"

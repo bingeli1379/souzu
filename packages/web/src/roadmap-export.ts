@@ -6,6 +6,7 @@ import { columns, overlaps, span, type Unit } from './timeline'
 export interface ExportedRoadmap {
   settings: {
     phaseTypes: { id: string; name: string; colour: string }[]
+    tags: string[]
     counted: string
     holidays: { name: string; start: string; end: string }[]
     categories: { id: string; name: string }[]
@@ -58,6 +59,22 @@ const HEX: Record<string, string> = {
   sky: '#0ea5e9',
 }
 const DARK_TEXT = new Set(['amber', 'lime'])
+// A tag's colour by its place in the list, as epic.ts's soft set on the page: background, text.
+const TAG_HEX: [string, string][] = [
+  ['#ede9fe', '#5b21b6'],
+  ['#e0f2fe', '#075985'],
+  ['#d1fae5', '#065f46'],
+  ['#fef3c7', '#92400e'],
+  ['#ffe4e6', '#9f1239'],
+  ['#ecfccb', '#3f6212'],
+]
+const tagStyle = (tags: readonly string[], tag: string) => {
+  const [bg, ink] = TAG_HEX[Math.max(0, tags.indexOf(tag)) % TAG_HEX.length] ?? [
+    '#f3f4f6',
+    '#4b5563',
+  ]
+  return `background:${bg};color:${ink}`
+}
 
 const escaped = (text: string) =>
   text
@@ -115,7 +132,7 @@ export function toHtml(map: ExportedRoadmap, unit: Unit, today: string): string 
         g.epics
           .map(
             (e) =>
-              `<div class="row"><div class="name">${escaped(e.title)}${e.tag === undefined ? '' : ` <span class="tag">${escaped(e.tag)}</span>`}</div>${bars(e.phases)}</div>`,
+              `<div class="row"><div class="name">${escaped(e.title)}${e.tag === undefined ? '' : ` <span class="tag" style="${tagStyle(map.settings.tags, e.tag)}">${escaped(e.tag)}</span>`}</div>${bars(e.phases)}</div>`,
           )
           .join(''),
     )
@@ -163,7 +180,7 @@ h1{font-size:18px;margin:0 0 4px}
 .col{position:absolute;top:0;bottom:0;padding:0 6px;display:flex;align-items:center;border-left:1px solid #e5e7eb;color:#6b7280;font-size:12px;white-space:nowrap}
 .col.now{color:#4f46e5;font-weight:600}
 .bar{position:absolute;top:6px;bottom:6px;border-radius:4px;padding:0 6px;display:flex;align-items:center;font-size:12px;font-weight:500;overflow:hidden;white-space:nowrap;z-index:1}
-.tag{border:1px solid #d1d5db;border-radius:4px;padding:0 4px;font-size:11px;color:#4b5563}
+.tag{border-radius:4px;padding:0 5px;font-size:11px;font-weight:500}
 .count{height:32px;border-bottom:0}
 .count .name{color:#6b7280;font-size:12px}
 .cell{position:absolute;top:0;bottom:0;display:flex;align-items:center;justify-content:center;font-weight:600}

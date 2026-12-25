@@ -12,6 +12,7 @@ import {
   addPhase,
   createCategory,
   deleteCategory,
+  moveCategory,
   deletePhase,
   epicItems,
   parseRoadmapSettings,
@@ -114,6 +115,19 @@ describe('the roadmap (D206, D208)', () => {
     })
     await deletePhase(store, admin, dev.id)
     expect((await readRoadmap(tracker, store)).epics[1]?.phases).toHaveLength(1)
+
+    // Moved first, a category's epics come first.
+    expect((await moveCategory(store, admin, cdp.id, 0)).map((c) => c.name)).toEqual([
+      'CDP',
+      'User Journey',
+    ])
+    expect((await readRoadmap(tracker, store)).epics[0]?.ref).toBe('E-1')
+    expect((await moveCategory(store, admin, cdp.id, 9)).map((c) => c.name)).toEqual([
+      'User Journey',
+      'CDP',
+    ])
+    await expect(moveCategory(store, admin, 'nope', 0)).rejects.toBeInstanceOf(NotFound)
+    await expect(moveCategory(store, person('member'), cdp.id, 0)).rejects.toBeInstanceOf(Forbidden)
 
     // Taking the tag off, and the category away, leaves the epic in none.
     await placeEpic({ tracker, store }, admin, 'E-1', { tag: null })

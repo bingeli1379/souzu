@@ -83,7 +83,7 @@ Changing the [roadmap](/guide/daily/roadmap) takes an admin or a maintainer. Day
 | `update_phase`    | Changes a phase's type or days. Fields left out stay.                                                                                                                     | `id`, `type?`, `start?`, `end?`                 |
 | `delete_phase`    | Removes a phase.                                                                                                                                                          | `id`                                            |
 | `create_category` | Adds a category after the others and returns its id.                                                                                                                      | `name`                                          |
-| `update_category` | Renames a category.                                                                                                                                                       | `id`, `name`                                    |
+| `update_category` | Renames a category, or moves it among the categories (`position` 0 is first). Fields left out stay.                                                                       | `id`, `name?`, `position?`                      |
 | `delete_category` | Removes a category. Its epics are left in none.                                                                                                                           | `id`                                            |
 
 Tags, categories and order are set on each epic with `update_epic`.
