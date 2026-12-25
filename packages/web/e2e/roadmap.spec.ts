@@ -22,6 +22,7 @@ test('the roadmap draws each epic’s phases by category, today and holidays, on
   page,
   request,
 }) => {
+  test.skip(test.info().project.name !== 'sqlite', 'makes epics of its own (D207)')
   const stamp = Date.now()
   const epic = await send<{ ref: string }>(request, 'post', '/epics', { title: `SMS ${stamp}` })
   const category = await send<{ id: string }>(request, 'post', '/roadmap/categories', {
@@ -125,6 +126,7 @@ test('a person plans an epic on the roadmap by clicking and dragging, and undoes
   page,
   request,
 }) => {
+  test.skip(test.info().project.name !== 'sqlite', 'makes epics of its own (D207)')
   const stamp = Date.now()
   const name = `Billing ${stamp}`
   await page.goto('/?view=roadmap')
@@ -292,4 +294,92 @@ test('a person plans an epic on the roadmap by clicking and dragging, and undoes
   await group.getByRole('img', { name: /^Dev / }).click()
   await toolbar.getByRole('button', { name: 'Delete' }).click()
   await expect(group.getByRole('img')).toHaveCount(0)
+})
+
+// R4: on a Jira board the epic's span, tag and category live in Jira too.
+test('a Jira epic follows its phases, and its phases follow it moved in Jira (R4)', async ({
+  page,
+  request,
+}, info) => {
+  test.skip(info.project.name !== 'jira', 'plans an epic in Jira')
+  const env = process.env
+  const jira = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+    const res = await fetch(`${env['JIRA_BASE_URL']}/rest/api/3${path}`, {
+      method,
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${env['JIRA_EMAIL']}:${env['JIRA_API_TOKEN']}`).toString('base64')}`,
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    })
+    expect(res.ok, `Jira ${method} ${path}: ${res.status}`).toBe(true)
+    const text = await res.text()
+    return (text === '' ? undefined : JSON.parse(text)) as T
+  }
+  const project = env['JIRA_TEST_PROJECT']
+  const types = await jira<{ issueTypes: { id: string; hierarchyLevel: number }[] }>(
+    'GET',
+    `/project/${project}`,
+  )
+  const name = `Roadmap sync ${Date.now()}`
+  const { key } = await jira<{ key: string }>('POST', '/issue', {
+    fields: {
+      project: { key: project },
+      issuetype: { id: types.issueTypes.find((t) => t.hierarchyLevel === 1)?.id },
+      summary: name,
+      labels: ['MVP'],
+    },
+  })
+  const fields = await jira<{ id: string; untranslatedName?: string; name: string }[]>(
+    'GET',
+    '/field',
+  )
+  const start = fields.find((f) => (f.untranslatedName ?? f.name) === 'Start date')?.id ?? ''
+  const plan = async () =>
+    (
+      await jira<{ fields: Record<string, unknown> }>(
+        'GET',
+        `/issue/${key}?fields=duedate,labels,${start}`,
+      )
+    ).fields
+  try {
+    // Two phases in souzu: the epic's bar in Jira runs from the first day to the last.
+    await send(request, 'post', '/roadmap/phases', {
+      epic: key,
+      type: 'research',
+      start: day(0),
+      end: day(4),
+    })
+    await send(request, 'post', '/roadmap/phases', {
+      epic: key,
+      type: 'dev',
+      start: day(7),
+      end: day(20),
+    })
+    expect(await plan()).toMatchObject({ [start]: day(0), duedate: day(20) })
+
+    // Someone drags the epic a week later in Jira: both phases go a week later.
+    await jira('PUT', `/issue/${key}`, { fields: { [start]: day(7), duedate: day(27) } })
+    await page.goto('/?view=roadmap')
+    const row = page.getByRole('row', { name })
+    await expect(row).toBeVisible()
+    const read = (await (await request.get('/api/boards/main/roadmap')).json()) as {
+      epics: { ref: string; tag?: string; phases: { start: string; end: string }[] }[]
+    }
+    const epic = read.epics.find((e) => e.ref === key)
+    expect(epic?.phases.map((p) => [p.start, p.end])).toEqual([
+      [day(7), day(11)],
+      [day(14), day(27)],
+    ])
+    expect(epic?.tag).toBe('MVP')
+
+    // The tag picked on the roadmap is the label in Jira.
+    await row.getByRole('button', { name: `Tag of ${name}: MVP` }).click()
+    await page.getByRole('menuitemcheckbox', { name: 'MMP' }).click()
+    await expect(row.getByRole('button', { name: `Tag of ${name}: MMP` })).toBeVisible()
+    await expect.poll(async () => (await plan())['labels']).toEqual(['MMP'])
+  } finally {
+    await jira('DELETE', `/issue/${key}`)
+  }
 })

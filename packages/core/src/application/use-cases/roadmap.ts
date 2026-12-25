@@ -1,15 +1,19 @@
 import type { Account } from '../../domain/account'
 import {
   calendarDay,
+  CATEGORY_PREFIX,
   DEFAULT_ROADMAP,
+  fitPhases,
+  labelOf,
   PHASE_COLOURS,
+  spanOf,
   type Category,
   type EpicPlacement,
   type Phase,
   type RoadmapSettings,
 } from '../../domain/roadmap'
 import type { Workflow } from '../../domain/workflow'
-import type { Epic, Ref, WorkUnit } from '../../domain/work-unit'
+import type { Epic, EpicPlan, EpicPlanChange, Ref, WorkUnit } from '../../domain/work-unit'
 import { Forbidden } from '../forbidden'
 import { InvalidInput } from '../invalid-input'
 import { NotFound } from '../not-found'
@@ -17,11 +21,16 @@ import type { StorePort } from '../ports/store'
 import type { TrackerPort } from '../ports/tracker'
 import { SettingsConflict } from '../settings-conflict'
 
-export interface RoadmapEpic extends Epic {
+export interface RoadmapEpic {
+  ref: Ref
+  title: string
   tag?: string
   // A category of the settings; left out, the epic is in none.
   category?: string
   phases: Phase[]
+  // The span the tracker holds for an epic with no phases yet (R4): drawn as a bar of no
+  // phase type, which becomes a phase once someone gives it one.
+  span?: { start: string; end: string }
 }
 
 export interface Roadmap {
@@ -31,7 +40,17 @@ export interface Roadmap {
   // Category by category in the settings' order, those in none last; within one, by position,
   // then as the tracker lists them.
   epics: RoadmapEpic[]
+  // Whether the tracker holds the epics' spans, tags and categories too (R4), as Jira does.
+  synced: boolean
+  // What the tracker refused while the roadmap was read, e.g. a field missing from the
+  // epic's screen; unset when it took everything.
+  unsynced?: string
 }
+
+type Deps = { tracker: TrackerPort; store: StorePort }
+
+// Who wrote what souzu changed on its own while reading the tracker (R4).
+const SYNC_AUTHOR = 'souzu'
 
 // Planning the roadmap decides what the team works on next, as sprints do (D206).
 function assertPlans(actor: Account): void {
@@ -102,8 +121,61 @@ export function parseRoadmapSettings(value: unknown): RoadmapSettings {
     categories.map((c) => c.id),
     'the category',
   )
-  return { phaseTypes, tags, counted, holidays, categories }
+  const where = value['categoriesIn']
+  if (where === undefined) return { phaseTypes, tags, counted, holidays, categories }
+  if (!isRecord(where) || (where['kind'] !== 'labels' && where['kind'] !== 'components'))
+    throw new InvalidInput('categoriesIn is labels with a prefix, or components')
+  if (where['kind'] === 'components')
+    return { phaseTypes, tags, counted, holidays, categories, categoriesIn: { kind: 'components' } }
+  const prefix = where['prefix']
+  if (typeof prefix !== 'string' || prefix === '' || /\s/.test(prefix))
+    throw new InvalidInput('the category prefix is a label start without spaces, e.g. cat:')
+  return {
+    phaseTypes,
+    tags,
+    counted,
+    holidays,
+    categories,
+    categoriesIn: { kind: 'labels', prefix },
+  }
 }
+
+// How a category is marked on an epic the tracker plans (R4): a label with the prefix, or a
+// component of the same name.
+function marksOf(settings: RoadmapSettings) {
+  const where = settings.categoriesIn ?? { kind: 'labels', prefix: CATEGORY_PREFIX }
+  if (where.kind === 'components')
+    return {
+      on: (plan: EpicPlan): string[] => plan.components,
+      mark: (name: string): string => name,
+      nameOf: (mark: string): string => mark,
+      change: (add: string[], remove: string[]): EpicPlanChange => ({
+        addComponents: add,
+        removeComponents: remove,
+      }),
+    }
+  return {
+    on: (plan: EpicPlan): string[] => plan.labels.filter((l) => l.startsWith(where.prefix)),
+    mark: (name: string): string => `${where.prefix}${labelOf(name)}`,
+    nameOf: (mark: string): string => mark.slice(where.prefix.length),
+    change: (add: string[], remove: string[]): EpicPlanChange => ({
+      addLabels: add,
+      removeLabels: remove,
+    }),
+  }
+}
+
+const merged = (a: EpicPlanChange, b: EpicPlanChange): EpicPlanChange => {
+  const out: EpicPlanChange = { ...a, ...b }
+  for (const key of ['addLabels', 'removeLabels', 'addComponents', 'removeComponents'] as const) {
+    const both = [...(a[key] ?? []), ...(b[key] ?? [])]
+    if (both.length > 0) out[key] = [...new Set(both)]
+    else delete out[key]
+  }
+  return out
+}
+
+const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 async function settingsOf(
   store: StorePort,
@@ -114,26 +186,127 @@ async function settingsOf(
     : { settings: saved.value as RoadmapSettings, version: saved.version }
 }
 
+// One sync at a time, kept per store object; the server hands every board the same one, so
+// in practice one at a time overall. Two reads at once would move the same phases twice.
+const syncing = new WeakMap<StorePort, Promise<unknown>>()
+
+function serially<T>(store: StorePort, run: () => Promise<T>): Promise<T> {
+  const before = syncing.get(store) ?? Promise.resolve()
+  const next = before.then(run, run)
+  syncing.set(
+    store,
+    next.catch(() => undefined),
+  )
+  return next
+}
+
+// Takes what was changed on the tracker since souzu last wrote it (roadmap.md, Jira sync): a
+// category nobody made here becomes one, and a span moved there moves the phases. A span the
+// tracker lacks or holds wrong is written back. Returns what the tracker refused.
+async function syncFromTracker(
+  tracker: TrackerPort,
+  store: StorePort,
+  epics: readonly Epic[],
+): Promise<{ phases: Phase[]; settings: RoadmapSettings; version?: number; unsynced?: string }> {
+  let { settings, version } = await settingsOf(store)
+  const marks = marksOf(settings)
+  const known = new Set(settings.categories.map((c) => marks.mark(c.name)))
+  const fresh = [
+    ...new Set(epics.flatMap((e) => (e.plan === undefined ? [] : marks.on(e.plan)))),
+  ].filter((m) => !known.has(m) && marks.nameOf(m).trim() !== '')
+  if (fresh.length > 0)
+    ({ settings, version } = await changeSettings(store, SYNC_AUTHOR, (s) => {
+      const have = new Set(s.categories.map((c) => marksOf(s).mark(c.name)))
+      return {
+        ...s,
+        categories: [
+          ...s.categories,
+          ...fresh
+            .filter((m) => !have.has(m))
+            .map((m) => ({ id: crypto.randomUUID(), name: marks.nameOf(m) })),
+        ],
+      }
+    }))
+  const all = await store.roadmapPhases()
+  const refused: string[] = []
+  const kept = await Promise.all(
+    epics.map(async (epic): Promise<Phase[]> => {
+      const own = all.filter((p) => p.epic === epic.ref)
+      const was = spanOf(own)
+      if (epic.plan === undefined || was === undefined) return own
+      const { start, end } = epic.plan
+      const to = { start: start ?? was.start, end: end ?? was.end }
+      const fitted =
+        to.start > to.end || (to.start === was.start && to.end === was.end)
+          ? own
+          : fitPhases(own, to)
+      for (const p of fitted)
+        if (own.some((o) => o.id === p.id && (o.start !== p.start || o.end !== p.end)))
+          await store.savePhase(p)
+      const now = spanOf(fitted)
+      const startOff = start !== undefined && now?.start !== start
+      if (now !== undefined && (startOff || now.end !== end))
+        try {
+          await tracker.planEpic?.(epic.ref, {
+            ...(start === undefined ? {} : { start: now.start }),
+            end: now.end,
+          })
+        } catch (e) {
+          refused.push(`${epic.ref}: ${messageOf(e)}`)
+        }
+      return fitted
+    }),
+  )
+  const theirs = new Set(epics.map((e) => e.ref))
+  return {
+    phases: [...kept.flat(), ...all.filter((p) => !theirs.has(p.epic))],
+    settings,
+    ...(version === undefined ? {} : { version }),
+    ...(refused.length === 0 ? {} : { unsynced: refused.join('; ') }),
+  }
+}
+
 export async function readRoadmap(tracker: TrackerPort, store: StorePort): Promise<Roadmap> {
-  const [epics, placements, phases, { settings, version }] = await Promise.all([
+  const synced = tracker.planEpic !== undefined
+  const [epics, placements, read] = await Promise.all([
     tracker.epics?.() ?? Promise.resolve([]),
     store.epicPlacements(),
-    store.roadmapPhases(),
-    settingsOf(store),
+    synced ? Promise.resolve(undefined) : Promise.all([store.roadmapPhases(), settingsOf(store)]),
   ])
+  const { phases, settings, version, unsynced } =
+    read === undefined
+      ? await serially(store, () => syncFromTracker(tracker, store, epics))
+      : { phases: read[0], ...read[1], unsynced: undefined }
   const placed = new Map(placements.map((p) => [p.epic, p]))
   const order = new Map(settings.categories.map((c, i) => [c.id, i]))
+  const marks = marksOf(settings)
   const rows = epics.map((e, listed) => {
     const p = placed.get(e.ref)
-    const category = p?.category !== undefined && order.has(p.category) ? p.category : undefined
+    // A tracker that plans epics holds their tag and category; the store only their order.
+    const tag =
+      e.plan === undefined
+        ? p?.tag
+        : settings.tags.find((t) => e.plan?.labels.includes(labelOf(t)) === true)
+    const marked = e.plan === undefined ? [] : marks.on(e.plan)
+    const placedIn =
+      e.plan === undefined
+        ? p?.category
+        : settings.categories.find((c) => marked.includes(marks.mark(c.name)))?.id
+    const category = placedIn !== undefined && order.has(placedIn) ? placedIn : undefined
+    const own = phases
+      .filter((ph) => ph.epic === e.ref)
+      .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end))
+    const from = e.plan?.start ?? e.plan?.end ?? undefined
+    const to = e.plan?.end ?? e.plan?.start ?? undefined
     const row: RoadmapEpic = {
       ref: e.ref,
       title: e.title,
-      ...(p?.tag !== undefined && settings.tags.includes(p.tag) ? { tag: p.tag } : {}),
+      ...(tag !== undefined && settings.tags.includes(tag) ? { tag } : {}),
       ...(category === undefined ? {} : { category }),
-      phases: phases
-        .filter((ph) => ph.epic === e.ref)
-        .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end)),
+      phases: own,
+      ...(own.length === 0 && from !== undefined && to !== undefined
+        ? { span: from <= to ? { start: from, end: to } : { start: to, end: from } }
+        : {}),
     }
     const group = category === undefined ? settings.categories.length : (order.get(category) ?? 0)
     return { row, key: [group, p?.position ?? Number.MAX_SAFE_INTEGER, listed] as const }
@@ -143,16 +316,19 @@ export async function readRoadmap(tracker: TrackerPort, store: StorePort): Promi
     settings,
     ...(version === undefined ? {} : { version }),
     epics: rows.map((r) => r.row),
+    synced,
+    ...(unsynced === undefined ? {} : { unsynced }),
   }
 }
 
 export async function saveRoadmapSettings(
-  store: StorePort,
+  deps: Deps,
   actor: Account,
   expected: number | undefined,
   value: unknown,
 ): Promise<number> {
   assertPlans(actor)
+  const { tracker, store } = deps
   const settings = parseRoadmapSettings(value)
   // A phase keeps its type: one still in use stays, or the phase would be drawn as nothing.
   const kept = new Set(settings.phaseTypes.map((t) => t.id))
@@ -166,47 +342,135 @@ export async function saveRoadmapSettings(
       `${orphaned.length} ${orphaned.length === 1 ? 'phase is' : 'phases are'} still ${names.join(', ')}: change or delete ${orphaned.length === 1 ? 'it' : 'them'} first`,
     )
   }
+  // Categories as components are made on the tracker, which takes a right a plain account
+  // lacks: refused here rather than at the first category.
+  if (settings.categoriesIn?.kind === 'components' && tracker.planEpic !== undefined) {
+    if (tracker.components === undefined)
+      throw new InvalidInput('this tracker has no components to keep categories in')
+    const errors = ((await tracker.roadmapDoctor?.(true)) ?? []).filter((f) => f.level === 'error')
+    if (errors.length > 0) throw new InvalidInput(errors.map((f) => f.message).join('; '))
+  }
+  if (tracker.planEpic !== undefined) await moveCategoryMarks(tracker, store, settings)
   return (await store.saveSettings('roadmap', expected, settings, actor.displayName)).version
 }
+
+// Categories kept somewhere else on the tracker (labels to components, or another prefix) go
+// along: their components are made, and each epic's old mark becomes the new one. Done before
+// the settings are kept, so a refusal there leaves both as they were.
+async function moveCategoryMarks(
+  tracker: TrackerPort,
+  store: StorePort,
+  next: RoadmapSettings,
+): Promise<void> {
+  const was = (await settingsOf(store)).settings
+  const from = marksOf(was)
+  const to = marksOf(next)
+  if (from.mark('x') === to.mark('x') && sameKind(was, next)) return
+  if (usesComponents(tracker, next)) {
+    const have = (await tracker.components?.()) ?? []
+    for (const c of next.categories)
+      if (!have.includes(c.name)) await tracker.createComponent?.(c.name)
+  }
+  for (const e of (await tracker.epics?.()) ?? []) {
+    if (e.plan === undefined) continue
+    const on = from.on(e.plan)
+    const kept = next.categories.filter((c) => {
+      const old = was.categories.find((w) => w.id === c.id)
+      return old !== undefined && on.includes(from.mark(old.name))
+    })
+    if (kept.length === 0) continue
+    const old = kept.map((c) => from.mark(was.categories.find((w) => w.id === c.id)?.name ?? ''))
+    await tracker.planEpic?.(
+      e.ref,
+      merged(
+        from.change([], old),
+        to.change(
+          kept.map((c) => to.mark(c.name)),
+          [],
+        ),
+      ),
+    )
+  }
+}
+
+const sameKind = (a: RoadmapSettings, b: RoadmapSettings): boolean =>
+  (a.categoriesIn?.kind ?? 'labels') === (b.categoriesIn?.kind ?? 'labels')
 
 // Read, change, write: a lost race with another save tries again on what it saved.
 async function changeSettings(
   store: StorePort,
-  actor: Account,
+  author: string,
   change: (s: RoadmapSettings) => RoadmapSettings,
-): Promise<RoadmapSettings> {
+): Promise<{ settings: RoadmapSettings; version: number }> {
   for (let attempt = 0; ; attempt++) {
     const { settings, version } = await settingsOf(store)
     const next = parseRoadmapSettings(change(settings))
     try {
-      await store.saveSettings('roadmap', version, next, actor.displayName)
-      return next
+      return {
+        settings: next,
+        version: (await store.saveSettings('roadmap', version, next, author)).version,
+      }
     } catch (e) {
       if (!(e instanceof SettingsConflict) || attempt === 2) throw e
     }
   }
 }
 
-export async function createCategory(
-  store: StorePort,
-  actor: Account,
-  name: string,
-): Promise<Category> {
+// The tracker's epics in a category, by the mark it carries there.
+async function epicsMarked(tracker: TrackerPort, mark: string, settings: RoadmapSettings) {
+  const marks = marksOf(settings)
+  return ((await tracker.epics?.()) ?? []).filter(
+    (e) => e.plan !== undefined && marks.on(e.plan).includes(mark),
+  )
+}
+
+const usesComponents = (tracker: TrackerPort, settings: RoadmapSettings): boolean =>
+  tracker.planEpic !== undefined && settings.categoriesIn?.kind === 'components'
+
+export async function createCategory(deps: Deps, actor: Account, name: string): Promise<Category> {
   assertPlans(actor)
+  const { tracker, store } = deps
   const category = { id: crypto.randomUUID(), name: text(name, 'a category') }
-  await changeSettings(store, actor, (s) => ({ ...s, categories: [...s.categories, category] }))
+  const { settings } = await settingsOf(store)
+  if (
+    usesComponents(tracker, settings) &&
+    !((await tracker.components?.()) ?? []).includes(category.name)
+  )
+    await tracker.createComponent?.(category.name)
+  await changeSettings(store, actor.displayName, (s) => ({
+    ...s,
+    categories: [...s.categories, category],
+  }))
   return category
 }
 
 export async function renameCategory(
-  store: StorePort,
+  deps: Deps,
   actor: Account,
   id: string,
   name: string,
 ): Promise<Category> {
   assertPlans(actor)
+  const { tracker, store } = deps
   const category = { id, name: text(name, 'a category') }
-  await changeSettings(store, actor, (s) => {
+  const { settings } = await settingsOf(store)
+  const was = settings.categories.find((c) => c.id === id)
+  if (was === undefined) throw new NotFound(`there is no category ${id}`)
+  // The tracker first: refused there, the name stays as it was on both sides.
+  if (tracker.planEpic !== undefined && was.name !== category.name) {
+    const marks = marksOf(settings)
+    if (usesComponents(tracker, settings)) {
+      if (((await tracker.components?.()) ?? []).includes(was.name))
+        await tracker.renameComponent?.(was.name, category.name)
+      else await tracker.createComponent?.(category.name)
+    } else
+      for (const e of await epicsMarked(tracker, marks.mark(was.name), settings))
+        await tracker.planEpic(
+          e.ref,
+          marks.change([marks.mark(category.name)], [marks.mark(was.name)]),
+        )
+  }
+  await changeSettings(store, actor.displayName, (s) => {
     if (!s.categories.some((c) => c.id === id)) throw new NotFound(`there is no category ${id}`)
     return { ...s, categories: s.categories.map((c) => (c.id === id ? category : c)) }
   })
@@ -223,20 +487,34 @@ export async function moveCategory(
   assertPlans(actor)
   if (!Number.isInteger(index) || index < 0) throw new InvalidInput('position is 0 or more')
   return (
-    await changeSettings(store, actor, (s) => {
+    await changeSettings(store, actor.displayName, (s) => {
       const moving = s.categories.find((c) => c.id === id)
       if (moving === undefined) throw new NotFound(`there is no category ${id}`)
       const rest = s.categories.filter((c) => c.id !== id)
       rest.splice(Math.min(index, rest.length), 0, moving)
       return { ...s, categories: rest }
     })
-  ).categories
+  ).settings.categories
 }
 
-// Its epics are left in no category.
-export async function deleteCategory(store: StorePort, actor: Account, id: string): Promise<void> {
+// Its epics are left in no category; on a tracker that plans epics, its mark comes off them,
+// and a component is deleted there.
+export async function deleteCategory(deps: Deps, actor: Account, id: string): Promise<void> {
   assertPlans(actor)
-  await changeSettings(store, actor, (s) => {
+  const { tracker, store } = deps
+  const { settings } = await settingsOf(store)
+  const was = settings.categories.find((c) => c.id === id)
+  if (was === undefined) throw new NotFound(`there is no category ${id}`)
+  if (tracker.planEpic !== undefined) {
+    const marks = marksOf(settings)
+    if (usesComponents(tracker, settings)) {
+      if (((await tracker.components?.()) ?? []).includes(was.name))
+        await tracker.deleteComponent?.(was.name)
+    } else
+      for (const e of await epicsMarked(tracker, marks.mark(was.name), settings))
+        await tracker.planEpic(e.ref, marks.change([], [marks.mark(was.name)]))
+  }
+  await changeSettings(store, actor.displayName, (s) => {
     if (!s.categories.some((c) => c.id === id)) throw new NotFound(`there is no category ${id}`)
     return { ...s, categories: s.categories.filter((c) => c.id !== id) }
   })
@@ -260,37 +538,74 @@ export interface PlacementPatch {
   position?: number | undefined
 }
 
-// Marks an epic's scope, moves it to another category, or to another place in its own.
+// Marks an epic's scope, moves it to another category, or to another place in its own. On a
+// tracker that plans epics the tag and category are written there, as labels or a component,
+// and only the place is kept here.
 export async function placeEpic(
-  deps: { tracker: TrackerPort; store: StorePort },
+  deps: Deps,
   actor: Account,
   ref: Ref,
   patch: PlacementPatch,
 ): Promise<EpicPlacement> {
   assertPlans(actor)
   const { tracker, store } = deps
-  await epicOf(tracker, ref)
+  const epic = await epicOf(tracker, ref)
   const { settings } = await settingsOf(store)
   if (typeof patch.tag === 'string' && !settings.tags.includes(patch.tag))
     throw new InvalidInput(`${patch.tag} is not a tag: ${settings.tags.join(', ')}`)
-  if (
-    typeof patch.category === 'string' &&
-    !settings.categories.some((c) => c.id === patch.category)
-  )
+  const moveTo =
+    typeof patch.category === 'string'
+      ? settings.categories.find((c) => c.id === patch.category)
+      : undefined
+  if (typeof patch.category === 'string' && moveTo === undefined)
     throw new NotFound(`there is no category ${patch.category}`)
   if (patch.position !== undefined && !Number.isInteger(patch.position))
     throw new InvalidInput('position is a whole number')
   const was = (await store.epicPlacements()).find((p) => p.epic === ref)
+  const plan = tracker.planEpic === undefined ? undefined : epic.plan
+  if (plan !== undefined) {
+    let change: EpicPlanChange = {}
+    if (patch.tag !== undefined) {
+      const next = patch.tag === null ? undefined : labelOf(patch.tag)
+      const tagLabels = new Set(settings.tags.map(labelOf))
+      change = merged(change, {
+        addLabels: next === undefined || plan.labels.includes(next) ? [] : [next],
+        removeLabels: plan.labels.filter((l) => tagLabels.has(l) && l !== next),
+      })
+    }
+    if (patch.category !== undefined) {
+      const marks = marksOf(settings)
+      const next = moveTo === undefined ? undefined : marks.mark(moveTo.name)
+      const on = marks.on(plan)
+      change = merged(
+        change,
+        marks.change(
+          next === undefined || on.includes(next) ? [] : [next],
+          on.filter((m) => m !== next),
+        ),
+      )
+    }
+    if (Object.keys(change).length > 0) await tracker.planEpic?.(ref, change)
+  }
   const tag = patch.tag === undefined ? was?.tag : (patch.tag ?? undefined)
   const category = patch.category === undefined ? was?.category : (patch.category ?? undefined)
-  const placement: EpicPlacement = {
+  const position = patch.position ?? was?.position ?? 0
+  await store.savePlacement(
+    plan === undefined
+      ? {
+          epic: ref,
+          ...(tag === undefined ? {} : { tag }),
+          ...(category === undefined ? {} : { category }),
+          position,
+        }
+      : { epic: ref, position },
+  )
+  return {
     epic: ref,
     ...(tag === undefined ? {} : { tag }),
     ...(category === undefined ? {} : { category }),
-    position: patch.position ?? was?.position ?? 0,
+    position,
   }
-  await store.savePlacement(placement)
-  return placement
 }
 
 // undefined leaves a field as it is.
@@ -311,8 +626,24 @@ const checked = (settings: RoadmapSettings, phase: Phase): Phase => {
   return { ...phase, start, end }
 }
 
+// On a tracker that plans epics, the epic's span there follows its phases, written before
+// they are kept: refused there, nothing changes here (roadmap.md, Jira sync). No phases left
+// clears it.
+async function writeSpan(
+  tracker: TrackerPort,
+  epic: Ref,
+  before: readonly Phase[],
+  after: readonly Phase[],
+): Promise<void> {
+  if (tracker.planEpic === undefined) return
+  const was = spanOf(before)
+  const now = spanOf(after)
+  if (was?.start === now?.start && was?.end === now?.end) return
+  await tracker.planEpic(epic, { start: now?.start ?? null, end: now?.end ?? null })
+}
+
 export async function addPhase(
-  deps: { tracker: TrackerPort; store: StorePort },
+  deps: Deps,
   actor: Account,
   epic: Ref,
   phase: { type: string; start: string; end: string },
@@ -322,30 +653,50 @@ export async function addPhase(
   await epicOf(tracker, epic)
   const { settings } = await settingsOf(store)
   const made = checked(settings, { id: crypto.randomUUID(), epic, ...phase })
+  const own = (await store.roadmapPhases()).filter((p) => p.epic === epic)
+  await writeSpan(tracker, epic, own, [...own, made])
   await store.savePhase(made)
   return made
 }
 
 export async function updatePhase(
-  store: StorePort,
+  deps: Deps,
   actor: Account,
   id: string,
   patch: PhasePatch,
 ): Promise<Phase> {
   assertPlans(actor)
-  const was = (await store.roadmapPhases()).find((p) => p.id === id)
+  const { tracker, store } = deps
+  const all = await store.roadmapPhases()
+  const was = all.find((p) => p.id === id)
   if (was === undefined) throw new NotFound(`there is no phase ${id}`)
   const { settings } = await settingsOf(store)
   const given = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined))
   const next = checked(settings, { ...was, ...given })
+  const own = all.filter((p) => p.epic === was.epic)
+  await writeSpan(
+    tracker,
+    was.epic,
+    own,
+    own.map((p) => (p.id === id ? next : p)),
+  )
   await store.savePhase(next)
   return next
 }
 
-export async function deletePhase(store: StorePort, actor: Account, id: string): Promise<void> {
+export async function deletePhase(deps: Deps, actor: Account, id: string): Promise<void> {
   assertPlans(actor)
-  if (!(await store.roadmapPhases()).some((p) => p.id === id))
-    throw new NotFound(`there is no phase ${id}`)
+  const { tracker, store } = deps
+  const all = await store.roadmapPhases()
+  const was = all.find((p) => p.id === id)
+  if (was === undefined) throw new NotFound(`there is no phase ${id}`)
+  const own = all.filter((p) => p.epic === was.epic)
+  await writeSpan(
+    tracker,
+    was.epic,
+    own,
+    own.filter((p) => p.id !== id),
+  )
   await store.deletePhase(id)
 }
 

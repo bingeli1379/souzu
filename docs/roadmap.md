@@ -50,10 +50,10 @@ flowchart LR
 | 東西 | 接 Jira | 本地、GitHub、GitLab |
 |---|---|---|
 | epic 本身 | Jira 的 Epic | core 記在 store（見下方「本地的 epic」）；GitHub 同時是一張 issue |
-| epic 的外框日期 | Start date（custom field，依名字找 ID）與 Due date（`duedate`） | 由 phase 算出來，不另存 |
+| epic 的外框日期 | Start date（custom field，依沒翻譯的名字找 ID，D211）與 Due date（`duedate`） | 由 phase 算出來，不另存 |
 | phase | store，以 epic 的 ref 為鍵 | store |
 | tag | Jira 的 label，值就是 tag 的名字 | store |
-| category | 版子設定選一種：帶固定前綴的 label（預設，例如 `cat:CDP`），或 component | store |
+| category | 版子設定選一種：帶固定前綴的 label（預設，例如 `cat:CDP`，名字裡的空白換成 `-`），或 component | store |
 | 列的順序 | store | store |
 | holiday | store（Jira 沒有這個概念） | store |
 | 今天、同期 Dev 數 | 畫面上算，不存 | 一樣 |
@@ -77,7 +77,7 @@ sequenceDiagram
 - souzu 改 phase 時，同一個動作裡把 epic 的 Start date、Due date 寫成全部 phase 的外框。沒有 phase 時兩個都清空。
 - 有人在 Jira 改了 epic 的日期（讀到的外框跟 souzu 算的不同）：
   - 開始與結束平移同樣天數：全部 phase 一起平移。
-  - 只動開始：第一段 phase 的開始跟著動，縮到比結束還晚時，那段縮成一天。
+  - 只動開始：第一段 phase 的開始跟著動。往後拖時，開始日越過的每一段都切在新的開始日，整段被越過的縮成那一天，所以全部 phase 的外框一定等於 Jira 的日期，不會再寫回去蓋掉（D211，review 時改）。
   - 只動結束：最後一段 phase 的結束跟著動，規則同上。
   - 兩邊都動、天數不同：先平移讓開始對上，再照「只動結束」處理。
   - 兩邊一律自動同步，不停下來問人（作者 2026-12-25）。
@@ -86,8 +86,11 @@ sequenceDiagram
 - category：照版子選的來源讀寫。讀到不在任何 category 裡的值，自動多一個 category。
   - label（預設）：任何能改 issue 的帳號都能寫，新增 category 就是用一個新的 label。
   - component：在 souzu 新增 category 時用 `POST /rest/api/3/component` 在 Jira 建一個。這要 souzu 的 Jira 帳號有那個專案的 Administer projects 權限（或 Administer Jira），讀 component 只要 Browse。帳號沒有權限時，Tracker 頁選 component 存檔與 `doctor` 都說要給哪個權限；改名、刪除 category 也照這個權限走。
-- 讀取跟著看板的 poll 走，同一段路只讀一次（CLAUDE.md 的慣例，D143）。epic 的清單、日期、label、component 在讀 epic 時一次帶回來。
-- Start date 的欄位 ID 從 `/rest/api/3/field` 依名字找，跟 D172 讀 Paragraph 欄位同一招。company-managed 專案的畫面上沒有這兩個欄位時，寫入會失敗，Tracker 頁與 `doctor` 要說出是哪個欄位不在畫面上。待驗證：team-managed 與 company-managed 的 Start date 欄位名稱是否一樣。
+- 對帳在讀 roadmap 時做（頁面、`list_roadmap`、匯出），不跟看板的 poll；同一個版子一次只對一個（D211）。epic 的清單、日期、label、component 在讀 epic 時一次帶回來。
+- 比對只看 Jira 的日期與 phase 算出來的外框：Jira 只有一邊有日期時，另一邊當作沒動；外框跟 Jira 不同就寫回 Jira，寫不進去的列在 roadmap 頁上方（D211）。
+- souzu 改 phase 時先寫 Jira 再存 store，Jira 拒絕就不存（D211）。
+- Start date 的欄位 ID 從 `/rest/api/3/field` 找 `untranslatedName` 是 `Start date` 的 datepicker；`name` 會照帳號語言翻成「開始日期」（D211）。
+- 欄位不在 epic 畫面上時寫入會失敗，錯誤訊息說是哪個欄位；`souzu doctor` 用 epic 的 createmeta 先檢查 Start date、Due date、label（D211）。
 
 ## 本地的 epic
 
@@ -120,7 +123,7 @@ sequenceDiagram
 
 - View 選單多一個 Roadmap，網址是 `?view=roadmap`，重新整理留在同一頁（D201 的 Board、Backlog、History 同一套）。
 - 時間軸單位：週、月、季，記在瀏覽器。週以週一為一欄。
-- 今天所在的那欄有底色；holiday 那幾天畫斜線，滑上去看名字。
+- 今天是一條直線，畫在今天那一天上，表頭掛 Today，月與季也看得出是哪天（作者 2026-12-25 嫌整欄底色在月、季太大片）；今天所在那欄的欄名加粗。holiday 標在表頭下面，灰色：放得下名字就寫名字，放不下是一個點，滑上去看名字與日期；下面的列畫灰色斜線標出範圍，每種單位都畫（試過月、季不畫，作者覺得上面只剩一點看不出範圍）。不用紅色，紅色像出事。phase 的名字放不下就切掉，切在色塊的 padding 裡面，不貼到邊；試過放不下就不寫字，有的有字有的沒有反而更怪（作者 2026-12-25）。匯出的 HTML 畫法一樣。
 - 同期數那一列：每欄有幾個 epic 有這個種類的 phase 落在那欄裡。數哪個種類在 roadmap 設定選，預設是名字叫 Dev 的那種。
 - epic 那列可以展開，在時間軸下面列出掛在底下的 item（ref、標題、status），點了開卡片詳情。item 不畫 bar，也沒有日期（作者 2026-12-25：畫了這頁會太亂；要的是看到 epic 排這麼久時，知道裡面有哪些 item）。
 - 沒有 category 的 epic 放在最後一組「No category」。
@@ -145,6 +148,7 @@ sequenceDiagram
 ## 權限
 
 - 看：看得到版子的人都看得到。
+- Jira 上有日期、souzu 沒有 phase 的 epic，畫一條虛線的 No type bar；點它選種類，就在同樣的日子新增一段 phase，不進 Undo（D211）。
 - 編輯：`admin` 與 `maintainer`，跟建立、開始、完成 sprint 一樣（D201 的 `assertPlansSprints`）。排時程跟排 sprint 一樣是在決定團隊接下來做什麼。PO 是 `member` 的話，請 `admin` 在 Accounts 頁把他改成 `maintainer`，不另開新的權限。
 - roadmap 設定（phase type、tag 清單、category 來源、holiday）：`admin` 與 `maintainer`。
 
@@ -157,7 +161,7 @@ sequenceDiagram
 - `add_phase`、`update_phase`、`delete_phase`。
 - `create_category`、`update_category`、`delete_category`。
 
-roadmap 設定與 holiday 不進使用者 MCP，跟 Agents、設定匯出這些設定頁一樣（D57 的例外，同 D167、D205）。
+- `update_roadmap_settings`：phase type、tag、同期數算哪種、holiday、category 放哪，給了的欄位整份換掉（D212 推翻原本「設定與 holiday 不進使用者 MCP」）。請助理「查 2027 年的國定假日設進 roadmap」：它查完就呼叫，因為那回合讀過網頁，對話框跳一張卡列出要寫的假日，人按確認才寫（D213）。
 
 ## 設定
 
@@ -167,7 +171,7 @@ roadmap 設定與 holiday 不進使用者 MCP，跟 Agents、設定匯出這些�
 - tag：名字的清單，預設 MVP、MMP。
 - 同期數算哪個 phase type，預設 Dev。
 - holiday：名字與起訖日的清單。
-- 接 Jira 時：category 用 component 還是 label 前綴，前綴是什麼。
+- 接 Jira 時：category 用 component 還是 label 前綴，前綴是什麼（`categoriesIn`，預設 label、`cat:`；只有接 Jira 的版子的設定看得到，D211）。選 component 存檔時先確認 Jira 帳號有 Administer projects。
 
 設定匯出（D167）帶不帶 `roadmap` 文件跟 R3 的設定頁一起做；`board` 文件本來就不在匯出裡。
 
@@ -188,12 +192,13 @@ category 的清單與順序放在 `roadmap` 文件。item 掛哪個 epic，本�
 | R1 | 本地的 epic：`withLocalEpics`、store 的表、使用者 MCP 的 `create_epic` 等；GitHub、GitLab 的版子一起有（已完成，D207） | 本地版子建 epic、把卡掛上去，卡片上看得到 epic；重新整理還在；MCP 建的也看得到 |
 | R2 | Roadmap 頁唯讀：View 選單、category 分組、phase 的 bar、週月季、今天、holiday、同期數；phase、category、tag 先從使用者 MCP 與 API 寫（已完成，D208） | 用 API 塞好資料，頁面照樣畫出來；切單位格子跟著變；今天那欄有底色 |
 | R3 | 編輯：新增、拖、拉長、改種類、刪 phase；切 tag；拖列換順序與 category；改名；Undo、Redo；roadmap 設定與它的設定匯出；展開 epic 列出 item（已完成，D209） | 每種操作重新整理後還在；Undo 一步回到上一步；`member` 看得到、改不了 |
-| R4 | Jira 同步：外框寫回 Start date、Due date；tag 對 label；category 對 component 或 label；Jira 改日期時 phase 跟著調；`doctor` 檢查欄位在不在畫面上 | 在 souzu 排兩段 phase，Jira 的 Timeline 上 epic 的 bar 是外框；在 Jira 把 epic 往後拖一週，souzu 的兩段一起往後一週；tag 改成 MMP，Jira 的 label 跟著換 |
+| R4 | Jira 同步：外框寫回 Start date、Due date；tag 對 label；category 對 component 或 label；Jira 改日期時 phase 跟著調；`doctor` 檢查欄位在不在畫面上（已完成，D211） | 在 souzu 排兩段 phase，Jira 的 Timeline 上 epic 的 bar 是外框；在 Jira 把 epic 往後拖一週，souzu 的兩段一起往後一週；tag 改成 MMP，Jira 的 label 跟著換 |
 | R5 | 匯出：CSV、複製成表格、HTML（已完成，D210） | 下載的 CSV 用試算表打開欄位正確；貼進 Google Sheets 自動分欄 |
 
 ## 待驗證
 
-1. 待驗證：team-managed 與 company-managed 專案的 Start date 欄位名稱是否一樣（做 R4 時對 KAN、SPK 實測）。
-2. 待驗證：team-managed 專案能不能用 component（官方文件沒寫，做 R4 時實測）。
+1. 待驗證：company-managed 專案的 Start date 欄位名稱。team-managed 的 KAN 是 `Start date`（翻譯前），手上沒有 company-managed 專案可測（D211）。
+
+已驗證（2026-12-25，D211）：team-managed 專案能用 component，`POST /component` 建、`PUT /issue` 掛，雖然 epic 的 createmeta 不列它。
 
 已定（作者 2026-12-25）：Jira 與 phase 的日期兩邊自動同步；編輯照 sprint 的權限；展開 epic 只列 item，不畫 bar；category 預設 label 前綴，可以改成 component；匯出多一個 HTML；GitHub 的 epic 對到 parent issue，GitLab 存 store。

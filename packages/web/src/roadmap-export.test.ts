@@ -56,9 +56,20 @@ describe('the roadmap exports (D210)', () => {
     // Placed in shares of the axis, so it fills the window.
     expect(html).toContain('left:calc(256px + (100% - 256px) * ')
     expect(html).toContain('class="holiday" title="New Year"')
+    // Holidays are named above the rows, and today is a line on its own day.
+    expect(html).toMatch(/class="(flag|dot)" title="New Year \(2026-12-31 – 2027-01-02\)"/)
+    expect(html).toMatch(/class="now-label" style="left:calc\(256px[^"]*">Today</)
+    expect(html).toMatch(/class="today" style="left:calc\(256px/)
     expect(html).toContain('Dev at once')
     // MVP is the first tag, in the first colour.
     expect(html).toContain('<span class="tag" style="background:#ede9fe;color:#5b21b6">MVP</span>')
     expect(html).not.toMatch(/<script|https?:\/\//)
+  })
+
+  it('leaves a holiday name that does not fit to the hover, and still hatches its days', () => {
+    const html = toHtml(map, 'quarter', '2026-12-25')
+    expect(html).toContain('class="holiday" title="New Year"')
+    // Three days of a quarter hold no name: a dot, named on hover.
+    expect(html).toContain('class="dot" title="New Year (2026-12-31 – 2027-01-02)"')
   })
 })

@@ -803,6 +803,60 @@ if (configured && env['SOUZU_TEST_JIRA'] === '1') {
     })
   })
 
+  describe('jira-cloud epic plans (R4)', () => {
+    it("writes an epic's span, labels and component, and reads them back", async () => {
+      const tracker = createJiraTracker(ctx, options, jira, jiraFetch)
+      const project = await jira<{ issueTypes: { id: string; hierarchyLevel: number }[] }>(
+        'GET',
+        `/project/${options.project}`,
+      )
+      const epicType = project.issueTypes.find((t) => t.hierarchyLevel === 1)?.id
+      const made = await jira<{ key: string }>('POST', '/issue', {
+        fields: {
+          project: { key: options.project },
+          issuetype: { id: epicType },
+          summary: 'souzu roadmap contract',
+          labels: ['kept'],
+        },
+      })
+      const component = `souzu-${Date.now()}`
+      try {
+        await tracker.createComponent?.(component)
+        expect(await tracker.components?.()).toContain(component)
+        await tracker.planEpic?.(made.key, {
+          start: '2027-01-04',
+          end: '2027-01-22',
+          addLabels: ['MVP', 'cat:CDP-Fundation'],
+          addComponents: [component],
+        })
+        const plan = async () => (await tracker.epics?.())?.find((e) => e.ref === made.key)?.plan
+        expect(await plan()).toEqual({
+          start: '2027-01-04',
+          end: '2027-01-22',
+          labels: expect.arrayContaining(['kept', 'MVP', 'cat:CDP-Fundation']),
+          components: [component],
+        })
+        await tracker.planEpic?.(made.key, {
+          start: null,
+          end: null,
+          removeLabels: ['MVP'],
+          addLabels: ['MMP'],
+          removeComponents: [component],
+        })
+        const after = await plan()
+        expect(after?.start).toBeNull()
+        expect(after?.labels.toSorted()).toEqual(['MMP', 'cat:CDP-Fundation', 'kept'])
+        expect(after?.components).toEqual([])
+        expect((await tracker.roadmapDoctor?.(true))?.filter((f) => f.level === 'error')).toEqual(
+          [],
+        )
+      } finally {
+        await tracker.deleteComponent?.(component).catch(() => undefined)
+        await jira('DELETE', `/issue/${made.key}`)
+      }
+    })
+  })
+
   describe('jira-cloud listStatuses', () => {
     it('lists, per kind, the statuses its issue type can be in, by id', async () => {
       const tracker = createJiraTracker(ctx, options, jira, jiraFetch)
@@ -915,6 +969,8 @@ describe('jira-cloud with several issue types for items (D152)', () => {
   // Story (10) and Task (12) are items; Subtask (11) and Spike (13) are sub-task types.
   const fake = (workflows = 1) => {
     const searched: string[] = []
+    const fieldsAsked: string[] = []
+    let offScreen = false
     const posted: { path: string; body: unknown }[] = []
     const put: { path: string; body: unknown }[] = []
     const issue = (key: string, type: string, subtask: boolean) => ({
@@ -960,12 +1016,53 @@ describe('jira-cloud with several issue types for items (D152)', () => {
       if (path === '/search/jql') {
         const { jql } = body as { jql: string }
         searched.push(jql)
-        if (jql.includes('statusCategory != Done'))
-          return { issues: [{ key: 'S-8', fields: { summary: 'Billing' } }] }
+        if (jql.includes('statusCategory != Done')) {
+          fieldsAsked.push(...(body as { fields: string[] }).fields)
+          return {
+            issues: [
+              {
+                key: 'S-8',
+                fields: {
+                  summary: 'Billing',
+                  customfield_15: '2027-01-04',
+                  duedate: '2027-01-22',
+                  labels: ['MVP', 'cat:CDP'],
+                  components: [{ name: 'Web' }],
+                },
+              },
+            ],
+          }
+        }
         return { issues: [] }
       }
+      // The site is in Chinese: Start date shows translated.
+      if (path === '/field')
+        return [
+          {
+            id: 'customfield_15',
+            name: '開始日期',
+            untranslatedName: 'Start date',
+            schema: { custom: 'com.atlassian.jira.plugin.system.customfieldtypes:datepicker' },
+          },
+          { id: 'duedate', name: '截止日期' },
+          { id: 'labels', name: '標籤' },
+        ]
       if (method === 'PUT' && /^\/issue\/S-\d+$/.test(path)) {
         put.push({ path, body })
+        if (offScreen)
+          throw new JiraHttpError(
+            `Jira PUT ${path} failed: 400 {"errors":{"customfield_15":"Field 'customfield_15' cannot be set. It is not on the appropriate screen, or unknown."}}`,
+            400,
+          )
+        return undefined
+      }
+      if (path.startsWith('/issue/createmeta/S/issuetypes/5'))
+        return { fields: [{ fieldId: 'duedate' }, { fieldId: 'labels' }] }
+      if (path.startsWith('/mypermissions'))
+        return { permissions: { ADMINISTER_PROJECTS: { havePermission: false } } }
+      if (path === '/project/S/components') return [{ id: '77', name: 'Web' }]
+      if (path.startsWith('/component')) {
+        put.push({ path: `${method} ${path}`, body })
         return undefined
       }
       if (path.startsWith('/workflows?expand'))
@@ -1004,7 +1101,17 @@ describe('jira-cloud with several issue types for items (D152)', () => {
       jira,
       (() => Promise.reject(new Error('not used'))) as JiraFetch,
     )
-    return { tracker, searched, posted, put, issues }
+    return {
+      tracker,
+      searched,
+      posted,
+      put,
+      issues,
+      fieldsAsked,
+      offScreenFromNowOn: () => {
+        offScreen = true
+      },
+    }
   }
 
   it('lists items of every type picked, and tasks of every sub-task type', async () => {
@@ -1017,10 +1124,80 @@ describe('jira-cloud with several issue types for items (D152)', () => {
 
   it('offers the open epics by hierarchy, whatever the site calls them (D184)', async () => {
     const { tracker, searched } = fake()
-    expect(await tracker.epics?.()).toEqual([{ ref: 'S-8', title: 'Billing' }])
+    expect((await tracker.epics?.())?.map((e) => ({ ref: e.ref, title: e.title }))).toEqual([
+      { ref: 'S-8', title: 'Billing' },
+    ])
     expect(searched.at(-1)).toBe(
       'project = "S" AND issuetype in (5) AND statusCategory != Done ORDER BY created DESC',
     )
+  })
+
+  it("reads an epic's plan, finding Start date by its untranslated name (R4)", async () => {
+    const { tracker, fieldsAsked } = fake()
+    expect((await tracker.epics?.())?.[0]?.plan).toEqual({
+      start: '2027-01-04',
+      end: '2027-01-22',
+      labels: ['MVP', 'cat:CDP'],
+      components: ['Web'],
+    })
+    expect(fieldsAsked).toContain('customfield_15')
+  })
+
+  it('writes the span as fields, labels and components one by one (R4)', async () => {
+    const { tracker, put } = fake()
+    await tracker.planEpic?.('S-8', {
+      start: '2027-01-11',
+      end: null,
+      addLabels: ['MMP'],
+      removeLabels: ['MVP'],
+      addComponents: ['App'],
+      removeComponents: ['Web'],
+    })
+    expect(put).toEqual([
+      {
+        path: '/issue/S-8',
+        body: {
+          fields: { customfield_15: '2027-01-11', duedate: null },
+          update: {
+            labels: [{ remove: 'MVP' }, { add: 'MMP' }],
+            components: [{ remove: { name: 'Web' } }, { add: { name: 'App' } }],
+          },
+        },
+      },
+    ])
+    await expect(tracker.planEpic?.('X-1', { end: null })).rejects.toBeInstanceOf(NotFound)
+  })
+
+  it('names a field the epic screen lacks, and what the roadmap needs there (R4)', async () => {
+    const { tracker, offScreenFromNowOn } = fake()
+    offScreenFromNowOn()
+    await expect(tracker.planEpic?.('S-8', { start: '2027-01-11' })).rejects.toThrow(
+      "Jira refused S-8: 開始日期 not on the epic's edit screen",
+    )
+    expect((await tracker.roadmapDoctor?.(true))?.map((f) => [f.level, f.message])).toEqual([
+      [
+        'warning',
+        "the epic's screen in S has no 開始日期 (customfield_15): the roadmap cannot write it; add it to the screen in Jira",
+      ],
+      [
+        'error',
+        "souzu's Jira account needs Administer projects on S to make components for the roadmap's categories",
+      ],
+    ])
+  })
+
+  it('makes, renames and deletes components by name (R4)', async () => {
+    const { tracker, put } = fake()
+    expect(await tracker.components?.()).toEqual(['Web'])
+    await tracker.createComponent?.('App')
+    await tracker.renameComponent?.('Web', 'Site')
+    await tracker.deleteComponent?.('Web')
+    await expect(tracker.renameComponent?.('Nope', 'x')).rejects.toBeInstanceOf(NotFound)
+    expect(put).toEqual([
+      { path: 'POST /component', body: { name: 'App', project: 'S' } },
+      { path: 'PUT /component/77', body: { name: 'Site' } },
+      { path: 'DELETE /component/77', body: undefined },
+    ])
   })
 
   it('puts an item under an epic by its parent, and takes it out (D184)', async () => {

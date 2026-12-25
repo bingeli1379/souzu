@@ -1112,7 +1112,12 @@ export function createApp({
     if (body.version !== undefined && typeof body.version !== 'number')
       throw new InvalidInput('version is the number the settings were read at')
     return c.json({
-      version: await saveRoadmapSettings(store, c.var.actor, body.version, body.settings),
+      version: await saveRoadmapSettings(
+        { tracker, store },
+        c.var.actor,
+        body.version,
+        body.settings,
+      ),
     })
   })
   const named = async (c: { req: { json: <T>() => Promise<T> } }): Promise<string> => {
@@ -1121,7 +1126,7 @@ export function createApp({
     return body.name
   }
   app.post('/api/boards/:board/roadmap/categories', async (c) =>
-    c.json(await createCategory(store, c.var.actor, await named(c)), 201),
+    c.json(await createCategory({ tracker, store }, c.var.actor, await named(c)), 201),
   )
   // A new name, a new place among the categories (0 is first), or both.
   app.patch('/api/boards/:board/roadmap/categories/:id', async (c) => {
@@ -1134,7 +1139,9 @@ export function createApp({
     if (body.position !== undefined && typeof body.position !== 'number')
       throw new InvalidInput('position is a number')
     const renamed =
-      body.name === undefined ? undefined : await renameCategory(store, c.var.actor, id, body.name)
+      body.name === undefined
+        ? undefined
+        : await renameCategory({ tracker, store }, c.var.actor, id, body.name)
     const moved =
       body.position === undefined
         ? undefined
@@ -1142,7 +1149,7 @@ export function createApp({
     return c.json(renamed ?? moved?.find((x) => x.id === id))
   })
   app.delete('/api/boards/:board/roadmap/categories/:id', async (c) => {
-    await deleteCategory(store, c.var.actor, c.req.param('id'))
+    await deleteCategory({ tracker, store }, c.var.actor, c.req.param('id'))
     return c.json({ ok: true })
   })
   app.patch('/api/boards/:board/roadmap/epics/:ref', async (c) => {
@@ -1189,7 +1196,7 @@ export function createApp({
   app.patch('/api/boards/:board/roadmap/phases/:id', async (c) =>
     c.json(
       await updatePhase(
-        store,
+        { tracker, store },
         c.var.actor,
         c.req.param('id'),
         phaseFields(await c.req.json<Record<string, unknown>>()),
@@ -1197,7 +1204,7 @@ export function createApp({
     ),
   )
   app.delete('/api/boards/:board/roadmap/phases/:id', async (c) => {
-    await deletePhase(store, c.var.actor, c.req.param('id'))
+    await deletePhase({ tracker, store }, c.var.actor, c.req.param('id'))
     return c.json({ ok: true })
   })
   app.delete('/api/boards/:board/epics/:ref', async (c) => {

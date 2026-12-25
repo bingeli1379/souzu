@@ -1,4 +1,4 @@
-import { columns, overlaps, span, type Unit } from './timeline'
+import { addDays, columns, fits, overlaps, span, x, type Unit } from './timeline'
 
 // The roadmap as files to take elsewhere (D210): one row per phase for a spreadsheet, and a
 // page drawn as the roadmap is, for people without Souzu.
@@ -122,7 +122,7 @@ export function toHtml(map: ExportedRoadmap, unit: Unit, today: string): string 
         const colour = t === undefined ? '#9ca3af' : (HEX[t.colour] ?? '#9ca3af')
         const ink = t !== undefined && DARK_TEXT.has(t.colour) ? '#1f2937' : '#fff'
         const name = escaped(t?.name ?? p.type)
-        return `<div class="bar" title="${name}: ${p.start} – ${p.end}" style="${at(s.left, s.width)};background:${colour};color:${ink}">${name}</div>`
+        return `<div class="bar" title="${name}: ${p.start} – ${p.end}" style="${at(s.left, s.width)};background:${colour};color:${ink}"><span>${name}</span></div>`
       })
       .join('')
   const rows = groups
@@ -147,13 +147,36 @@ export function toHtml(map: ExportedRoadmap, unit: Unit, today: string): string 
         })
         .join('')}</div>`
     : ''
-  const shades = [
-    ...(now === undefined ? [] : [`<div class="today" style="${at(now.left, now.width)}"></div>`]),
-    ...map.settings.holidays.map((h) => {
-      const s = span(cols, h.start, h.end)
-      return `<div class="holiday" title="${escaped(h.name)}" style="${at(s.left, s.width)}"></div>`
-    }),
-  ].join('')
+  // At least 3px, so a single day still shows on a quarter.
+  const fallen = map.settings.holidays.map((h) => {
+    const s = span(cols, h.start, h.end)
+    const w = Math.max(3, s.width)
+    return { ...h, style: at(s.left, w), named: fits(h.name, w, 10, 8), middle: s.left + w / 2 }
+  })
+  const shades = fallen
+    .map((h) => `<div class="holiday" title="${escaped(h.name)}" style="${h.style}"></div>`)
+    .join('')
+  // The middle of today's own day: a month or a quarter column is too wide to say which.
+  const todayAt =
+    now === undefined
+      ? undefined
+      : (() => {
+          const left = x(cols, today)
+          return left + (x(cols, addDays(today, 1)) - left) / 2
+        })()
+  const line = (px: number) =>
+    `left:calc(${NAME_WIDTH}px + (100% - ${NAME_WIDTH}px) * ${share(px)})`
+  const marks = `<div class="mark"><div class="name"></div>${fallen
+    .map((h) =>
+      h.named
+        ? `<div class="flag" title="${escaped(`${h.name} (${h.start} – ${h.end})`)}" style="${h.style}">${escaped(h.name)}</div>`
+        : `<div class="dot" title="${escaped(`${h.name} (${h.start} – ${h.end})`)}" style="${line(h.middle)}"></div>`,
+    )
+    .join(
+      '',
+    )}${todayAt === undefined ? '' : `<div class="now-label" style="${line(todayAt)}">Today</div>`}</div>`
+  const todayLine =
+    todayAt === undefined ? '' : `<div class="today" style="${line(todayAt)}"></div>`
   const holidays =
     map.settings.holidays.length === 0
       ? ''
@@ -180,20 +203,26 @@ h1{font-size:18px;margin:0 0 4px}
 .col{position:absolute;top:0;bottom:0;padding:0 6px;display:flex;align-items:center;border-left:1px solid #e5e7eb;color:#6b7280;font-size:12px;white-space:nowrap}
 .col.now{color:#4f46e5;font-weight:600}
 .bar{position:absolute;top:6px;bottom:6px;border-radius:4px;padding:0 6px;display:flex;align-items:center;font-size:12px;font-weight:500;overflow:hidden;white-space:nowrap;z-index:1}
+.bar span{min-width:0;overflow:hidden}
 .tag{border-radius:4px;padding:0 5px;font-size:11px;font-weight:500}
 .count{height:32px;border-bottom:0}
 .count .name{color:#6b7280;font-size:12px}
 .cell{position:absolute;top:0;bottom:0;display:flex;align-items:center;justify-content:center;font-weight:600}
 .cell.zero{color:#d1d5db;font-weight:400}
-.today{position:absolute;top:0;bottom:0;background:rgba(99,102,241,.1)}
-.holiday{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(-45deg,rgba(107,114,128,.2) 0 2px,transparent 2px 7px)}
+.today{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#4f46e5;z-index:1}
+.holiday{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(-45deg,rgba(148,163,184,.35) 0 2px,transparent 2px 7px)}
+.mark{position:relative;height:32px;border-bottom:1px solid #e5e7eb;background:#f9fafb}
+.mark .name{background:#f9fafb}
+.flag{position:absolute;bottom:2px;height:14px;border-radius:2px;background:#e2e8f0;color:#334155;font-size:10px;line-height:14px;padding:0 4px;box-sizing:border-box;overflow:hidden;white-space:nowrap}
+.dot{position:absolute;bottom:4px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:#94a3b8}
+.now-label{position:absolute;top:0;transform:translateX(-50%);border-radius:4px;padding:0 4px;background:#4f46e5;color:#fff;font-size:10px;line-height:16px;font-weight:500;z-index:3}
 .note{color:#6b7280;font-size:12px}
 </style>
 </head>
 <body>
 <h1>${escaped(title)}</h1>
 <p class="sub">By ${unit}, as of ${today}</p>
-<div class="map">${shades}<div class="head"><div class="name">Epic / Category</div>${header}</div>${rows}${count}</div>
+<div class="map">${shades}<div class="head"><div class="name">Epic / Category</div>${header}</div>${marks}${rows}${count}${todayLine}</div>
 ${holidays}
 </body>
 </html>

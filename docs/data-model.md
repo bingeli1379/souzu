@@ -356,6 +356,7 @@ CREATE TABLE roadmap_phase (
 );
 
 -- D208: where an epic sits on the roadmap. No row: no tag, no category, after the placed.
+-- A Jira board keeps only position here: its tag and category are Jira labels or components (D211).
 CREATE TABLE roadmap_epic (
   epic     TEXT PRIMARY KEY,                    -- <board id>/<epic ref>
   tag      TEXT,

@@ -580,7 +580,9 @@ export function createMcpServer({
       description:
         "The board's roadmap: its settings (phase types, tags, the phase type counted at once, " +
         'holidays, categories in order) and every epic in roadmap order with its tag, category ' +
-        'and phases. Days are YYYY-MM-DD, both ends included.',
+        'and phases. Days are YYYY-MM-DD, both ends included. On a tracker that holds epic dates ' +
+        '(synced, as Jira), an epic with dates there and no phases has a span to give a type with ' +
+        'add_phase, and unsynced says what the tracker refused.',
     },
     async () => json(await readRoadmap(tracker, store)),
   )
@@ -611,7 +613,7 @@ export function createMcpServer({
         end: phaseFields.end.optional(),
       },
     },
-    async ({ id, ...patch }) => json(await updatePhase(store, actor, id, patch)),
+    async ({ id, ...patch }) => json(await updatePhase({ tracker, store }, actor, id, patch)),
   )
   server.registerTool(
     'delete_phase',
@@ -620,7 +622,7 @@ export function createMcpServer({
       inputSchema: { id: z.string().describe('A phase id from list_roadmap') },
     },
     async ({ id }) => {
-      await deletePhase(store, actor, id)
+      await deletePhase({ tracker, store }, actor, id)
       return json({ ok: true })
     },
   )
@@ -632,7 +634,7 @@ export function createMcpServer({
         'or a maintainer. Returns it with its id.',
       inputSchema: { name: z.string() },
     },
-    async ({ name }) => json(await createCategory(store, actor, name)),
+    async ({ name }) => json(await createCategory({ tracker, store }, actor, name)),
   )
   server.registerTool(
     'update_category',
@@ -647,7 +649,7 @@ export function createMcpServer({
       },
     },
     async ({ id, name, position }) => {
-      if (name !== undefined) await renameCategory(store, actor, id, name)
+      if (name !== undefined) await renameCategory({ tracker, store }, actor, id, name)
       if (position !== undefined) await moveCategory(store, actor, id, position)
       return json((await readRoadmap(tracker, store)).settings.categories)
     },
@@ -659,7 +661,7 @@ export function createMcpServer({
       inputSchema: { id: z.string().describe('A category id from list_roadmap') },
     },
     async ({ id }) => {
-      await deleteCategory(store, actor, id)
+      await deleteCategory({ tracker, store }, actor, id)
       return json({ ok: true })
     },
   )

@@ -124,3 +124,7 @@ markdown 表達不了的，像 @提到某人、表格、panel、表情符號、�
 要留意的是，把 embed token 刪掉，Jira 上那段內容也跟著刪掉。想改那段內容的話，到 Jira 裡改。
 
 另外，底線、文字顏色、上下標和對齊在 markdown 沒有對應的寫法，從看板存回 Jira 之後這些格式會不見，文字還在。
+
+## Roadmap
+
+[Roadmap](/zh/guide/daily/roadmap#接-jira-時) 上的 epic，Start date、Due date、tag、category 都存在 Jira。epic 的畫面上要有 **Start date**、**Due date** 跟 **Labels**，跑 `souzu doctor` 可以確認。

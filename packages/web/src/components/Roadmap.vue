@@ -1,7 +1,16 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { call, messageOf, sendJson, type Item } from '../api'
-import { addDays, columns as axis, dayAt, overlaps, span, x as at, type Unit } from '../timeline'
+import {
+  addDays,
+  columns as axis,
+  dayAt,
+  fits,
+  overlaps,
+  span,
+  x as at,
+  type Unit,
+} from '../timeline'
 import { tagColour } from '../epic'
 import { toCsv, toHtml, toTsv } from '../roadmap-export'
 import RoadmapSettings, { type Settings } from './RoadmapSettings.vue'
@@ -23,6 +32,8 @@ interface Epic {
   tag?: string
   category?: string
   phases: Phase[]
+  // The span the tracker holds while the epic has no phases (R4), drawn with no type.
+  span?: { start: string; end: string }
 }
 interface Roadmap {
   settings: Settings
@@ -30,6 +41,10 @@ interface Roadmap {
   epics: Epic[]
   edits: boolean
   makesEpics: boolean
+  // The tracker holds spans, tags and categories too, as Jira does (R4).
+  synced: boolean
+  // What the tracker refused while the roadmap was read.
+  unsynced?: string
 }
 
 const props = defineProps<{
@@ -85,7 +100,10 @@ watch(frame, (el, was) => {
 onBeforeUnmount(() => sized.disconnect())
 
 const planned = computed(() =>
-  (map.value?.epics ?? []).flatMap((e) => e.phases.flatMap((p) => [p.start, p.end])),
+  (map.value?.epics ?? []).flatMap((e) => [
+    ...e.phases.flatMap((p) => [p.start, p.end]),
+    ...(e.span === undefined ? [] : [e.span.start, e.span.end]),
+  ]),
 )
 const cols = computed(() => axis(today, planned.value, unit.value, room.value))
 const width = computed(() => {
@@ -93,11 +111,19 @@ const width = computed(() => {
   return last === undefined ? 0 : last.left + last.width
 })
 const todayCol = computed(() => cols.value.find((c) => c.start <= today && today <= c.end))
+// The middle of today's own day, where its line runs: a month or a quarter column is too wide
+// to say which day it is.
+const todayAt = computed(() => {
+  if (todayCol.value === undefined) return undefined
+  const left = at(cols.value, today)
+  return left + (at(cols.value, addDays(today, 1)) - left) / 2
+})
+// At least 3px, so a single day still shows on a quarter.
 const holidays = computed(() =>
-  (map.value?.settings.holidays ?? []).map((h) => ({
-    ...h,
-    ...span(cols.value, h.start, h.end),
-  })),
+  (map.value?.settings.holidays ?? []).map((h) => {
+    const { left, width } = span(cols.value, h.start, h.end)
+    return { ...h, left, width: Math.max(3, width) }
+  }),
 )
 
 // Written out whole so Tailwind sees every class.
@@ -308,6 +334,21 @@ async function setTag(epic: Epic, next: string | null): Promise<void> {
 
 // Selecting a phase brings its type, days and delete above the roadmap.
 const selected = ref<Phase>()
+// Giving the tracker's span a type makes it a phase over the same days. Not undone: undoing it
+// would clear the span on the tracker too.
+const spanTypes = (epic: Epic) =>
+  (map.value?.settings.phaseTypes ?? []).map((t) => ({
+    label: t.name,
+    onSelect: async () => {
+      if (epic.span === undefined) return
+      try {
+        await api.addPhase({ epic: epic.ref, type: t.id, ...epic.span })
+        await load()
+      } catch (e) {
+        toast.add({ title: messageOf(e), color: 'error' })
+      }
+    },
+  }))
 const selectedDays = computed({
   get: () => ({ start: selected.value?.start ?? '', end: selected.value?.end ?? '' }),
   set: (d) => {
@@ -755,6 +796,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
       }}
     </p>
     <UAlert
+      v-if="map?.unsynced"
+      icon="i-lucide-cloud-alert"
+      color="warning"
+      variant="subtle"
+      title="The tracker did not take every date"
+      :description="map.unsynced"
+    />
+    <UAlert
       v-if="map && map.epics.length > 0 && planned.length === 0"
       icon="i-lucide-sparkles"
       color="neutral"
@@ -815,16 +864,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
       class="scrollbar-always min-h-0 overflow-auto rounded-xl border border-default"
     >
       <div class="relative" :style="{ width: `calc(16rem + ${width}px)` }">
-        <!-- Holidays and today run the whole height, under the rows. -->
+        <!-- Holidays run the whole height, under the rows. -->
         <div
           class="pointer-events-none absolute inset-y-0 left-64"
           :style="{ width: `${width}px` }"
         >
-          <div
-            v-if="todayCol"
-            class="absolute inset-y-0 bg-primary/10"
-            :style="{ left: `${todayCol.left}px`, width: `${todayCol.width}px` }"
-          />
           <div
             v-for="h in holidays"
             :key="`${h.name}${h.start}`"
@@ -839,16 +883,47 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
           >
             Epic / Category
           </div>
-          <div class="relative h-8 shrink-0" :style="{ width: `${width}px` }">
-            <span
-              v-for="c in cols"
-              :key="c.start"
-              class="absolute inset-y-0 flex items-center border-s border-default px-1.5 text-xs whitespace-nowrap"
-              :class="c === todayCol ? 'font-semibold text-primary' : 'text-muted'"
-              :style="{ left: `${c.left}px`, width: `${c.width}px` }"
-            >
-              {{ c.label }}
-            </span>
+          <div class="shrink-0" :style="{ width: `${width}px` }">
+            <div class="relative h-8">
+              <span
+                v-for="c in cols"
+                :key="c.start"
+                class="absolute inset-y-0 flex items-center border-s border-default px-1.5 text-xs whitespace-nowrap"
+                :class="c === todayCol ? 'font-semibold text-primary' : 'text-muted'"
+                :style="{ left: `${c.left}px`, width: `${c.width}px` }"
+              >
+                {{ c.label }}
+              </span>
+            </div>
+            <!-- Where the holidays fall and which day today is, named on hover. -->
+            <div class="relative h-8" aria-label="Holidays and today">
+              <UTooltip
+                v-for="h in holidays"
+                :key="`${h.name}${h.start}`"
+                :text="`${h.name} (${dayLabel(h.start)} – ${dayLabel(h.end)})`"
+              >
+                <!-- Named where the name fits, else a dot to hover. -->
+                <span
+                  v-if="fits(h.name, h.width, 10, 8)"
+                  class="absolute bottom-0.5 truncate rounded-sm bg-slate-200 px-1 text-[10px] leading-3.5 text-slate-700 dark:bg-slate-700 dark:text-slate-200"
+                  :style="{ left: `${h.left}px`, width: `${h.width}px` }"
+                >
+                  {{ h.name }}
+                </span>
+                <span
+                  v-else
+                  class="absolute bottom-1 size-2 -translate-x-1/2 rounded-full bg-slate-400 dark:bg-slate-500"
+                  :style="{ left: `${h.left + h.width / 2}px` }"
+                />
+              </UTooltip>
+              <span
+                v-if="todayAt !== undefined"
+                class="absolute top-0 -translate-x-1/2 rounded bg-primary px-1 text-[10px] leading-4 font-medium text-inverted"
+                :style="{ left: `${todayAt}px` }"
+              >
+                Today
+              </span>
+            </div>
           </div>
         </div>
 
@@ -1049,6 +1124,27 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                   class="pointer-events-none absolute top-1.5 bottom-1.5 rounded border-2 border-dashed border-primary bg-primary/15"
                   :style="box(sketched.start, sketched.end)"
                 />
+                <!-- The tracker's span of an epic with no phases: a phase once given a type. -->
+                <UDropdownMenu
+                  v-if="epic.span && epic.phases.length === 0"
+                  :items="spanTypes(epic)"
+                  :disabled="!edits"
+                  :content="{ align: 'end' }"
+                >
+                  <button
+                    type="button"
+                    :aria-label="`Span set on the tracker ${dayLabel(epic.span.start)} – ${dayLabel(epic.span.end)}`"
+                    :title="
+                      edits
+                        ? 'Set on the tracker. Pick a type to make it a phase.'
+                        : 'Set on the tracker, with no phase type yet.'
+                    "
+                    class="absolute top-1.5 bottom-1.5 flex items-center overflow-hidden rounded border-2 border-dashed border-neutral-400 bg-neutral-400/15 px-1.5 text-xs whitespace-nowrap text-muted"
+                    :style="box(epic.span.start, epic.span.end)"
+                  >
+                    No type
+                  </button>
+                </UDropdownMenu>
                 <span
                   v-for="p in epic.phases"
                   :key="p.id"
@@ -1075,7 +1171,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                     @pointermove="pull"
                     @pointerup="release"
                   />
-                  {{ typeOf(p.type)?.name ?? p.type }}
+                  <!-- Cut inside the padding, so a short phase keeps its edge. -->
+                  <span class="min-w-0 overflow-hidden">{{ typeOf(p.type)?.name ?? p.type }}</span>
                   <span
                     v-if="edits"
                     class="absolute inset-y-0 right-0 w-1.5 cursor-ew-resize"
@@ -1092,7 +1189,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                 class="flex border-b border-default"
               >
                 <p
-                  class="sticky left-0 w-64 shrink-0 border-e border-default bg-default py-1.5 ps-12 text-xs text-dimmed"
+                  class="sticky left-0 z-10 w-64 shrink-0 border-e border-default bg-default py-1.5 ps-12 text-xs text-dimmed"
                 >
                   No items under it.
                 </p>
@@ -1104,7 +1201,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
               >
                 <button
                   type="button"
-                  class="sticky left-0 flex w-64 shrink-0 items-center gap-2 border-e border-default bg-default py-1 ps-12 pe-2 text-start hover:bg-elevated"
+                  class="sticky left-0 z-10 flex w-64 shrink-0 items-center gap-2 border-e border-default bg-default py-1 ps-12 pe-2 text-start hover:bg-elevated"
                   @click="emit('open', item)"
                 >
                   <span class="shrink-0 text-xs text-dimmed">{{ item.ref }}</span>
@@ -1117,6 +1214,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             </template>
           </template>
         </div>
+
+        <!-- Today's line runs over the bars, under the sticky header and names. -->
+        <div
+          v-if="todayAt !== undefined"
+          class="pointer-events-none absolute inset-y-0 z-[5] w-0.5 -translate-x-1/2 bg-primary"
+          :style="{ left: `calc(16rem + ${todayAt}px)` }"
+        />
 
         <div
           v-if="counted"
@@ -1157,6 +1261,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
       v-model:open="settingsOpen"
       :settings="map.settings"
       :version="map.version"
+      :synced="map.synced"
       @saved="load"
     />
     <UModal
@@ -1183,7 +1288,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
 .holiday {
   background: repeating-linear-gradient(
     -45deg,
-    color-mix(in oklab, var(--ui-text-muted) 18%, transparent) 0 2px,
+    color-mix(in oklab, var(--color-slate-400) 35%, transparent) 0 2px,
     transparent 2px 7px
   );
 }

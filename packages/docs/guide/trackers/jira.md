@@ -124,3 +124,7 @@ The part before the `|` is a label for people to read. The part after it is the 
 Deleting the token deletes that content in Jira too. To change that content itself, edit it in Jira.
 
 Underline, text colour, sub/superscript and alignment have no markdown form, so they're lost when you save from the board back to Jira. The text stays.
+
+## The roadmap
+
+An epic on the [roadmap](/guide/daily/roadmap#on-jira) keeps its Start date, Due date, tag and category in Jira. Put **Start date**, **Due date** and **Labels** on the epic's screen, and run `souzu doctor` to check they're there.

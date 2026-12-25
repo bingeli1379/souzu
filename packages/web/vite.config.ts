@@ -32,6 +32,7 @@ export default defineConfig({
             'i-lucide-circle-check',
             'i-lucide-circle-user',
             'i-lucide-circle-x',
+            'i-lucide-cloud-alert',
             'i-lucide-columns-3',
             'i-lucide-copy',
             'i-lucide-corner-down-right',

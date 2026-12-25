@@ -108,3 +108,11 @@ export const span = (cols: readonly Column[], start: string, end: string) => {
 
 export const overlaps = (a: { start: string; end: string }, b: { start: string; end: string }) =>
   a.start <= b.end && b.start <= a.end
+
+// Whether a name fits whole in px at this font size: wide (CJK) characters take about an em,
+// the rest about six tenths. The roadmap writes a holiday's name only where it fits, and
+// leaves a shorter one to the hover.
+export const fits = (name: string, px: number, font: number, padding: number) => {
+  const wide = name.match(/[\u1100-\uffff]/g)?.length ?? 0
+  return padding + wide * font + (name.length - wide) * font * 0.6 <= px
+}

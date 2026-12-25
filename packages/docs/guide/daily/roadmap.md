@@ -22,7 +22,8 @@ Pick **Roadmap** in the **View** menu in the header, and **Board** to go back. T
 - Each row is an epic, under its category. Epics in none come last, under **No category**. A tag such as **MVP** sits next to the name.
 - Each colored bar is a phase: a stretch of the epic with a type, a first day and a last day. Hover it to see the days. An epic can have several, with gaps between them.
 - **Week**, **Month** and **Quarter** change the width of a column. A week starts on Monday. Your choice is kept in this browser.
-- This week's column (or month, or quarter) is shaded. Holidays are hatched, and listed under the roadmap with their days.
+- A line marked Today runs down today's own day, on every unit. This week's column (or month, or quarter) is named in bold.
+- Holidays are grey, under the column names. One wide enough shows its name, a shorter one is a dot, and either shows its name and days on hover. Their days are hatched down the rows. They are listed under the roadmap too.
 - The bottom row counts, for each column, how many epics have a phase of one type in it. It counts **Dev** unless the roadmap is set to count another type.
 - The axis starts a little before today and reaches well after, and stretches to the first and last day planned.
 
@@ -52,8 +53,21 @@ The arrow beside an epic lists the items under it, with their status. Click one 
 - **Copy as table**: the same rows, ready to paste into Google Sheets or Excel, where they split into columns.
 - **Export HTML**: a page drawn as the roadmap is on the unit you picked, with its categories, bars, this week, holidays and the bottom row. It needs nothing else to open, so you can send it to someone without Souzu.
 
+## On Jira
+
+On a Jira board the roadmap and Jira keep each other up to date, so the epic's bar on Jira's Timeline matches the roadmap.
+
+- An epic's **Start date** and **Due date** in Jira are the first and last day of its phases. Adding, moving or deleting a phase writes them, and deleting the last one clears them. If Jira refuses, the phase isn't changed either, and the message names the field.
+- Move an epic's dates in Jira and its phases follow the next time someone opens the roadmap. Both dates moved by the same number of days moves every phase. Only the start moved changes the first phase's start, and only the end the last phase's end. A phase the new date passes is cut there, and one it passes completely becomes that one day, so the phases always run from Jira's start to Jira's end. Both moved by different amounts moves every phase so the starts meet, then changes the last end.
+- An epic with dates in Jira but no phases shows a dashed **No type** bar over those days. Click it and pick a phase type to make it a phase.
+- The tag is a Jira label of the same name. Picking another tag swaps the label and leaves the epic's other labels alone.
+- The category is a label too, `cat:` followed by the category's name with spaces as `-`: **CDP Fundation** is `cat:CDP-Fundation`. A `cat:` label nobody made in Souzu becomes a new category. In the settings you can change the prefix, or keep categories as Jira components instead. Saving that change moves the existing categories over: their components are made, and each epic's old label becomes the new mark.
+- If Jira refuses a date while the roadmap is read, a warning at the top of the roadmap lists the epics and why.
+
+Jira has to show those fields on the epic's screen. `souzu doctor` says which of Start date, Due date and Labels are missing there. A Jira site without a Start date field keeps only the Due date. Keeping categories as components needs Souzu's Jira account to have **Administer projects** on the project, since adding a category makes a component; the settings won't save without it.
+
 ## Settings
 
-The gear at the top right opens the roadmap settings: the phase types with their colors, the tags, **Bottom row counts** (which phase type the bottom row counts, such as how many epics are in Dev each week), and the holidays. A phase type some phase still is can't be removed: change or delete those phases first.
+The gear at the top right opens the roadmap settings: the phase types with their colors, the tags, **Bottom row counts** (which phase type the bottom row counts, such as how many epics are in Dev each week), and the holidays. On Jira it also has **Categories on the tracker**: labels with a prefix, or components. A phase type some phase still is can't be removed: change or delete those phases first.
 
-A new roadmap has three phase types, **Research**, **Design** and **Dev**, the tags **MVP** and **MMP**, and no categories or holidays. The settings go with the [settings export](/guide/daily/backup).
+A new roadmap has three phase types, **Research**, **Design** and **Dev**, the tags **MVP** and **MMP**, and no categories or holidays. The settings can be changed by chat too: ask the [board assistant](/guide/ai/assistant) to look up next year's public holidays and put them on the roadmap. It lists them first, and writes them once you say so. The settings go with the [settings export](/guide/daily/backup).

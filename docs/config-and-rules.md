@@ -307,3 +307,4 @@ prompt 範本可用的變數：`{{item.ref}}`、`{{task.ref}}`（只有 `dispatc
 10. agent 的 `auth` 不是 `inherit-login` 時，`env` 裡有對應的變數而且不是空字串。Claude 在 `allowlist` 下的 `allowedTools` 若是空的，會警告目前只有 Run 的 MCP 工具預先放行。`doctor` 只查有規則指著的 agent，Agents 頁查全部（W7）。
 11. claude agent 的 `appendSystemPrompt` 與 `appendSystemPromptFile` 不能同時設定，`appendSystemPromptFile` 指到的檔案要存在，`plugins` 的資料夾要存在，`mcpServers` 不能用 `souzu` 這個名字。
 12. 另一個 engine：tracker 上的心跳是別的 engine 寫的，比三輪 poll 還新，而且會跟這個搶同一批 item（其中一個沒設 assignee，或兩個設同一個人），拒絕啟動並說出是哪一個（D66、D95、D133）。
+13. Roadmap（只有 `doctor`，啟動不跑，D211）：接 Jira 的版子，epic 的畫面（用 epic 那種 issue type 的 createmeta）上沒有 Start date、Due date 或 label 時警告，roadmap 寫不進那個欄位；整個 site 沒有 Start date 欄位時也警告。roadmap 設定的 category 用 component 時，Jira 帳號沒有那個專案的 Administer projects 是 error，component 建不了。

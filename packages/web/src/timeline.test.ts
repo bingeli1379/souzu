@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { columns, dayAt, span, startOf, x } from './timeline'
+import { columns, dayAt, fits, span, startOf, x } from './timeline'
 
 describe('the roadmap axis (D208)', () => {
   it('starts weeks on Monday, months on the 1st and quarters on their first month', () => {
@@ -41,5 +41,16 @@ describe('the roadmap axis (D208)', () => {
       expect(dayAt(weeks, x(weeks, day) + 1)).toBe(day)
     expect(dayAt(weeks, -50)).toBe(weeks[0]?.start)
     expect(dayAt(weeks, 1e6)).toBe(weeks.at(-1)?.end)
+  })
+})
+
+describe('fits', () => {
+  it('counts a wide character as an em and the rest as six tenths', () => {
+    // 12 + 2 * 12
+    expect(fits('春節', 36, 12, 12)).toBe(true)
+    expect(fits('春節', 35, 12, 12)).toBe(false)
+    // 12 + 3 * 7.2
+    expect(fits('Dev', 34, 12, 12)).toBe(true)
+    expect(fits('Research', 40, 12, 12)).toBe(false)
   })
 })

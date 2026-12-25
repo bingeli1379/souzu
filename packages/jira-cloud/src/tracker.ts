@@ -10,6 +10,7 @@ import {
   type CommentAuthor,
   type CommentKind,
   type Dependency,
+  type Epic,
   type DoctorFinding,
   type Heartbeat,
   type Kind,
@@ -173,18 +174,32 @@ export function createJiraTracker(
 
   // A field's name changes rarely and only shows in Jira's field list, read once per tracker:
   // saving the tracker page makes a new one, which reads it again.
-  let fieldNames: Promise<Map<string, string>> | undefined
-  function namesOfFields(): Promise<Map<string, string>> {
-    if (fieldNames !== undefined) return fieldNames
-    const read = jira<{ id: string; name: string }[]>('GET', '/field').then(
-      (all) => new Map(all.map((f) => [f.id, f.name])),
-    )
-    fieldNames = read
+  type JiraField = {
+    id: string
+    name: string
+    untranslatedName?: string
+    schema?: { custom?: string }
+  }
+  let fieldList: Promise<JiraField[]> | undefined
+  function fields(): Promise<JiraField[]> {
+    if (fieldList !== undefined) return fieldList
+    const read = jira<JiraField[]>('GET', '/field')
+    fieldList = read
     read.catch(() => {
-      if (fieldNames === read) fieldNames = undefined
+      if (fieldList === read) fieldList = undefined
     })
     return read
   }
+  const namesOfFields = async (): Promise<Map<string, string>> =>
+    new Map((await fields()).map((f) => [f.id, f.name]))
+  // Jira's Start date (R4), by the name it has before translation: a site in another language
+  // shows it as 開始日期. undefined on a site without it.
+  const startField = async (): Promise<string | undefined> =>
+    (await fields()).find(
+      (f) =>
+        (f.untranslatedName ?? f.name) === 'Start date' &&
+        f.schema?.custom?.endsWith(':datepicker') === true,
+    )?.id
 
   async function sectionsOf(issue: Issue): Promise<{ name: string; body: string }[]> {
     if (paragraphs.length === 0) return []
@@ -210,6 +225,25 @@ export function createJiraTracker(
   // The issue types a kind's statuses come from: a task's are those of the type new ones are.
   const typesOf = (kind: Kind): readonly string[] =>
     kind === 'item' ? options.issueTypes.items : [options.issueTypes.task]
+
+  // The project's epic issue types: the level above its items.
+  async function epicTypes(): Promise<string[]> {
+    const project = await jira<{ issueTypes?: { id: string; hierarchyLevel?: number }[] }>(
+      'GET',
+      `/project/${options.project}`,
+    )
+    return (project.issueTypes ?? []).filter((t) => t.hierarchyLevel === 1).map((t) => t.id)
+  }
+
+  const projectComponents = (): Promise<{ id: string; name: string }[]> =>
+    jira('GET', `/project/${options.project}/components`)
+
+  // The names of the fields Jira says are off the screen, for a person to find them there.
+  async function offScreen(ids: readonly string[], message: string): Promise<string> {
+    const names = await namesOfFields()
+    const named = ids.filter((id) => message.includes(id)).map((id) => names.get(id) ?? id)
+    return named.length > 0 ? named.join(' and ') : 'a field'
+  }
 
   // An issue outside the project or of a type souzu does not use is not ours.
   async function getUnit(key: string): Promise<Issue> {
@@ -1423,32 +1457,164 @@ export function createJiraTracker(
     },
 
     // The project's own epic types, by hierarchy rather than name: a site may call them
-    // anything. Only open ones, newest first, as Jira's parent picker offers them (D184).
+    // anything. Only open ones, newest first, as Jira's parent picker offers them (D184). Each
+    // carries its plan (R4): Start date and Due date, labels and components.
     async epics() {
-      const project = await jira<{ issueTypes?: { id: string; hierarchyLevel?: number }[] }>(
-        'GET',
-        `/project/${options.project}`,
-      )
-      const types = (project.issueTypes ?? []).filter((t) => t.hierarchyLevel === 1)
+      const [types, start] = await Promise.all([epicTypes(), startField()])
       if (types.length === 0) return []
-      const epics: { ref: string; title: string }[] = []
+      const epics: Epic[] = []
       let nextPageToken: string | undefined
       do {
         const page = await jira<{
-          issues: { key: string; fields: { summary: string } }[]
+          issues: {
+            key: string
+            fields: Record<string, unknown> & {
+              summary: string
+              duedate?: string | null
+              labels?: string[]
+              components?: { name: string }[]
+            }
+          }[]
           nextPageToken?: string
         }>('POST', '/search/jql', {
           jql:
-            `project = "${options.project}" AND issuetype in (${types.map((t) => t.id).join(', ')})` +
+            `project = "${options.project}" AND issuetype in (${types.join(', ')})` +
             ' AND statusCategory != Done ORDER BY created DESC',
-          fields: ['summary'],
+          fields: [
+            'summary',
+            'duedate',
+            'labels',
+            'components',
+            ...(start === undefined ? [] : [start]),
+          ],
           maxResults: 100,
           ...(nextPageToken === undefined ? {} : { nextPageToken }),
         })
-        epics.push(...page.issues.map((i) => ({ ref: i.key, title: i.fields.summary })))
+        epics.push(
+          ...page.issues.map((i) => {
+            const from = start === undefined ? undefined : i.fields[start]
+            return {
+              ref: i.key,
+              title: i.fields.summary,
+              plan: {
+                ...(start === undefined ? {} : { start: typeof from === 'string' ? from : null }),
+                ...(typeof i.fields.duedate === 'string' ? { end: i.fields.duedate } : {}),
+                labels: i.fields.labels ?? [],
+                components: (i.fields.components ?? []).map((c) => c.name),
+              },
+            }
+          }),
+        )
         nextPageToken = page.nextPageToken
       } while (nextPageToken !== undefined)
       return epics
+    },
+
+    // An epic's span and marks (R4). Labels and components go as add and remove, so those
+    // someone put there for anything else stay.
+    async planEpic(ref, change) {
+      if (!ref.startsWith(`${options.project}-`))
+        throw new NotFound(`${ref} is not an epic in ${options.project}`)
+      const fieldsOut: Record<string, string | null> = {}
+      // A site without Start date keeps only the end; doctor says so.
+      const start = change.start === undefined ? undefined : await startField()
+      if (start !== undefined && change.start !== undefined) fieldsOut[start] = change.start
+      if (change.end !== undefined) fieldsOut['duedate'] = change.end
+      const update: Record<string, unknown[]> = {}
+      const labels = [
+        ...(change.removeLabels ?? []).map((l) => ({ remove: l })),
+        ...(change.addLabels ?? []).map((l) => ({ add: l })),
+      ]
+      if (labels.length > 0) update['labels'] = labels
+      const components = [
+        ...(change.removeComponents ?? []).map((name) => ({ remove: { name } })),
+        ...(change.addComponents ?? []).map((name) => ({ add: { name } })),
+      ]
+      if (components.length > 0) update['components'] = components
+      if (Object.keys(fieldsOut).length === 0 && Object.keys(update).length === 0) return
+      try {
+        await jira('PUT', `/issue/${ref}`, {
+          ...(Object.keys(fieldsOut).length === 0 ? {} : { fields: fieldsOut }),
+          ...(Object.keys(update).length === 0 ? {} : { update }),
+        })
+      } catch (e) {
+        if (e instanceof JiraHttpError && e.status === 404)
+          throw new NotFound(`${ref} is not an epic in ${options.project}`)
+        if (e instanceof JiraHttpError && e.status === 400 && /appropriate screen/.test(e.message))
+          throw new InvalidInput(
+            `Jira refused ${ref}: ${await offScreen(Object.keys(fieldsOut), e.message)} not on the epic's edit screen; add ${Object.keys(fieldsOut).length > 1 ? 'them' : 'it'} to the screen in Jira`,
+          )
+        throw e
+      }
+    },
+
+    async components() {
+      return (await projectComponents()).map((c) => c.name)
+    },
+
+    async createComponent(name) {
+      await jira('POST', '/component', { name, project: options.project })
+    },
+
+    async renameComponent(name, to) {
+      const found = (await projectComponents()).find((c) => c.name === name)
+      if (found === undefined) throw new NotFound(`there is no component ${name}`)
+      await jira('PUT', `/component/${found.id}`, { name: to })
+    },
+
+    async deleteComponent(name) {
+      const found = (await projectComponents()).find((c) => c.name === name)
+      if (found === undefined) throw new NotFound(`there is no component ${name}`)
+      await jira('DELETE', `/component/${found.id}`)
+    },
+
+    // The roadmap writes Start date, Due date and labels on epics: each one missing from the
+    // epic's screen is refused there. Components take Administer projects to make.
+    async roadmapDoctor(useComponents) {
+      const [types, start, rights] = await Promise.all([
+        epicTypes(),
+        startField(),
+        useComponents
+          ? jira<{ permissions: Record<string, { havePermission: boolean }> }>(
+              'GET',
+              `/mypermissions?projectKey=${options.project}&permissions=ADMINISTER_PROJECTS`,
+            )
+          : Promise.resolve(undefined),
+      ])
+      const found: DoctorFinding[] = []
+      if (types.length === 0)
+        return [
+          {
+            level: 'warning',
+            message: `project ${options.project} has no epic issue type for the roadmap to plan`,
+          },
+        ]
+      if (start === undefined)
+        found.push({
+          level: 'warning',
+          message: 'this Jira site has no Start date field: the roadmap writes only Due date',
+        })
+      const meta = await jira<{ fields?: { fieldId: string; name: string }[] }>(
+        'GET',
+        `/issue/createmeta/${options.project}/issuetypes/${types[0]}?maxResults=200`,
+      )
+      const onScreen = new Set((meta.fields ?? []).map((f) => f.fieldId))
+      const names = await namesOfFields()
+      for (const id of [start, 'duedate', 'labels'])
+        if (id !== undefined && !onScreen.has(id))
+          found.push({
+            level: 'warning',
+            message: `the epic's screen in ${options.project} has no ${names.get(id) ?? id} (${id}): the roadmap cannot write it; add it to the screen in Jira`,
+          })
+      if (
+        rights !== undefined &&
+        rights.permissions['ADMINISTER_PROJECTS']?.havePermission !== true
+      )
+        found.push({
+          level: 'error',
+          message: `souzu's Jira account needs Administer projects on ${options.project} to make components for the roadmap's categories`,
+        })
+      return found
     },
 
     async setEpic(ref, epic) {

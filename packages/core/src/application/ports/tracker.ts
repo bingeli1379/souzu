@@ -2,7 +2,15 @@ import type { Attachment } from '../../domain/attachment'
 import type { Comment, CommentAuthor, CommentKind } from '../../domain/comment'
 import type { Sprint, SprintGroup, SprintPatch } from '../../domain/sprint'
 import type { Transition } from '../../domain/transition'
-import type { Dependency, Epic, Kind, Origin, Ref, WorkUnit } from '../../domain/work-unit'
+import type {
+  Dependency,
+  Epic,
+  EpicPlanChange,
+  Kind,
+  Origin,
+  Ref,
+  WorkUnit,
+} from '../../domain/work-unit'
 import type { DoctorFinding } from './doctor'
 
 export interface NewItem {
@@ -184,6 +192,19 @@ export interface TrackerPort {
   renameEpic?(ref: Ref, title: string): Promise<Epic>
   // Its items are left under no epic. Throws NotFound for an unknown epic.
   deleteEpic?(ref: Ref): Promise<void>
+  // A tracker whose epics carry a plan (R4) writes it back with this; left out by the rest.
+  // Throws NotFound for an unknown epic.
+  planEpic?(ref: Ref, change: EpicPlanChange): Promise<void>
+  // The project's components, for a roadmap whose categories are components (R4). Left out,
+  // with the three after it, by a tracker without them.
+  components?(): Promise<string[]>
+  createComponent?(name: string): Promise<void>
+  // Throws NotFound for an unknown component.
+  renameComponent?(name: string, to: string): Promise<void>
+  deleteComponent?(name: string): Promise<void>
+  // What writing epic plans needs that only the tracker can check (R4): the fields on the
+  // epic's screen, and with components, the right to make them.
+  roadmapDoctor?(components: boolean): Promise<DoctorFinding[]>
   // Every engine's heartbeat on the project, one per whose items it takes (D133). Left out,
   // with writeHeartbeat, by a tracker only one process can have open, as sqlite.
   readHeartbeats?(): Promise<Heartbeat[]>
