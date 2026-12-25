@@ -61,13 +61,13 @@ admin 或 maintainer 可以直接在這頁上改，其他看得到這個版子�
 - 在 Jira 改了 epic 的日期，下一次有人打開 roadmap 時 phase 就跟著動。開始跟結束移一樣的天數，全部 phase 一起移。只動開始，第一段 phase 的開始跟著動；只動結束，最後一段的結束跟著動。新日期越過的 phase 會切在那一天，整段被越過的就縮成那一天，所以 phase 一定從 Jira 的開始排到 Jira 的結束。兩頭移的天數不一樣，先全部移到開始對上，再改最後的結束。
 - Jira 上有日期、但還沒有 phase 的 epic，會在那幾天畫一條虛線的 **No type**。點它選一種 phase，就變成一段 phase。
 - tag 就是 Jira 上同名的 label。換 tag 會換掉那個 label，epic 上其他的 label 不動。
-- category 也是 label，寫成 `cat:` 加上 category 的名字，空白換成 `-`：**CDP Fundation** 會是 `cat:CDP-Fundation`。Jira 上出現沒在 Souzu 建過的 `cat:` label，會自動多一個 category。設定裡可以改前綴，或改用 Jira 的 component 放 category。存檔時會把現有的 category 一起搬過去：component 會先建好，每個 epic 身上舊的 label 換成新的標記。
+- category 也是 label，寫成 `cat:` 加上 category 的名字，空白換成 `-`：**CDP Fundation** 會是 `cat:CDP-Fundation`。Jira 上出現沒在 Souzu 建過的 `cat:` label，會自動多一個 category。想改前綴，或改用 Jira 的 component 放 category，請[助理](/zh/guide/ai/assistant)幫忙改，設定頁上沒有這一項。助理改之前會先等你確認，改的時候會把現有的 category 一起搬過去：component 會先建好，每個 epic 身上舊的 label 換成新的標記。
 - 讀 roadmap 時 Jira 不收某個日期的話，roadmap 上方會有一個警告，列出是哪幾個 epic、為什麼。
 
-這幾個欄位要在 Jira 的 epic 畫面上。`souzu doctor` 會說 Start date、Due date、Labels 哪個不在。Jira 站台根本沒有 Start date 欄位的話，就只寫 Due date。用 component 放 category 的話，新增 category 就會在 Jira 建一個 component，所以 Souzu 用的 Jira 帳號要有那個專案的 **Administer projects**，沒有的話設定存不了。
+這幾個欄位要在 Jira 的 epic 畫面上。`souzu doctor` 會說 Start date、Due date、Labels 哪個不在。Jira 站台根本沒有 Start date 欄位的話，就只寫 Due date。用 component 放 category 的話，新增 category 就會在 Jira 建一個 component，所以 Souzu 用的 Jira 帳號要有那個專案的 **Administer projects**，沒有的話會被拒絕。
 
 ## 設定
 
-右上角的齒輪打開 roadmap 設定：phase 種類跟顏色、tag、**Bottom row counts**（最下面那列算哪一種 phase，例如每週同時有幾個 epic 在 Dev），還有假日。接 Jira 的版子多一項 **Categories on the tracker**：用帶前綴的 label，或用 component。還有 phase 在用的種類刪不掉，要先把那些 phase 改掉或刪掉。
+右上角的齒輪打開 roadmap 設定：phase 種類跟顏色、tag、**Bottom row counts**（最下面那列算哪一種 phase，例如每週同時有幾個 epic 在 Dev），還有假日。還有 phase 在用的種類刪不掉，要先把那些 phase 改掉或刪掉。
 
 新的 roadmap 有三種 phase：**Research**、**Design**、**Dev**，tag 有 **MVP** 跟 **MMP**，沒有 category 也沒有假日。設定也可以用聊天改：請[看板上的助理](/zh/guide/ai/assistant)查明年的國定假日放進 roadmap，它會先列出來，你說好之後才寫進去。設定會跟著[設定匯出](/zh/guide/daily/backup)一起帶走。

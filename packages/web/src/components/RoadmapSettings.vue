@@ -12,6 +12,8 @@ export interface Settings {
   holidays: { name: string; start: string; end: string }[]
   categories: { id: string; name: string }[]
   // On a tracker that holds epics' categories (R4): in labels with a prefix, or components.
+  // Not on this page: few would know which to pick, so it is changed by asking the assistant,
+  // and saving here keeps it as it is.
   categoriesIn?: { kind: 'labels'; prefix: string } | { kind: 'components' }
 }
 
@@ -19,8 +21,6 @@ const open = defineModel<boolean>('open', { required: true })
 const props = defineProps<{
   settings: Settings
   version?: number | undefined
-  // Whether the tracker keeps the epics' tags and categories too (R4).
-  synced?: boolean
 }>()
 const emit = defineEmits<{ saved: [] }>()
 const toast = useToast()
@@ -43,26 +43,6 @@ const copy = (s: Settings): Settings => JSON.parse(JSON.stringify(s)) as Setting
 const draft = ref<Settings>(copy(props.settings))
 watch(open, (now) => {
   if (now) draft.value = copy(props.settings)
-})
-const CATEGORY_KINDS = [
-  { label: 'Labels', value: 'labels' },
-  { label: 'Components', value: 'components' },
-]
-const categoryKind = computed({
-  get: () => draft.value.categoriesIn?.kind ?? 'labels',
-  set: (kind: string) => {
-    draft.value.categoriesIn =
-      kind === 'components'
-        ? { kind: 'components' }
-        : { kind: 'labels', prefix: categoryPrefix.value }
-  },
-})
-const categoryPrefix = computed({
-  get: () =>
-    draft.value.categoriesIn?.kind === 'labels' ? draft.value.categoriesIn.prefix : 'cat:',
-  set: (prefix: string) => {
-    draft.value.categoriesIn = { kind: 'labels', prefix }
-  },
 })
 const countedItems = computed(() =>
   draft.value.phaseTypes.map((t) => ({ label: t.name || 'Unnamed', value: t.id })),
@@ -200,27 +180,6 @@ async function save(): Promise<void> {
           description="How many epics are in this phase at the same time, column by column: with Dev, how many are being built each week."
         >
           <USelect v-model="draft.counted" :items="countedItems" class="w-full" />
-        </UFormField>
-        <UFormField
-          v-if="synced"
-          label="Categories on the tracker"
-          description="Where an epic's category is kept on the tracker. Labels start with the prefix, such as cat:CDP. Components take Administer projects on the Jira project to make."
-        >
-          <div class="flex items-center gap-2">
-            <USelect
-              v-model="categoryKind"
-              :items="CATEGORY_KINDS"
-              aria-label="Categories kept in"
-              class="w-40"
-            />
-            <UInput
-              v-if="categoryKind === 'labels'"
-              v-model="categoryPrefix"
-              aria-label="Label prefix"
-              placeholder="cat:"
-              class="w-32"
-            />
-          </div>
         </UFormField>
         <UFormField label="Holidays" description="Hatched on the roadmap. Both days count.">
           <ul class="flex flex-col gap-2">

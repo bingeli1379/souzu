@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test'
 import type { Account } from '../../domain/account'
-import { DEFAULT_ROADMAP, fitPhases, type EpicPlacement, type Phase } from '../../domain/roadmap'
+import {
+  DEFAULT_ROADMAP,
+  fitPhases,
+  type EpicPlacement,
+  type Phase,
+  type RoadmapSettings,
+} from '../../domain/roadmap'
 import type { EpicPlan, EpicPlanChange } from '../../domain/work-unit'
 import { storeStub } from '../../testing/store-stub'
 import { trackerStub } from '../../testing/tracker-stub'
@@ -465,6 +471,35 @@ describe('a roadmap the tracker holds too (R4)', () => {
     })
     const read = await readRoadmap(tracker, store)
     expect(read.epics.find((e) => e.ref === 'E-1')?.category).toBe(read.settings.categories[0]?.id)
+  })
+
+  it('takes the categories back to labels, and along when only the prefix changes', async () => {
+    const { store, tracker, plans } = planned(true)
+    const deps = { tracker, store }
+    const move = async (categoriesIn: RoadmapSettings['categoriesIn']) => {
+      const { settings, version } = await readRoadmap(tracker, store)
+      await saveRoadmapSettings(deps, admin, version, { ...settings, categoriesIn })
+    }
+    const categoryOfE1 = async () => {
+      const read = await readRoadmap(tracker, store)
+      const id = read.epics.find((e) => e.ref === 'E-1')?.category
+      return read.settings.categories.find((c) => c.id === id)?.name
+    }
+    await move({ kind: 'components' })
+    await move({ kind: 'labels', prefix: 'area:' })
+    expect(plans.get('E-1')).toMatchObject({
+      labels: expect.arrayContaining(['MVP', 'other', 'area:CDP-Fundation']),
+      components: [],
+    })
+    expect(await categoryOfE1()).toBe('CDP-Fundation')
+    await move({ kind: 'labels', prefix: 'cat:' })
+    expect(plans.get('E-1')?.labels).toEqual(
+      expect.arrayContaining(['MVP', 'other', 'cat:CDP-Fundation']),
+    )
+    expect(plans.get('E-1')?.labels).not.toContain('area:CDP-Fundation')
+    expect(await categoryOfE1()).toBe('CDP-Fundation')
+    // Only one category all along: moving never made a second of the same.
+    expect((await readRoadmap(tracker, store)).settings.categories).toHaveLength(1)
   })
 
   it('refuses components when the tracker says it cannot make them', async () => {

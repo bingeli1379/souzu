@@ -123,6 +123,7 @@ sequenceDiagram
 
 - View 選單多一個 Roadmap，網址是 `?view=roadmap`，重新整理留在同一頁（D201 的 Board、Backlog、History 同一套）。
 - 時間軸單位：週、月、季，記在瀏覽器。週以週一為一欄。
+- category 放 label 還是 component 不在設定頁上選（作者 2026-12-25：一般人不懂兩者的差別，也不需要選）：預設是 `cat:` 開頭的 label，不用特別權限；要改請助理用 `update_roadmap_settings` 改，會跳確認卡（D213）。設定頁存檔時照原樣保留。
 - 今天是一條直線，畫在今天那一天上，表頭掛 Today，月與季也看得出是哪天（作者 2026-12-25 嫌整欄底色在月、季太大片）；今天所在那欄的欄名加粗。holiday 標在表頭下面，灰色：放得下名字就寫名字，放不下是一個點，滑上去看名字與日期；下面的列畫灰色斜線標出範圍，每種單位都畫（試過月、季不畫，作者覺得上面只剩一點看不出範圍）。不用紅色，紅色像出事。phase 的名字放不下就切掉，切在色塊的 padding 裡面，不貼到邊；試過放不下就不寫字，有的有字有的沒有反而更怪（作者 2026-12-25）。匯出的 HTML 畫法一樣。
 - 同期數那一列：每欄有幾個 epic 有這個種類的 phase 落在那欄裡。數哪個種類在 roadmap 設定選，預設是名字叫 Dev 的那種。
 - epic 那列可以展開，在時間軸下面列出掛在底下的 item（ref、標題、status），點了開卡片詳情。item 不畫 bar，也沒有日期（作者 2026-12-25：畫了這頁會太亂；要的是看到 epic 排這麼久時，知道裡面有哪些 item）。
@@ -171,7 +172,7 @@ sequenceDiagram
 - tag：名字的清單，預設 MVP、MMP。
 - 同期數算哪個 phase type，預設 Dev。
 - holiday：名字與起訖日的清單。
-- 接 Jira 時：category 用 component 還是 label 前綴，前綴是什麼（`categoriesIn`，預設 label、`cat:`；只有接 Jira 的版子的設定看得到，D211）。選 component 存檔時先確認 Jira 帳號有 Administer projects。
+- 接 Jira 時：category 用 component 還是 label 前綴，前綴是什麼（`categoriesIn`，預設 label、`cat:`，D211）。設定頁上不給選，要改請助理改。選 component 存檔時先確認 Jira 帳號有 Administer projects。
 
 設定匯出（D167）帶不帶 `roadmap` 文件跟 R3 的設定頁一起做；`board` 文件本來就不在匯出裡。
 

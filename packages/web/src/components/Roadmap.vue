@@ -1261,7 +1261,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
       v-model:open="settingsOpen"
       :settings="map.settings"
       :version="map.version"
-      :synced="map.synced"
       @saved="load"
     />
     <UModal

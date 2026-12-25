@@ -2584,6 +2584,8 @@
 
 ## D211 Roadmap 的 Jira 同步：讀 roadmap 時對帳，Start date 用沒翻譯的名字找
 
+- 後來（作者 2026-12-25）：設定頁的「Categories on the tracker」拿掉。一般人不懂 label 與 component 的差別，也不需要選；預設 label，要換請助理用 `update_roadmap_settings` 改（D213 會跳確認卡）。設定頁存檔照原樣帶著 `categoriesIn`。補測了從 component 搬回 label、只改前綴兩個方向。
+
 - 背景：2026-12-25 做 roadmap 的 R4（D206）。接 Jira 的版子，epic 的外框、tag、category 要在 Jira 也看得到。實作時對 KAN（team-managed）實測了幾件事。
 - 實測（2026-12-25，KAN）：
   - Start date 是 `customfield_10015`，`/field` 回的 `name` 依帳號語言翻成「開始日期」，`untranslatedName` 才是 `Start date`。原本寫的「依名字找」照字面做會找不到。
