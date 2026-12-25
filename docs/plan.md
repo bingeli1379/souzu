@@ -100,6 +100,7 @@
 | R1–R5 | Roadmap 頁（草稿，D206）：切片與驗收見 roadmap.md 的「切片」，依序 R1 本地的 epic（已完成，D207）、R2 唯讀的頁面（已完成，D208）、R3 編輯（已完成，D209）、R4 Jira 同步、R5 匯出（已完成，D210） | 見 roadmap.md |
 | AS1 | 看板的助理（已完成，D205）：右下角的按鈕與對話框，可以放大成全螢幕；齒輪選單的 Assistant 頁選 agent 與 prompt；`RunnerPort.chat()`，claude-cli 與 fake-runner 有，codex-cli 沒有；每回合一把只活到回合結束的 token，以說話的人的身分打使用者 MCP；沒有內建工具；不進使用者 MCP（D57 的例外） | 問「有幾張卡」，對話裡看得到它呼叫 `list_board`，答案對得上看板；放大成整個視窗再縮回；重新整理對話還在，New chat 清掉；`member` 叫它建 sprint 被拒；回合結束後那把 token 打 `/mcp` 是 401 |
 | SP1 | sprint、backlog 與 History（已完成，D201、D202、D203）：本地的 tracker 與 Jira 一起做（D47），GitHub、GitLab 的版子後來也有了（D204）。本地的版子一律有 backlog，Tracker 頁選 sprint 長度；Jira 跟著看板（有 sprint 或開了 backlog 的 Kanban）。View 選單切 Board／Backlog／History；Backlog 頁排 sprint、拖卡排序、搜尋、建卡；sprint 在 souzu 建、開始（月曆選日期）、完成（跳框選沒做完的卡去哪）；History 頁看關掉的 sprint 或完成的卡、搜尋、封存與還原，Jira 同步封存。store 多 `sprint`、`sprint_item`、`archived_item`；使用者 MCP 同一組 use case（D57）；doctor 查 Jira 帳號的 Manage sprints 權限 | 新版子一開始就有 Backlog，卡在 Board 與 backlog 間搬；Tracker 頁切到一週，看板的卡留在 Sprint 1；建 Sprint 2（名字與日期預填）、排卡、完成 Sprint 1 帶過去；Start 時在月曆選晚三天開始、跑兩週；History 看得到完成的卡，封存後進 Archived、搜得到、還原回來；切回不跑 sprint 時 Backlog 頁立刻更新；Jira 的 SPT（scrum）與 SPK（kanban）上同一套操作都寫回 Jira |
+| AS2 | （待做，排在 R4 之後）助理與 agent 能上網、MCP 補齊：(1) 助理與 agent 背後都是 Claude，該能上網就讓它上網，至少打開 WebSearch、WebFetch（現在助理用 `--tools ""` 全關，D205），例如請助理查政府的行事曆再把假日設進 roadmap；(2) 先把前面做完的功能整個 review 一遍，再盤點使用者 MCP：畫面上人做得到的事，助理用講的也要做得到（roadmap 設定、假日這類 D206、D208 刻意沒開的也重看），但不開重複或用不到的 tool；(3) 原則：畫面是給習慣點按鈕的人用的，聊天要能做完全部的事（作者 2026-12-25） | 請助理「查 2027 年台灣的國定假日，設進 roadmap」，它查得到並寫進去；盤點後每個畫面操作都對得到一支 tool，沒有一支 tool 沒有人用 |
 
 S13 做完、進 S14 之前，作者自己把整個產品測過一輪並調整。調整照 S7e 的方式插成切片，全部定了才進 S14（D97）。所有對外發佈的事只放在 S14，前面的切片做到本機裝得起來為止。
 
@@ -138,6 +139,7 @@ S14 的 `1.0.0-beta.1` 已發佈，`1.0.0-beta.2` 也發了（D169）：17 個 `
 8. （已定）UI 的細節範圍：kanban 直接改 status（S2）；task 在 `split-review` 能改 title、body 與刪除，blockedBy 不能改（D70）。
 9. （已定，D138）license：主體 AGPLv3，`@souzu/core` 與 `@souzu/testkit` 用 Apache-2.0，外部貢獻要同意可重新授權。
 10. webhook 驅動端。webhook 只是外部系統打 souzu 的一支 API，測試時自己送請求就能模擬，跟測假 Jira 一樣；限制在真的 Jira Cloud 打不到本機，要公開網址或 tunnel 才收得到。換到的是比 poll 快、對 Jira 的請求少，poll 照樣要留著補漏掉的事件（作者 2026-12-04）。
+11. 助理上網之後的寫入（AS2）：網頁內容可能夾帶指令，叫助理用說話那個人的權限改東西（prompt injection）。要不要在讀過網頁的那一回合，寫入前先跟人確認一次；或是上網跟寫入分成兩個回合。做 AS2 時定。
 11. （已定，D69）不變量 3：Run 結束（`cancelled` 除外）或被 `abandoned` 時，engine 把殘留的 `in-progress` task 送回 `to-do`，每張留一則原因。
 12. （已定，D70，D74 改）engine 與 agent 不重開 `done` 的 task。人可以改回 `to-do` 或 `manual`，但只在 item 沒有存活的 Run 時。
 13. （已做，D165，推翻 D136）config 的 JSON Schema：從 engine 驗證設定檔的同一份定義產生，跟 CLI 一起發，`souzu init` 寫的 `$schema` 指向同版的那份。
