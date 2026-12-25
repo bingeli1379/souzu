@@ -411,11 +411,7 @@ export function createJiraTracker(
   // back (D135). Only Jira's own internal API moves columns; it has answered 500 and saved
   // anyway, so the read back is what says whether it worked.
   async function orderBoard(order: string[]): Promise<boolean> {
-    const { values: boards } = await jira<{ values: { id: number }[] }>(
-      'GET',
-      `/rest/agile/1.0/board?projectKeyOrId=${options.project}`,
-    )
-    const board = boards[0]
+    const board = (await projectBoards())[0]
     if (board === undefined) return false
     const shown = async () =>
       (
@@ -469,17 +465,30 @@ export function createJiraTracker(
     types: { id: string; statuses: { id: string; name: string }[] }[]
     boards: { name: string; columns: { name: string; statuses: { id: string }[] }[] }[]
   }
+  // The project's boards, which the layout and the sprints both start from: one read a minute,
+  // shared by whoever asks meanwhile, so a start reads them once.
+  let boardsRead: { readAt: number; boards: Promise<{ id: number; name: string }[]> } | undefined
+  function projectBoards(): Promise<{ id: number; name: string }[]> {
+    const now = ctx.clock.now().getTime()
+    if (boardsRead !== undefined && now - boardsRead.readAt < 60_000) return boardsRead.boards
+    const read = jira<{ values: { id: number; name: string }[] }>(
+      'GET',
+      `/rest/agile/1.0/board?projectKeyOrId=${options.project}`,
+    ).then((r) => r.values)
+    boardsRead = { readAt: now, boards: read }
+    read.catch(() => {
+      if (boardsRead?.boards === read) boardsRead = undefined
+    })
+    return read
+  }
   let layoutRead: { readAt: number; layout: Promise<Layout> } | undefined
   function layout(): Promise<Layout> {
     const now = ctx.clock.now().getTime()
     if (layoutRead !== undefined && now - layoutRead.readAt < 10_000) return layoutRead.layout
     const read = (async (): Promise<Layout> => {
-      const [types, { values }] = await Promise.all([
+      const [types, values] = await Promise.all([
         jira<Layout['types']>('GET', `/project/${options.project}/statuses`),
-        jira<{ values: { id: number; name: string }[] }>(
-          'GET',
-          `/rest/agile/1.0/board?projectKeyOrId=${options.project}`,
-        ),
+        projectBoards(),
       ])
       const boards = await Promise.all(
         values.map(async (board) => ({
@@ -515,21 +524,21 @@ export function createJiraTracker(
     completeDate?: string
   }
   // backlog: a board without sprints whose backlog is turned on, a kanban board's (D203).
-  let sprintRead:
-    | { readAt: number; board?: number; open?: JiraSprint[]; backlog?: boolean }
-    | undefined
-  async function boardSprints(): Promise<{
-    board?: number
-    open?: JiraSprint[]
-    backlog?: boolean
-  }> {
+  type SprintState = { board?: number; open?: JiraSprint[]; backlog?: boolean }
+  // Kept as the read under way, so callers meanwhile share it rather than each asking.
+  let sprintRead: { readAt: number; read: Promise<SprintState> } | undefined
+  function boardSprints(): Promise<SprintState> {
     const now = ctx.clock.now().getTime()
-    if (sprintRead !== undefined && now - sprintRead.readAt < 60_000) return sprintRead
-    const { values: boards } = await jira<{ values: { id: number }[] }>(
-      'GET',
-      `/rest/agile/1.0/board?projectKeyOrId=${options.project}`,
-    )
-    const board = boards[0]?.id
+    if (sprintRead !== undefined && now - sprintRead.readAt < 60_000) return sprintRead.read
+    const read = readBoardSprints()
+    sprintRead = { readAt: now, read }
+    read.catch(() => {
+      if (sprintRead?.read === read) sprintRead = undefined
+    })
+    return read
+  }
+  async function readBoardSprints(): Promise<SprintState> {
+    const board = (await projectBoards())[0]?.id
     let open: JiraSprint[] | undefined
     if (board !== undefined)
       try {
@@ -560,13 +569,11 @@ export function createJiraTracker(
         (f) => f.feature === 'jsw.agility.backlog' && f.state === 'ENABLED',
       )
     }
-    sprintRead = {
-      readAt: now,
+    return {
       ...(board === undefined ? {} : { board }),
       ...(open === undefined ? {} : { open }),
       ...(backlog ? { backlog } : {}),
     }
-    return sprintRead
   }
   // The keys in a kanban board's backlog. Status does not tell them from the board's, and JQL
   // cannot ask, so they are read from the board each time (D203).
