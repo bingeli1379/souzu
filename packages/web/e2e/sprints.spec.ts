@@ -228,3 +228,10 @@ test('a local board keeps a backlog, turns to sprints keeping its cards, and sta
     })
   }
 })
+
+// The History page opened straight from its address waits for the board before reading it.
+test('the History page opens straight from its address', async ({ page }) => {
+  await page.goto('/?view=history')
+  await expect(page.getByRole('textbox', { name: 'Search the history' })).toBeVisible()
+  await expect(page.getByText(/not valid JSON|after JSON/)).toHaveCount(0)
+})

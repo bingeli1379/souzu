@@ -62,14 +62,15 @@ Store 用 Postgres、MySQL、SQL Server 或 MongoDB 的話，設定、帳號跟�
 - Repository 清單
 - 版子清單
 - 每個版子的流程跟 tracker 設定
+- 每個版子的 [roadmap](/zh/guide/daily/roadmap) 設定（有存過的才有）
 
 每一塊一開始都勾著，檔案裡只會有你留著勾的那幾塊。匯入時也只會列出檔案裡有的。檔案只帶某個版子的流程、沒帶版子清單的話，目標上的版子維持原樣。
 
-沒帶的：secret、帳號、session、API token、SSH key，還有卡片。
+沒帶的：secret、帳號、session、API token、SSH key、卡片，還有 roadmap 上的 epic 跟 phase。
 
 匯入的時候，你勾要的那幾塊。勾了的每一塊，都會整塊蓋掉目標原本的，舊的版本還留在歷史裡。接著畫面會列出這幾塊需要的 secret，用跟設定頁一樣的密碼框。目標上已經有同一個 plugin 的話，留空就是沿用原本的值。檔案裡寫成 `${NAME}` 的 secret，匯入時會去讀環境變數，加密之後存起來。
 
-版子的流程跟 tracker 預設寫進目標上同一個 ID 的版子，要寫進別的版子，就在版子名字旁邊的 **Into** 選單改。
+版子的流程、roadmap 跟 tracker 預設寫進目標上同一個 ID 的版子，要寫進別的版子，就在版子名字旁邊的 **Into** 選單改。
 
 想把設定分享給同事，或是換 store 的時候把設定帶過去，用這個。它不能當備份，因為卡片跟帳號都沒有。
 

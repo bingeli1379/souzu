@@ -10,9 +10,11 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 // A sprint's first and last day, picked on one calendar: the start, then the end (D202). Days
 // are kept as a date input would, YYYY-MM-DD, empty when there is none.
 const model = defineModel<{ start: string; end: string }>({ required: true })
-defineProps<{
+const { name = 'Sprint days' } = defineProps<{
   // Whether the days can be taken off, leaving them to the start.
   clearable?: boolean
+  // What the button is called to a screen reader.
+  name?: string
 }>()
 
 const toCalendar = (day: string): CalendarDate | undefined => {
@@ -71,7 +73,7 @@ onUnmounted(() => media?.removeEventListener('change', follow))
         icon="i-lucide-calendar"
         color="neutral"
         variant="outline"
-        aria-label="Sprint days"
+        :aria-label="name"
         class="min-w-0 flex-1 justify-start"
         :ui="{ label: 'truncate' }"
       />

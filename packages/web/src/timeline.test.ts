@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { columns, span, startOf, x } from './timeline'
+import { columns, dayAt, span, startOf, x } from './timeline'
 
 describe('the roadmap axis (D208)', () => {
   it('starts weeks on Monday, months on the 1st and quarters on their first month', () => {
@@ -33,5 +33,13 @@ describe('the roadmap axis (D208)', () => {
     const months = columns('2026-12-25', [], 'month')
     const feb = months.find((c) => c.start === '2027-02-01')!
     expect(x(months, '2027-02-15')).toBe(feb.left + feb.width / 2)
+  })
+
+  it('reads a day back off a point, the first or last day off either end', () => {
+    const weeks = columns('2026-12-25', [], 'week')
+    for (const day of ['2026-12-21', '2026-12-25', '2027-01-03'])
+      expect(dayAt(weeks, x(weeks, day) + 1)).toBe(day)
+    expect(dayAt(weeks, -50)).toBe(weeks[0]?.start)
+    expect(dayAt(weeks, 1e6)).toBe(weeks.at(-1)?.end)
   })
 })

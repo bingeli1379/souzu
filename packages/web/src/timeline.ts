@@ -86,6 +86,20 @@ export function x(cols: readonly Column[], day: string): number {
   return last === undefined ? 0 : last.left + last.width
 }
 
+// The day drawn at a point of the axis, x's way back; off either end, the first or last day.
+export function dayAt(cols: readonly Column[], px: number): string {
+  const first = cols[0]
+  const last = cols.at(-1)
+  if (first === undefined || last === undefined) return ''
+  if (px < first.left) return first.start
+  for (const c of cols)
+    if (px < c.left + c.width) {
+      const span = daysBetween(c.start, c.end) + 1
+      return addDays(c.start, Math.floor(((px - c.left) / c.width) * span))
+    }
+  return last.end
+}
+
 // From the start of its first day to the end of its last.
 export const span = (cols: readonly Column[], start: string, end: string) => {
   const left = x(cols, start)

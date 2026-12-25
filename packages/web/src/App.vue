@@ -845,6 +845,9 @@ async function start(): Promise<void> {
 }
 
 // The board in the address when this person sees it, else their first (D155).
+// Set once the board is picked: a page that reads it on opening, as History or Roadmap opened
+// straight from ?view= without ?board=, waits for it rather than asking an empty board id.
+const boardKnown = ref(false)
 async function openBoard(): Promise<void> {
   try {
     boards.value = (await call<{ boards: Board[] }>('/api/boards')).boards
@@ -858,6 +861,7 @@ async function openBoard(): Promise<void> {
     return
   }
   showBoard(boards.value.some((b) => b.id === currentBoard()) ? currentBoard() : first.id)
+  boardKnown.value = true
   await Promise.all([load(), loadPeople()])
 }
 
@@ -1214,8 +1218,8 @@ onMounted(start)
               @click="completing = sprint"
             />
           </div>
-          <History v-if="onHistory" :key="backlogRound" @changed="load" />
-          <Roadmap v-if="onRoadmap" />
+          <History v-if="onHistory && boardKnown" :key="backlogRound" @changed="load" />
+          <Roadmap v-if="onRoadmap && boardKnown" :names="stationNames" @open="openDetail" />
           <Backlog
             v-if="onBacklog"
             :key="backlogRound"

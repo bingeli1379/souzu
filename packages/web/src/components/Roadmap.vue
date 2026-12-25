@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { call, messageOf } from '../api'
-import { columns as axis, overlaps, span, type Unit } from '../timeline'
+import { call, messageOf, sendJson, type Item } from '../api'
+import { addDays, columns as axis, dayAt, overlaps, span, x as at, type Unit } from '../timeline'
+import RoadmapSettings, { type Settings } from './RoadmapSettings.vue'
+import SprintDates from './SprintDates.vue'
 
-// The board's roadmap (D206, D208): its epics in rows, grouped by category, each drawn as the
-// phases it runs through on a week, month or quarter axis. Read only here; it is changed
-// through the user MCP or the API.
+// The board's roadmap (D206, D208, D209): its epics in rows, grouped by category, each drawn as
+// the phases it runs through on a week, month or quarter axis. An admin or a maintainer
+// changes it right here; every change can be undone while the page stays open.
 interface Phase {
   id: string
   epic: string
@@ -13,16 +15,27 @@ interface Phase {
   start: string
   end: string
 }
-interface Roadmap {
-  settings: {
-    phaseTypes: { id: string; name: string; colour: string }[]
-    tags: string[]
-    counted: string
-    holidays: { name: string; start: string; end: string }[]
-    categories: { id: string; name: string }[]
-  }
-  epics: { ref: string; title: string; tag?: string; category?: string; phases: Phase[] }[]
+interface Epic {
+  ref: string
+  title: string
+  tag?: string
+  category?: string
+  phases: Phase[]
 }
+interface Roadmap {
+  settings: Settings
+  version?: number
+  epics: Epic[]
+  edits: boolean
+  makesEpics: boolean
+}
+
+const props = defineProps<{
+  // A station's display name, for the items under an epic.
+  names: Record<string, string>
+}>()
+const emit = defineEmits<{ open: [item: Item] }>()
+const toast = useToast()
 
 const map = ref<Roadmap>()
 const error = ref('')
@@ -35,6 +48,7 @@ async function load(): Promise<void> {
   }
 }
 onMounted(load)
+const edits = computed(() => map.value?.edits === true)
 
 // The unit is the reader's own, kept in this browser.
 const UNIT_KEY = 'souzu.roadmapUnit'
@@ -95,14 +109,18 @@ const COLOURS: Record<string, string> = {
   lime: 'bg-lime-400 text-lime-950',
   sky: 'bg-sky-500 text-white',
 }
-// Where a stretch of days is drawn on the axis.
-const box = (start: string, end: string) => {
-  const s = span(cols.value, start, end)
-  return { left: `${s.left}px`, width: `${s.width}px` }
-}
 const typeOf = (id: string) => map.value?.settings.phaseTypes.find((t) => t.id === id)
+const typeItems = computed(() =>
+  (map.value?.settings.phaseTypes ?? []).map((t) => ({ label: t.name, value: t.id })),
+)
 
-const groups = computed(() => {
+interface Group {
+  // '' is the epics in no category.
+  id: string
+  name: string
+  epics: Epic[]
+}
+const groups = computed<Group[]>(() => {
   const m = map.value
   if (m === undefined) return []
   const named = m.settings.categories.map((c) => ({
@@ -131,32 +149,482 @@ const dayLabel = (day: string) =>
     day: 'numeric',
     timeZone: 'UTC',
   })
+
+// Undo and Redo (D209): each change keeps how to take it back and how to make it again, both as
+// requests, so nothing is kept beyond this page. A phase made again comes back under a new id;
+// later steps reach it through the ids it had.
+interface Step {
+  undo: () => Promise<unknown>
+  redo: () => Promise<unknown>
+}
+const done = ref<Step[]>([])
+const undone = ref<Step[]>([])
+const renamed = new Map<string, string>()
+const idNow = (id: string): string => {
+  let now = id
+  while (renamed.has(now)) now = renamed.get(now) ?? now
+  return now
+}
+const busy = ref(false)
+async function run(task: () => Promise<unknown>): Promise<boolean> {
+  busy.value = true
+  try {
+    await task()
+    return true
+  } catch (e) {
+    toast.add({ title: messageOf(e), color: 'error' })
+    return false
+  } finally {
+    await load()
+    busy.value = false
+  }
+}
+async function change(first: () => Promise<unknown>, step: Step): Promise<void> {
+  if (await run(first)) {
+    done.value.push(step)
+    undone.value = []
+  }
+}
+async function undo(): Promise<void> {
+  const step = done.value.pop()
+  if (step === undefined) return
+  if (await run(step.undo)) undone.value.push(step)
+}
+async function redo(): Promise<void> {
+  const step = undone.value.pop()
+  if (step === undefined) return
+  if (await run(step.redo)) done.value.push(step)
+}
+
+const api = {
+  addPhase: (p: Omit<Phase, 'id'>) => call<Phase>('/api/roadmap/phases', sendJson('POST', p)),
+  patchPhase: (id: string, patch: Partial<Omit<Phase, 'id' | 'epic'>>) =>
+    call<Phase>(`/api/roadmap/phases/${idNow(id)}`, sendJson('PATCH', patch)),
+  deletePhase: (id: string) => call(`/api/roadmap/phases/${idNow(id)}`, { method: 'DELETE' }),
+  place: (
+    ref: string,
+    patch: { tag?: string | null; category?: string | null; position?: number },
+  ) => call(`/api/roadmap/epics/${encodeURIComponent(ref)}`, sendJson('PATCH', patch)),
+  renameEpic: (ref: string, title: string) =>
+    call(`/api/epics/${encodeURIComponent(ref)}`, sendJson('PATCH', { title })),
+  renameCategory: (id: string, name: string) =>
+    call(`/api/roadmap/categories/${id}`, sendJson('PATCH', { name })),
+}
+
+// A phase of the first type over the days dragged across.
+async function addPhase(epic: Epic, start: string, end: string): Promise<void> {
+  const type = map.value?.settings.phaseTypes[0]?.id
+  if (type === undefined) return
+  const body = { epic: epic.ref, type, start, end }
+  let id = ''
+  await change(async () => (id = (await api.addPhase(body)).id), {
+    undo: () => api.deletePhase(id),
+    redo: async () => renamed.set(idNow(id), (await api.addPhase(body)).id),
+  })
+}
+async function setPhase(p: Phase, patch: Partial<Omit<Phase, 'id' | 'epic'>>): Promise<void> {
+  const before = Object.fromEntries(
+    Object.keys(patch).map((k) => [k, p[k as keyof Phase]]),
+  ) as typeof patch
+  await change(() => api.patchPhase(p.id, patch), {
+    undo: () => api.patchPhase(p.id, before),
+    redo: () => api.patchPhase(p.id, patch),
+  })
+}
+async function removePhase(p: Phase): Promise<void> {
+  const { id, ...body } = p
+  selected.value = undefined
+  await change(() => api.deletePhase(id), {
+    undo: async () => renamed.set(idNow(id), (await api.addPhase(body)).id),
+    redo: () => api.deletePhase(id),
+  })
+}
+// The next tag of the list, and none after the last.
+async function nextTag(epic: Epic): Promise<void> {
+  const tags = map.value?.settings.tags ?? []
+  const at = epic.tag === undefined ? -1 : tags.indexOf(epic.tag)
+  const next = tags[at + 1] ?? null
+  const was = epic.tag ?? null
+  await change(() => api.place(epic.ref, { tag: next }), {
+    undo: () => api.place(epic.ref, { tag: was }),
+    redo: () => api.place(epic.ref, { tag: next }),
+  })
+}
+
+// Selecting a phase brings its type, days and delete above the roadmap.
+const selected = ref<Phase>()
+const selectedDays = computed({
+  get: () => ({ start: selected.value?.start ?? '', end: selected.value?.end ?? '' }),
+  set: (d) => {
+    const p = selected.value
+    if (p === undefined || d.start === '' || d.end === '') return
+    if (d.start !== p.start || d.end !== p.end) void setPhase(p, d)
+  },
+})
+watch(map, (m) => {
+  const id = selected.value?.id
+  if (id === undefined) return
+  selected.value = m?.epics.flatMap((e) => e.phases).find((p) => p.id === idNow(id))
+})
+
+// Dragging a phase moves it; its edges change where it starts or ends. Only the end of a drag
+// writes; a press that hardly moved is a click, which selects it.
+const drag = ref<{
+  phase: Phase
+  mode: 'move' | 'start' | 'end'
+  x0: number
+  start: string
+  end: string
+  moved: boolean
+}>()
+function press(e: PointerEvent, phase: Phase, mode: 'move' | 'start' | 'end'): void {
+  if (!edits.value || busy.value) return
+  e.stopPropagation()
+  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+  drag.value = { phase, mode, x0: e.clientX, start: phase.start, end: phase.end, moved: false }
+}
+function pull(e: PointerEvent): void {
+  const d = drag.value
+  if (d === undefined) return
+  const dx = e.clientX - d.x0
+  if (Math.abs(dx) >= 4) d.moved = true
+  if (!d.moved) return
+  const p = d.phase
+  const c = cols.value
+  if (d.mode === 'move') {
+    const start = dayAt(c, at(c, p.start) + dx + 1)
+    const shift = Math.round((Date.parse(start) - Date.parse(p.start)) / 86_400_000)
+    d.start = start
+    d.end = addDays(p.end, shift)
+  } else if (d.mode === 'start') {
+    const start = dayAt(c, at(c, p.start) + dx + 1)
+    d.start = start > p.end ? p.end : start
+  } else {
+    const end = dayAt(c, at(c, addDays(p.end, 1)) + dx - 1)
+    d.end = end < p.start ? p.start : end
+  }
+}
+async function release(): Promise<void> {
+  const d = drag.value
+  if (d === undefined) return
+  drag.value = undefined
+  if (!d.moved) {
+    selected.value = d.phase
+    return
+  }
+  if (d.start !== d.phase.start || d.end !== d.phase.end)
+    await setPhase(d.phase, { start: d.start, end: d.end })
+}
+const shown = (p: Phase) =>
+  drag.value?.phase.id === p.id ? { start: drag.value.start, end: drag.value.end } : p
+const box = (start: string, end: string) => {
+  const s = span(cols.value, start, end)
+  return { left: `${s.left}px`, width: `${s.width}px` }
+}
+// Pressing an empty spot of a row and dragging sketches a new phase over the days crossed,
+// a dashed box until let go. A press that hardly moved adds nothing, so a stray click is safe.
+const sketch = ref<{ epic: Epic; from: string; to: string; x0: number; moved: boolean }>()
+const sketched = computed(() => {
+  const s = sketch.value
+  return s === undefined
+    ? undefined
+    : { start: s.from < s.to ? s.from : s.to, end: s.from < s.to ? s.to : s.from }
+})
+const dayUnder = (e: PointerEvent) =>
+  dayAt(cols.value, e.clientX - (e.currentTarget as HTMLElement).getBoundingClientRect().left)
+function sketchFrom(e: PointerEvent, epic: Epic): void {
+  if (!edits.value || busy.value || e.target !== e.currentTarget) return
+  selected.value = undefined
+  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+  const day = dayUnder(e)
+  sketch.value = { epic, from: day, to: day, x0: e.clientX, moved: false }
+}
+function sketchTo(e: PointerEvent): void {
+  const s = sketch.value
+  if (s === undefined) return
+  if (Math.abs(e.clientX - s.x0) >= 4) s.moved = true
+  s.to = dayUnder(e)
+}
+async function sketchDone(): Promise<void> {
+  const s = sketch.value
+  const days = sketched.value
+  sketch.value = undefined
+  if (s?.moved !== true || days === undefined) return
+  await addPhase(s.epic, days.start, days.end)
+}
+
+// Dragging an epic by its handle over another row puts it before that row, or after it from
+// its lower half, in that row's category; over a category's header, first in it. A line shows
+// where it lands. The positions of the whole category are written, and each epic's old place
+// is what Undo puts back.
+const carried = ref<string>()
+// Where the epic carried would land: before the index-th epic of the group, or after its last.
+const landing = ref<{ group: string; index: number }>()
+function hover(e: DragEvent, group: Group, index: number, halves: boolean): void {
+  if (carried.value === undefined) return
+  e.preventDefault()
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+  const lower = halves && e.clientY > r.top + r.height / 2
+  landing.value = { group: group.id, index: index + (lower ? 1 : 0) }
+}
+function stopCarrying(): void {
+  carried.value = undefined
+  landing.value = undefined
+}
+const landsAt = (group: Group, index: number) =>
+  landing.value?.group === group.id && landing.value.index === index
+async function drop(group: Group): Promise<void> {
+  const ref = carried.value
+  const index = landing.value?.group === group.id ? landing.value.index : 0
+  stopCarrying()
+  if (ref !== undefined) await moveEpic(ref, group, index)
+}
+async function moveEpic(ref: string, to: Group, index: number): Promise<void> {
+  const was = new Map(
+    groups.value.flatMap((g) => g.epics.map((e, i) => [e.ref, { category: g.id, position: i }])),
+  )
+  const order = to.epics.map((e) => e.ref)
+  const from = order.indexOf(ref)
+  let at = index
+  if (from !== -1) {
+    order.splice(from, 1)
+    if (from < at) at--
+  }
+  order.splice(at, 0, ref)
+  const toCategory = to.id === '' ? null : to.id
+  const after = order.map((r, i) => [r, { category: toCategory, position: i }] as const)
+  const back = order.map((r) => {
+    const w = was.get(r)
+    return [r, { category: w?.category ? w.category : null, position: w?.position ?? 0 }] as const
+  })
+  const write = (list: typeof after) => Promise.all(list.map(([r, p]) => api.place(r, p)))
+  if (
+    after.every(
+      ([r, p]) =>
+        was.get(r)?.position === p.position && (was.get(r)?.category || null) === p.category,
+    )
+  )
+    return
+  await change(() => write(after), { undo: () => write(back), redo: () => write(after) })
+}
+
+// Renaming in place: Enter or leaving the field keeps it, Escape does not.
+const renaming = ref<{ kind: 'epic' | 'category'; id: string; name: string }>()
+async function keepName(): Promise<void> {
+  const r = renaming.value
+  renaming.value = undefined
+  if (r === undefined) return
+  const name = r.name.trim()
+  const was =
+    r.kind === 'epic'
+      ? map.value?.epics.find((e) => e.ref === r.id)?.title
+      : map.value?.settings.categories.find((c) => c.id === r.id)?.name
+  if (name === '' || was === undefined || name === was) return
+  const rename = r.kind === 'epic' ? api.renameEpic : api.renameCategory
+  await change(() => rename(r.id, name), {
+    undo: () => rename(r.id, was),
+    redo: () => rename(r.id, name),
+  })
+}
+
+// Adding or deleting an epic or a category is not undone: a deleted epic's ref, or its issue
+// closed on GitHub, does not come back.
+const adding = ref<{ kind: 'epic' | 'category'; name: string }>()
+async function add(): Promise<void> {
+  const a = adding.value
+  if (a === undefined || a.name.trim() === '') return
+  adding.value = undefined
+  await run(() =>
+    a.kind === 'epic'
+      ? call('/api/epics', sendJson('POST', { title: a.name }))
+      : call('/api/roadmap/categories', sendJson('POST', { name: a.name })),
+  )
+}
+const deleting = ref<{ kind: 'epic' | 'category'; id: string; name: string }>()
+async function confirmDelete(): Promise<void> {
+  const d = deleting.value
+  deleting.value = undefined
+  if (d === undefined) return
+  await run(() =>
+    call(
+      d.kind === 'epic'
+        ? `/api/epics/${encodeURIComponent(d.id)}`
+        : `/api/roadmap/categories/${d.id}`,
+      { method: 'DELETE' },
+    ),
+  )
+}
+const epicMenu = (epic: Epic) => [
+  [
+    {
+      label: 'Rename',
+      icon: 'i-lucide-pencil',
+      onSelect: () => (renaming.value = { kind: 'epic' as const, id: epic.ref, name: epic.title }),
+    },
+    {
+      label: 'Delete',
+      icon: 'i-lucide-trash-2',
+      color: 'error' as const,
+      onSelect: () => (deleting.value = { kind: 'epic' as const, id: epic.ref, name: epic.title }),
+    },
+  ],
+]
+const categoryMenu = (g: Group) => [
+  [
+    {
+      label: 'Rename',
+      icon: 'i-lucide-pencil',
+      onSelect: () => (renaming.value = { kind: 'category' as const, id: g.id, name: g.name }),
+    },
+    {
+      label: 'Delete',
+      icon: 'i-lucide-trash-2',
+      color: 'error' as const,
+      onSelect: () => (deleting.value = { kind: 'category' as const, id: g.id, name: g.name }),
+    },
+  ],
+]
+
+// Opening an epic lists the items under it, with no bars (D206).
+const opened = ref<Set<string>>(new Set())
+const itemsOf = ref<Record<string, Item[]>>({})
+async function toggle(epic: Epic): Promise<void> {
+  const next = new Set(opened.value)
+  if (next.has(epic.ref)) next.delete(epic.ref)
+  else {
+    next.add(epic.ref)
+    try {
+      itemsOf.value = {
+        ...itemsOf.value,
+        [epic.ref]: await call<Item[]>(`/api/roadmap/epics/${encodeURIComponent(epic.ref)}/items`),
+      }
+    } catch (e) {
+      toast.add({ title: messageOf(e), color: 'error' })
+    }
+  }
+  opened.value = next
+}
+
+const settingsOpen = ref(false)
+
+// Cmd or Ctrl+Z undoes, with Shift redoes; Delete or Backspace removes the selected phase.
+function key(e: KeyboardEvent): void {
+  if (!edits.value) return
+  const typing = (e.target as HTMLElement | null)?.closest('input, textarea, [contenteditable]')
+  if (typing) return
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+    e.preventDefault()
+    void (e.shiftKey ? redo() : undo())
+  } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected.value) {
+    e.preventDefault()
+    void removePhase(selected.value)
+  } else if (e.key === 'Escape') selected.value = undefined
+}
+onMounted(() => window.addEventListener('keydown', key))
+onBeforeUnmount(() => window.removeEventListener('keydown', key))
 </script>
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col gap-4 pb-3">
-    <div class="flex flex-wrap items-center gap-3 px-1">
-      <h2 class="text-lg font-semibold">Roadmap</h2>
-      <UFieldGroup class="ms-auto" aria-label="Time unit">
+    <div class="flex flex-wrap items-center gap-2 px-1">
+      <h2 class="me-2 text-lg font-semibold">Roadmap</h2>
+      <template v-if="edits">
+        <UPopover
+          v-if="map?.makesEpics"
+          :open="adding?.kind === 'epic'"
+          @update:open="(o) => (adding = o ? { kind: 'epic', name: '' } : undefined)"
+        >
+          <UButton label="Epic" icon="i-lucide-plus" color="neutral" variant="outline" size="sm" />
+          <template #content>
+            <form v-if="adding" class="flex gap-2 p-2" @submit.prevent="add">
+              <UInput
+                v-model="adding.name"
+                placeholder="Epic name"
+                aria-label="New epic"
+                autofocus
+              />
+              <UButton type="submit" label="Add" :disabled="adding.name.trim() === ''" />
+            </form>
+          </template>
+        </UPopover>
+        <UPopover
+          :open="adding?.kind === 'category'"
+          @update:open="(o) => (adding = o ? { kind: 'category', name: '' } : undefined)"
+        >
+          <UButton
+            label="Category"
+            icon="i-lucide-plus"
+            color="neutral"
+            variant="outline"
+            size="sm"
+          />
+          <template #content>
+            <form v-if="adding" class="flex gap-2 p-2" @submit.prevent="add">
+              <UInput
+                v-model="adding.name"
+                placeholder="Category name"
+                aria-label="New category"
+                autofocus
+              />
+              <UButton type="submit" label="Add" :disabled="adding.name.trim() === ''" />
+            </form>
+          </template>
+        </UPopover>
         <UButton
-          v-for="u in UNITS"
-          :key="u.value"
-          :label="u.label"
-          :aria-pressed="unit === u.value"
-          :variant="unit === u.value ? 'solid' : 'outline'"
+          icon="i-lucide-undo-2"
+          aria-label="Undo"
           color="neutral"
+          variant="ghost"
           size="sm"
-          @click="unit = u.value"
+          :disabled="done.length === 0 || busy"
+          @click="undo"
         />
-      </UFieldGroup>
+        <UButton
+          icon="i-lucide-redo-2"
+          aria-label="Redo"
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          :disabled="undone.length === 0 || busy"
+          @click="redo"
+        />
+      </template>
+      <span class="ms-auto flex items-center gap-2">
+        <UFieldGroup aria-label="Time unit">
+          <UButton
+            v-for="u in UNITS"
+            :key="u.value"
+            :label="u.label"
+            :aria-pressed="unit === u.value"
+            :variant="unit === u.value ? 'solid' : 'outline'"
+            color="neutral"
+            size="sm"
+            @click="unit = u.value"
+          />
+        </UFieldGroup>
+        <UButton
+          v-if="edits && map"
+          icon="i-lucide-settings-2"
+          aria-label="Roadmap settings"
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          @click="settingsOpen = true"
+        />
+      </span>
     </div>
+
     <UAlert v-if="error" color="error" variant="subtle" :title="error" />
     <p v-else-if="map === undefined" class="flex items-center gap-2 text-sm text-muted">
       <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
       Loading the roadmap…
     </p>
     <p v-else-if="map.epics.length === 0" class="px-1 text-sm text-dimmed">
-      No epics yet. Add one from a card's detail, or with the user MCP.
+      {{
+        map.makesEpics
+          ? 'No epics yet. Add one with + Epic, or from a card’s detail.'
+          : 'No epics yet.'
+      }}
     </p>
     <UAlert
       v-if="map && map.epics.length > 0 && planned.length === 0"
@@ -164,8 +632,53 @@ const dayLabel = (day: string) =>
       color="neutral"
       variant="subtle"
       title="Nothing is planned yet"
-      description="Ask the assistant at the bottom right, for example “add a Dev phase to an epic from Jan 5 to Jan 23”, or use add_phase in the user MCP."
+      :description="
+        edits
+          ? 'Drag across an empty stretch of an epic’s row to add a phase over those days, then drag it or its edges. The assistant at the bottom right can plan it too.'
+          : 'An admin or a maintainer plans it here.'
+      "
     />
+
+    <!-- The phase picked: its type, its days, and Delete. -->
+    <div
+      v-if="edits && selected"
+      role="toolbar"
+      aria-label="Selected phase"
+      class="flex flex-wrap items-center gap-2 rounded-lg border border-default bg-elevated px-3 py-2"
+    >
+      <span class="text-sm text-muted">
+        {{ map?.epics.find((e) => e.ref === selected?.epic)?.title }}
+      </span>
+      <USelect
+        :model-value="selected.type"
+        :items="typeItems"
+        aria-label="Phase type"
+        size="sm"
+        class="w-36"
+        @update:model-value="
+          (t) => selected && t !== selected.type && setPhase(selected, { type: String(t) })
+        "
+      />
+      <SprintDates v-model="selectedDays" name="Phase days" />
+      <UButton
+        label="Delete"
+        icon="i-lucide-trash-2"
+        color="error"
+        variant="ghost"
+        size="sm"
+        @click="selected && removePhase(selected)"
+      />
+      <UButton
+        icon="i-lucide-x"
+        aria-label="Done with this phase"
+        color="neutral"
+        variant="ghost"
+        size="sm"
+        class="ms-auto"
+        @click="selected = undefined"
+      />
+    </div>
+
     <!-- As tall as its rows, scrolling only once they outgrow the page. -->
     <section
       v-if="map && map.epics.length > 0"
@@ -212,50 +725,227 @@ const dayLabel = (day: string) =>
         </div>
 
         <div v-for="group in groups" :key="group.id" role="group" :aria-label="group.name">
-          <div class="flex border-b border-default">
+          <div
+            class="relative flex border-b border-default"
+            @dragover="hover($event, group, 0, false)"
+            @drop.prevent="drop(group)"
+          >
             <div
-              class="sticky left-0 z-10 w-64 shrink-0 bg-elevated px-3 py-1.5 text-sm font-semibold"
+              v-if="group.epics.length === 0 && landsAt(group, 0)"
+              class="pointer-events-none absolute inset-x-0 -bottom-px z-30 h-0.5 bg-primary"
+            />
+            <div
+              class="sticky left-0 z-10 flex w-64 shrink-0 items-center gap-1 bg-elevated px-3 py-1"
             >
-              {{ group.name }}
+              <form
+                v-if="renaming?.kind === 'category' && renaming.id === group.id"
+                class="flex-1"
+                @submit.prevent="keepName"
+                @keydown.escape="renaming = undefined"
+              >
+                <UInput
+                  v-model="renaming.name"
+                  size="sm"
+                  aria-label="Category name"
+                  autofocus
+                  class="w-full"
+                  @blur="keepName"
+                />
+              </form>
+              <template v-else>
+                <span class="min-w-0 flex-1 truncate text-sm font-semibold">{{ group.name }}</span>
+                <UDropdownMenu
+                  v-if="edits && group.id !== ''"
+                  :items="categoryMenu(group)"
+                  :content="{ align: 'end' }"
+                >
+                  <UButton
+                    icon="i-lucide-ellipsis"
+                    :aria-label="`More for ${group.name}`"
+                    color="neutral"
+                    variant="ghost"
+                    size="xs"
+                  />
+                </UDropdownMenu>
+              </template>
             </div>
             <div class="shrink-0 bg-elevated/60" :style="{ width: `${width}px` }" />
           </div>
-          <div
-            v-for="epic in group.epics"
-            :key="epic.ref"
-            role="row"
-            :aria-label="epic.title"
-            class="flex border-b border-default last:border-b-0"
-          >
+          <template v-for="(epic, i) in group.epics" :key="epic.ref">
             <div
-              class="sticky left-0 z-10 flex w-64 shrink-0 items-center gap-2 border-e border-default bg-default px-3 py-1.5"
+              role="row"
+              :aria-label="epic.title"
+              class="relative flex border-b border-default"
+              :class="carried === epic.ref ? 'opacity-50' : ''"
+              @dragover="hover($event, group, i, true)"
+              @drop.prevent="drop(group)"
             >
-              <span class="min-w-0 flex-1 truncate text-sm" :title="`${epic.ref} ${epic.title}`">
-                {{ epic.title }}
-              </span>
-              <UBadge
-                v-if="epic.tag"
-                :label="epic.tag"
-                color="neutral"
-                variant="subtle"
-                size="sm"
+              <div
+                v-if="landsAt(group, i)"
+                aria-hidden="true"
+                class="pointer-events-none absolute inset-x-0 -top-px z-30 h-0.5 bg-primary"
               />
-            </div>
-            <div class="relative h-9 shrink-0" :style="{ width: `${width}px` }">
-              <span
-                v-for="p in epic.phases"
-                :key="p.id"
-                role="img"
-                :aria-label="`${typeOf(p.type)?.name ?? p.type} ${dayLabel(p.start)} – ${dayLabel(p.end)}`"
-                :title="`${typeOf(p.type)?.name ?? p.type}: ${dayLabel(p.start)} – ${dayLabel(p.end)}`"
-                class="absolute top-1.5 bottom-1.5 flex items-center overflow-hidden rounded px-1.5 text-xs font-medium whitespace-nowrap"
-                :class="COLOURS[typeOf(p.type)?.colour ?? ''] ?? 'bg-neutral-400 text-white'"
-                :style="box(p.start, p.end)"
+              <div
+                v-if="i === group.epics.length - 1 && landsAt(group, i + 1)"
+                aria-hidden="true"
+                class="pointer-events-none absolute inset-x-0 -bottom-px z-30 h-0.5 bg-primary"
+              />
+              <div
+                class="sticky left-0 z-10 flex w-64 shrink-0 items-center gap-1 border-e border-default bg-default py-1 ps-1 pe-2"
               >
-                {{ typeOf(p.type)?.name ?? p.type }}
-              </span>
+                <span
+                  v-if="edits"
+                  draggable="true"
+                  :aria-label="`Drag ${epic.title}`"
+                  class="flex cursor-grab text-dimmed hover:text-default"
+                  @dragstart="carried = epic.ref"
+                  @dragend="stopCarrying"
+                >
+                  <UIcon name="i-lucide-grip-vertical" class="size-4" />
+                </span>
+                <UButton
+                  :icon="opened.has(epic.ref) ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
+                  :aria-label="`${opened.has(epic.ref) ? 'Close' : 'Open'} ${epic.title}`"
+                  :aria-expanded="opened.has(epic.ref)"
+                  color="neutral"
+                  variant="ghost"
+                  size="xs"
+                  @click="toggle(epic)"
+                />
+                <form
+                  v-if="renaming?.kind === 'epic' && renaming.id === epic.ref"
+                  class="flex-1"
+                  @submit.prevent="keepName"
+                  @keydown.escape="renaming = undefined"
+                >
+                  <UInput
+                    v-model="renaming.name"
+                    size="sm"
+                    aria-label="Epic name"
+                    autofocus
+                    class="w-full"
+                    @blur="keepName"
+                  />
+                </form>
+                <span
+                  v-else
+                  class="min-w-0 flex-1 truncate text-sm"
+                  :title="`${epic.ref} ${epic.title}`"
+                >
+                  {{ epic.title }}
+                </span>
+                <component
+                  :is="edits ? 'button' : 'span'"
+                  v-if="epic.tag || (edits && (map?.settings.tags.length ?? 0) > 0)"
+                  :type="edits ? 'button' : undefined"
+                  :aria-label="edits ? `Tag of ${epic.title}: ${epic.tag ?? 'none'}` : undefined"
+                  :class="edits ? 'cursor-pointer' : ''"
+                  @click="edits && nextTag(epic)"
+                >
+                  <UBadge
+                    :label="epic.tag ?? '—'"
+                    color="neutral"
+                    :variant="epic.tag ? 'subtle' : 'outline'"
+                    size="sm"
+                    :class="epic.tag ? '' : 'text-dimmed'"
+                  />
+                </component>
+                <UDropdownMenu
+                  v-if="edits && map?.makesEpics"
+                  :items="epicMenu(epic)"
+                  :content="{ align: 'end' }"
+                >
+                  <UButton
+                    icon="i-lucide-ellipsis"
+                    :aria-label="`More for ${epic.title}`"
+                    color="neutral"
+                    variant="ghost"
+                    size="xs"
+                  />
+                </UDropdownMenu>
+              </div>
+              <div
+                class="relative h-9 shrink-0"
+                :class="edits ? 'cursor-crosshair' : ''"
+                :aria-label="`Timeline of ${epic.title}`"
+                :style="{ width: `${width}px` }"
+                @pointerdown="sketchFrom($event, epic)"
+                @pointermove="sketchTo"
+                @pointerup="sketchDone"
+              >
+                <span
+                  v-if="sketch?.epic.ref === epic.ref && sketch.moved && sketched"
+                  aria-hidden="true"
+                  class="pointer-events-none absolute top-1.5 bottom-1.5 rounded border-2 border-dashed border-primary bg-primary/15"
+                  :style="box(sketched.start, sketched.end)"
+                />
+                <span
+                  v-for="p in epic.phases"
+                  :key="p.id"
+                  role="img"
+                  :aria-label="`${typeOf(p.type)?.name ?? p.type} ${dayLabel(shown(p).start)} – ${dayLabel(shown(p).end)}`"
+                  :title="`${typeOf(p.type)?.name ?? p.type}: ${dayLabel(shown(p).start)} – ${dayLabel(shown(p).end)}`"
+                  class="absolute top-1.5 bottom-1.5 flex touch-none items-center overflow-hidden rounded px-1.5 text-xs font-medium whitespace-nowrap select-none"
+                  :class="[
+                    COLOURS[typeOf(p.type)?.colour ?? ''] ?? 'bg-neutral-400 text-white',
+                    edits ? 'cursor-grab active:cursor-grabbing' : '',
+                    selected?.id === p.id
+                      ? 'ring-2 ring-offset-1 ring-(--ui-text-highlighted)'
+                      : '',
+                  ]"
+                  :style="box(shown(p).start, shown(p).end)"
+                  @pointerdown="press($event, p, 'move')"
+                  @pointermove="pull"
+                  @pointerup="release"
+                >
+                  <span
+                    v-if="edits"
+                    class="absolute inset-y-0 left-0 w-1.5 cursor-ew-resize"
+                    @pointerdown="press($event, p, 'start')"
+                    @pointermove="pull"
+                    @pointerup="release"
+                  />
+                  {{ typeOf(p.type)?.name ?? p.type }}
+                  <span
+                    v-if="edits"
+                    class="absolute inset-y-0 right-0 w-1.5 cursor-ew-resize"
+                    @pointerdown="press($event, p, 'end')"
+                    @pointermove="pull"
+                    @pointerup="release"
+                  />
+                </span>
+              </div>
             </div>
-          </div>
+            <template v-if="opened.has(epic.ref)">
+              <div
+                v-if="(itemsOf[epic.ref] ?? []).length === 0"
+                class="flex border-b border-default"
+              >
+                <p
+                  class="sticky left-0 w-64 shrink-0 border-e border-default bg-default py-1.5 ps-12 text-xs text-dimmed"
+                >
+                  No items under it.
+                </p>
+              </div>
+              <div
+                v-for="item in itemsOf[epic.ref] ?? []"
+                :key="item.ref"
+                class="flex border-b border-default"
+              >
+                <button
+                  type="button"
+                  class="sticky left-0 flex w-64 shrink-0 items-center gap-2 border-e border-default bg-default py-1 ps-12 pe-2 text-start hover:bg-elevated"
+                  @click="emit('open', item)"
+                >
+                  <span class="shrink-0 text-xs text-dimmed">{{ item.ref }}</span>
+                  <span class="min-w-0 flex-1 truncate text-xs">{{ item.title }}</span>
+                  <span class="shrink-0 text-xs text-muted">
+                    {{ props.names[item.status] ?? item.status }}
+                  </span>
+                </button>
+              </div>
+            </template>
+          </template>
         </div>
 
         <div
@@ -291,6 +981,31 @@ const dayLabel = (day: string) =>
         {{ i > 0 ? ' · ' : '' }}{{ h.name }} ({{ dayLabel(h.start) }} – {{ dayLabel(h.end) }})
       </span>
     </p>
+
+    <RoadmapSettings
+      v-if="map"
+      v-model:open="settingsOpen"
+      :settings="map.settings"
+      :version="map.version"
+      @saved="load"
+    />
+    <UModal
+      :open="deleting !== undefined"
+      :title="`Delete ${deleting?.name ?? ''}?`"
+      :description="
+        deleting?.kind === 'epic'
+          ? 'Its phases go with it, and its items are left under no epic. This can’t be undone.'
+          : 'Its epics are left in no category. This can’t be undone.'
+      "
+      @update:open="(o) => !o && (deleting = undefined)"
+    >
+      <template #footer>
+        <span class="ms-auto flex gap-2">
+          <UButton label="Cancel" color="neutral" variant="ghost" @click="deleting = undefined" />
+          <UButton label="Delete" color="error" @click="confirmDelete" />
+        </span>
+      </template>
+    </UModal>
   </div>
 </template>
 

@@ -1,4 +1,4 @@
-import { scopedStore, type Account, type StorePort } from '@souzu/core'
+import { DEFAULT_ROADMAP, scopedStore, type Account, type StorePort } from '@souzu/core'
 import { createSqliteStore, migrate, openDatabase, STORE_MIGRATIONS } from '@souzu/sqlite'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -418,6 +418,53 @@ describe('the settings export', () => {
       plugin: TRACKER,
       options: { site: 'acme', token: 't-2' },
     })
+  })
+
+  it("carries a board's saved roadmap, and keeps the phase types the board's phases are (D209)", async () => {
+    const from = instance()
+    await setUp(from)
+    const roadmap = {
+      ...DEFAULT_ROADMAP,
+      tags: ['MVP', 'MLP'],
+      holidays: [{ name: 'New Year', start: '2026-12-31', end: '2027-01-02' }],
+    }
+    await scopedStore(from.store, 'main').saveSettings('roadmap', undefined, roadmap, 'Eli')
+    expect((await exportParts(exportDeps(from))).map((p) => p.pick)).toContain('roadmap@main')
+    const file = await exported(from, ['roadmap@main'])
+    expect(file.roadmaps).toEqual({ main: { name: 'Main', roadmap } })
+
+    const to = instance()
+    const { written } = await applyImport(to.deps, admin, file, ['roadmap@main'], {})
+    expect(written).toEqual(['roadmap@main'])
+    expect((await scopedStore(to.store, 'main').latestSettings('roadmap'))?.value).toEqual(roadmap)
+
+    // A phase here is Research, which a file without it would orphan.
+    await scopedStore(to.store, 'main').savePhase({
+      id: 'p1',
+      epic: 'EPIC-1',
+      type: 'research',
+      start: '2026-12-21',
+      end: '2026-12-25',
+    })
+    const dropping = {
+      ...file,
+      roadmaps: {
+        main: {
+          name: 'Main',
+          roadmap: {
+            ...roadmap,
+            phaseTypes: roadmap.phaseTypes.filter((t) => t.id !== 'research'),
+          },
+        },
+      },
+    }
+    await expect(applyImport(to.deps, admin, dropping, ['roadmap@main'], {})).rejects.toThrow(
+      'Main roadmap: 1 of its phases are of a type the file drops',
+    )
+    const broken = { ...file, roadmaps: { main: { name: 'Main', roadmap: { tags: 'x' } } } }
+    await expect(applyImport(to.deps, admin, broken, ['roadmap@main'], {})).rejects.toThrow(
+      'Main roadmap:',
+    )
   })
 
   it("puts a board's parts into another board when asked, one source to a board", async () => {

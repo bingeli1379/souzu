@@ -28,6 +28,24 @@ Roadmap 頁排的是 sprint 再往上一層的計畫：一個 epic 一列，依 
 
 ## 怎麼排
 
-這頁目前只能看。排程要透過[使用者 MCP](/zh/reference/user-mcp-tools#roadmap)，請你的 AI 工具或[看板上的助理](/zh/guide/ai/assistant)幫忙，例如「幫 SMS 加一段 Dev，從 1/5 到 1/23」。要 admin 或 maintainer 才能改，看得到這個版子的人都看得到。
+admin 或 maintainer 可以直接在這頁上改，其他看得到這個版子的人只能看。
 
-新的 roadmap 有三種 phase：**Research**、**Design**、**Dev**，tag 有 **MVP** 跟 **MMP**，沒有 category 也沒有假日。
+- 在 epic 那列的空白處按住，往旁邊拖過要的那幾天，會出現一個虛線框，放開就在那幾天加一段第一種的 phase。只點一下、沒有拖，不會新增。
+- 拖色塊可以整段平移。拖左右兩邊的邊緣，可以改開始或結束那天。
+- 點一下色塊會選起來，roadmap 上面會出現一條工具列，可以改種類、改日期或刪掉。按 **Delete** 或 **Backspace** 也會刪，按 **Esc** 取消選取。
+- 點 epic 旁邊的 tag，會換成清單裡的下一個，最後一個之後是沒有 tag。
+- 抓著 epic 左邊的把手拖到另一個 epic 上：滑過那列的上半部會放在它前面，下半部放在它後面，category 也跟著換。拖到 category 的名字上，就放在那個 category 的第一個。拖的時候會有一條線標出放開會落在哪。
+- **+ Epic** 跟 **+ Category** 用來新增。epic 或 category 旁邊的 **⋯** 可以改名或刪除。接 Jira 的版子 epic 是 Jira 的，所以不會有 **+ Epic**，epic 旁邊也沒有 **⋯**。
+- **Undo**、**Redo**，或是 **Cmd/Ctrl+Z**、**Shift+Cmd/Ctrl+Z**，可以還原打開這頁之後改過的東西：phase、tag、拖 epic 跟改名。新增或刪除 epic、category 不能還原。
+
+也可以透過[使用者 MCP](/zh/reference/user-mcp-tools#roadmap)，請你的 AI 工具或[看板上的助理](/zh/guide/ai/assistant)幫忙排，例如「幫 SMS 加一段 Dev，從 1/5 到 1/23」。
+
+## 展開 epic
+
+點 epic 旁邊的箭頭，會列出掛在它底下的 item 跟它們的 status，點一張就會打開那張卡。item 不畫色塊，這頁只看 epic 的排程。
+
+## 設定
+
+右上角的齒輪打開 roadmap 設定：phase 種類跟顏色、tag、**Bottom row counts**（最下面那列算哪一種 phase，例如每週同時有幾個 epic 在 Dev），還有假日。還有 phase 在用的種類刪不掉，要先把那些 phase 改掉或刪掉。
+
+新的 roadmap 有三種 phase：**Research**、**Design**、**Dev**，tag 有 **MVP** 跟 **MMP**，沒有 category 也沒有假日。設定會跟著[設定匯出](/zh/guide/daily/backup)一起帶走。

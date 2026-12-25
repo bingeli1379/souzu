@@ -75,6 +75,7 @@ import {
   addPhase,
   updatePhase,
   deletePhase,
+  epicItems,
   pushStatuses,
   updateTask,
   type Comment,
@@ -1092,12 +1093,18 @@ export function createApp({
   app.patch('/api/boards/:board/epics/:ref', async (c) =>
     c.json(await renameEpic(tracker, c.var.actor, c.req.param('ref'), await epicTitle(c))),
   )
-  // The roadmap (D206, D208): anyone reads it; edits says whether this person changes it.
-  app.get('/api/boards/:board/roadmap', async (c) =>
-    c.json({
+  // The roadmap (D206, D208): anyone reads it; edits says whether this person changes it, and
+  // makesEpics whether epics are made here, as souzu's own are (D207).
+  app.get('/api/boards/:board/roadmap', async (c) => {
+    const edits = c.var.actor.access !== 'member'
+    return c.json({
       ...(await readRoadmap(tracker, store)),
-      edits: c.var.actor.access !== 'member',
-    }),
+      edits,
+      makesEpics: edits && tracker.createEpic !== undefined,
+    })
+  })
+  app.get('/api/boards/:board/roadmap/epics/:ref/items', async (c) =>
+    c.json(await epicItems(tracker, flow.current().workflow, c.req.param('ref'))),
   )
   app.put('/api/boards/:board/roadmap/settings', async (c) => {
     const body = await c.req.json<{ version?: unknown; settings?: unknown }>()

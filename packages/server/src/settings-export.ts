@@ -2,6 +2,7 @@ import {
   boardProblems,
   InvalidInput,
   MAIN_BOARD,
+  parseRoadmapSettings,
   scopedStore,
   strandedUnits,
   type Account,
@@ -61,6 +62,8 @@ export interface SettingsExport {
   boards?: { id: string; name: string }[]
   // By board id, with the board's name to show it by.
   flows?: Record<string, { name: string; flow: unknown }>
+  // A board's roadmap settings, only where they were saved (D209).
+  roadmaps?: Record<string, { name: string; roadmap: unknown }>
   trackers?: Record<string, { name: string; sprintWeeks?: number } & PluginSettings>
 }
 
@@ -149,6 +152,7 @@ async function exportAll(deps: ExportDeps): Promise<SettingsExport> {
   const repos = (await readRepoSettings(store, secrets)).settings
   const boards = (await readBoards(store)).boards
   const flows: NonNullable<SettingsExport['flows']> = {}
+  const roadmaps: NonNullable<SettingsExport['roadmaps']> = {}
   const trackers: NonNullable<SettingsExport['trackers']> = {}
   for (const b of boards) {
     const scoped = scopedStore(store, b.id)
@@ -156,6 +160,8 @@ async function exportAll(deps: ExportDeps): Promise<SettingsExport> {
       .settings
     const form = await formOf('tracker', tracker.plugin, configDir)
     flows[b.id] = { name: b.name, flow: await flowOf(scoped, agents) }
+    const roadmap = (await scoped.latestSettings('roadmap'))?.value
+    if (roadmap !== undefined) roadmaps[b.id] = { name: b.name, roadmap }
     trackers[b.id] = {
       name: b.name,
       plugin: tracker.plugin,
@@ -184,6 +190,7 @@ async function exportAll(deps: ExportDeps): Promise<SettingsExport> {
     },
     boards: boards.map((b) => ({ id: b.id, name: b.name })),
     flows,
+    roadmaps,
     trackers,
   }
 }
@@ -210,6 +217,7 @@ export async function exportSettings(
   }
   const agents = picked('agents') ? all.agents : undefined
   const flows = pickedOf('flow', all.flows ?? {})
+  const roadmaps = pickedOf('roadmap', all.roadmaps ?? {})
   const trackers = pickedOf('tracker', all.trackers ?? {})
   return {
     souzu: 'settings',
@@ -226,6 +234,7 @@ export async function exportSettings(
     ...(picked('repos') ? { repos: all.repos } : {}),
     ...(picked('boards') ? { boards: all.boards } : {}),
     ...(flows === undefined ? {} : { flows }),
+    ...(roadmaps === undefined ? {} : { roadmaps }),
     ...(trackers === undefined ? {} : { trackers }),
   }
 }
@@ -267,6 +276,9 @@ export function parseExport(raw: unknown): SettingsExport {
   const flows = raw['flows']
   if (flows !== undefined && (!isObject(flows) || !Object.values(flows).every(named)))
     return fail('flows must map board ids to { name, flow }')
+  const roadmaps = raw['roadmaps']
+  if (roadmaps !== undefined && (!isObject(roadmaps) || !Object.values(roadmaps).every(named)))
+    return fail('roadmaps must map board ids to { name, roadmap }')
   const trackers = raw['trackers']
   if (
     trackers !== undefined &&
@@ -276,13 +288,17 @@ export function parseExport(raw: unknown): SettingsExport {
   return raw as unknown as SettingsExport
 }
 
-// The boards the file has a flow or a tracker for, in the order it lists them.
+// The boards the file has a flow, a roadmap or a tracker for, in the order it lists them.
 const partBoards = (file: SettingsExport): string[] => [
-  ...new Set([...Object.keys(file.flows ?? {}), ...Object.keys(file.trackers ?? {})]),
+  ...new Set([
+    ...Object.keys(file.flows ?? {}),
+    ...Object.keys(file.roadmaps ?? {}),
+    ...Object.keys(file.trackers ?? {}),
+  ]),
 ]
 
 function partsOf(file: SettingsExport): Part[] {
-  const { agents, repos, boards, flows, trackers } = file
+  const { agents, repos, boards, flows, roadmaps, trackers } = file
   return [
     ...(file.instance === undefined ? [] : [{ pick: 'instance', label: 'General' }]),
     ...(agents === undefined
@@ -302,10 +318,12 @@ function partsOf(file: SettingsExport): Part[] {
       : [{ pick: 'boards', label: `Boards: ${boards.map((b) => b.name).join(', ')}` }]),
     ...partBoards(file).flatMap((id) => {
       const flow = flows?.[id]
+      const roadmap = roadmaps?.[id]
       const tracker = trackers?.[id]
-      const board = { id, name: flow?.name ?? tracker?.name ?? id }
+      const board = { id, name: flow?.name ?? roadmap?.name ?? tracker?.name ?? id }
       return [
         ...(flow === undefined ? [] : [{ pick: `flow@${id}`, label: 'Workflow', board }]),
+        ...(roadmap === undefined ? [] : [{ pick: `roadmap@${id}`, label: 'Roadmap', board }]),
         ...(tracker === undefined
           ? []
           : [{ pick: `tracker@${id}`, label: `Tracker (${tracker.plugin})`, board }]),
@@ -585,16 +603,19 @@ export async function applyImport(
     if (problems.length > 0) fail(problems.join('; '))
   }
   // Which board in the file each board here takes its flow and tracker from.
-  const inFileName = (id: string) => file.flows?.[id]?.name ?? file.trackers?.[id]?.name ?? id
+  const inFileName = (id: string) =>
+    file.flows?.[id]?.name ?? file.roadmaps?.[id]?.name ?? file.trackers?.[id]?.name ?? id
   for (const from of Object.keys(into))
     if (!partBoards(file).includes(from)) fail(`${from} is not a board in this file`)
   const flowFrom = new Map<string, string>()
+  const roadmapFrom = new Map<string, string>()
   const trackerFrom = new Map<string, string>()
   for (const id of partBoards(file)) {
     const to = into[id] ?? id
     const name = inFileName(id)
     for (const [part, from] of [
       ['flow', flowFrom],
+      ['roadmap', roadmapFrom],
       ['tracker', trackerFrom],
     ] as const) {
       if (!picked(`${part}@${id}`)) continue
@@ -679,6 +700,27 @@ export async function applyImport(
       fail(`${b.name} workflow: ${e instanceof Error ? e.message : String(e)}`)
     }
     if (inFile !== undefined) flows.set(b.id, flow)
+  }
+  // A roadmap is checked whole, as its own save does, and keeps every phase type the board's
+  // phases are (D209).
+  const roadmaps = new Map<string, unknown>()
+  for (const b of boards) {
+    const source = roadmapFrom.get(b.id)
+    const inFile = source === undefined ? undefined : file.roadmaps?.[source]
+    if (inFile === undefined) continue
+    let parsed: ReturnType<typeof parseRoadmapSettings>
+    try {
+      parsed = parseRoadmapSettings(inFile.roadmap)
+    } catch (e) {
+      return fail(`${b.name} roadmap: ${e instanceof Error ? e.message : String(e)}`)
+    }
+    const kept = new Set(parsed.phaseTypes.map((t) => t.id))
+    const orphaned = (await scopedStore(store, b.id).roadmapPhases()).filter(
+      (ph) => !kept.has(ph.type),
+    )
+    if (orphaned.length > 0)
+      fail(`${b.name} roadmap: ${orphaned.length} of its phases are of a type the file drops`)
+    roadmaps.set(b.id, parsed)
   }
 
   // A tracker that changes needs an empty board, as on the Tracker page; then it has to open
@@ -770,6 +812,10 @@ export async function applyImport(
     if (flows.has(b.id)) {
       await scoped.saveSettings('flow', await version(scoped, 'flow'), flows.get(b.id), by)
       written.push(`flow@${b.id}`)
+    }
+    if (roadmaps.has(b.id)) {
+      await scoped.saveSettings('roadmap', await version(scoped, 'roadmap'), roadmaps.get(b.id), by)
+      written.push(`roadmap@${b.id}`)
     }
   }
   return { written }

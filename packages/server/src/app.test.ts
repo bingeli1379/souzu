@@ -320,9 +320,19 @@ describe('the roadmap (D208)', () => {
     )
     const map = (await (await app.request('/api/boards/main/roadmap')).json()) as {
       edits: boolean
+      makesEpics: boolean
       epics: { ref: string; tag?: string; category?: string; phases: { end: string }[] }[]
     }
     expect(map.edits).toBe(true)
+    expect(map.makesEpics).toBe(true)
+    const item = (await (await send('POST', '/items', { title: 'Texts', body: '' })).json()) as {
+      ref: string
+    }
+    await send('PUT', `/items/${item.ref}/epic`, { epic: 'EPIC-1' })
+    const under = (await (
+      await app.request('/api/boards/main/roadmap/epics/EPIC-1/items')
+    ).json()) as { title: string }[]
+    expect(under.map((i) => i.title)).toEqual(['Texts'])
     expect(map.epics).toMatchObject([
       { ref: 'EPIC-1', tag: 'MVP', category: category.id, phases: [{ end: '2027-01-15' }] },
     ])

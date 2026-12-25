@@ -8,7 +8,8 @@ import {
   type Phase,
   type RoadmapSettings,
 } from '../../domain/roadmap'
-import type { Epic, Ref } from '../../domain/work-unit'
+import type { Workflow } from '../../domain/workflow'
+import type { Epic, Ref, WorkUnit } from '../../domain/work-unit'
 import { Forbidden } from '../forbidden'
 import { InvalidInput } from '../invalid-input'
 import { NotFound } from '../not-found'
@@ -152,9 +153,20 @@ export async function saveRoadmapSettings(
   value: unknown,
 ): Promise<number> {
   assertPlans(actor)
-  return (
-    await store.saveSettings('roadmap', expected, parseRoadmapSettings(value), actor.displayName)
-  ).version
+  const settings = parseRoadmapSettings(value)
+  // A phase keeps its type: one still in use stays, or the phase would be drawn as nothing.
+  const kept = new Set(settings.phaseTypes.map((t) => t.id))
+  const orphaned = (await store.roadmapPhases()).filter((p) => !kept.has(p.type))
+  if (orphaned.length > 0) {
+    const was = (await settingsOf(store)).settings.phaseTypes
+    const names = [
+      ...new Set(orphaned.map((p) => was.find((t) => t.id === p.type)?.name ?? p.type)),
+    ]
+    throw new InvalidInput(
+      `${orphaned.length} ${orphaned.length === 1 ? 'phase is' : 'phases are'} still ${names.join(', ')}: change or delete ${orphaned.length === 1 ? 'it' : 'them'} first`,
+    )
+  }
+  return (await store.saveSettings('roadmap', expected, settings, actor.displayName)).version
 }
 
 // Read, change, write: a lost race with another save tries again on what it saved.
@@ -315,4 +327,24 @@ export async function deletePhase(store: StorePort, actor: Account, id: string):
   if (!(await store.roadmapPhases()).some((p) => p.id === id))
     throw new NotFound(`there is no phase ${id}`)
   await store.deletePhase(id)
+}
+
+// The items under an epic, for opening its row (D209): those on the board, and with a backlog
+// those waiting in it or planned into a sprint. Done items in a closed sprint are left out.
+export async function epicItems(
+  tracker: TrackerPort,
+  workflow: Workflow,
+  ref: Ref,
+): Promise<WorkUnit[]> {
+  const [listed, plan] = await Promise.all([
+    tracker.list(
+      'item',
+      workflow.statuses.map((s) => s.id),
+    ),
+    tracker.plan?.(workflow.roles.done),
+  ])
+  const found = new Map<Ref, WorkUnit>()
+  for (const item of [...listed, ...(plan ?? []).flatMap((g) => g.items)])
+    if (item.epic?.ref === ref) found.set(item.ref, item)
+  return [...found.values()]
 }

@@ -13,6 +13,7 @@ import {
   createCategory,
   deleteCategory,
   deletePhase,
+  epicItems,
   parseRoadmapSettings,
   placeEpic,
   readRoadmap,
@@ -161,6 +162,19 @@ describe('the roadmap (D206, D208)', () => {
     await expect(saveRoadmapSettings(store, person('member'), 1, settings)).rejects.toBeInstanceOf(
       Forbidden,
     )
+    // A type a phase still is stays.
+    const { tracker } = setup()
+    await addPhase({ tracker, store }, admin, 'E-1', {
+      type: 'research',
+      start: '2026-12-21',
+      end: '2026-12-25',
+    })
+    await expect(
+      saveRoadmapSettings(store, admin, 1, {
+        ...settings,
+        phaseTypes: settings.phaseTypes.filter((t) => t.id !== 'research'),
+      }),
+    ).rejects.toThrow('1 phase is still Research')
     for (const bad of [
       { ...settings, phaseTypes: [] },
       { ...settings, counted: 'qa' },
@@ -169,5 +183,32 @@ describe('the roadmap (D206, D208)', () => {
       { ...settings, phaseTypes: [{ id: 'dev', name: 'Dev', colour: 'chartreuse' }] },
     ])
       expect(() => parseRoadmapSettings(bad)).toThrow(InvalidInput)
+  })
+})
+
+describe('the items under an epic (D209)', () => {
+  it('takes them from the board and the backlog alike, once each', async () => {
+    const item = (ref: string, epic?: string) => ({
+      ref,
+      kind: 'item' as const,
+      title: ref,
+      body: '',
+      status: 'to-do',
+      labels: [],
+      version: '1',
+      ...(epic === undefined ? {} : { epic: { ref: epic, title: epic } }),
+    })
+    const tracker = trackerStub({
+      list: async () => [item('X-1', 'E-1'), item('X-2', 'E-2')],
+      plan: async () => [
+        { sprint: '1', items: [item('X-1', 'E-1')] },
+        { items: [item('X-3', 'E-1'), item('X-4')] },
+      ],
+    })
+    const workflow = {
+      statuses: [{ id: 'to-do', name: 'To Do', outcomes: [] }],
+      roles: { entry: 'to-do', failure: 'to-do' },
+    }
+    expect((await epicItems(tracker, workflow, 'E-1')).map((i) => i.ref)).toEqual(['X-1', 'X-3'])
   })
 })

@@ -28,6 +28,24 @@ Pick **Roadmap** in the **View** menu in the header, and **Board** to go back. T
 
 ## Plan it
 
-The page only shows the roadmap for now. You plan it through the [user MCP](/reference/user-mcp-tools#roadmap), so ask your AI client, or the [board assistant](/guide/ai/assistant), for example "add a Dev phase to SMS from Jan 5 to Jan 23". Changing the roadmap takes an admin or a maintainer; everyone who sees the board sees it.
+An admin or a maintainer changes the roadmap right on the page; everyone else who sees the board sees it.
 
-A new roadmap has three phase types, **Research**, **Design** and **Dev**, the tags **MVP** and **MMP**, and no categories or holidays.
+- Press on an empty stretch of an epic's row and drag across the days you want: a dashed box shows them, and letting go adds a phase of the first type there. A click without dragging adds nothing.
+- Drag a phase to move it. Drag its left or right edge to change the day it starts or ends.
+- Click a phase to pick it. A bar above the roadmap changes its type or its days, or deletes it. **Delete** or **Backspace** deletes it too, and **Esc** lets it go.
+- Click the tag beside an epic to go to the next tag in the list, and to none after the last.
+- Drag an epic by its handle onto another epic: over the upper half of a row it goes before that one, over the lower half after it, and it joins that row's category. Over a category's name it goes first in that category. A line shows where it will land.
+- **+ Epic** and **+ Category** add one. The **⋯** beside an epic or a category renames or deletes it. On Jira the epics are Jira's, so **+ Epic** and an epic's **⋯** aren't there.
+- **Undo** and **Redo**, or **Cmd/Ctrl+Z** and **Shift+Cmd/Ctrl+Z**, take back what you changed since the page opened: phases, tags, moving epics, and renames. Adding or deleting an epic or a category isn't undone.
+
+You can also ask your AI client or the [board assistant](/guide/ai/assistant) through the [user MCP](/reference/user-mcp-tools#roadmap), for example "add a Dev phase to SMS from Jan 5 to Jan 23".
+
+## Open an epic
+
+The arrow beside an epic lists the items under it, with their status. Click one to open its card. Items get no bars, so the roadmap stays about the epics.
+
+## Settings
+
+The gear at the top right opens the roadmap settings: the phase types with their colors, the tags, **Bottom row counts** (which phase type the bottom row counts, such as how many epics are in Dev each week), and the holidays. A phase type some phase still is can't be removed: change or delete those phases first.
+
+A new roadmap has three phase types, **Research**, **Design** and **Dev**, the tags **MVP** and **MMP**, and no categories or holidays. The settings go with the [settings export](/guide/daily/backup).
