@@ -46,12 +46,18 @@ export function sprintDates(start: string, end: string): { startDate?: string; e
 }
 
 // How the time left reads on the board: days to go, the last one, or how long it ran over.
+// Counted in calendar days, not spans of 24 hours: a sprint closing at 23:59 ended yesterday
+// for the whole of the next day.
 export function timeLeft(endDate: string | undefined, now: Date): { text: string; over: boolean } {
   if (endDate === undefined) return { text: 'No end date', over: false }
-  const days = Math.ceil((Date.parse(endDate) - now.getTime()) / DAY_MS)
-  if (days > 1) return { text: `${days} days left`, over: false }
-  if (days === 1) return { text: 'Ends today', over: false }
-  const late = -days
-  if (late <= 0) return { text: 'Ended today', over: true }
-  return { text: `Ended ${late} ${late === 1 ? 'day' : 'days'} ago`, over: true }
+  const end = new Date(endDate)
+  const dayNumber = (t: Date) => Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) / DAY_MS
+  const days = dayNumber(end) - dayNumber(now)
+  if (end.getTime() > now.getTime())
+    return days > 0
+      ? { text: `${days + 1} days left`, over: false }
+      : { text: 'Ends today', over: false }
+  if (days === 0) return { text: 'Ended today', over: true }
+  if (days === -1) return { text: 'Ended yesterday', over: true }
+  return { text: `Ended ${-days} days ago`, over: true }
 }
