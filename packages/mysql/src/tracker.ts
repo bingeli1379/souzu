@@ -3,19 +3,21 @@ import {
   InvalidInput,
   NotFound,
   StatusConflict,
-  type Attachment,
-  type Comment,
-  type CommentAuthor,
-  type CommentKind,
   type Kind,
   type Origin,
   type PluginContext,
   type TrackerPort,
   type WorkUnit,
 } from '@souzu/core'
+import {
+  ATTACHMENT_COLUMNS,
+  isNumericId,
+  rankNextTo,
+  toAttachment,
+  toComment,
+  type Row,
+} from '@souzu/store-rows'
 import type mysql from 'mysql2/promise'
-
-type Row = Record<string, unknown>
 
 function toWorkUnit(ctx: PluginContext, row: Row): WorkUnit {
   const kind = row['kind'] as Kind
@@ -32,34 +34,6 @@ function toWorkUnit(ctx: PluginContext, row: Row): WorkUnit {
     version: String(row['version']),
   }
 }
-
-function toComment(row: Row): Comment {
-  return {
-    id: String(row['id']),
-    target: String(row['target']),
-    author: row['author'] as CommentAuthor,
-    ...(typeof row['author_name'] === 'string' ? { authorName: row['author_name'] } : {}),
-    kind: row['kind'] as CommentKind,
-    body: String(row['body']),
-    createdAt: String(row['created_at']),
-  }
-}
-
-const ATTACHMENT_COLUMNS = 'id, target, filename, mime_type, size, created_at'
-
-function toAttachment(row: Row): Attachment {
-  return {
-    id: String(row['id']),
-    target: String(row['target']),
-    filename: String(row['filename']),
-    mimeType: String(row['mime_type']),
-    size: Number(row['size']),
-    createdAt: String(row['created_at']),
-  }
-}
-
-// Comment and attachment ids are bigints: one that is not a number names nothing.
-const isId = (id: string): boolean => /^\d+$/.test(id)
 
 // Tasks have no rank: ordered after the items, as postgres puts NULLs last.
 const BY_RANK = 'ORDER BY `rank` IS NULL, `rank`, seq'
@@ -241,21 +215,35 @@ export function createMysqlTracker(
       await transaction(async (conn) => {
         // Every item's rank, locked, so two moves at once do not land on the same spot.
         await conn.query("SELECT `rank` FROM work_unit WHERE kind = 'item' FOR UPDATE")
-        const anchor = Number(
-          (await first('SELECT `rank` FROM work_unit WHERE ref = ?', [anchorRef], conn))?.['rank'],
-        )
-        const neighbour = (
-          await first(
-            `SELECT ${before ? 'MAX' : 'MIN'}(\`rank\`) AS r FROM work_unit
-             WHERE kind = 'item' AND ref <> ? AND \`rank\` ${before ? '<' : '>'} ?`,
-            [ref, anchor],
-            conn,
+        const nextTo = async (): Promise<number | undefined> => {
+          const anchor = Number(
+            (await first('SELECT `rank` FROM work_unit WHERE ref = ?', [anchorRef], conn))?.[
+              'rank'
+            ],
           )
-        )?.['r']
-        const rank =
-          neighbour === null || neighbour === undefined
-            ? anchor + (before ? -1 : 1)
-            : (anchor + Number(neighbour)) / 2
+          const neighbour = (
+            await first(
+              `SELECT ${before ? 'MAX' : 'MIN'}(\`rank\`) AS r FROM work_unit
+               WHERE kind = 'item' AND ref <> ? AND \`rank\` ${before ? '<' : '>'} ?`,
+              [ref, anchor],
+              conn,
+            )
+          )?.['r']
+          return rankNextTo(
+            anchor,
+            neighbour === null || neighbour === undefined ? undefined : Number(neighbour),
+            before,
+          )
+        }
+        let rank = await nextTo()
+        while (rank === undefined) {
+          await conn.query(
+            `UPDATE work_unit w JOIN (
+               SELECT ref, ROW_NUMBER() OVER (ORDER BY \`rank\`, seq) AS n FROM work_unit WHERE kind = 'item'
+             ) r ON w.ref = r.ref SET w.\`rank\` = r.n`,
+          )
+          rank = await nextTo()
+        }
         await changed('UPDATE work_unit SET `rank` = ? WHERE ref = ?', [rank, ref], conn)
       })
     },
@@ -342,7 +330,7 @@ export function createMysqlTracker(
       )
     },
     async readAttachment(target, id) {
-      const row = isId(id)
+      const row = isNumericId(id)
         ? await first(
             `SELECT ${ATTACHMENT_COLUMNS}, data FROM attachment WHERE target = ? AND id = ?`,
             [target, id],
@@ -352,13 +340,13 @@ export function createMysqlTracker(
       return { attachment: toAttachment(row), data: new Uint8Array(row['data'] as Buffer) }
     },
     async deleteComment(target, id) {
-      const n = isId(id)
+      const n = isNumericId(id)
         ? await changed('DELETE FROM comment WHERE target = ? AND id = ?', [target, id])
         : 0
       if (n === 0) throw new NotFound(`${target} has no comment ${id}`)
     },
     async deleteAttachment(target, id) {
-      const n = isId(id)
+      const n = isNumericId(id)
         ? await changed('DELETE FROM attachment WHERE target = ? AND id = ?', [target, id])
         : 0
       if (n === 0) throw new NotFound(`${target} has no attachment ${id}`)

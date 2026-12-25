@@ -13,6 +13,7 @@ import {
   type TrackerPort,
   type WorkUnit,
 } from '@souzu/core'
+import { rankNextTo } from '@souzu/store-rows'
 import { Binary, type Document } from 'mongodb'
 import { next, transaction, type ByNumber, type ByString, type Mongo } from './database'
 
@@ -220,13 +221,31 @@ export function createMongoTracker(
       if (ref === anchorRef) return
       const before = 'before' in place
       await transaction(client, async (session) => {
-        const anchor = Number((await units.findOne({ _id: anchorRef }, { session }))?.['rank'])
-        const neighbour = await units.findOne(
-          { kind: 'item', _id: { $ne: ref }, rank: before ? { $lt: anchor } : { $gt: anchor } },
-          { sort: { rank: before ? -1 : 1 }, session },
-        )
-        const rank =
-          neighbour === null ? anchor + (before ? -1 : 1) : (anchor + Number(neighbour['rank'])) / 2
+        const nextTo = async (): Promise<number | undefined> => {
+          const anchor = Number((await units.findOne({ _id: anchorRef }, { session }))?.['rank'])
+          const neighbour = await units.findOne(
+            { kind: 'item', _id: { $ne: ref }, rank: before ? { $lt: anchor } : { $gt: anchor } },
+            { sort: { rank: before ? -1 : 1 }, session },
+          )
+          return rankNextTo(
+            anchor,
+            neighbour === null ? undefined : Number(neighbour['rank']),
+            before,
+          )
+        }
+        let rank = await nextTo()
+        while (rank === undefined) {
+          const items = await units
+            .find({ kind: 'item' }, { sort: BY_RANK, projection: { _id: 1 }, session })
+            .toArray()
+          await units.bulkWrite(
+            items.map((d, i) => ({
+              updateOne: { filter: { _id: d._id }, update: { $set: { rank: i + 1 } } },
+            })),
+            { session },
+          )
+          rank = await nextTo()
+        }
         await units.updateOne({ _id: ref }, { $set: { rank } }, { session })
       })
     },

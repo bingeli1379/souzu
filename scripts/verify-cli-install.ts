@@ -57,12 +57,17 @@ try {
     throw new Error('postgres counts as installed before plugin add')
   const postgresTarball = join(work, 'souzu-postgres.tgz')
   run('pnpm', ['pack', '--out', postgresTarball], join(root, 'packages', 'postgres'))
-  // Verify against this build of core, including before its version is published.
+  // Verify against this build of core and store-rows, including before their version is published.
   writeFileSync(
     join(instance, 'package.json'),
     JSON.stringify({
       private: true,
-      overrides: { '@souzu/core': `file:${join(app, 'tarballs', 'souzu-core.tgz')}` },
+      overrides: Object.fromEntries(
+        ['core', 'store-rows'].map((p) => [
+          `@souzu/${p}`,
+          `file:${join(app, 'tarballs', `souzu-${p}.tgz`)}`,
+        ]),
+      ),
     }),
   )
   console.log(run(souzu, ['plugin', 'add', `file:${postgresTarball}`], instance))

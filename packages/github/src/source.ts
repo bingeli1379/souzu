@@ -1,5 +1,6 @@
 import type { Person, SourceComment, SourceIssue, SourcePort } from '@souzu/core'
-import { GitHubHttpError, type GitHubHttp, type GitHubResponse } from './client'
+import { pages, type RestClient, type RestResponse } from '@souzu/rest-client'
+import { GitHubHttpError } from './client'
 
 export interface GitHubOptions {
   // owner/name
@@ -57,8 +58,8 @@ const toIssue = (r: RawIssue): SourceIssue => ({
   ...((r.sub_issues_summary?.total ?? 0) > 0 ? { nests: true as const } : {}),
 })
 
-export function createGitHubSource(http: GitHubHttp, options: GitHubOptions): SourcePort {
-  const call = async (method: string, path: string, body?: unknown): Promise<GitHubResponse> => {
+export function createGitHubSource(http: RestClient, options: GitHubOptions): SourcePort {
+  const call = async (method: string, path: string, body?: unknown): Promise<RestResponse> => {
     const res = await http(method, path, body)
     if (res.status >= 400) {
       const message = (res.body as { message?: string } | undefined)?.message ?? ''
@@ -68,11 +69,7 @@ export function createGitHubSource(http: GitHubHttp, options: GitHubOptions): So
   }
   const all = async <T>(path: string): Promise<T[]> => {
     const out: T[] = []
-    for (let next: string | undefined = path; next !== undefined;) {
-      const res: GitHubResponse = await call('GET', next)
-      out.push(...(res.body as T[]))
-      next = res.next
-    }
+    for await (const res of pages(call, path)) out.push(...(res.body as T[]))
     return out
   }
   return {
@@ -141,13 +138,9 @@ export function createGitHubSource(http: GitHubHttp, options: GitHubOptions): So
 }
 
 // Who issues in the repo can be assigned to, for the Tracker page and the board's filter.
-export async function people(http: GitHubHttp, repo: string): Promise<Person[]> {
+export async function people(http: RestClient, repo: string): Promise<Person[]> {
   const out: Person[] = []
-  for (
-    let next: string | undefined = `/repos/${repo}/assignees?per_page=100`;
-    next !== undefined;
-  ) {
-    const res: GitHubResponse = await http('GET', next)
+  for await (const res of pages(http, `/repos/${repo}/assignees?per_page=100`)) {
     if (res.status >= 400) {
       const message = (res.body as { message?: string } | undefined)?.message ?? ''
       throw new Error(`GitHub could not read ${repo}: ${res.status} ${message}`)
@@ -159,7 +152,6 @@ export async function people(http: GitHubHttp, repo: string): Promise<Person[]> 
         ...(u.avatar_url === undefined ? {} : { avatar: u.avatar_url }),
       })),
     )
-    next = res.next
   }
   return out
 }

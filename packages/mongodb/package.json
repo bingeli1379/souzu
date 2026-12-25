@@ -25,6 +25,7 @@
     "build": "vp pack"
   },
   "dependencies": {
+    "@souzu/store-rows": "workspace:*",
     "mongodb": "7.10.0"
   },
   "devDependencies": {

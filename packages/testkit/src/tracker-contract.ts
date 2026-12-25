@@ -153,6 +153,22 @@ export function describeTrackerContract(name: string, setup: () => Promise<Track
         expect((await fixture.tracker.get(c.ref)).version).toBe(c.version)
       })
 
+      it('keeps moving into the same spot many times over', { timeout: 120_000 }, async () => {
+        const make = (title: string) =>
+          fixture.tracker.createItem({ title, body: '', status: 'refining' })
+        const a = await make('contract: rank again a')
+        const b = await make('contract: rank again b')
+        const c = await make('contract: rank again c')
+        // Each move lands between a and the other one, halving that gap every time.
+        for (let i = 0; i < 60; i++) {
+          const [moved, anchor] = i % 2 === 0 ? [b, c] : [c, b]
+          await fixture.tracker.rank(moved.ref, { before: anchor.ref })
+        }
+        await expect
+          .poll(() => order([a.ref, b.ref, c.ref]), { timeout: 10_000, interval: 500 })
+          .toEqual([a.ref, c.ref, b.ref])
+      })
+
       it('an unknown ref is NotFound', async () => {
         const item = await fixture.tracker.createItem({
           title: 'contract: rank unknown',

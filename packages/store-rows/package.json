@@ -1,0 +1,33 @@
+{
+  "name": "@souzu/store-rows",
+  "version": "1.0.0-beta.11",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bingeli1379/souzu.git",
+    "directory": "packages/store-rows"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
+  },
+  "scripts": {
+    "build": "vp pack"
+  },
+  "devDependencies": {
+    "@souzu/core": "workspace:*"
+  },
+  "peerDependencies": {
+    "@souzu/core": "workspace:*"
+  }
+}

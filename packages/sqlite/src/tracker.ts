@@ -3,19 +3,20 @@ import {
   InvalidInput,
   NotFound,
   StatusConflict,
-  type Attachment,
-  type Comment,
-  type CommentAuthor,
-  type CommentKind,
   type Kind,
   type Origin,
   type PluginContext,
   type TrackerPort,
   type WorkUnit,
 } from '@souzu/core'
+import {
+  ATTACHMENT_COLUMNS,
+  rankNextTo,
+  toAttachment,
+  toComment,
+  type Row,
+} from '@souzu/store-rows'
 import type { DatabaseSync } from 'node:sqlite'
-
-type Row = Record<string, unknown>
 
 function toWorkUnit(ctx: PluginContext, row: Row): WorkUnit {
   const kind = row['kind'] as Kind
@@ -30,31 +31,6 @@ function toWorkUnit(ctx: PluginContext, row: Row): WorkUnit {
     labels: JSON.parse(String(row['labels'])) as string[],
     ...(typeof row['origin'] === 'string' ? { origin: row['origin'] as Origin } : {}),
     version: String(row['version']),
-  }
-}
-
-function toComment(row: Row): Comment {
-  return {
-    id: String(row['id']),
-    target: String(row['target']),
-    author: row['author'] as CommentAuthor,
-    ...(typeof row['author_name'] === 'string' ? { authorName: row['author_name'] } : {}),
-    kind: row['kind'] as CommentKind,
-    body: String(row['body']),
-    createdAt: String(row['created_at']),
-  }
-}
-
-const ATTACHMENT_COLUMNS = 'id, target, filename, mime_type, size, created_at'
-
-function toAttachment(row: Row): Attachment {
-  return {
-    id: String(row['id']),
-    target: String(row['target']),
-    filename: String(row['filename']),
-    mimeType: String(row['mime_type']),
-    size: Number(row['size']),
-    createdAt: String(row['created_at']),
   }
 }
 
@@ -191,19 +167,39 @@ export function createSqliteTracker(
       for (const r of [ref, anchorRef])
         if (get(r).kind !== 'item') throw new NotFound(`${r} is not an item`)
       if (ref === anchorRef) return
-      const rankOf = (r: string): number =>
-        (db.prepare('SELECT rank FROM work_unit WHERE ref = ?').get(r) as { rank: number }).rank
-      const anchor = rankOf(anchorRef)
       const before = 'before' in place
-      const neighbour = db
-        .prepare(
-          before
-            ? "SELECT MAX(rank) AS r FROM work_unit WHERE kind = 'item' AND rank < ? AND ref != ?"
-            : "SELECT MIN(rank) AS r FROM work_unit WHERE kind = 'item' AND rank > ? AND ref != ?",
-        )
-        .get(anchor, ref) as { r: number | null }
-      const rank = neighbour.r === null ? anchor + (before ? -1 : 1) : (anchor + neighbour.r) / 2
-      db.prepare('UPDATE work_unit SET rank = ? WHERE ref = ?').run(rank, ref)
+      const nextTo = (): number | undefined => {
+        const anchor = (
+          db.prepare('SELECT rank FROM work_unit WHERE ref = ?').get(anchorRef) as { rank: number }
+        ).rank
+        const neighbour = db
+          .prepare(
+            before
+              ? "SELECT MAX(rank) AS r FROM work_unit WHERE kind = 'item' AND rank < ? AND ref != ?"
+              : "SELECT MIN(rank) AS r FROM work_unit WHERE kind = 'item' AND rank > ? AND ref != ?",
+          )
+          .get(anchor, ref) as { r: number | null }
+        return rankNextTo(anchor, neighbour.r ?? undefined, before)
+      }
+      // IMMEDIATE takes the write lock before the reads, so another engine on the same file
+      // cannot rank in between.
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        let rank = nextTo()
+        while (rank === undefined) {
+          db.exec(
+            `UPDATE work_unit SET rank = r.n FROM (
+               SELECT ref, ROW_NUMBER() OVER (ORDER BY rank, rowid) AS n FROM work_unit WHERE kind = 'item'
+             ) r WHERE work_unit.ref = r.ref`,
+          )
+          rank = nextTo()
+        }
+        db.prepare('UPDATE work_unit SET rank = ? WHERE ref = ?').run(rank, ref)
+        db.exec('COMMIT')
+      } catch (e) {
+        db.exec('ROLLBACK')
+        throw e
+      }
     },
     async updateItem(ref, expectedVersion, patch) {
       get(ref)

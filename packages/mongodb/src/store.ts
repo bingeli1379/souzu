@@ -16,13 +16,11 @@ import {
   type StorePort,
   type Verdict,
 } from '@souzu/core'
+// Fields left unset are stored as null, so a filter on null matches them exactly.
+import { later, optional } from '@souzu/store-rows'
 import type { Document } from 'mongodb'
 import { randomUUID } from 'node:crypto'
 import { isDuplicate, next, transaction, type ByString, type Mongo } from './database'
-
-// Fields left unset are stored as null, so a filter on null matches them exactly.
-const optional = <K extends string>(key: K, value: unknown): Partial<Record<K, string>> =>
-  typeof value === 'string' ? ({ [key]: value } as Record<K, string>) : {}
 
 function toRun(d: Document): Run {
   return {
@@ -133,9 +131,6 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
   const placementDocs = db.collection<ByString>('roadmap_epics')
   const archived = db.collection<ByString>('archived_items')
   const settings = db.collection<Document>('settings')
-  const later = (seconds: number): string =>
-    new Date(clock.now().getTime() + seconds * 1000).toISOString()
-
   async function get(id: string): Promise<Run> {
     const d = await runs.findOne({ _id: id })
     if (d === null) throw new NotFound(`Run ${id} does not exist`)
@@ -167,7 +162,7 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
           outcome: null,
           verdict: null,
           summary: null,
-          leaseUntil: later(run.leaseSeconds),
+          leaseUntil: later(clock, run.leaseSeconds),
           startedAt: now,
           lastActivityAt: now,
           finishedAt: null,
@@ -191,7 +186,7 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
     async renewLease(id, leaseSeconds) {
       await runs.updateOne(
         { _id: id, state: 'running' },
-        { $set: { leaseUntil: later(leaseSeconds) } },
+        { $set: { leaseUntil: later(clock, leaseSeconds) } },
       )
     },
     async touch(id) {

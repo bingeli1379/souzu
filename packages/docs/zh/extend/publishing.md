@@ -78,3 +78,7 @@ docker exec souzu souzu plugin add souzu-plugin-memory
 ```
 
 接著在選這個角色的地方填套件名：Tracker、Store 或 Agents 頁的 **Another plugin**，或是設定檔的 `auth`。每個角色該填在哪，看 [Plugin 是什麼](/zh/extend/plugins)。填好之後，用 `souzu doctor` 確認它載得起來。
+
+## 共用的小工具
+
+Souzu 自己的 plugin 共用的東西放在另外兩個公開的 package，你的 plugin 也可以用。`@souzu/store-rows` 把 SQL 資料庫讀出來的資料轉成 core 的型別（Run、Account、Comment 等），給接在 SQL 資料庫上的 store 或 tracker 用。`@souzu/rest-client` 是帶逾時的 fetch，回應不是 JSON 時保留原文，也會照 `Link` header 翻頁，給接在 REST API 後面的 issue 來源用。兩個都把 `@souzu/core` 列成 peer，版本要跟 core 一起升。

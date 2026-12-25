@@ -25,6 +25,7 @@
     "build": "vp pack"
   },
   "dependencies": {
+    "@souzu/store-rows": "workspace:*",
     "mssql": "12.8.4"
   },
   "devDependencies": {
