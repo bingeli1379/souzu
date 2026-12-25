@@ -383,3 +383,45 @@ test('a Jira epic follows its phases, and its phases follow it moved in Jira (R4
     await jira('DELETE', `/issue/${key}`)
   }
 })
+
+// An item opened from the roadmap may be off the board, e.g. in the backlog: it is edited and
+// moved where it is, and does not turn up on the board.
+test('an item opened from the roadmap off the board is edited and moved where it is', async ({
+  page,
+  request,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'makes epics of its own (D207)')
+  const stamp = Date.now()
+  const epic = await send<{ ref: string }>(request, 'post', '/epics', { title: `Epic ${stamp}` })
+  const item = await send<{ ref: string }>(request, 'post', '/items', {
+    title: `Kept ${stamp}`,
+    body: '',
+    backlog: true,
+  })
+  await send(request, 'put', `/items/${item.ref}/epic`, { epic: epic.ref })
+
+  await page.goto('/?view=roadmap')
+  await page.getByRole('button', { name: `Open Epic ${stamp}` }).click()
+  const opened = () => page.getByRole('button', { name: new RegExp(`^${item.ref}`) })
+  await opened().click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Edit' }).click()
+  await dialog.getByLabel('Title').fill(`Renamed ${stamp}`)
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog.getByText(`Renamed ${stamp}`)).toBeVisible()
+
+  await dialog.getByRole('button', { name: 'More actions' }).click()
+  await page.getByRole('menuitem', { name: 'Move to' }).click()
+  await page.getByRole('menuitem', { name: 'Refining', exact: true }).click()
+  await expect(page.getByText(`${item.ref} moved to Refining`)).toBeVisible()
+  const moved = (await (await request.get(`/api/boards/main/items/${item.ref}`)).json()) as {
+    item: { status: string; title: string }
+  }
+  expect(moved.item).toMatchObject({ status: 'refining', title: `Renamed ${stamp}` })
+
+  // Still in the backlog: the board does not show it, not even for a moment.
+  await page.getByRole('button', { name: 'View' }).click()
+  await page.getByRole('menuitemcheckbox', { name: 'Board' }).click()
+  await expect(page.getByRole('region', { name: /^Refining/ })).toBeVisible()
+  await expect(page.getByRole('article', { name: `Renamed ${stamp}` })).toHaveCount(0)
+})

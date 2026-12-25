@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { call, messageOf, sendJson } from '../api'
+import { useCopy } from '../clipboard'
+import PluginMissing from './PluginMissing.vue'
+import { call, messageOf, sendJson, engineAnswers } from '../api'
 import { toOptions, toValues, type OptionField as Field } from '../option-values'
 import OptionFields from './OptionFields.vue'
 
@@ -97,18 +99,6 @@ async function pickPlugin(): Promise<void> {
   }
 }
 
-// Until the engine answers again on the new store.
-async function backUp(): Promise<void> {
-  for (;;) {
-    await new Promise((r) => setTimeout(r, 500))
-    try {
-      if ((await fetch('/api/health')).ok) return
-    } catch {
-      // Down while it restarts.
-    }
-  }
-}
-
 // After `souzu plugin add`, without reopening the page.
 async function checkAgain(): Promise<void> {
   try {
@@ -119,10 +109,7 @@ async function checkAgain(): Promise<void> {
   }
 }
 
-async function copy(text: string): Promise<void> {
-  await navigator.clipboard.writeText(text)
-  toast.add({ title: 'Copied', color: 'success' })
-}
+const copy = useCopy()
 
 async function save(): Promise<void> {
   saving.value = true
@@ -135,7 +122,7 @@ async function save(): Promise<void> {
       }),
     )
     switching.value = true
-    await backUp()
+    await engineAnswers()
     // The session belongs to the store left behind, so the board drops to sign-in on its own,
     // taking this dialog with it: the setup link has to be opened, not shown.
     location.assign(setup ?? '/')
@@ -178,37 +165,12 @@ async function save(): Promise<void> {
         >
           <USelect v-model="kind" :items="kinds" class="w-full" @update:model-value="pickPlugin" />
         </UFormField>
-        <UAlert
+        <PluginMissing
           v-if="missing"
-          color="warning"
-          variant="subtle"
-          :title="`${missing.label} is not installed on this engine`"
-        >
-          <template #description>
-            <span class="flex flex-col items-start gap-2">
-              <span class="flex items-start gap-2 self-stretch">
-                <code class="min-w-0 flex-1 font-mono text-xs break-all">{{
-                  missing.install
-                }}</code>
-                <UButton
-                  icon="i-lucide-copy"
-                  aria-label="Copy"
-                  color="neutral"
-                  variant="ghost"
-                  size="xs"
-                  @click="copy(missing.install ?? '')"
-                />
-              </span>
-              <UButton
-                label="Check again"
-                color="neutral"
-                variant="outline"
-                size="xs"
-                @click="checkAgain"
-              />
-            </span>
-          </template>
-        </UAlert>
+          :label="missing.label"
+          :install="missing.install ?? ''"
+          @check-again="checkAgain"
+        />
         <UFormField
           v-if="kind === OTHER"
           label="Package or folder"

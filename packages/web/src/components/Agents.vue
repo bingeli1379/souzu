@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { useCopy } from '../clipboard'
 import { ApiError, call, messageOf, sendJson } from '../api'
 import { toOptions, toValues, type OptionField } from '../option-values'
 import OptionFields from './OptionFields.vue'
@@ -322,10 +323,7 @@ function remove(name: string): void {
   picked.value = agents.value[0]?.name ?? ''
 }
 
-async function copy(text: string): Promise<void> {
-  await navigator.clipboard.writeText(text)
-  toast.add({ title: 'Copied', color: 'success' })
-}
+const copy = useCopy()
 
 async function save(): Promise<void> {
   saving.value = true

@@ -2,18 +2,13 @@
 import { computed } from 'vue'
 import type { Comment } from '../api'
 import { renderMarkdown } from '../markdown'
+import { authorOf } from '../speaker'
 
 // One line a button, the engine or an agent's move left on an item or a task, drawn on the
 // Activity timeline: what happened, from where to where, why, then who and when.
 const props = defineProps<{ comment: Comment; unitRef: string }>()
 
-const who = computed(() =>
-  props.comment.author === 'human'
-    ? (props.comment.authorName ?? 'You')
-    : props.comment.author === 'agent'
-      ? 'Agent'
-      : 'Engine',
-)
+const who = computed(() => authorOf(props.comment))
 // Every move is written with its two stations in bold (D82): what comes before them says what
 // happened, what comes after is the reason, if any.
 const MOVE = /^([\s\S]*?)\*\*([^*]+)\*\* → \*\*([^*]+)\*\*([\s\S]*)$/

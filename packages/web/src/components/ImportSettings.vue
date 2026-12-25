@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { call, messageOf, sendJson } from '../api'
+import { useCopy } from '../clipboard'
+import { call, messageOf, sendJson, engineAnswers } from '../api'
 import SettingsParts from './SettingsParts.vue'
 
 // Taking in a settings export (D167): pick the parts, type the secrets it left blank, and the
@@ -105,22 +106,7 @@ async function choose(event: Event): Promise<void> {
   }
 }
 
-async function copy(text: string): Promise<void> {
-  await navigator.clipboard.writeText(text)
-  toast.add({ title: 'Copied', color: 'success' })
-}
-
-// Until the engine answers again on what was imported.
-async function backUp(): Promise<void> {
-  for (;;) {
-    await new Promise((r) => setTimeout(r, 500))
-    try {
-      if ((await fetch('/api/health')).ok) return
-    } catch {
-      // Down while it restarts.
-    }
-  }
-}
+const copy = useCopy()
 
 async function run(): Promise<void> {
   importing.value = true
@@ -133,7 +119,7 @@ async function run(): Promise<void> {
       sendJson('POST', { file: file.value, picks: picks.value, secrets, into: into.value }),
     )
     restarting.value = true
-    await backUp()
+    await engineAnswers()
     location.reload()
   } catch (e) {
     toast.add({ title: messageOf(e), color: 'error' })

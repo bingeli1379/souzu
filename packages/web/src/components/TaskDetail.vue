@@ -23,8 +23,8 @@ import {
 } from '../editor'
 import { clickedImage, renderMarkdown } from '../markdown'
 import { faceByName, type Person } from '../person'
-import { SPEAKER } from '../speaker'
 import ActivityLine from './ActivityLine.vue'
+import CommentCard from './CommentCard.vue'
 import ImageLightbox from './ImageLightbox.vue'
 import { TASK_COLOR } from '../task-status'
 
@@ -52,7 +52,6 @@ const draftBody = ref('')
 const confirmingDelete = ref(false)
 const commentDraft = ref('')
 // The comment whose delete waits for a second click.
-const confirmingComment = ref<string>()
 const toast = useToast()
 // An image in the text, shown full size.
 const preview = ref<{ src: string; alt: string }>()
@@ -178,26 +177,29 @@ watch(
 )
 
 // A 409 carries the task as it is now; show it and let the person decide again.
-async function act(work: () => Promise<void>, conflict: string): Promise<void> {
+// Whether the work went through.
+async function act(work: () => Promise<void>, conflict: string): Promise<boolean> {
   busy.value = true
   try {
     await work()
     error.value = ''
     emit('changed')
+    return true
   } catch (e) {
     if (e instanceof ApiError && e.status === 409) {
       toast.add({ title: conflict, color: 'warning' })
       await load()
       emit('changed')
-      return
+      return false
     }
     toast.add({ title: messageOf(e), color: 'error' })
+    return false
   } finally {
     busy.value = false
   }
 }
 
-const move = (to: string): Promise<void> =>
+const move = (to: string): Promise<boolean> =>
   act(async () => {
     const current = detail.value
     if (!current) return
@@ -213,7 +215,7 @@ const move = (to: string): Promise<void> =>
   }, `${props.taskRef} was moved by someone else`)
 
 // Only this task's agent ends, and the person takes the task over (D102).
-const stop = (): Promise<void> =>
+const stop = (): Promise<boolean> =>
   act(async () => {
     const stopped = await call<TaskDetail['task']>(
       `/api/tasks/${encodeURIComponent(props.taskRef)}/stop`,
@@ -231,7 +233,7 @@ function startEdit(): void {
   editing.value = true
 }
 
-const save = (): Promise<void> =>
+const save = (): Promise<boolean> =>
   act(async () => {
     const current = detail.value
     if (!current) return
@@ -252,10 +254,10 @@ const save = (): Promise<void> =>
 
 // Closing unmounts this component, so it closes only after act has emitted changed.
 async function remove(): Promise<void> {
-  await act(async () => {
+  const removed = await act(async () => {
     await call(`/api/tasks/${encodeURIComponent(props.taskRef)}`, { method: 'DELETE' })
   }, `${props.taskRef} was changed by someone else`)
-  if (error.value === '') open.value = false
+  if (removed) open.value = false
 }
 
 async function removeComment(id: string): Promise<void> {
@@ -266,7 +268,6 @@ async function removeComment(id: string): Promise<void> {
       { method: 'DELETE' },
     )
     edits++
-    confirmingComment.value = undefined
     // Read again, as after any other change here.
     await load()
   } catch (e) {
@@ -295,9 +296,6 @@ async function addComment(): Promise<void> {
     busy.value = false
   }
 }
-
-const authorOf = (c: Comment): string =>
-  c.author === 'human' ? (c.authorName ?? 'You') : c.author === 'agent' ? 'Agent' : 'Engine'
 </script>
 
 <template>
@@ -509,50 +507,13 @@ const authorOf = (c: Comment): string =>
               />
             </div>
             <p v-if="comments.length === 0" class="text-sm text-muted">No comments yet.</p>
-            <article
+            <CommentCard
               v-for="c in comments"
               :key="c.id"
-              :aria-label="`Comment by ${authorOf(c)}`"
-              class="rounded-md border p-3"
-              :class="SPEAKER[c.author].card"
-            >
-              <p class="mb-2 flex items-center gap-2 text-xs text-muted">
-                <UAvatar v-if="c.face" v-bind="c.face" size="3xs" class="shrink-0" />
-                <UIcon v-else :name="SPEAKER[c.author].icon" class="size-4 shrink-0" />
-                <span class="text-sm font-semibold text-highlighted">{{ authorOf(c) }}</span>
-                <UBadge v-if="c.kind !== 'note'" :label="c.kind" size="sm" variant="subtle" />
-                <time :datetime="c.createdAt">{{ new Date(c.createdAt).toLocaleString() }}</time>
-                <span v-if="c.mine" class="ms-auto flex gap-1">
-                  <template v-if="confirmingComment === c.id">
-                    <UButton
-                      label="Delete"
-                      color="error"
-                      size="xs"
-                      :loading="busy"
-                      @click="removeComment(c.id)"
-                    />
-                    <UButton
-                      label="Keep"
-                      color="neutral"
-                      variant="ghost"
-                      size="xs"
-                      @click="confirmingComment = undefined"
-                    />
-                  </template>
-                  <UButton
-                    v-else
-                    icon="i-lucide-trash-2"
-                    color="neutral"
-                    variant="ghost"
-                    size="xs"
-                    aria-label="Delete comment"
-                    @click="confirmingComment = c.id"
-                  />
-                </span>
-              </p>
-              <!-- eslint-disable-next-line vue/no-v-html -- markdown-it with html disabled -->
-              <div class="markdown" v-html="c.html" />
-            </article>
+              :comment="c"
+              :deleting="busy"
+              @remove="removeComment"
+            />
           </section>
 
           <section aria-labelledby="task-activity-heading" class="flex flex-col gap-2">

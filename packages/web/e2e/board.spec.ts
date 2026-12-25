@@ -1492,3 +1492,37 @@ test('an image keeps its proportions and can be dragged to a size that is saved'
   await expect.poll(() => image.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1600)
   expect(Math.round((await image.boundingBox())!.width)).toBe(width)
 })
+
+// D74, D203: deleting an item asks first and takes it off for good; archiving takes it off the
+// board, and the toast's Undo brings it back.
+test('a person archives a card and undoes it, then deletes it for good', async ({
+  page,
+  request,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'cards of its own, on any board')
+  const title = `Short-lived ${Date.now()}`
+  const made = await request.post('/api/boards/main/items', { data: { title, body: '' } })
+  expect(made.ok()).toBe(true)
+  await page.goto('/')
+  const toDo = page.getByRole('region', { name: /^To Do/ })
+  const card = toDo.getByRole('article', { name: title })
+  await expect(card).toBeVisible()
+
+  const open = async () => {
+    await toDo.getByRole('button', { name: title, exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'More actions' }).click()
+  }
+  await open()
+  await page.getByRole('menuitem', { name: 'Archive' }).click()
+  await expect(card).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(card).toBeVisible()
+
+  await open()
+  await page.getByRole('menuitem', { name: 'Delete item' }).click()
+  await page.getByRole('button', { name: 'Delete for good' }).click()
+  await expect(card).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole('region', { name: /^To Do/ })).toBeVisible()
+  await expect(page.getByRole('article', { name: title })).toHaveCount(0)
+})
