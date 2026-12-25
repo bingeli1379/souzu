@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { call, messageOf, sendJson, type Item } from '../api'
+import { epicColour } from '../palette'
 import type { Sprint } from '../sprint'
 
 // Done work to look back on (D203): the closed sprints, last first, each opened to its finished
@@ -201,6 +202,14 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
               class="flex items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm"
             >
               <span class="font-mono text-xs text-dimmed">{{ item.ref }}</span>
+              <UBadge
+                v-if="item.epic"
+                :label="item.epic.title"
+                color="neutral"
+                variant="outline"
+                size="sm"
+                :class="['max-w-48', epicColour(item.epic.ref)]"
+              />
               <span class="min-w-0 flex-1 truncate">{{ item.title }}</span>
               <UButton
                 icon="i-lucide-archive"
@@ -240,6 +249,14 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
             class="flex items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm"
           >
             <span class="font-mono text-xs text-dimmed">{{ item.ref }}</span>
+            <UBadge
+              v-if="item.epic"
+              :label="item.epic.title"
+              color="neutral"
+              variant="outline"
+              size="sm"
+              :class="['max-w-48', epicColour(item.epic.ref)]"
+            />
             <span class="min-w-0 flex-1 truncate">{{ item.title }}</span>
             <UButton
               icon="i-lucide-archive"
@@ -284,6 +301,14 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
             class="flex items-center gap-2 rounded-lg bg-default/60 px-3 py-2 text-sm text-muted"
           >
             <span class="font-mono text-xs text-dimmed">{{ item.ref }}</span>
+            <UBadge
+              v-if="item.epic"
+              :label="item.epic.title"
+              color="neutral"
+              variant="outline"
+              size="sm"
+              :class="['max-w-48', epicColour(item.epic.ref)]"
+            />
             <span class="min-w-0 flex-1 truncate">{{ item.title }}</span>
             <span class="hidden text-xs text-dimmed sm:inline">archived {{ day(at) }}</span>
             <UButton

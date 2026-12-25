@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { call, messageOf, sendJson, type Item } from '../api'
 import { dayAfter, dayOf, lastDay, sprintDates, type Sprint } from '../sprint'
+import { epicColour } from '../palette'
 import SprintDates from './SprintDates.vue'
 
 // The sprints not closed and the backlog (D201): plan what the next sprint holds, start one,
@@ -12,6 +13,7 @@ const props = defineProps<{
   plans: boolean
   // A station's display name by its id.
   names: Record<string, string>
+  colour: (status: string) => string
 }>()
 const emit = defineEmits<{
   changed: []
@@ -428,12 +430,21 @@ const searching = computed(() => query.value.trim() !== '')
               :class="overRow.place === 'before' ? '-top-[3px]' : '-bottom-[3px]'"
             />
             <span class="font-mono text-xs text-dimmed">{{ item.ref }}</span>
+            <UBadge
+              v-if="item.epic"
+              :label="item.epic.title"
+              color="neutral"
+              variant="outline"
+              size="sm"
+              :class="['max-w-48', epicColour(item.epic.ref)]"
+            />
             <span class="min-w-0 flex-1 truncate">{{ item.title }}</span>
             <UBadge
               :label="props.names[item.status] ?? item.status"
               color="neutral"
-              variant="outline"
+              variant="soft"
               size="sm"
+              :class="props.colour(item.status)"
             />
             <UDropdownMenu
               :items="placesFor(item.ref, section.sprint?.id)"

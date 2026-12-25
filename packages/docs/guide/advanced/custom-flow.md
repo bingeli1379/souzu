@@ -33,6 +33,7 @@ Each status has these fields:
 | **Tracker status**     | Which status in the tracker this one is kept as. It only shows when the tracker has a fixed list of statuses, like Jira. Several statuses may share one        |
 | **Buttons**            | Where a person can send a card from here. Each choice becomes a decision button on the card, labelled `→` and the target's name. The last one is the solid one |
 | **Waits for a person** | Puts the eye icon on the column, and the notification for a card that arrives there                                                                            |
+| **Colour**             | The color the status badge wears on the Backlog page, the roadmap and a card's detail. A new status starts with one no other status has                        |
 
 A status gets the radar icon by itself, whenever a rule watches it. A status that is both ticked **Waits for a person** and watched by a rule shows the radar, because the engine will pick it up.
 

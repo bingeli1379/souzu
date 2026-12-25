@@ -33,6 +33,7 @@
 | **Tracker status**     | 這個 status 在 tracker 上對應哪一個。只有 tracker 有固定 status 清單（像 Jira）才會出現。好幾個 status 可以共用同一個 |
 | **Buttons**            | 卡片在這個 status 時，人可以把它送去哪裡。每個選項會變成卡片上的決定按鈕，字樣是 `→` 加目標的名稱，最後一顆是實心的   |
 | **Waits for a person** | 在這一欄標上眼睛圖示，卡片進來時也會發通知                                                                            |
+| **Colour**             | 這個 status 的標籤在 Backlog 頁、roadmap、卡片詳情上用的顏色。新加的 status 會先配一個別的 status 沒用到的顏色        |
 
 只要有規則盯著某個 status，它就會自動標上雷達。如果一個 status 同時勾了 **Waits for a person**，又有規則盯著，會標雷達，因為 engine 會去撿。
 

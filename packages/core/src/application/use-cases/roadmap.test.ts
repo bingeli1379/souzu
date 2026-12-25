@@ -231,7 +231,7 @@ describe('the items under an epic (D209)', () => {
       ],
     })
     const workflow = {
-      statuses: [{ id: 'to-do', name: 'To Do', outcomes: [] }],
+      statuses: [{ id: 'to-do', name: 'To Do', colour: 'red' as const, outcomes: [] }],
       roles: { entry: 'to-do', failure: 'to-do' },
     }
     expect((await epicItems(tracker, workflow, 'E-1')).map((i) => i.ref)).toEqual(['X-1', 'X-3'])

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { PHASE_COLOURS } from '@souzu/core'
 import { ApiError, call, messageOf, sendJson } from '../api'
+import ColourPicker from './ColourPicker.vue'
 import SprintDates from './SprintDates.vue'
 
 // What the roadmap is drawn with (D208, D209): its phase types, tags, the type counted at
@@ -25,19 +27,6 @@ const props = defineProps<{
 const emit = defineEmits<{ saved: [] }>()
 const toast = useToast()
 
-const COLOURS = ['cyan', 'amber', 'indigo', 'emerald', 'rose', 'violet', 'lime', 'sky']
-const SWATCH: Record<string, string> = {
-  cyan: 'bg-cyan-500',
-  amber: 'bg-amber-400',
-  indigo: 'bg-indigo-500',
-  emerald: 'bg-emerald-500',
-  rose: 'bg-rose-500',
-  violet: 'bg-violet-500',
-  lime: 'bg-lime-400',
-  sky: 'bg-sky-500',
-}
-const colourName = (c: string) => (c[0]?.toUpperCase() ?? '') + c.slice(1)
-
 // A plain copy: the settings come in as a reactive proxy, which structuredClone refuses.
 const copy = (s: Settings): Settings => JSON.parse(JSON.stringify(s)) as Settings
 const draft = ref<Settings>(copy(props.settings))
@@ -53,7 +42,7 @@ function addType(): void {
   draft.value.phaseTypes.push({
     id: crypto.randomUUID().slice(0, 8),
     name: '',
-    colour: COLOURS.find((c) => !used.has(c)) ?? 'sky',
+    colour: PHASE_COLOURS.find((c) => !used.has(c)) ?? 'sky',
   })
 }
 function removeType(id: string): void {
@@ -115,35 +104,11 @@ async function save(): Promise<void> {
                 :aria-label="`Phase type ${t.name || 'name'}`"
                 class="flex-1"
               />
-              <UPopover :content="{ align: 'end' }">
-                <UButton
-                  :aria-label="`Colour of ${t.name || 'the type'}: ${colourName(t.colour)}`"
-                  color="neutral"
-                  variant="outline"
-                  trailing-icon="i-lucide-chevron-down"
-                >
-                  <span :class="['size-4 rounded-full', SWATCH[t.colour]]" />
-                </UButton>
-                <template #content="{ close }">
-                  <span role="radiogroup" aria-label="Colours" class="grid grid-cols-4 gap-2 p-2">
-                    <button
-                      v-for="c in COLOURS"
-                      :key="c"
-                      type="button"
-                      role="radio"
-                      :aria-checked="t.colour === c"
-                      :aria-label="colourName(c)"
-                      :title="colourName(c)"
-                      :class="[
-                        'size-6 rounded-full',
-                        SWATCH[c],
-                        t.colour === c ? 'ring-2 ring-offset-2 ring-(--ui-text-highlighted)' : '',
-                      ]"
-                      @click="((t.colour = c), close())"
-                    />
-                  </span>
-                </template>
-              </UPopover>
+              <ColourPicker
+                v-model="t.colour"
+                :colours="PHASE_COLOURS"
+                :of="t.name || 'the type'"
+              />
               <UButton
                 icon="i-lucide-x"
                 :aria-label="`Remove ${t.name}`"

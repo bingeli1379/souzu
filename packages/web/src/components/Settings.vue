@@ -3,12 +3,16 @@ import {
   defaultStationName,
   DISPATCH_OUTCOMES,
   ENGINE_OUTCOMES,
+  freeColour,
   REQUIRED_OUTCOMES,
+  STATION_COLOURS,
+  stationColours,
   TASK_STATUS_DISPLAY,
   TASK_STATUSES,
 } from '@souzu/core'
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { ApiError, call, currentBoard, messageOf, sendJson, type Board } from '../api'
+import ColourPicker from './ColourPicker.vue'
 import PromptInput from './PromptInput.vue'
 
 const open = defineModel<boolean>('open', { required: true })
@@ -20,6 +24,7 @@ interface StationDraft {
   // '' while no tracker status is picked; only a tracker with a fixed set has one.
   key: string
   person: boolean
+  colour: string
   outcomes: string[]
   // Set while the id still follows the name, which it does until a station is first saved.
   fresh?: boolean
@@ -270,6 +275,7 @@ function fromFlow(res: FlowResponse): void {
         name?: string
         key?: string
         handledBy?: string
+        colour?: string
         outcomes?: string[]
       }[]
       roles: { entry: string; failure: string; done?: string; unmapped?: string }
@@ -289,11 +295,14 @@ function fromFlow(res: FlowResponse): void {
     })[]
     labels?: { hold?: string }
   }
-  stations.value = flow.workflow.statuses.map((s) => ({
+  // A station saved before stations had colours shows the one the board gives it (D217).
+  const colours = stationColours(flow.workflow.statuses)
+  stations.value = flow.workflow.statuses.map((s, i) => ({
     id: s.id,
     name: s.name ?? defaultStationName(s.id),
     key: s.key ?? '',
     person: s.handledBy === 'person',
+    colour: colours[i] ?? 'red',
     outcomes: [...(s.outcomes ?? [])],
     linked: s.id,
   }))
@@ -426,6 +435,7 @@ function toFlow(): unknown {
         name: s.name,
         ...(keyed && s.key !== '' ? { key: s.key } : {}),
         ...(s.person ? { handledBy: 'person' } : {}),
+        colour: s.colour,
         outcomes: s.outcomes,
       })),
       roles: {
@@ -519,6 +529,7 @@ function addStation(): void {
     name: '',
     key: '',
     person: false,
+    colour: freeColour(stations.value.map((s) => s.colour)),
     outcomes: [],
     fresh: true,
     linked: '',
@@ -543,6 +554,7 @@ function addFromTracker(): void {
       name: status.name,
       key: status.key,
       person: false,
+      colour: freeColour(stations.value.map((s) => s.colour)),
       outcomes: [],
       linked: id,
     })
@@ -898,7 +910,14 @@ function dropOutcome(rule: RuleDraft, name: string): void {
                   />
                 </span>
               </div>
-              <div class="grid gap-2 sm:grid-cols-3">
+              <!-- Colour takes the place a tracker status leaves empty, and comes after it when
+                   there is one. -->
+              <div
+                class="grid gap-2"
+                :class="
+                  loaded.trackerStatuses ? 'sm:grid-cols-[1fr_1fr_1fr_auto]' : 'sm:grid-cols-3'
+                "
+              >
                 <UFormField label="Name">
                   <UInput
                     :model-value="s.name"
@@ -928,6 +947,13 @@ function dropOutcome(rule: RuleDraft, name: string): void {
                     :items="trackerItems"
                     placeholder="Pick one"
                     class="w-full"
+                  />
+                </UFormField>
+                <UFormField label="Colour">
+                  <ColourPicker
+                    v-model="s.colour"
+                    :colours="STATION_COLOURS"
+                    :of="s.name || 'the new status'"
                   />
                 </UFormField>
               </div>

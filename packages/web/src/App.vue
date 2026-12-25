@@ -36,14 +36,16 @@ import { timeLeft, type Sprint } from './sprint'
 import SignIn from './components/SignIn.vue'
 import SouzuMark from './components/SouzuMark.vue'
 import { EDITOR_PROPS, EDITOR_TOOLBAR, MARKDOWN_OPTIONS, toStoredMarkdown } from './editor'
-import { epicColour } from './epic'
+import { epicColour, stationColour } from './palette'
 import { avatarOf, UNASSIGNED_AVATAR, type Person } from './person'
 import { copyCode } from './markdown'
+import type { StationColour } from '@souzu/core'
 
 interface Column {
   status: string
   displayName: string
   handledBy?: 'engine' | 'person'
+  colour: StationColour
   // Where a person can send the item from this status, the last the main choice.
   outcomes: string[]
   items: Item[]
@@ -319,6 +321,11 @@ function openDetail(item: Item): void {
 
 const statusName = (status: string): string =>
   columns.value.find((c) => c.status === status)?.displayName ?? status
+// A status no station has any more keeps the plain badge.
+const statusColour = (status: string): string => {
+  const colour = columns.value.find((c) => c.status === status)?.colour
+  return colour === undefined ? '' : stationColour(colour)
+}
 
 const canAnimate = (): boolean =>
   typeof document.startViewTransition === 'function' &&
@@ -1253,23 +1260,28 @@ onMounted(start)
             class="mb-4"
           />
           <!-- The sprint the columns hold, as a strip in the primary tint above them, the colour of
-               the board's planning (New item wears it too). The Backlog page shows it in its own
-               section instead. -->
+               the board's planning (New item wears it too), turning to the error tint once it ran
+               past its end. The Backlog page shows it in its own section instead. -->
           <div
             v-for="sprint in shownView === 'board' ? (sprints ?? []) : []"
             :key="sprint.id"
-            class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-primary/20 bg-primary/10 px-4 py-2.5"
+            class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-4 py-2.5"
+            :class="
+              timeLeft(sprint.endDate, new Date()).over
+                ? 'border-error/25 bg-error/10 text-error'
+                : 'border-primary/20 bg-primary/10 text-primary'
+            "
           >
-            <UIcon name="i-lucide-flag" class="size-4 shrink-0 text-primary" />
-            <span class="text-[15px] font-semibold text-primary">{{ sprint.name }}</span>
+            <UIcon name="i-lucide-flag" class="size-4 shrink-0" />
+            <span class="text-[15px] font-semibold">{{ sprint.name }}</span>
             <span v-if="sprint.startDate && sprint.endDate" class="text-sm text-muted">
               {{ new Date(sprint.startDate).toLocaleDateString() }} –
               {{ new Date(sprint.endDate).toLocaleDateString() }}
             </span>
             <UBadge
               :label="timeLeft(sprint.endDate, new Date()).text"
-              :color="timeLeft(sprint.endDate, new Date()).over ? 'warning' : 'neutral'"
-              variant="subtle"
+              :color="timeLeft(sprint.endDate, new Date()).over ? 'error' : 'neutral'"
+              :variant="timeLeft(sprint.endDate, new Date()).over ? 'outline' : 'subtle'"
             />
             <span v-if="sprint.goal" class="min-w-0 truncate text-sm text-muted">
               {{ sprint.goal }}
@@ -1286,12 +1298,18 @@ onMounted(start)
             />
           </div>
           <History v-if="onHistory && boardKnown" :key="backlogRound" @changed="load" />
-          <Roadmap v-if="onRoadmap && boardKnown" :names="stationNames" @open="openDetail" />
+          <Roadmap
+            v-if="onRoadmap && boardKnown"
+            :names="stationNames"
+            :colour="statusColour"
+            @open="openDetail"
+          />
           <Backlog
             v-if="onBacklog"
             :key="backlogRound"
             :plans="editsFlow"
             :names="stationNames"
+            :colour="statusColour"
             @changed="load"
             @complete="(sprint) => (completing = sprint)"
           />
@@ -1481,7 +1499,7 @@ onMounted(start)
                         v-if="item.epic"
                         :label="item.epic.title"
                         color="neutral"
-                        variant="soft"
+                        variant="outline"
                         size="sm"
                         :class="['flex w-fit min-w-0', epicColour(item.epic.ref)]"
                       />

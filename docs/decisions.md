@@ -2169,7 +2169,7 @@
 - 決定：
   - tracker port 多兩個選填方法：`epics()` 列出可以放的、還沒完成的 epic，`setEpic(ref, epic)` 把 item 放到某個 epic 底下，`undefined` 是拿出來。跟 `assign`／`people` 同一個套路（D133）：沒實作的 tracker 就沒有這格。core 的 `setEpic` 在 item 上留一行紀錄（D74）。
   - Jira：epic 是 project 的 issue type 裡 `hierarchyLevel` 為 1 的那些，不看名字，因為各站可以叫別的。列表只列沒完成的，新的在前，跟 Jira 自己的 parent 選單一樣。換 epic 是改 issue 的 `parent`。這兩支只在打開選單或換的時候打，不在啟動與每輪 poll 的路上。
-  - 詳情 header 在指派人旁邊多一個可以搜尋的 epic 選單，外觀就是卡片上那顆同色的 epic 標籤加一個下拉箭頭，不另外放圖示，一眼對得上是同一個 epic（顏色的算法搬到 `epic.ts`，卡片與詳情共用）；有「No epic」可以拿出來；item 掛著的 epic 已經完成、不在列表裡時，也放進選單，才顯示得出來。使用者 MCP 多 `list_epics`、`set_epic`，跟看板呼叫同一個 use case（D57）。
+  - 詳情 header 在指派人旁邊多一個可以搜尋的 epic 選單，外觀就是卡片上那顆同色的 epic 標籤加一個下拉箭頭，不另外放圖示，一眼對得上是同一個 epic（顏色的算法搬到 `epic.ts`，卡片與詳情共用；D216 併進 `palette.ts`）；有「No epic」可以拿出來；item 掛著的 epic 已經完成、不在列表裡時，也放進選單，才顯示得出來。使用者 MCP 多 `list_epics`、`set_epic`，跟看板呼叫同一個 use case（D57）。
   - GitHub、GitLab、sqlite 先不做：GitHub 最接近的是 milestone 或 sub-issue 的 parent，GitLab 的 epic 要付費版，免費的也是 milestone，對到哪個要等真的用到再定。它們的 `/epics` 回空的，詳情不顯示這格。
 - 重新檢視：要讓 GitHub 或 GitLab 也能分組時。
 
@@ -2687,3 +2687,14 @@
 - 套到這次：留言區（`CommentCard`）、「plugin 沒裝」提示（`PluginMissing`）、複製與等 engine 重開（`useCopy`、`engineAnswers`）、SQL 的資料轉換（新的公開 package `@souzu/store-rows`：`toRun`、`toSettings`、`toAccount`、`toApiToken`、`toComment`、`toAttachment`、`later`）、GitHub／GitLab 的 client 與翻頁（`@souzu/rest-client`）共用；留著的：`toWorkUnit`（sqlite、mssql 的 labels 要先 parse JSON，postgres、mysql 直接是陣列，差在流程）、mongodb 的轉換（欄位名都不同）、兩個 source 的錯誤訊息格式；claude／codex 的啟動流程差在參數、事件格式與 session，分開寫。跨 plugin 的放成公開 package，不放 core（D44 只要求內建 plugin 用公開的東西）。
 - 重新檢視：共用的那份開始長出只給某一個呼叫端用的參數或分支時，把它拆回去。
 
+## D216 status 照流程位置自動配色，全站顏色收成一份色盤
+
+- 背景：十幾站的流程，Backlog 上的 status 標籤都是同一個灰框，看不出誰是誰；看板的欄位也只有誰在處理的小圖示。另外顏色有三份各自寫的清單：epic 與 roadmap tag 的 6 色（`epic.ts`）、roadmap phase 的長條（`Roadmap.vue`）與設定頁的色票（`RoadmapSettings.vue`），後兩份是同一組 8 色抄了兩次。
+- 決定（作者 2026-12-25）：status 的顏色照它在流程裡的位置自動配，不開設定。web 新增 `palette.ts`，放 17 個 Tailwind 色系，每個色系有 soft（標籤）、deep（第二輪的標籤）、outline（框線標籤）、solid（長條、色票）四種；色系的排列讓相鄰的差很遠，照位置配色的東西不會兩個相鄰的撞色。前 17 站用 soft，之後同一組色系換 deep，共 34 種。Backlog、roadmap、卡片詳情（含 run 的 from／to）的 status 標籤用這個顏色；看板欄位不上色，欄位本身已經分開了（作者試用後拿掉原本的圓點）。epic、roadmap tag、phase 也從這份拿：epic 與 tag 從 6 色變 17 色（epic 撞色變少，現有 epic 的顏色會換），phase 可選的顏色仍以 core 的 `PHASE_COLOURS` 為準，web 不再抄一份。Backlog 與 History 的每一列在標題左邊加上 epic 標籤，長短不一的標題才不會把它推得忽左忽右。epic 標籤一律改成框線（outline），status 維持填色：兩顆都填色時放在白底的列上分不出誰是誰，status 是要一眼掃到的，填色留給它；看板卡片與詳情的 epic 也跟著換，各處長得一樣。roadmap 的 tag 旁邊沒有 status，維持填色。sprint 過期時，看板上方那條整條從 primary 換成 error 的色調，標籤也是 error：原本 warning（黃）的標籤疊在 primary 底上幾乎看不見，只把標籤換成紅色又跟靛藍底互相打架，整條一起換才是同一個色調。剩幾天改照日曆天算，不再用 24 小時切段：最後一天 23:59 結束的 sprint，隔天一整天原本會顯示「Ended today」，現在是「Ended yesterday」。
+- 重新檢視：有人要讓某幾站同色（例如等人的都一個色）時，在 `Station` 加選填的 `color`，沒填的再照位置配。
+
+## D217 每一站可以自己選顏色，新加的站先配一個沒人用的
+
+- 背景：D216 讓 status 照它在流程裡的位置自動配色。作者試用後要能自己挑，例如讓幾站看起來是一組；但新加一站時不想每次都自己挑。
+- 決定（作者 2026-12-25）：站多一個 `colour`，只收 core 的 `STATION_COLOURS`（17 個 Tailwind 色系的名字，相鄰的差很遠）。設定頁每站的 Colour 欄有一顆色票，放在 Name、ID 那一排的最後（沒接 tracker 時剛好補上 Tracker status 空出來的那格）（跟 roadmap 的 phase 類型共用 `ColourPicker.vue`）；按「Add a status」或從 tracker 補站時，先配一個還沒有站用的（`freeColour`），17 色都用完就拿用得最少的。存進 store 的流程沒寫 `colour` 的站（這個欄位出現以前存的、MCP 沒帶的），讀進來時照順序補沒人用的（`stationColours`），server 解析與設定頁讀草稿用同一個函式，看到的顏色一樣；存檔後就寫進去。`Station.colour` 是必填，看板的欄位帶著它，web 不再照位置算，也拿掉 D216 那層「第二輪換深一階」。推翻 D216 裡「照位置自動配、不開設定」的部分，其他照舊。
+- 重新檢視：有人要的顏色超出這 17 個，或要自訂色碼時。

@@ -1,6 +1,6 @@
 import { runningStatus, type Rule } from '../../domain/rule'
 import type { Sprint } from '../../domain/sprint'
-import type { Roles, Workflow } from '../../domain/workflow'
+import type { Roles, StationColour, Workflow } from '../../domain/workflow'
 import type { Ref, WorkUnit } from '../../domain/work-unit'
 import type { StorePort } from '../ports/store'
 import type { TrackerPort } from '../ports/tracker'
@@ -11,6 +11,8 @@ export interface BoardColumn {
   displayName: string
   // Who handles it: engine when a rule watches the column, person when it waits for one.
   handledBy?: 'engine' | 'person'
+  // What its status badge wears (D217).
+  colour: StationColour
   // Where a person can send the item from here, the last the main choice.
   outcomes: readonly string[]
   items: WorkUnit[]
@@ -102,6 +104,7 @@ export async function listBoard(
       : station.handledBy !== undefined
         ? { handledBy: station.handledBy }
         : {}),
+    colour: station.colour,
     outcomes: station.outcomes,
     items: items.filter((i) => i.status === station.id && !hidden(i)),
   }))

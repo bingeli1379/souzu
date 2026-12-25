@@ -65,7 +65,7 @@ describe('only one person’s items (D133)', () => {
           latestRunsEndedIn: () => Promise.resolve([]),
         }),
         {
-          statuses: [{ id: 'in-progress', name: 'In Progress', outcomes: [] }],
+          statuses: [{ id: 'in-progress', name: 'In Progress', colour: 'red', outcomes: [] }],
           roles: { entry: 'in-progress', failure: 'in-progress' },
         },
         ['to-do'],

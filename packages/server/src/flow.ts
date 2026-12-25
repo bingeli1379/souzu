@@ -8,6 +8,8 @@ import {
   DISPATCH_OUTCOMES,
   REQUIRED_OUTCOMES,
   saveFlow,
+  STATION_COLOURS,
+  stationColours,
   TASK_STATUSES,
   type Account,
   type Roles,
@@ -98,10 +100,11 @@ export const defaultFlow = (agent?: string): Readonly<Record<string, unknown>> =
   workflow: {
     statuses: DEFAULT_WORKFLOW.statuses
       .filter((s) => s.id !== 'splitting')
-      .map(({ id, name, handledBy, outcomes }) => ({
+      .map(({ id, name, handledBy, colour, outcomes }) => ({
         id,
         name,
         ...(handledBy === undefined ? {} : { handledBy }),
+        colour,
         outcomes: [...outcomes],
       })),
     roles: { ...DEFAULT_WORKFLOW.roles },
@@ -122,7 +125,7 @@ function parseWorkflow(value: unknown): { workflow: Workflow; statuses: StatusMa
   if (!Array.isArray(list) || list.length === 0)
     return fail('workflow.statuses must list at least one status')
   const keys: Record<string, string> = {}
-  const stations = list.map((raw: unknown, index): Station => {
+  const listed = list.map((raw: unknown, index): Omit<Station, 'colour'> & { colour?: string } => {
     const path = `workflow.statuses[${index}]`
     if (!isObject(raw)) return fail(`${path} must be an object`)
     const id = raw['id']
@@ -139,6 +142,9 @@ function parseWorkflow(value: unknown): { workflow: Workflow; statuses: StatusMa
     const handledBy = raw['handledBy']
     if (handledBy !== undefined && handledBy !== 'person')
       fail(`${path} (${id}).handledBy can only be person; a rule watching it makes it the engine's`)
+    const colour = raw['colour']
+    if (colour !== undefined && !STATION_COLOURS.includes(colour as never))
+      fail(`${path} (${id}).colour must be one of ${STATION_COLOURS.join(', ')}`)
     const outcomes: unknown = raw['outcomes'] ?? []
     if (!Array.isArray(outcomes) || outcomes.some((to) => typeof to !== 'string'))
       return fail(`${path} (${id}).outcomes must list statuses`)
@@ -148,9 +154,13 @@ function parseWorkflow(value: unknown): { workflow: Workflow; statuses: StatusMa
       id,
       name: name as string,
       ...(handledBy === undefined ? {} : { handledBy: 'person' as const }),
+      ...(colour === undefined ? {} : { colour: colour as string }),
       outcomes: outcomes as string[],
     }
   })
+  // A station saved without a colour takes a free one (D217).
+  const colours = stationColours(listed)
+  const stations: Station[] = listed.map((s, i) => ({ ...s, colour: colours[i] ?? 'red' }))
   for (const station of stations)
     for (const to of station.outcomes) {
       if (keys[to] === undefined)

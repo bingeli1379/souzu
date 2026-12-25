@@ -59,6 +59,7 @@ describe('parseFlow', () => {
       id: 'in-review',
       name: 'In Review',
       handledBy: 'person',
+      colour: 'orange',
       outcomes: ['in-progress', 'done'],
     })
     expect(flow.statuses.item?.['in-review']).toBe('in-review')
@@ -72,7 +73,13 @@ describe('parseFlow', () => {
       workflow: {
         statuses: [
           { id: 'triage', key: '10001' },
-          { id: 'ai-review', name: 'AI Review', handledBy: 'person', outcomes: ['shipped'] },
+          {
+            id: 'ai-review',
+            name: 'AI Review',
+            handledBy: 'person',
+            colour: 'red',
+            outcomes: ['shipped'],
+          },
           { id: 'shipped' },
         ],
         roles: { entry: 'triage', failure: 'triage' },
@@ -81,9 +88,16 @@ describe('parseFlow', () => {
     })
     expect(flow.workflow).toEqual({
       statuses: [
-        { id: 'triage', name: 'Triage', outcomes: [] },
-        { id: 'ai-review', name: 'AI Review', handledBy: 'person', outcomes: ['shipped'] },
-        { id: 'shipped', name: 'Shipped', outcomes: [] },
+        // A colour given is kept; the rest take free ones in order, never the one given (D217).
+        { id: 'triage', name: 'Triage', colour: 'sky', outcomes: [] },
+        {
+          id: 'ai-review',
+          name: 'AI Review',
+          handledBy: 'person',
+          colour: 'red',
+          outcomes: ['shipped'],
+        },
+        { id: 'shipped', name: 'Shipped', colour: 'lime', outcomes: [] },
       ],
       roles: { entry: 'triage', failure: 'triage' },
     })
@@ -158,6 +172,10 @@ describe('parseFlow', () => {
     [
       { workflow: { ...stations(['a', 'b']), statuses: [{ id: 'a', outcomes: ['b', 'b'] }] } },
       'workflow.statuses[0] (a).outcomes lists a status twice',
+    ],
+    [
+      { workflow: { ...stations(['a']), statuses: [{ id: 'a', colour: 'beige' }] } },
+      'workflow.statuses[0] (a).colour must be one of red, sky',
     ],
     [{ workflow: { statuses: [{ id: 'a' }] } }, 'workflow.roles is required'],
     [

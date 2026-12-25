@@ -49,8 +49,8 @@ const mapping = { item: { refining: 'Refining', done: 'Done' } }
 const statuses = createStatusMap(mapping)
 const workflow: Workflow = {
   statuses: [
-    { id: 'refining', name: 'Refining', outcomes: [] },
-    { id: 'done', name: 'Done', outcomes: [] },
+    { id: 'refining', name: 'Refining', colour: 'red', outcomes: [] },
+    { id: 'done', name: 'Done', colour: 'red', outcomes: [] },
   ],
   roles: { entry: 'refining', failure: 'done' },
 }

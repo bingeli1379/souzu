@@ -30,6 +30,7 @@
 - 作者說「已經上線」之前不顧兼容，發 beta 不算上線（D147）：config 欄位、DB schema、API、MCP tool 改了就直接改，不寫轉換、不保留舊路徑，也不寫專門偵測舊寫法的錯誤訊息，舊寫法撞到一般驗證就會報錯。
 - 一次做一個功能（切片），從畫面一路做到 DB，做完能在瀏覽器操作再做下一個，不先寫完整層（D41）。
 - 每個切片的人操作，看板與使用者 MCP（`packages/server/src/mcp.ts`）都要有，兩邊呼叫同一個 use case（D57）。
+- 看板上能做、能看到的東西，設定頁的新欄位也算，使用者 MCP 都要做得到、讀得到。看板助理就是透過使用者 MCP 在操作，MCP 少一塊，助理就少一塊。新欄位要寫進對應 tool 的 description，助理只能從那裡知道它存在；補一條測試，從 MCP 存進去、讀回來、給錯的值會被擋；再更新使用者文件的 MCP 參考頁（`packages/docs/reference/user-mcp-tools.md`，中英兩份）。
 - 切片開始前先講清楚這個功能的場景（誰做什麼、畫面看到什麼、資料怎麼變），再往下實作。
 - core 只長出該切片需要的型別與規則。DB 的表在用到的切片才寫成 migration。
 - 本機跑：根目錄 `pnpm dev`，先整包 build，再同時起 server（`vp pack --watch`，改了自動重 build 重啟）與 web。要分開起：`pnpm build`，然後 `node packages/cli/dist/index.mjs start --config souzu.config.jsonc`（加 `--host` 讓同一個 wifi 的機器打 IP 進來（D157），也有 `doctor`、`pause [--kill]`、`resume`；不帶 `--config` 讀的是 `~/.souzu` 的那份，不是根目錄的（D112）；8787，資料在 config 的 `dataDir`，build 過的看板也在 8787 的 `/`）與在 `packages/web` 跑 `pnpm exec vp dev`（5173，要用 `localhost`）。

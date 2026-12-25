@@ -31,7 +31,7 @@ const run: Run = {
 }
 
 const workflow = (...stations: (Partial<Station> & { id: string })[]): Workflow => ({
-  statuses: stations.map((s) => ({ name: s.id, outcomes: [], ...s })),
+  statuses: stations.map((s) => ({ name: s.id, colour: 'red' as const, outcomes: [], ...s })),
   roles: { entry: 'refining', failure: 'blocked' },
 })
 

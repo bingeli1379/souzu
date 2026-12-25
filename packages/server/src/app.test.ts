@@ -53,9 +53,9 @@ const mapping: StatusMapping = {
 const statuses = createStatusMap(mapping)
 const workflow: Workflow = {
   statuses: [
-    { id: 'refining', name: 'Refining', outcomes: [] },
-    { id: 'ready-to-split', name: 'Ready to Split', outcomes: [] },
-    { id: 'done', name: 'Done', outcomes: [] },
+    { id: 'refining', name: 'Refining', colour: 'violet', outcomes: [] },
+    { id: 'ready-to-split', name: 'Ready to Split', colour: 'lime', outcomes: [] },
+    { id: 'done', name: 'Done', colour: 'emerald', outcomes: [] },
   ],
   roles: { entry: 'refining', failure: 'done', done: 'done' },
 }
@@ -125,14 +125,14 @@ describe('items on the board', () => {
     expect(created.status).toBe(201)
 
     const board = (await (await app.request('/api/boards/main/board')).json()) as {
-      columns: { status: string; displayName: string; items: WorkUnit[] }[]
+      columns: { status: string; displayName: string; colour: string; items: WorkUnit[] }[]
     }
     expect(
-      board.columns.map((c) => [c.status, c.displayName, c.items.map((i) => i.title)]),
+      board.columns.map((c) => [c.status, c.displayName, c.colour, c.items.map((i) => i.title)]),
     ).toEqual([
-      ['refining', 'Refining', ['Login page']],
-      ['ready-to-split', 'Ready to Split', []],
-      ['done', 'Done', []],
+      ['refining', 'Refining', 'violet', ['Login page']],
+      ['ready-to-split', 'Ready to Split', 'lime', []],
+      ['done', 'Done', 'emerald', []],
     ])
   })
 
@@ -861,9 +861,10 @@ describe("MCP for the user's AI client", () => {
       version?: number
     }
     const flow = structuredClone({ ...DEFAULT_FLOW, rules: [] }) as unknown as {
-      workflow: { statuses: { name: string }[] }
+      workflow: { statuses: { name: string; colour?: string }[] }
     }
     flow.workflow.statuses[0]!.name = 'Shaping'
+    flow.workflow.statuses[0]!.colour = 'pink'
     const changed = await client.callTool({
       name: 'update_flow',
       arguments: { flow, ...(read.version === undefined ? {} : { version: read.version }) },
@@ -871,10 +872,20 @@ describe("MCP for the user's AI client", () => {
     expect(text(changed)).toContain('"version"')
     const after = JSON.parse(text(await client.callTool({ name: 'get_flow', arguments: {} }))) as {
       version: number
-      flow: { workflow: { statuses: { name: string }[] } }
+      flow: { workflow: { statuses: { name: string; colour?: string }[] } }
     }
     expect(after.version).toBe((read.version ?? 0) + 1)
     expect(after.flow.workflow.statuses[0]?.name).toBe('Shaping')
+    // The colour its badge wears (D217).
+    expect(after.flow.workflow.statuses[0]?.colour).toBe('pink')
+    const unknownColour = structuredClone(flow)
+    unknownColour.workflow.statuses[0]!.colour = 'beige'
+    const refused = await client.callTool({
+      name: 'update_flow',
+      arguments: { flow: unknownColour, version: after.version },
+    })
+    expect(refused.isError).toBe(true)
+    expect(text(refused)).toContain('colour must be one of')
     // What the Workflow page shows beside it: the history and the check against the tracker.
     const history = JSON.parse(
       text(await client.callTool({ name: 'get_flow_history', arguments: {} })),

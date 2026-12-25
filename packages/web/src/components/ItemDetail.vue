@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { runReport, TASK_STATUS_DISPLAY } from '@souzu/core'
+import { runReport, TASK_STATUS_DISPLAY, type StationColour } from '@souzu/core'
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
-import { epicColour } from '../epic'
+import { epicColour, stationColour } from '../palette'
 import { avatarOf, faceByName, UNASSIGNED_AVATAR, type Person } from '../person'
 import {
   ApiError,
@@ -45,7 +45,7 @@ const props = defineProps<{
   initial?: Item | undefined
   // Changes whenever the board sees this item change (status, version, Run): read again.
   seen: string
-  columns: { status: string; displayName: string; outcomes: string[] }[]
+  columns: { status: string; displayName: string; colour: StationColour; outcomes: string[] }[]
   // Calls an agent on this item waits on a person for (D107).
   approvals: Approval[]
   // Allowing a call for good changes the agent, which only an admin does.
@@ -648,6 +648,10 @@ async function decide(to: string): Promise<void> {
   }
 }
 
+const statusColour = (status: string): string => {
+  const colour = props.columns.find((c) => c.status === status)?.colour
+  return colour === undefined ? '' : stationColour(colour)
+}
 const taskStatus = (t: { status: string; statusName?: string }): string =>
   t.statusName ?? TASK_STATUS_DISPLAY[t.status] ?? t.status
 const taskTitle = (ref: string): string =>
@@ -740,8 +744,9 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
           v-if="item"
           :label="statusName(item.status)"
           color="neutral"
-          variant="subtle"
+          variant="soft"
           size="sm"
+          :class="statusColour(item.status)"
         />
         <USelectMenu
           v-if="item && (epics.length > 0 || item.epic || makesEpics)"
@@ -762,7 +767,7 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
           <UBadge
             :label="item.epic?.title ?? 'No epic'"
             color="neutral"
-            variant="soft"
+            variant="outline"
             size="sm"
             trailing-icon="i-lucide-chevron-down"
             :class="item.epic ? epicColour(item.epic.ref) : 'text-dimmed'"
@@ -1344,8 +1349,9 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                         <UBadge
                           :label="statusName(a.run.from)"
                           color="neutral"
-                          variant="outline"
+                          variant="soft"
                           size="sm"
+                          :class="statusColour(a.run.from)"
                         />
                         <template v-if="a.run.to">
                           <span aria-hidden="true" class="text-muted">→</span>
@@ -1353,8 +1359,9 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                           <UBadge
                             :label="statusName(a.run.to)"
                             color="neutral"
-                            variant="outline"
+                            variant="soft"
                             size="sm"
+                            :class="statusColour(a.run.to)"
                           />
                         </template>
                       </span>
