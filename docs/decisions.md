@@ -2517,3 +2517,16 @@
 - 實測：`pnpm check` 0 error；`pnpm test` 1091 條過、5 條 skip（codex-cli 沒有 `chat()`，testkit 的 4 條 chat 契約跳過）。server 多 4 條助理的（token 只活到回合結束、對話接下去且各人分開、離開頁面停下、選 agent 與存設定只給 `admin`）與 1 條整個 app 的（`member` 透過回合 token 進 `/mcp` 讀得到看板、建 sprint 被拒，回合結束後 401；拿掉 middleware 那段就紅）；claude-cli 多 3 條（沒有內建工具、只留 MCP 的 allowedTools、session 接不上就重開、失敗講原因）；設定匯出多 1 條。`pnpm e2e` 本地整組 51 條連跑兩次都過，含新的 assistant.spec（設定頁存檔、問、看到 `list_board`、放大縮回、重新整理還在、New chat）。整組跑時抓到對話框的時序問題：還沒讀回對話就送出，讀回來的空對話會蓋掉剛送的那句，改成送出先等讀取。另外起一台不登入的暫時 engine，用真的 claude（2.1.352，`inherit-login`）問「To Do 有什麼，然後把 TSK-1 移到 Refining」：依序呼叫 `list_board`、`move_item`，看板上 TSK-1 到了 Refining；第二句叫它跑 `ls ~`，它回自己只有 board 的 tool、跑不了。`--tools ""` 時 CLI 的 init 列出的 `tools` 是空的。
 - 代價：對話不落地，engine 重開就沒了；一回合要等 CLI 起來（幾秒），回覆是一則一則到，不是一個字一個字。codex 的 agent 不能當助理。
 - 重新檢視：要對話落地或看歷史對話時；要讓助理在對話中途問人能不能用某個 tool 時；codex 能關掉 shell 時；要逐字串流時（claude 的 `--include-partial-messages`）。
+
+## D206 Roadmap 頁的方向：phase 存 souzu，Jira 只同步外框
+
+- 背景：2026-12-25 作者的同事（PO）會開始用 souzu，他要一張 roadmap：epic 依大類別分組，一列有好幾段 Research、Design、Dev，週、月、季切換，本週與年假標示，MVP／MMP 標籤，每週同期 Dev 數，匯出到 Google Sheets。查過 Jira（2026-12-25）：Timeline 與 Plans 都是一張卡一條 bar，日期就是卡片上的 Start date 與 Due date，沒有一列分段，也沒有假日與同期數；截圖上的「複製到 Google Sheets」「匯出 HTML」與中文說明列，Jira 也沒有，判斷是他自己做的工具。
+- 決定（作者 2026-12-25）：
+  - 新的一頁，放進 View 選單，四種模式都要能用。設計寫在 roadmap.md。
+  - tag 不寫死 MVP、MMP，每個版子一份清單（作者：不會只有他一個人用）。實務上還有 MLP、MMF、POC、P0／P1、Now／Next／Later 這些講法。
+  - 能跟 Jira 同步的盡量同步，Jira 那邊看到的要跟 souzu 差不多：epic 的日期寫 Start date、Due date，tag 寫 label，category 對 component 或 label。
+  - phase 不做成 epic 底下的子單（作者：很鳥，看板會多一堆假卡）。phase 存 souzu，Jira 那邊只同步外框：Start date 是最早一段的開始，Due date 是最晚一段的結束。在 Jira 想看分段要買 BigPicture 這類外掛，不是我們能補的。
+  - holiday、同期數、列的順序是 souzu 自己的，Jira 沒有這些概念。
+  - 本地、GitHub、GitLab 的版子先要有 epic：照 D201 的本地 sprint，由 core 記在 store。
+- 理由：照 Jira 原生的形狀存，兩邊看到的才會一致，同事在 Jira Timeline 上看到的 bar 跟 souzu 的外框一樣；Jira 存不下的硬塞進子單或自訂欄位，會讓 Jira 那邊更亂。
+- 重新檢視：roadmap.md 的待確認有了答案時；團隊有 Jira Plans（Premium）、想在 Jira 依 category 分組時；要在 Jira 看到分段時。
