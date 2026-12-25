@@ -5,7 +5,9 @@ import {
   addDays,
   columns as axis,
   dayAt,
-  fits,
+  gatherHolidays,
+  groupDots,
+  placeNames,
   overlaps,
   span,
   x as at,
@@ -135,6 +137,22 @@ const holidays = computed(() =>
     return { ...h, left, width: Math.max(3, width) }
   }),
 )
+type Holiday = (typeof holidays.value)[number]
+// Too close to name each: under the narrowest name (24px) apart.
+const holidayMarks = computed(() =>
+  placeNames(gatherHolidays(holidays.value, 24), width.value, 10, 8),
+)
+const holidayDots = computed(() =>
+  groupDots(
+    holidayMarks.value.filter((h) => h.label === undefined),
+    8,
+  ),
+)
+const holidayText = (h: { name: string; start: string; end: string }) =>
+  `${h.name} (${dayLabel(h.start)} – ${dayLabel(h.end)})`
+// The holidays a mark stands for, one a line.
+const holidayLines = (marks: readonly { members: Holiday[] }[]) =>
+  marks.flatMap((m) => m.members).map(holidayText)
 
 // Written out whole so Tailwind sees every class.
 const COLOURS: Record<string, string> = {
@@ -907,23 +925,32 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             </div>
             <!-- Where the holidays fall and which day today is, named on hover. -->
             <div class="relative h-8" aria-label="Holidays and today">
-              <UTooltip
-                v-for="h in holidays"
-                :key="`${h.name}${h.start}`"
-                :text="`${h.name} (${dayLabel(h.start)} – ${dayLabel(h.end)})`"
-              >
-                <!-- Named where the name fits, else a dot to hover. -->
+              <!-- Named, centred on its days, as far as the next holiday leaves room. -->
+              <template v-for="h in holidayMarks" :key="`${h.name}${h.left}`">
+                <UTooltip v-if="h.label" :ui="{ content: 'h-auto' }">
+                  <template #content>
+                    <span class="flex flex-col">
+                      <span v-for="line in holidayLines([h])" :key="line">{{ line }}</span>
+                    </span>
+                  </template>
+                  <span
+                    class="absolute bottom-0.5 truncate rounded-sm bg-slate-200 px-1 text-center text-[10px] leading-3.5 text-slate-700 dark:bg-slate-700 dark:text-slate-200"
+                    :style="{ left: `${h.label.left}px`, width: `${h.label.width}px` }"
+                  >
+                    {{ h.name }}
+                  </span>
+                </UTooltip>
+              </template>
+              <!-- The rest a dot each, those touching as one that names them all. -->
+              <UTooltip v-for="d in holidayDots" :key="`${d.middle}`" :ui="{ content: 'h-auto' }">
+                <template #content>
+                  <span class="flex flex-col">
+                    <span v-for="line in holidayLines(d.members)" :key="line">{{ line }}</span>
+                  </span>
+                </template>
                 <span
-                  v-if="fits(h.name, h.width, 10, 8)"
-                  class="absolute bottom-0.5 truncate rounded-sm bg-slate-200 px-1 text-[10px] leading-3.5 text-slate-700 dark:bg-slate-700 dark:text-slate-200"
-                  :style="{ left: `${h.left}px`, width: `${h.width}px` }"
-                >
-                  {{ h.name }}
-                </span>
-                <span
-                  v-else
                   class="absolute bottom-1 size-2 -translate-x-1/2 rounded-full bg-slate-400 dark:bg-slate-500"
-                  :style="{ left: `${h.left + h.width / 2}px` }"
+                  :style="{ left: `${d.middle}px` }"
                 />
               </UTooltip>
               <span

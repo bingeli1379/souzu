@@ -23,7 +23,7 @@ Pick **Roadmap** in the **View** menu in the header, and **Board** to go back. T
 - Each colored bar is a phase: a stretch of the epic with a type, a first day and a last day. Hover it to see the days. An epic can have several, with gaps between them.
 - **Week**, **Month** and **Quarter** change the width of a column. A week starts on Monday. Your choice is kept in this browser.
 - A line marked Today runs down today's own day, on every unit. This week's column (or month, or quarter) is named in bold.
-- Holidays are grey, under the column names. One wide enough shows its name, a shorter one is a dot, and either shows its name and days on hover. Their days are hatched down the rows. They are listed under the roadmap too.
+- Holidays are grey, under the column names. Each shows its name centred on its days, wider than them when the days are few. A name never runs past where the next holiday starts: it slides aside or is cut short, and only one with no room left at all is a dot. Holidays too close together to name each, such as a run of single days, show as one mark that says how many, like **4 holidays**, and hovering it lists them one a line. Hover either to see the name and days. Their days are hatched down the rows. They are listed under the roadmap too.
 - The bottom row counts, for each column, how many epics have a phase of one type in it. It counts **Dev** unless the roadmap is set to count another type.
 - The axis starts a little before today and reaches well after, and stretches to the first and last day planned.
 

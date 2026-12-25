@@ -109,10 +109,82 @@ export const span = (cols: readonly Column[], start: string, end: string) => {
 export const overlaps = (a: { start: string; end: string }, b: { start: string; end: string }) =>
   a.start <= b.end && b.start <= a.end
 
-// Whether a name fits whole in px at this font size: wide (CJK) characters take about an em,
-// the rest about six tenths. The roadmap writes a holiday's name only where it fits, and
-// leaves a shorter one to the hover.
-export const fits = (name: string, px: number, font: number, padding: number) => {
+// How wide a name is in px at this font size, padding included: wide (CJK) characters take
+// about an em, the rest about six tenths.
+export const textWidth = (name: string, font: number, padding: number): number => {
   const wide = name.match(/[\u1100-\uffff]/g)?.length ?? 0
-  return padding + wide * font + (name.length - wide) * font * 0.6 <= px
+  return padding + wide * font + (name.length - wide) * font * 0.6
+}
+
+// Holidays too close for each to carry a name, gathered into one that says how many: one whose
+// first day starts less than `room` px after the last one's last day joins it (author
+// 2026-12-25: a run of holidays a day apart read as a label, a dot and a label).
+export function gatherHolidays<T extends { name: string; left: number; width: number }>(
+  spans: readonly T[],
+  room: number,
+): { name: string; left: number; width: number; members: T[] }[] {
+  const groups: { left: number; right: number; members: T[] }[] = []
+  for (const h of [...spans].sort((a, b) => a.left - b.left)) {
+    const open = groups.at(-1)
+    if (open !== undefined && h.left - open.right < room) {
+      open.right = Math.max(open.right, h.left + h.width)
+      open.members.push(h)
+    } else groups.push({ left: h.left, right: h.left + h.width, members: [h] })
+  }
+  return groups.map((g) => ({
+    name: g.members.length === 1 ? (g.members[0]?.name ?? '') : `${g.members.length} holidays`,
+    left: g.left,
+    width: g.right - g.left,
+    members: g.members,
+  }))
+}
+
+// Where each holiday's name goes above the axis, in time order: centred on its days, as wide
+// as the days or the name, whichever is wider, kept inside the axis and short of where the
+// next holiday's days start, so names never run into each other. A name cut short there ends
+// in an ellipsis; one left less than MIN px gets no label, and the roadmap shows a dot to hover.
+export function placeNames<T extends { name: string; left: number; width: number }>(
+  spans: readonly T[],
+  axis: number,
+  font: number,
+  padding: number,
+): (T & { label?: { left: number; width: number } })[] {
+  const GAP = 4
+  const MIN = 24
+  const sorted = [...spans].sort((a, b) => a.left - b.left)
+  const placed = new Map<T, { left: number; width: number }>()
+  let lo = 0
+  sorted.forEach((h, i) => {
+    const next = sorted[i + 1]
+    const hi = Math.max(next === undefined ? axis : next.left - GAP, h.left + h.width)
+    const want = Math.max(h.width, textWidth(h.name, font, padding))
+    const left = Math.max(lo, Math.min(h.left + h.width / 2 - want / 2, hi - want))
+    const width = Math.min(want, hi - left)
+    if (width >= MIN) {
+      placed.set(h, { left, width })
+      lo = left + width + GAP
+    } else lo = Math.max(lo, h.left + h.width + GAP)
+  })
+  return spans.map((h) => {
+    const label = placed.get(h)
+    return label === undefined ? h : { ...h, label }
+  })
+}
+
+// Holidays left a dot, with the dots closer than one dot's width to the one before them merged
+// into one, which names them all on hover (author 2026-12-25: two touching dots read as a blob).
+export function groupDots<T extends { left: number; width: number }>(
+  spans: readonly T[],
+  size: number,
+): { middle: number; members: T[] }[] {
+  const groups: { first: number; last: number; members: T[] }[] = []
+  for (const h of [...spans].sort((a, b) => a.left - b.left)) {
+    const middle = h.left + h.width / 2
+    const open = groups.at(-1)
+    if (open !== undefined && middle - open.last < size + 2) {
+      open.last = middle
+      open.members.push(h)
+    } else groups.push({ first: middle, last: middle, members: [h] })
+  }
+  return groups.map((g) => ({ middle: (g.first + g.last) / 2, members: g.members }))
 }
