@@ -20,8 +20,8 @@ const actor: Account = {
 }
 const workflow: Workflow = {
   statuses: [
-    { id: 'to-do', name: 'To Do', outcomes: [] },
-    { id: 'done', name: 'Done', outcomes: [] },
+    { id: 'to-do', name: 'To Do', colour: 'red', outcomes: [] },
+    { id: 'done', name: 'Done', colour: 'red', outcomes: [] },
   ],
   roles: { entry: 'to-do', failure: 'to-do', done: 'done' },
 }

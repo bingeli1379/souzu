@@ -13,7 +13,7 @@ import {
   x as at,
   type Unit,
 } from '../timeline'
-import { tagColour } from '../epic'
+import { solidColour, tagColour } from '../palette'
 import { toCsv, toHtml, toTsv } from '../roadmap-export'
 import RoadmapSettings, { type Settings } from './RoadmapSettings.vue'
 import SprintDates from './SprintDates.vue'
@@ -52,6 +52,7 @@ interface Roadmap {
 const props = defineProps<{
   // A station's display name, for the items under an epic.
   names: Record<string, string>
+  colour: (status: string) => string
 }>()
 const emit = defineEmits<{ open: [item: Item] }>()
 const toast = useToast()
@@ -154,17 +155,6 @@ const holidayText = (h: { name: string; start: string; end: string }) =>
 const holidayLines = (marks: readonly { members: Holiday[] }[]) =>
   marks.flatMap((m) => m.members).map(holidayText)
 
-// Written out whole so Tailwind sees every class.
-const COLOURS: Record<string, string> = {
-  cyan: 'bg-cyan-500 text-white',
-  amber: 'bg-amber-400 text-amber-950',
-  indigo: 'bg-indigo-500 text-white',
-  emerald: 'bg-emerald-500 text-white',
-  rose: 'bg-rose-500 text-white',
-  violet: 'bg-violet-500 text-white',
-  lime: 'bg-lime-400 text-lime-950',
-  sky: 'bg-sky-500 text-white',
-}
 const typeOf = (id: string) => map.value?.settings.phaseTypes.find((t) => t.id === id)
 const typeItems = computed(() =>
   (map.value?.settings.phaseTypes ?? []).map((t) => ({ label: t.name, value: t.id })),
@@ -1190,7 +1180,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                   :title="`${typeOf(p.type)?.name ?? p.type}: ${dayLabel(shown(p).start)} – ${dayLabel(shown(p).end)}`"
                   class="absolute top-1.5 bottom-1.5 flex touch-none items-center overflow-hidden rounded px-1.5 text-xs font-medium whitespace-nowrap select-none"
                   :class="[
-                    COLOURS[typeOf(p.type)?.colour ?? ''] ?? 'bg-neutral-400 text-white',
+                    solidColour(typeOf(p.type)?.colour ?? ''),
                     edits ? 'cursor-grab active:cursor-grabbing' : '',
                     selected?.id === p.id
                       ? 'ring-2 ring-offset-1 ring-(--ui-text-highlighted)'
@@ -1243,7 +1233,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                 >
                   <span class="shrink-0 text-xs text-dimmed">{{ item.ref }}</span>
                   <span class="min-w-0 flex-1 truncate text-xs">{{ item.title }}</span>
-                  <span class="shrink-0 text-xs text-muted">
+                  <span :class="['shrink-0 rounded px-1.5 text-xs', props.colour(item.status)]">
                     {{ props.names[item.status] ?? item.status }}
                   </span>
                 </button>

@@ -12,7 +12,7 @@ An admin adds, renames and removes boards on the **Boards** page. If sign-in is 
 
 ## Columns and cards
 
-Each column is one status of the flow, in the order the flow lists them. The number on the right of a column title is how many cards are in it.
+Each column is one status of the flow, in the order the flow lists them. The number on the right of a column title is how many cards are in it. Each status has its own color, set in the flow settings: its badge on the Backlog page, the roadmap and a card's detail wears it.
 
 A small icon in front of the title tells you who moves cards out of that column. A radar means an agent picks cards up from there on its own. An eye means the card is waiting for a person. Columns with neither icon are quiet: nobody is waiting on them. Hover the icon to read the same thing as a tooltip.
 

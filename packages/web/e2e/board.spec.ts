@@ -187,16 +187,12 @@ test("a card shows its person's face and its epic, and only its column scrolls",
   await page.unroute(`**/api/boards/*/items/${ref}/assignee`)
   await expect(card.getByText('Billing')).toBeVisible()
   await expect(card.getByText('a body the card leaves out')).toHaveCount(0)
+  // An epic is outlined in its colour (D216), so its text carries the colour.
   const colour = (title: string, epic: string) =>
     page
       .getByRole('article', { name: title })
       .getByText(epic)
-      .evaluate((e) => {
-        let el: Element | null = e
-        while (el && getComputedStyle(el).backgroundColor === 'rgba(0, 0, 0, 0)')
-          el = el.parentElement
-        return el ? getComputedStyle(el).backgroundColor : ''
-      })
+      .evaluate((e) => getComputedStyle(e).color)
   const billing = await colour(title, 'Billing')
   expect(await colour(sibling, 'Billing')).toBe(billing)
   expect(await colour(other, 'Onboarding')).not.toBe(billing)
@@ -239,13 +235,7 @@ test("a card shows its person's face and its epic, and only its column scrolls",
   const epic = dialog.getByRole('button', { name: 'Epic' })
   await expect(epic).toContainText('Billing')
   // In its card's colour, so the two read as one epic.
-  expect(
-    await epic
-      .getByText('Billing')
-      .evaluate(
-        (e) => getComputedStyle(e.closest('span:not(:empty)[class*="bg-"]') ?? e).backgroundColor,
-      ),
-  ).toBe(billing)
+  expect(await epic.getByText('Billing').evaluate((e) => getComputedStyle(e).color)).toBe(billing)
   await epic.click()
   await page.getByPlaceholder('Search epics').fill('onb')
   await expect(page.getByRole('option')).toHaveCount(1)

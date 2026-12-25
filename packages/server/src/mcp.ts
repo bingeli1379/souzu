@@ -51,6 +51,7 @@ import {
   updateTask,
   saveRoadmapSettings,
   assertEditsFlow,
+  STATION_COLOURS,
   Forbidden,
   type Account,
   type Board,
@@ -200,7 +201,8 @@ export function createMcpServer({
       description:
         'List the board: one column per item status in board order, each with its items ' +
         'and `handledBy`: engine when a rule picks items up from it, person when items wait ' +
-        'for a person there, absent otherwise, and `outcomes`: the statuses a person can ' +
+        'for a person there, absent otherwise, `colour`: the colour of its status badge, ' +
+        'and `outcomes`: the statuses a person can ' +
         'send the item to from there, the last the main choice (move_item); ' +
         'and `roles`: which status new items start in (entry), where failed runs go ' +
         '(failure) and where finished items are (done); ' +
@@ -1017,7 +1019,9 @@ export function createMcpServer({
     {
       description:
         "This board's flow as its settings page shows it: workflow (the stations in board " +
-        'order, each with id, name, key on the tracker and the outcomes a person can send an ' +
+        'order, each with id, name, key on the tracker, colour (the badge it wears on the ' +
+        `board: one of ${STATION_COLOURS.join(', ')}; one saved without it takes one no other ` +
+        'station wears) and the outcomes a person can send an ' +
         'item to; roles: entry, failure, done) and rules (which agent works on which station, ' +
         'its prompt, outcomes and attempts), and version. Change it with update_flow. Only an ' +
         'admin or a maintainer.',

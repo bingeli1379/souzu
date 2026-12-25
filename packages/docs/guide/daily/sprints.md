@@ -12,6 +12,7 @@ How to split the cards between the board and the backlog: the board holds what y
 
 Pick **Backlog** in the **View** menu in the header to switch to it, and **Board** to go back. The address carries `?view=backlog`, so a reload stays on it. The backlog is at the bottom; above it is what shows on the board: a **Board** section on a board without sprints, or a section for each sprint that is not complete: the one under way on top, then the rest by start day, the undated last.
 
+- Each row shows the card's ref, its title, its epic if it has one, and its status.
 - The search field at the top finds cards by title or ref, leaving in each section only the ones that match.
 - Drag a card to another section, or use the button at the end of its row to pick where it goes. Drag cards up and down to order them: dropped on the top half of another card, it goes just before it.
 - Type a title in the field at the bottom to add a card straight into the backlog. These cards stay off the board.
@@ -32,7 +33,7 @@ Cards in the backlog stay in the backlog either way.
 
 ## The sprint on the board
 
-With sprints, a line above the board shows the sprint's name, its goal and the days left. Past its end date it turns yellow, but the sprint does not end on its own: someone completes it.
+With sprints, a line above the board shows the sprint's name, its goal and the days left. Past its end date it turns red, but the sprint does not end on its own: someone completes it.
 
 The board holds only the cards of the sprint under way. With no sprint under way the board is empty and no agent starts anything. Cards you create on the board go into the sprint under way.
 
@@ -60,6 +61,8 @@ Pick **History** in the **View** menu to look back at done work. Every board has
 
 - With sprints: the closed sprints, the last completed first. Click a sprint's name to list the cards it finished.
 - Without sprints: every card in the done station, the ones cleared off the board too.
+
+A card under an epic shows its epic next to its title.
 
 The search field looks through every closed sprint and the archived cards at once.
 

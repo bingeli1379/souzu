@@ -33,7 +33,7 @@ const recording = (): { tracker: TrackerPort; moves: string[][] } => {
 }
 
 const workflowOf = (ids: string[]): Workflow => ({
-  statuses: ids.map((id) => ({ id, name: id.toUpperCase(), outcomes: [] })),
+  statuses: ids.map((id) => ({ id, name: id.toUpperCase(), colour: 'red' as const, outcomes: [] })),
   roles: { entry: 'refining', failure: 'done' },
 })
 const board = workflowOf(['refining', 'ready-to-split', 'done'])

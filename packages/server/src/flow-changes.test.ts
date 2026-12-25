@@ -63,6 +63,17 @@ describe('describeChanges', () => {
       ],
     ],
     [
+      'a status given another colour (D217)',
+      flow({
+        statuses: [
+          { id: 'refining', outcomes: ['ready'] },
+          { id: 'ready', name: 'Ready', key: '10001', colour: 'teal', outcomes: [] },
+          { id: 'done', outcomes: [] },
+        ],
+      }),
+      ['Status ready colour: none → teal'],
+    ],
+    [
       'only the order moved',
       flow({
         statuses: [

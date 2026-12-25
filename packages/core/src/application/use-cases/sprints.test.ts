@@ -35,8 +35,8 @@ const DATES = { startDate: '2026-12-24T00:00:00Z', endDate: '2027-01-07T00:00:00
 const member = person('member')
 const workflow: Workflow = {
   statuses: [
-    { id: 'to-do', name: 'To Do', outcomes: [] },
-    { id: 'done', name: 'Done', outcomes: [] },
+    { id: 'to-do', name: 'To Do', colour: 'red', outcomes: [] },
+    { id: 'done', name: 'Done', colour: 'red', outcomes: [] },
   ],
   roles: { entry: 'to-do', failure: 'to-do', done: 'done' },
 }

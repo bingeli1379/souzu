@@ -58,6 +58,7 @@ export function describeChanges(before: unknown, after: unknown): SettingChange[
     const what = `Status ${id}`
     field(`${what} name`, name(old), name(s))
     field(`${what} tracker status`, old['key'], s['key'])
+    field(`${what} colour`, old['colour'], s['colour'])
     if (old['handledBy'] !== s['handledBy'])
       add(
         s['handledBy'] === 'person'
