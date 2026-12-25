@@ -41,6 +41,10 @@ export interface RunHandle {
 
 export interface RunnerPort {
   start(spec: RunSpec): RunHandle
+  // One turn of the assistant's conversation with a person (D205). Left out by a runner that
+  // cannot run its CLI without a shell: the assistant runs for anyone signed in, on the
+  // engine's machine, so it gets MCP tools only.
+  chat?(spec: ChatSpec): ChatHandle
   // The agent preflight (doctor, check 9 and 10): the CLI is there, what the agent needs is
   // installed. Left out by a runner with nothing to check.
   doctor?(): Promise<DoctorFinding[]>
@@ -80,4 +84,36 @@ export interface FetchedPlugin {
   checkedAt?: string
   // Why the last fetch failed; the commit before it stays in use.
   error?: string
+}
+
+export interface ChatSpec {
+  // The user MCP on the person's board, with a token that acts as them and stops working once
+  // the turn is over.
+  mcp: { url: string; token: string }
+  // What the person wrote.
+  message: string
+  // The assistant's instructions, after the agent's own.
+  instructions: string
+  // The conversation to carry on; left out, a new one. When it cannot be resumed the runner
+  // starts a new one instead of failing.
+  resume?: string
+  // A folder of the person's own: the CLI's cwd.
+  cwd: string
+  onEvent(event: ChatEvent): void
+}
+
+// What the conversation shows as it goes.
+export type ChatEvent =
+  // The conversation this turn is in, for the next turn to resume.
+  | { type: 'session'; id: string }
+  // A reply, whole: one per message the agent writes.
+  | { type: 'text'; text: string }
+  // A tool the agent called, by its name as the CLI gives it, e.g. mcp__souzu__list_board.
+  | { type: 'tool'; name: string }
+
+export interface ChatHandle {
+  // Settles when the turn is over; error says why it failed, for the person to read.
+  readonly done: Promise<{ error?: string }>
+  // Ends the turn: the person left or started over.
+  stop(): void
 }

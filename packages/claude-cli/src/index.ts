@@ -10,6 +10,8 @@ import {
   type RunnerPort,
   type Connection,
   type RunSpec,
+  type ChatHandle,
+  type ChatSpec,
 } from '@souzu/core'
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -233,6 +235,50 @@ function claudeArgs(
     ...(options.appendSystemPrompt === undefined
       ? []
       : ['--append-system-prompt', options.appendSystemPrompt]),
+  ]
+}
+
+// The assistant's turn (D205): no built-in tool at all, so no shell, file or web access on the
+// engine's machine; MCP only, the person's souzu and the agent's own servers. A tool outside
+// allowedTools is refused, since nobody is asked mid-turn.
+function chatArgs(
+  options: ClaudeOptions,
+  spec: ChatSpec,
+  session: { resume: string } | { id: string },
+): string[] {
+  const mcp = {
+    mcpServers: {
+      ...options.mcpServers,
+      souzu: {
+        type: 'http',
+        url: spec.mcp.url,
+        headers: { Authorization: `Bearer ${spec.mcp.token}` },
+      },
+    },
+  }
+  const instructions = [options.appendSystemPrompt, spec.instructions]
+    .filter((p) => p !== undefined && p !== '')
+    .join('\n\n')
+  return [
+    '-p',
+    spec.message,
+    '--output-format',
+    'stream-json',
+    '--verbose',
+    '--tools',
+    '',
+    '--permission-mode',
+    'default',
+    '--allowedTools',
+    ['mcp__souzu', ...options.allowedTools.filter((t) => t.startsWith('mcp__'))].join(','),
+    ...(options.settings === undefined ? [] : ['--settings', JSON.stringify(options.settings)]),
+    '--mcp-config',
+    JSON.stringify(mcp),
+    ...('resume' in session ? ['--resume', session.resume] : ['--session-id', session.id]),
+    ...(options.model === undefined ? [] : ['--model', options.model]),
+    ...(options.effort === undefined ? [] : ['--effort', options.effort]),
+    ...loading(options),
+    ...(instructions === '' ? [] : ['--append-system-prompt', instructions]),
   ]
 }
 
@@ -721,6 +767,90 @@ const plugin: Plugin = definePlugin({
         }
         return handle
       },
+    }
+    runner.chat = (spec: ChatSpec): ChatHandle => {
+      sources.refreshIfStale()
+      options.plugins = sources.dirs()
+      let child: ChildProcess | undefined
+      let stopped = false
+      let failed: string | undefined
+      const read = (line: string): void => {
+        let event: {
+          type?: string
+          subtype?: string
+          session_id?: string
+          is_error?: boolean
+          result?: unknown
+          message?: { content?: { type?: string; text?: string; name?: string }[] }
+        }
+        try {
+          event = JSON.parse(line) as typeof event
+        } catch {
+          return
+        }
+        if (event.type === 'system' && event.subtype === 'init' && event.session_id !== undefined)
+          spec.onEvent({ type: 'session', id: event.session_id })
+        if (event.type === 'assistant')
+          for (const part of event.message?.content ?? []) {
+            if (part.type === 'text' && part.text !== undefined && part.text !== '')
+              spec.onEvent({ type: 'text', text: part.text })
+            if (part.type === 'tool_use' && part.name !== undefined)
+              spec.onEvent({ type: 'tool', name: part.name })
+          }
+        if (event.type === 'result' && event.is_error === true)
+          failed = typeof event.result === 'string' ? event.result : (event.subtype ?? 'failed')
+      }
+      const once = (session: { resume: string } | { id: string }) =>
+        new Promise<{ code: number | null; stderr: string }>((resolve) => {
+          let stderr = ''
+          let buffered = ''
+          const proc = spawn(options.command, chatArgs(options, spec, session), {
+            cwd: spec.cwd,
+            env: agentEnv(options),
+            detached: true,
+            stdio: ['ignore', 'pipe', 'pipe'],
+          })
+          child = proc
+          proc.stdout.on('data', (chunk: Buffer) => {
+            buffered += chunk.toString()
+            const lines = buffered.split('\n')
+            buffered = lines.pop() ?? ''
+            for (const line of lines) read(line)
+          })
+          proc.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()))
+          proc.on('error', (e) =>
+            resolve({ code: null, stderr: `could not start ${options.command}: ${e.message}` }),
+          )
+          proc.on('close', (code) => resolve({ code, stderr }))
+        })
+      const done = (async (): Promise<{ error?: string }> => {
+        let result = await once(
+          spec.resume === undefined ? { id: randomUUID() } : { resume: spec.resume },
+        )
+        // The conversation is gone (cleared, another machine): a new one rather than an error.
+        if (!stopped && spec.resume !== undefined && result.stderr.includes(NO_SESSION))
+          result = await once({ id: randomUUID() })
+        if (stopped) return {}
+        if (failed !== undefined) return { error: failed }
+        if (result.code !== 0)
+          return {
+            error: result.stderr.trim() || `${options.command} exited with ${String(result.code)}`,
+          }
+        return {}
+      })()
+      return {
+        done,
+        stop() {
+          stopped = true
+          if (child?.pid === undefined || child.exitCode !== null || child.signalCode !== null)
+            return
+          try {
+            process.kill(-child.pid, 'SIGTERM')
+          } catch {
+            // Already gone.
+          }
+        },
+      }
     }
     options.plugins = sources.dirs()
     if (!sources.git) return runner
