@@ -49,7 +49,7 @@ flowchart LR
 
 | 東西 | 接 Jira | 本地、GitHub、GitLab |
 |---|---|---|
-| epic 本身 | Jira 的 Epic | core 記在 store（見下方「本地的 epic」） |
+| epic 本身 | Jira 的 Epic | core 記在 store（見下方「本地的 epic」）；GitHub 同時是一張 issue |
 | epic 的外框日期 | Start date（custom field，依名字找 ID）與 Due date（`duedate`） | 由 phase 算出來，不另存 |
 | phase | store，以 epic 的 ref 為鍵 | store |
 | tag | Jira 的 label，值就是 tag 的名字 | store |
@@ -91,12 +91,12 @@ sequenceDiagram
 
 ## 本地的 epic
 
-本地 tracker、GitHub、GitLab 的版子現在沒有 epic（D172 只有 jira-cloud 有）。做法照 D201 的本地 sprint：core 在 tracker 外面包一層 `withLocalEpics`，epic 與「哪張 item 掛哪個 epic」記在 store，五個資料庫 tracker plugin 都不用改。
+本地 tracker、GitHub、GitLab 的版子原本沒有 epic（D172 只有 jira-cloud 有）。R1 照 D201 的本地 sprint 做（D207）：core 在 tracker 外面包一層 `withLocalEpics`，epic 與「哪張 item 掛哪個 epic」記在 store，五個資料庫 tracker plugin 都不用改。
 
-- epic 有 ref（版子的前綴，跟 item 共用流水號，例如 `TSK-12`）、標題、選填的說明。不出現在看板上，不是 item，不跑流程。
+- epic 有 ref 與標題。ref 是 `EPIC-<n>`，自己的流水號：item 的流水號在各 tracker plugin 自己的表裡，core 拿不到，要共用就得改五個 plugin（D207）。原本寫的「選填的說明」沒有畫面要用，沒做。不出現在看板上，不是 item，不跑流程。
 - `epics()`、`setEpic()` 由這層提供，看板卡片、詳情、使用者 MCP 的 `list_epics`、`set_epic` 直接能用。
-- 新增、改名、刪除 epic 在 Roadmap 頁上做。刪掉 epic 時，掛在底下的 item 變成沒有 epic，phase 一起刪掉。
-- GitHub：epic 對到有 sub-issue 的 parent issue（GitHub 免費方案就有 sub-issue），item 掛 epic 就是變成它的 sub-issue，在 GitHub 上也看得到分組。當 epic 的 issue 不會被 D154 的同步拉成卡片。待驗證：sub-issue 的 API 與 `test-souzu-sdd` 上的行為。
+- 新增：R1 在卡片詳情的 epic 選單打名字新增（`admin` 與 `maintainer`），使用者 MCP 有 `create_epic`、`update_epic`、`delete_epic`。改名、刪除的畫面跟著 R3 的 Roadmap 頁。刪掉 epic 時，掛在底下的 item 變成沒有 epic；R2 之後 phase 也一起刪掉。
+- GitHub：epic 是有 sub-issue 的 parent issue（GitHub 免費方案就有 sub-issue），item 掛 epic 就是變成它的 sub-issue，在 GitHub 上也看得到分組。底下有 sub-issue 的 open issue 不會被 D154 的同步拉成卡片，會變成 epic；已經拉成卡片的 issue 之後多了 sub-issue 還是卡片。在 GitHub 上換 parent，下一輪 souzu 跟著換。2026-12-25 在 `test-souzu-sdd` 實測：掛 parent 是 `POST /issues/{parent}/sub_issues`，帶子 issue 的 `id`（不是編號），換 parent 加 `replace_parent`；拿掉是 `DELETE /issues/{parent}/sub_issue`；清單與單張 issue 都帶 `parent_issue_url`（API 網址）與 `sub_issues_summary.total`，清單一樣落後幾秒。
 - GitLab：epic 是付費版（Premium）才有，作者沒有付費版可以測，所以跟本地一樣存在 store。重新檢視：有人用 GitLab 付費版、能測的時候。
 
 ## 畫面
@@ -173,17 +173,17 @@ roadmap 設定與 holiday 不進使用者 MCP，跟 Agents、設定匯出這些�
 
 store 多三張表，用到的切片才寫 migration：
 
-- `epic`：本地的 epic（ref、標題、說明、建立時間）。Jira 的版子不用。
+- `epic`：本地的 epic（ref、標題，GitHub 的版子多記它的 issue）。Jira 的版子不用。R1 已建（D207）。
 - `roadmap_phase`：id、版子、epic ref、phase type、開始日、結束日。
 - `roadmap_epic`：版子、epic ref、tag、category、順序。Jira 的版子 tag 與 category 以 Jira 為準，這裡只存順序。
 
-category 的清單與順序放在 `board` 文件。item 掛哪個 epic，本地的照 D201 sprint 的做法另開 `epic_item`（item ref、epic ref），跟 `sprint_item` 同一個形狀。實作 R1 時寫進 data-model.md。
+category 的清單與順序放在 `board` 文件。item 掛哪個 epic，本地的照 D201 sprint 的做法另開 `epic_item`（item ref、epic ref），跟 `sprint_item` 同一個形狀，R1 已建，見 data-model.md。
 
 ## 切片
 
 | # | 內容 | 驗收 |
 |---|---|---|
-| R1 | 本地的 epic：`withLocalEpics`、store 的表、使用者 MCP 的 `create_epic` 等；GitHub、GitLab 的版子一起有 | 本地版子建 epic、把卡掛上去，卡片上看得到 epic；重新整理還在；MCP 建的也看得到 |
+| R1 | 本地的 epic：`withLocalEpics`、store 的表、使用者 MCP 的 `create_epic` 等；GitHub、GitLab 的版子一起有（已完成，D207） | 本地版子建 epic、把卡掛上去，卡片上看得到 epic；重新整理還在；MCP 建的也看得到 |
 | R2 | Roadmap 頁唯讀：View 選單、category 分組、phase 的 bar、週月季、今天、holiday、同期數 | 用 API 塞好資料，頁面照樣畫出來；切單位格子跟著變；今天那欄有底色 |
 | R3 | 編輯：新增、拖、拉長、改種類、刪 phase；切 tag；拖列換順序與 category；改名；Undo、Redo；roadmap 設定 | 每種操作重新整理後還在；Undo 一步回到上一步；`member` 看得到、改不了 |
 | R4 | Jira 同步：外框寫回 Start date、Due date；tag 對 label；category 對 component 或 label；Jira 改日期時 phase 跟著調；`doctor` 檢查欄位在不在畫面上 | 在 souzu 排兩段 phase，Jira 的 Timeline 上 epic 的 bar 是外框；在 Jira 把 epic 往後拖一週，souzu 的兩段一起往後一週；tag 改成 MMP，Jira 的 label 跟著換 |
@@ -193,6 +193,5 @@ category 的清單與順序放在 `board` 文件。item 掛哪個 epic，本地�
 
 1. 待驗證：team-managed 與 company-managed 專案的 Start date 欄位名稱是否一樣（做 R4 時對 KAN、SPK 實測）。
 2. 待驗證：team-managed 專案能不能用 component（官方文件沒寫，做 R4 時實測）。
-3. 待驗證：GitHub sub-issue 的 API 與 `test-souzu-sdd` 上的行為（做 R1 時實測）。
 
 已定（作者 2026-12-25）：Jira 與 phase 的日期兩邊自動同步；編輯照 sprint 的權限；展開 epic 只列 item，不畫 bar；category 預設 label 前綴，可以改成 component；匯出多一個 HTML；GitHub 的 epic 對到 parent issue，GitLab 存 store。

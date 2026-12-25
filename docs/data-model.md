@@ -134,6 +134,8 @@ interface Sprint {
 | 刪 task | 同一個 transaction 刪掉它的 dependency（兩個方向）、comment、附件與它自己 | `DELETE /issue/{key}`，Jira 連 link、comment、附件一起刪 |
 | status 存什麼 | 流程設定對照的 tracker key（預設是邏輯名，改顯示名不動資料，D91） | status id（D50） |
 | sprint | store 的 `sprint` 表，id 帶版子前綴（D201） | 專案第一個 board 的 sprint，agile API（D201） |
+| epic | store 的 `epic` 表，ref 是 `EPIC-<n>`，自己的流水號，帶版子前綴（D207）；GitHub 的版子每個 epic 也是一張 issue，記在 `issue` | issue type 是 Epic 的 issue（D172） |
+| item 在哪個 epic | store 的 `epic_item`，沒有一列是不在 epic 裡；GitHub 的版子同時是 sub-issue | issue 的 parent |
 | item 在哪個 sprint | store 的 `sprint_item`，沒有一列是 backlog | issue 的 sprint 欄位；souzu 每個 sprint 搜一次，backlog 是搜不在 open sprint 的再扣掉前面搜到的；回 backlog 是 `POST /backlog/issue`，一次 50 張 |
 | 共用 key 的站 | 兩邊一樣：tracker 存那組的 key，item 或 task 不在那組的第一個時，store 的 `unit_status` 記它在哪個（D104、D139） | 同左 |
 
@@ -205,7 +207,7 @@ SQL Server 的 tracker 也是同一個形狀（`packages/mssql/src/tracker-migra
 
 MongoDB 的 tracker 是同一組欄位放在 collection 裡：`work_units`（`_id` 是 ref）、`comments` 與 `attachments`（`_id` 是計數器發的數字，跟 SQL 那幾家的 bigint id 一樣是數字字串）、`dependencies`、`tracker_heartbeat`。號碼都從 `counters` 用 `$inc` 拿；改一個 label 是一句 pipeline update，跟 postgres 一樣是原子的；刪 item 連 task 一起是一個 transaction（D146）。
 
-store（S4 建了 `run` 表、只建了用到的欄位，S5 加了 `produced_questions`、`produced_tasks`，S7c 加了 cancel 的三欄，S7d 建了 `engine_state` 並重建 `run` 讓 `cancel_requested_by` 多收 `pause`，S8 加了 `session_id`，D82 加了 `from_status`、`to_status`，W3 拿掉 `log_path`（log 由 engine 命名，D88），S13 加了 `item`（D102），W5 建了 `item_status`（D104），D139 改名 `unit_status` 並加 `moving_from`，D140 加 `recorded_at`，設定文件多了整台的 `boards`（版子清單與誰看得到），每個版子的 `flow`、`tracker`、`board` 存成 `<文件>@<版子 id>`；`run`、`unit_status`、`source_link` 裡的 ref 都帶 `<版子 id>/` 前綴，表不用多欄位（D155），D154 建了 `source_link`（`issue` 是 source 給的 key、`ref` 是拉進來變成的 item、`closed` 是上次同步時 issue 是不是關的），D158 加了 `assignees`（上次同步時 issue 指派給誰，JSON 陣列）與 `closing`（人移進 `done` 時選要留在 issue 上的字，關完就清掉），D201 建了 `sprint` 與 `sprint_item`，D203 建了 `archived_item`，見 `packages/sqlite/src/store-migrations.ts`；usage 的欄位等用到的切片再加）：
+store（S4 建了 `run` 表、只建了用到的欄位，S5 加了 `produced_questions`、`produced_tasks`，S7c 加了 cancel 的三欄，S7d 建了 `engine_state` 並重建 `run` 讓 `cancel_requested_by` 多收 `pause`，S8 加了 `session_id`，D82 加了 `from_status`、`to_status`，W3 拿掉 `log_path`（log 由 engine 命名，D88），S13 加了 `item`（D102），W5 建了 `item_status`（D104），D139 改名 `unit_status` 並加 `moving_from`，D140 加 `recorded_at`，設定文件多了整台的 `boards`（版子清單與誰看得到），每個版子的 `flow`、`tracker`、`board` 存成 `<文件>@<版子 id>`；`run`、`unit_status`、`source_link` 裡的 ref 都帶 `<版子 id>/` 前綴，表不用多欄位（D155），D154 建了 `source_link`（`issue` 是 source 給的 key、`ref` 是拉進來變成的 item、`closed` 是上次同步時 issue 是不是關的），D158 加了 `assignees`（上次同步時 issue 指派給誰，JSON 陣列）與 `closing`（人移進 `done` 時選要留在 issue 上的字，關完就清掉），D201 建了 `sprint` 與 `sprint_item`，D203 建了 `archived_item`，D207 建了 `epic` 與 `epic_item`，見 `packages/sqlite/src/store-migrations.ts`；usage 的欄位等用到的切片再加）：
 
 postgres 的 store 是同一個形狀，一支 migration 建好，時間一樣存 ISO 字串，多一欄 `seq` 代替 sqlite 的 `rowid` 排同一毫秒寫進的列，見 `packages/postgres/src/store-migrations.ts`（D130）。
 
@@ -213,7 +215,7 @@ MySQL 的 store 也是同一個形狀（`packages/mysql/src/store-migrations.ts`
 
 SQL Server 的 store 也是同一個形狀（`packages/mssql/src/store-migrations.ts`），不變量 1 跟 postgres 一樣用 filtered unique index。差別：每個文字欄位都標 `Latin1_General_100_BIN2`，理由跟 MySQL 一樣是預設的 collation 不分大小寫；`external_id` 的 unique 也要用 filtered index（`WHERE external_id IS NOT NULL`），因為 SQL Server 的 unique constraint 只放一個 NULL 過去；dbo 帳號不吃 default schema，所以每一句都寫明 schema（D146）。
 
-MongoDB 的 store 也是同一組欄位，collection 是 `runs`、`engine_state`、`accounts`、`sessions`、`api_tokens`、`unit_status`、`settings`、`source_links`、`sprints`、`sprint_items`、`archived_items`，沒設的欄位存成 null，compare-and-set 的條件寫 null 才對得上。不變量 1 用 partial unique index（`state: 'running'`）；`seq` 從 `counters` 拿；字串比對本來就分大小寫。沒有 migration，開的時候把要的 index 建好，已經有就不動。一定要 replica set（單節點也行），因為刪帳號連 session 是 transaction；連到單機的 mongod 時開 store 就失敗，訊息講怎麼開（D146）。
+MongoDB 的 store 也是同一組欄位，collection 是 `runs`、`engine_state`、`accounts`、`sessions`、`api_tokens`、`unit_status`、`settings`、`source_links`、`sprints`、`sprint_items`、`archived_items`、`epics`、`epic_items`，沒設的欄位存成 null，compare-and-set 的條件寫 null 才對得上。不變量 1 用 partial unique index（`state: 'running'`）；`seq` 從 `counters` 拿；字串比對本來就分大小寫。沒有 migration，開的時候把要的 index 建好，已經有就不動。一定要 replica set（單節點也行），因為刪帳號連 session 是 transaction；連到單機的 mongod 時開 store 就失敗，訊息講怎麼開（D146）。
 
 ```sql
 CREATE TABLE run (
@@ -326,6 +328,20 @@ CREATE TABLE archived_item (
 CREATE TABLE sprint_item (
   ref    TEXT PRIMARY KEY,                      -- carries the <board id>/ prefix (D155)
   sprint TEXT NOT NULL
+);
+
+-- D207: the epics of a tracker without its own, in the order first made.
+CREATE TABLE epic (
+  seq   INTEGER PRIMARY KEY AUTOINCREMENT,
+  ref   TEXT NOT NULL UNIQUE,                   -- <board id>/EPIC-<n>, the highest n plus one
+  title TEXT NOT NULL,
+  issue TEXT                                    -- the source's key of its issue, where issues nest (GitHub)
+);
+
+-- D207: which epic an item is under. No row is none; deleting an epic deletes its rows.
+CREATE TABLE epic_item (
+  ref  TEXT PRIMARY KEY,                        -- carries the <board id>/ prefix (D155)
+  epic TEXT NOT NULL
 );
 ```
 

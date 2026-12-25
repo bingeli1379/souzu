@@ -98,6 +98,31 @@ export function describeSourceContract(name: string, setup: () => Promise<Source
       expect((await f.source.get(key))?.issue.closed).toBe(true)
     })
 
+    // Where issues nest, as GitHub's sub-issues (D207); a source whose issues do not skips it.
+    it('opens an issue to nest others under, moves one between two and takes it out', async (ctx) => {
+      const { source } = f
+      if (source.createIssue === undefined || source.setParent === undefined) return ctx.skip()
+      const child = await open('Contract: nested', 'b')
+      const first = (await source.createIssue('Contract: parent one')).key
+      made.push(first)
+      const second = (await source.createIssue('Contract: parent two')).key
+      made.push(second)
+      const parentOf = async () => (await source.get(child))?.issue.parent
+      await source.setParent(child, first)
+      expect(await parentOf()).toBe(first)
+      expect(
+        await eventually(async () =>
+          (await source.list()).some((i) => i.key === first && i.nests === true),
+        ),
+      ).toBe(true)
+      await source.setParent(child, second)
+      expect(await parentOf()).toBe(second)
+      await source.retitle?.(second, 'Contract: parent renamed')
+      expect((await source.get(second))?.issue.title).toBe('Contract: parent renamed')
+      await source.setParent(child, undefined)
+      expect(await parentOf()).toBeUndefined()
+    })
+
     it('answers undefined for an issue that does not exist', async () => {
       const key = await open('Contract: missing', 'b')
       const missing = key.replace(/\d+$/, (n) => String(Number(n) + 100_000))

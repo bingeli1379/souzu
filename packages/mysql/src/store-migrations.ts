@@ -124,4 +124,17 @@ export const STORE_MIGRATIONS: readonly (readonly string[])[] = [
       archived_at VARCHAR(32) NOT NULL
     ) ${TABLE}`,
   ],
+  // D207: a local tracker's epics, and which one each item is under; no row is none.
+  [
+    `CREATE TABLE epic (
+      seq   BIGINT AUTO_INCREMENT PRIMARY KEY,
+      ref   VARCHAR(255) NOT NULL UNIQUE,
+      title TEXT NOT NULL,
+      issue VARCHAR(512)
+    ) ${TABLE}`,
+    `CREATE TABLE epic_item (
+      ref  VARCHAR(255) PRIMARY KEY,
+      epic VARCHAR(255) NOT NULL
+    ) ${TABLE}`,
+  ],
 ]

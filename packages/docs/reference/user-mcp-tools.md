@@ -64,6 +64,9 @@ On a board with a backlog; elsewhere they answer with an error. A board without 
 | `delete_item`  | Deletes an item with its tasks, comments and attachments. It cannot be undone, and it fails while an agent works on the item.                                                                                     | `ref`                                   |
 | `list_people`  | Lists who items can be assigned to as `{ id, name }`. Empty when the tracker has no assignees.                                                                                                                    | none                                    |
 | `list_epics`   | Lists the open epics as `{ ref, title }`. Empty when the tracker has none.                                                                                                                                        | none                                    |
+| `create_epic`  | Creates an epic. Only where Souzu keeps the epics, which is every tracker but Jira, and only for an admin or a maintainer. On GitHub it opens an issue too.                                                       | `title`                                 |
+| `update_epic`  | Renames an epic made with `create_epic`. Only an admin or a maintainer.                                                                                                                                           | `ref`, `title`                          |
+| `delete_epic`  | Deletes an epic made with `create_epic`, leaving its items under no epic. On GitHub it closes the epic's issue. Only an admin or a maintainer.                                                                    | `ref`                                   |
 
 `closing_comment` on `move_item` only exists on a board whose items come from issues (GitHub or GitLab). Moving to the done status closes the issue, and this is the comment left on it as it closes. Left out, the issue closes without a comment.
 

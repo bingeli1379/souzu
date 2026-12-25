@@ -355,6 +355,38 @@ export function createMysqlStore(pool: mysql.Pool, clock: Clock): StorePort {
       const found = await rows('SELECT ref, sprint FROM sprint_item WHERE ref IN (?)', [[...refs]])
       return Object.fromEntries(found.map((r) => [String(r['ref']), String(r['sprint'])]))
     },
+    async epics() {
+      return (await rows('SELECT ref, title, issue FROM epic ORDER BY seq')).map((r) => ({
+        ref: String(r['ref']),
+        title: String(r['title']),
+        ...optional('issue', r['issue']),
+      }))
+    },
+    async saveEpic(e) {
+      await rows(
+        `INSERT INTO epic (ref, title, issue) VALUES (?, ?, ?)
+         ON DUPLICATE KEY UPDATE title = VALUES(title), issue = VALUES(issue)`,
+        [e.ref, e.title, e.issue ?? null],
+      )
+    },
+    async deleteEpic(ref) {
+      await rows('DELETE FROM epic_item WHERE epic = ?', [ref])
+      await rows('DELETE FROM epic WHERE ref = ?', [ref])
+    },
+    async itemEpics(refs) {
+      if (refs.length === 0) return {}
+      const found = await rows('SELECT ref, epic FROM epic_item WHERE ref IN (?)', [[...refs]])
+      return Object.fromEntries(found.map((r) => [String(r['ref']), String(r['epic'])]))
+    },
+    async setItemEpic(refs, epic) {
+      if (refs.length === 0) return
+      if (epic === undefined) await rows('DELETE FROM epic_item WHERE ref IN (?)', [[...refs]])
+      else
+        await rows(
+          'INSERT INTO epic_item (ref, epic) VALUES ? ON DUPLICATE KEY UPDATE epic = VALUES(epic)',
+          [refs.map((r) => [r, epic])],
+        )
+    },
     async archivedItems() {
       return (
         await rows('SELECT ref, archived_at FROM archived_item ORDER BY archived_at, ref')

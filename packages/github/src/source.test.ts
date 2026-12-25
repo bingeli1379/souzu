@@ -12,6 +12,7 @@ interface FakeIssue {
   assignees: string[]
   pull_request?: object
   comments: { user: { login: string }; created_at: string; body: string }[]
+  parent?: number
 }
 
 // GitHub's issue endpoints as the source calls them, pages of two so paging is exercised.
@@ -20,8 +21,14 @@ function fakeGitHub(repo = 'o/r') {
   let clock = 0
   const url = (n: number) => `https://github.com/${repo}/issues/${n}`
   const raw = (i: FakeIssue) => ({
+    id: 1000 + i.number,
     number: i.number,
     html_url: url(i.number),
+    parent_issue_url:
+      i.parent === undefined ? null : `https://api.github.com/repos/${repo}/issues/${i.parent}`,
+    sub_issues_summary: {
+      total: [...issues.values()].filter((c) => c.parent === i.number).length,
+    },
     title: i.title,
     body: i.body,
     state: i.state,
@@ -58,9 +65,30 @@ function fakeGitHub(repo = 'o/r') {
         ],
         path,
       )
-    const m = new RegExp(`^${base}/(\\d+)(/comments)?`).exec(path)
+    if (method === 'POST' && path === base) {
+      const n = add((body as { title: string }).title, null)
+      return { status: 201, body: raw(issues.get(n) as FakeIssue) }
+    }
+    const m = new RegExp(`^${base}/(\\d+)(/comments|/sub_issues?)?`).exec(path)
     const issue = m === null ? undefined : issues.get(Number(m[1]))
     if (issue === undefined) return { status: 404, body: { message: 'Not Found' } }
+    if (m?.[2]?.startsWith('/sub_issue') === true) {
+      const { sub_issue_id: id, replace_parent: replace } = body as {
+        sub_issue_id: number
+        replace_parent?: boolean
+      }
+      const child = issues.get(id - 1000)
+      if (child === undefined) return { status: 404, body: { message: 'Not Found' } }
+      if (method === 'DELETE') {
+        if (child.parent !== issue.number) return { status: 404, body: { message: 'Not Found' } }
+        delete child.parent
+        return { status: 200, body: raw(child) }
+      }
+      if (child.parent !== undefined && replace !== true)
+        return { status: 422, body: { message: 'already has a parent' } }
+      child.parent = issue.number
+      return { status: 201, body: raw(issue) }
+    }
     if (m?.[2] !== undefined) {
       if (method === 'POST') {
         issue.comments.push({
@@ -73,7 +101,7 @@ function fakeGitHub(repo = 'o/r') {
       return page(issue.comments, path)
     }
     if (method === 'PATCH') {
-      issue.state = (body as { state: string }).state
+      Object.assign(issue, body as Partial<FakeIssue>)
       return { status: 200, body: raw(issue) }
     }
     return { status: 200, body: raw(issue) }
@@ -179,6 +207,30 @@ describe('github source', () => {
     await expect(source.get('https://gitlab.com/o/r/-/issues/1')).rejects.toThrow(
       'not a GitHub issue URL',
     )
+  })
+
+  it('opens an epic, nests an issue under it, moves it to another and takes it out (D207)', async () => {
+    const gh = fakeGitHub()
+    const child = gh.add('Invoice', null)
+    const source = createGitHubSource(gh.http, { repo: 'o/r', token: 't' })
+    const billing = await source.createIssue!('Billing')
+    expect(billing).toMatchObject({ key: gh.url(2), name: '#2', title: 'Billing' })
+    await source.setParent!(gh.url(child), billing.key)
+    const listed = async () => Object.fromEntries((await source.list()).map((i) => [i.key, i]))
+    expect((await listed())[gh.url(child)]?.parent).toBe(billing.key)
+    expect((await listed())[billing.key]?.nests).toBe(true)
+    expect((await listed())[billing.key]?.parent).toBeUndefined()
+
+    const search = await source.createIssue!('Search')
+    await source.setParent!(gh.url(child), search.key)
+    await source.setParent!(gh.url(child), search.key)
+    expect((await source.get(gh.url(child)))?.issue.parent).toBe(search.key)
+    await source.retitle!(search.key, 'Find')
+    expect((await listed())[search.key]?.title).toBe('Find')
+    await source.setParent!(gh.url(child), undefined)
+    await source.setParent!(gh.url(child), undefined)
+    expect((await listed())[gh.url(child)]?.parent).toBeUndefined()
+    expect((await listed())[search.key]?.nests).toBeUndefined()
   })
 
   it('says what is wrong with the options', () => {

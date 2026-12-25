@@ -15,6 +15,10 @@ export interface SourceIssue {
   closed: boolean
   // Who it is assigned to over there, by the id people() lists them under (D158).
   assignees: readonly string[]
+  // Where issues nest, as GitHub's sub-issues (D207): the key of the issue it sits under, and
+  // whether others sit under it. Unset: neither.
+  parent?: string
+  nests?: true
 }
 
 export interface SourceComment {
@@ -37,4 +41,10 @@ export interface SourcePort {
   comment(key: string, body: string): Promise<void>
   close(key: string): Promise<void>
   reopen(key: string): Promise<void>
+  // An epic as an issue others sit under (D207), all three left out by a source whose issues
+  // do not nest. createIssue opens one with nothing in it; setParent with undefined takes the
+  // child out from under the one it sits under.
+  createIssue?(title: string): Promise<SourceIssue>
+  retitle?(key: string, title: string): Promise<void>
+  setParent?(child: string, parent: string | undefined): Promise<void>
 }

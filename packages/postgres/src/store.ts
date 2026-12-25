@@ -357,6 +357,39 @@ export function createPostgresStore(pool: pg.Pool, clock: Clock): StorePort {
       ])
       return Object.fromEntries(found.map((r) => [String(r['ref']), String(r['sprint'])]))
     },
+    async epics() {
+      return (await rows('SELECT ref, title, issue FROM epic ORDER BY seq', [])).map((r) => ({
+        ref: String(r['ref']),
+        title: String(r['title']),
+        ...optional('issue', r['issue']),
+      }))
+    },
+    async saveEpic(e) {
+      await rows(
+        `INSERT INTO epic (ref, title, issue) VALUES ($1, $2, $3)
+         ON CONFLICT (ref) DO UPDATE SET title = excluded.title, issue = excluded.issue`,
+        [e.ref, e.title, e.issue ?? null],
+      )
+    },
+    async deleteEpic(ref) {
+      await rows('DELETE FROM epic_item WHERE epic = $1', [ref])
+      await rows('DELETE FROM epic WHERE ref = $1', [ref])
+    },
+    async itemEpics(refs) {
+      if (refs.length === 0) return {}
+      const found = await rows('SELECT ref, epic FROM epic_item WHERE ref = ANY($1)', [[...refs]])
+      return Object.fromEntries(found.map((r) => [String(r['ref']), String(r['epic'])]))
+    },
+    async setItemEpic(refs, epic) {
+      if (refs.length === 0) return
+      if (epic === undefined) await rows('DELETE FROM epic_item WHERE ref = ANY($1)', [[...refs]])
+      else
+        await rows(
+          `INSERT INTO epic_item (ref, epic) SELECT unnest($1::text[]), $2
+           ON CONFLICT (ref) DO UPDATE SET epic = excluded.epic`,
+          [[...refs], epic],
+        )
+    },
     async archivedItems() {
       return (
         await rows('SELECT ref, archived_at FROM archived_item ORDER BY archived_at, ref', [])

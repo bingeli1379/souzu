@@ -37,6 +37,10 @@ issue 在 GitLab 被關掉 ───────────▶ 卡片移到 Don
 
 所有 open issue 都會拉進來，但 AI 只做看板上、指派給你在 **Assignee** 選的那個人的卡。空著就是大家的 issue 都做。issue 的指派人每輪都會跟著更新。
 
+### Epic
+
+GitLab 的 epic 要付費方案才有，所以接 GitLab 的版子，epic 由 Souzu 自己存。在卡片詳情裡新增，不會寫到 GitLab。
+
 ## 設定
 
 先裝 plugin：

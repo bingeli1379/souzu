@@ -5,7 +5,7 @@
 | 名詞 | 意思 |
 |---|---|
 | item | 一張工作單。Jira 的一般 issue，sqlite 的一列。status 用 item 那一組。 |
-| epic | tracker 把 item 歸在哪一組底下，例如 Jira 的 epic。只顯示在卡片上，不參與流程；沒有 epic 的 tracker 不填（D172）。 |
+| epic | tracker 把 item 歸在哪一組底下，例如 Jira 的 epic。只顯示在卡片上，不參與流程（D172）。Jira 用它自己的；其他 tracker 由 souzu 存在 store，ref 是 `EPIC-<n>`，接 GitHub 時同時是一張底下有 sub-issue 的 issue（D207）。 |
 | task | item 底下的子單，只有一層。Jira 的 Sub-task。status 用 task 那一組。 |
 | work unit | item 與 task 的共同型別，欄位 `kind` 區分。 |
 | ref | tracker 內的 opaque key，例如 `PROJ-123`。domain 不解析它的格式。 |

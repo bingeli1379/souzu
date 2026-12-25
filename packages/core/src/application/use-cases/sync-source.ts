@@ -1,8 +1,9 @@
 import type { SourceLink } from '../../domain/source-link'
 import type { WorkUnit } from '../../domain/work-unit'
 import type { Roles } from '../../domain/workflow'
-import type { SourcePort } from '../ports/source'
-import type { StorePort } from '../ports/store'
+import { nextEpicRef } from '../local-epics'
+import type { SourceIssue, SourcePort } from '../ports/source'
+import type { KeptEpic, StorePort } from '../ports/store'
 import type { TrackerPort } from '../ports/tracker'
 import { StatusConflict } from '../status-conflict'
 
@@ -33,8 +34,16 @@ export async function syncSource(
   const items = new Map((await tracker.list('item', stations)).map((i) => [i.ref, i]))
   const links = await store.sourceLinks()
   const linked = new Set(links.map((l) => l.issue))
+  const epics = new Map(
+    (await store.epics()).flatMap((e) => (e.issue === undefined ? [] : [[e.issue, e] as const])),
+  )
+  const nesting = source.setParent !== undefined
   for (const issue of open) {
     if (linked.has(issue.key)) continue
+    if (nesting && (epics.has(issue.key) || issue.nests === true)) {
+      await keepEpic(deps, issue, epics)
+      continue
+    }
     const item = await tracker.createItem({ title: issue.title, body: '', status: roles.entry })
     await store.saveSourceLink({
       issue: issue.key,
@@ -63,6 +72,73 @@ export async function syncSource(
     await step(deps, roles, link, item, openKeys).catch((e: unknown) => {
       // Someone moved it in the meantime: next round sees where it is now.
       if (!(e instanceof StatusConflict)) throw e
+    })
+  }
+  if (nesting) await followParents(deps, open, links, items, epics)
+}
+
+// An issue others sit under is an epic, not an item (D207). One souzu keeps follows its title
+// over there; one it does not know yet becomes one. The list lags writes, so either change is
+// read off the issue itself first: a rename or a delete made here a moment ago is not undone.
+async function keepEpic(
+  deps: SyncSourceDeps,
+  issue: SourceIssue,
+  epics: Map<string, KeptEpic>,
+): Promise<void> {
+  const { store, source } = deps
+  const kept = epics.get(issue.key)
+  if (kept?.title === issue.title) return
+  const found = await source.get(issue.key)
+  if (found === undefined || found.issue.closed) return
+  const title = found.issue.title
+  if (kept !== undefined) {
+    if (kept.title !== title) await store.saveEpic({ ...kept, title })
+    return
+  }
+  const epic: KeptEpic = { ref: nextEpicRef(await store.epics()), title, issue: issue.key }
+  await store.saveEpic(epic)
+  epics.set(issue.key, epic)
+}
+
+// Which epic an item is under follows which issue its own sits under over there (D207). A
+// change made here was written there first, so a list still showing the old parent is behind,
+// which the issue read again tells. An item under an epic souzu keeps alone sits under no
+// issue over there, and stays.
+async function followParents(
+  deps: SyncSourceDeps,
+  open: readonly SourceIssue[],
+  links: readonly SourceLink[],
+  items: ReadonlyMap<string, WorkUnit>,
+  epics: ReadonlyMap<string, KeptEpic>,
+): Promise<void> {
+  const { tracker, store, source } = deps
+  const byIssue = new Map(links.map((l) => [l.issue, l.ref]))
+  const listed = open.flatMap((issue) => {
+    const ref = byIssue.get(issue.key)
+    return ref === undefined || !items.has(ref) ? [] : [{ issue, ref }]
+  })
+  if (listed.length === 0) return
+  const [under, all] = await Promise.all([store.itemEpics(listed.map((l) => l.ref)), store.epics()])
+  const byRef = new Map(all.map((e) => [e.ref, e]))
+  const epicUnder = (parent: string | undefined) =>
+    parent === undefined ? undefined : epics.get(parent)
+  for (const { issue, ref } of listed) {
+    const have = under[ref]
+    if (epicUnder(issue.parent)?.ref === have) continue
+    const found = await source.get(issue.key)
+    if (found === undefined) continue
+    const want = epicUnder(found.issue.parent)
+    if (want?.ref === have) continue
+    if (want === undefined && have !== undefined && byRef.get(have)?.issue === undefined) continue
+    await store.setItemEpic([ref], want?.ref)
+    await tracker.addComment({
+      target: ref,
+      author: 'engine',
+      kind: 'system',
+      body:
+        want === undefined
+          ? `Taken out of its epic on ${issue.name}.`
+          : `Put under the epic **${want.title}** on ${issue.name}.`,
     })
   }
 }

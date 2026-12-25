@@ -63,6 +63,9 @@ import {
   updateItem,
   assignItem,
   setEpic,
+  createEpic,
+  renameEpic,
+  deleteEpic,
   pushStatuses,
   updateTask,
   type Comment,
@@ -1061,8 +1064,29 @@ export function createApp({
     return c.json(await assignItem(tracker, c.req.param('ref'), body.assignee ?? undefined))
   })
   app.get('/api/boards/:board/people', async (c) => c.json((await tracker.people?.()) ?? []))
-  // Empty when the tracker has no epics, as people is with no assignees (D184).
-  app.get('/api/boards/:board/epics', async (c) => c.json((await tracker.epics?.()) ?? []))
+  // Empty when the tracker has no epics, as people is with no assignees (D184). makes: the
+  // person can add one here, which only souzu's own epics take (D207).
+  app.get('/api/boards/:board/epics', async (c) =>
+    c.json({
+      epics: (await tracker.epics?.()) ?? [],
+      makes: tracker.createEpic !== undefined && c.var.actor.access !== 'member',
+    }),
+  )
+  const epicTitle = async (c: { req: { json: <T>() => Promise<T> } }): Promise<string> => {
+    const body = await c.req.json<{ title?: unknown }>()
+    if (typeof body.title !== 'string') throw new InvalidInput("title is the epic's name")
+    return body.title
+  }
+  app.post('/api/boards/:board/epics', async (c) =>
+    c.json(await createEpic(tracker, c.var.actor, await epicTitle(c)), 201),
+  )
+  app.patch('/api/boards/:board/epics/:ref', async (c) =>
+    c.json(await renameEpic(tracker, c.var.actor, c.req.param('ref'), await epicTitle(c))),
+  )
+  app.delete('/api/boards/:board/epics/:ref', async (c) => {
+    await deleteEpic(tracker, c.var.actor, c.req.param('ref'))
+    return c.json({ ok: true })
+  })
   app.put('/api/boards/:board/items/:ref/epic', async (c) => {
     const body = await c.req.json<{ epic?: unknown }>()
     if (body.epic !== null && typeof body.epic !== 'string')

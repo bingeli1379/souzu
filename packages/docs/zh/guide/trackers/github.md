@@ -37,6 +37,16 @@ issue 在 GitHub 被關掉 ───────────▶ 卡片移到 Don
 
 所有 open issue 都會拉進來，但 AI 只做看板上、指派給你在 **Assignee** 選的那個人的卡。空著就是大家的 issue 都做。issue 的指派人每輪都會跟著更新。
 
+### Epic
+
+epic 就是底下有 sub-issue 的 issue，GitHub 每種方案都有 sub-issue。
+
+- 底下有 sub-issue 的 open issue 不會拉成卡片，會用它的標題變成一個 epic。
+- 在 Souzu 新增 epic，會在 GitHub 開一張同名的 issue。改名就是改那張 issue 的標題，刪掉就是把它關掉。
+- 把卡片放進 epic，卡片的 issue 就變成 epic 那張 issue 的 sub-issue。在 GitHub 上把 sub-issue 換到別的 parent，下一輪卡片也會跟著換 epic。
+- 在看板上自己建的卡沒有 issue，所以它在哪個 epic 只記在 Souzu。
+- 已經拉成卡片的 issue，之後就算多了 sub-issue，也還是卡片。
+
 ## 設定
 
 先裝 plugin：

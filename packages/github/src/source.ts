@@ -11,8 +11,12 @@ export interface GitHubOptions {
 }
 
 interface RawIssue {
+  id: number
   number: number
   html_url: string
+  // The API's URL of the issue it is a sub-issue of (D207).
+  parent_issue_url?: string | null
+  sub_issues_summary?: { total: number }
   title: string
   body: string | null
   state: string
@@ -34,6 +38,13 @@ function pathOf(key: string): string {
   return `/repos/${m[1]}/${m[2]}/issues/${m[3]}`
 }
 
+// The web URL, the key, of an issue the API names by its own URL.
+function keyOf(api: string): string {
+  const m = /^https:\/\/api\.github\.com\/repos\/([^/]+)\/([^/]+)\/issues\/(\d+)$/.exec(api)
+  if (m === null) throw new Error(`not a GitHub API issue URL: ${api}`)
+  return `https://github.com/${m[1]}/${m[2]}/issues/${m[3]}`
+}
+
 const toIssue = (r: RawIssue): SourceIssue => ({
   key: r.html_url,
   name: `#${r.number}`,
@@ -42,6 +53,8 @@ const toIssue = (r: RawIssue): SourceIssue => ({
   body: r.body ?? '',
   closed: r.state === 'closed',
   assignees: (r.assignees ?? []).map((a) => a.login),
+  ...(r.parent_issue_url == null ? {} : { parent: keyOf(r.parent_issue_url) }),
+  ...((r.sub_issues_summary?.total ?? 0) > 0 ? { nests: true as const } : {}),
 })
 
 export function createGitHubSource(http: GitHubHttp, options: GitHubOptions): SourcePort {
@@ -98,6 +111,31 @@ export function createGitHubSource(http: GitHubHttp, options: GitHubOptions): So
     },
     async reopen(key) {
       await call('PATCH', pathOf(key), { state: 'open' })
+    },
+    // Epics are issues with sub-issues (D207), which every GitHub plan has.
+    async createIssue(title) {
+      return toIssue(
+        (await call('POST', `/repos/${options.repo}/issues`, { title })).body as RawIssue,
+      )
+    },
+    async retitle(key, title) {
+      await call('PATCH', pathOf(key), { title })
+    },
+    // Sub-issues are named by the issue's id, not its number; a child moves from one parent
+    // to another in one call.
+    async setParent(child, parent) {
+      const raw = (await call('GET', pathOf(child))).body as RawIssue
+      const now = raw.parent_issue_url == null ? undefined : keyOf(raw.parent_issue_url)
+      if (now === parent) return
+      if (parent === undefined) {
+        if (now !== undefined)
+          await call('DELETE', `${pathOf(now)}/sub_issue`, { sub_issue_id: raw.id })
+        return
+      }
+      await call('POST', `${pathOf(parent)}/sub_issues`, {
+        sub_issue_id: raw.id,
+        replace_parent: true,
+      })
     },
   }
 }

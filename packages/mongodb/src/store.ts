@@ -127,6 +127,8 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
   const links = db.collection<ByString>('source_links')
   const sprintDocs = db.collection<ByString>('sprints')
   const sprintItems = db.collection<ByString>('sprint_items')
+  const epicDocs = db.collection<ByString>('epics')
+  const epicItems = db.collection<ByString>('epic_items')
   const archived = db.collection<ByString>('archived_items')
   const settings = db.collection<Document>('settings')
   const later = (seconds: number): string =>
@@ -390,6 +392,42 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
       if (refs.length === 0) return {}
       const found = await sprintItems.find({ _id: { $in: [...refs] } }).toArray()
       return Object.fromEntries(found.map((d) => [String(d['_id']), String(d['sprint'])]))
+    },
+    async epics() {
+      return (await epicDocs.find({}).sort({ seq: 1 }).toArray()).map((d) => ({
+        ref: String(d['_id']),
+        title: String(d['title']),
+        ...optional('issue', d['issue']),
+      }))
+    },
+    async saveEpic(e) {
+      await epicDocs.updateOne(
+        { _id: e.ref },
+        {
+          $set: { title: e.title, issue: e.issue ?? null },
+          $setOnInsert: { seq: await next(db, 'epic') },
+        },
+        { upsert: true },
+      )
+    },
+    async deleteEpic(ref) {
+      await epicItems.deleteMany({ epic: ref })
+      await epicDocs.deleteOne({ _id: ref })
+    },
+    async itemEpics(refs) {
+      if (refs.length === 0) return {}
+      const found = await epicItems.find({ _id: { $in: [...refs] } }).toArray()
+      return Object.fromEntries(found.map((d) => [String(d['_id']), String(d['epic'])]))
+    },
+    async setItemEpic(refs, epic) {
+      if (refs.length === 0) return
+      if (epic === undefined) await epicItems.deleteMany({ _id: { $in: [...refs] } })
+      else
+        await epicItems.bulkWrite(
+          refs.map((ref) => ({
+            updateOne: { filter: { _id: ref }, update: { $set: { epic } }, upsert: true },
+          })),
+        )
     },
     async archivedItems() {
       return (await archived.find({}).sort({ at: 1, _id: 1 }).toArray()).map((d) => ({

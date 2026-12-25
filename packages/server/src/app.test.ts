@@ -4,6 +4,7 @@ import {
   createStatusMap,
   withArchive,
   withLocalSprints,
+  withLocalEpics,
   type StatusMapping,
   type WorkUnit,
   type Workflow,
@@ -86,12 +87,11 @@ const liveFlow = (statuses: StatusMapping) =>
 const appWith = (sprintWeeks?: number): ReturnType<typeof createApp> => {
   const store = memoryStore()
   const clock = { now: () => new Date() }
+  const own = withLocalEpics(memoryTracker(), store)
   const tracker = withArchive(
     sprintWeeks === undefined
-      ? memoryTracker()
-      : withLocalSprints(memoryTracker(), store, clock, true, () =>
-          workflow.statuses.map((s) => s.id),
-        ),
+      ? own
+      : withLocalSprints(own, store, clock, true, () => workflow.statuses.map((s) => s.id)),
     store,
     clock,
   )
@@ -242,6 +242,50 @@ describe('sprints and the backlog (D201)', () => {
     expect((await app.request('/api/boards/main/sprints/move', json({ refs: 'M-1' }))).status).toBe(
       400,
     )
+  })
+})
+
+describe("epics of souzu's own (D207)", () => {
+  it('makes an epic, puts an item under it, and the card carries it', async () => {
+    const app = appWith()
+    const send = (method: string, path: string, body: unknown) =>
+      app.request(`/api/boards/main${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    expect(await (await app.request('/api/boards/main/epics')).json()).toEqual({
+      epics: [],
+      makes: true,
+    })
+    const made = await send('POST', '/epics', { title: 'Billing' })
+    expect(made.status).toBe(201)
+    expect(await made.json()).toEqual({ ref: 'EPIC-1', title: 'Billing' })
+    const item = (await (
+      await send('POST', '/items', { title: 'Invoice', body: '' })
+    ).json()) as WorkUnit
+    const under = (await (
+      await send('PUT', `/items/${item.ref}/epic`, { epic: 'EPIC-1' })
+    ).json()) as WorkUnit
+    expect(under.epic).toEqual({ ref: 'EPIC-1', title: 'Billing' })
+
+    expect(await (await send('PATCH', '/epics/EPIC-1', { title: 'Payments' })).json()).toEqual({
+      ref: 'EPIC-1',
+      title: 'Payments',
+    })
+    const board = (await (await app.request('/api/boards/main/board')).json()) as {
+      columns: { items: WorkUnit[] }[]
+    }
+    expect(board.columns.flatMap((c) => c.items.map((i) => i.epic?.title))).toEqual(['Payments'])
+
+    expect((await send('PATCH', '/epics/EPIC-1', { title: 3 })).status).toBe(400)
+    expect((await send('DELETE', '/epics/EPIC-1', {})).status).toBe(200)
+    expect((await send('DELETE', '/epics/EPIC-1', {})).status).toBe(404)
+    expect((await app.request(`/api/boards/main/items/${item.ref}`)).ok).toBe(true)
+    const after = (await (await app.request(`/api/boards/main/items/${item.ref}`)).json()) as {
+      item: WorkUnit
+    }
+    expect(after.item.epic).toBeUndefined()
   })
 })
 
@@ -604,6 +648,9 @@ describe("MCP for the user's AI client", () => {
       'assign_item',
       'list_epics',
       'set_epic',
+      'create_epic',
+      'update_epic',
+      'delete_epic',
       'delete_item',
       'get_task',
       'move_task',

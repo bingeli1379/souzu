@@ -145,10 +145,13 @@ test("a card shows its person's face and its epic, and only its column scrolls",
   )
   await page.route('**/api/boards/*/epics', (route) =>
     route.fulfill({
-      json: [
-        { ref: 'TSK-8', title: 'Billing' },
-        { ref: 'TSK-9', title: 'Onboarding' },
-      ],
+      json: {
+        epics: [
+          { ref: 'TSK-8', title: 'Billing' },
+          { ref: 'TSK-9', title: 'Onboarding' },
+        ],
+        makes: false,
+      },
     }),
   )
   await page.route('**/api/boards/*/board', async (route) => {
@@ -1230,6 +1233,37 @@ test('clearing Done takes its cards off the board, and Show brings them back (D1
   }
 })
 
+// D207: on a board whose tracker has no epics, souzu keeps them; one is added by typing its name.
+test('a person adds an epic from the detail, and the card carries it', async ({
+  page,
+  request,
+}) => {
+  const title = `Epic home ${Date.now()}`
+  const epic = `Payments ${Date.now()}`
+  await createThroughApi(request, title)
+  await page.goto('/')
+  const card = page.getByRole('article', { name: title })
+  await reloadUntilVisible(page, card)
+  await card.getByRole('button', { name: title, exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  const picker = dialog.getByRole('button', { name: 'Epic' })
+  await expect(picker).toContainText('No epic')
+  await picker.click()
+  await page.getByPlaceholder('Search or add an epic').fill(epic)
+  await page.getByRole('option', { name: new RegExp(epic) }).click()
+  await expect(picker).toContainText(epic)
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(card.getByText(epic)).toBeVisible()
+
+  // Kept by the engine: a reload shows it, and it is there to pick for the next item.
+  await page.reload()
+  await expect(card.getByText(epic)).toBeVisible()
+  const epics = (await (await request.get('/api/boards/main/epics')).json()) as {
+    epics: { title: string }[]
+  }
+  expect(epics.epics.map((e) => e.title)).toContain(epic)
+})
+
 // D181: a person adds a task to an item by hand, for an agent (To Do) or for a person (Manual).
 test('a person adds tasks to an item by hand', async ({ page, request }) => {
   const title = `Hand tasks ${Date.now()}`
@@ -1240,8 +1274,6 @@ test('a person adds tasks to an item by hand', async ({ page, request }) => {
   await card.click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('No tasks yet.')).toBeVisible()
-  // SQLite has no epics, so there is nothing to pick one from (D184).
-  await expect(dialog.getByRole('button', { name: 'Epic' })).toHaveCount(0)
 
   await dialog.getByRole('button', { name: 'Add task' }).click()
   const form = dialog.getByRole('group', { name: 'New task' })

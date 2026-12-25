@@ -64,6 +64,9 @@
 | `delete_item`  | 刪掉 item，連同它的 task、留言跟附件。刪了就回不來，而且有 agent 正在做它的時候會失敗。                                                                                                    | `ref`                                   |
 | `list_people`  | 列出可以指派的人，格式是 `{ id, name }`。tracker 沒有負責人的話是空的。                                                                                                                    | 無                                      |
 | `list_epics`   | 列出還開著的 epic，格式是 `{ ref, title }`。tracker 沒有的話是空的。                                                                                                                       | 無                                      |
+| `create_epic`  | 新增 epic。只有 epic 由 Souzu 存的版子能用，也就是 Jira 以外的 tracker，而且要 admin 或 maintainer。接 GitHub 時也會開一張 issue。                                                         | `title`                                 |
+| `update_epic`  | 幫 `create_epic` 建的 epic 改名。要 admin 或 maintainer。                                                                                                                                  | `ref`、`title`                          |
+| `delete_epic`  | 刪掉 `create_epic` 建的 epic，底下的 item 就不在任何 epic 裡。接 GitHub 時會關掉那張 issue。要 admin 或 maintainer。                                                                       | `ref`                                   |
 
 `move_item` 的 `closing_comment` 只有在 item 來自 issue 的看板（GitHub 或 GitLab）才有。移到 done status 會把 issue 關掉，這個欄位就是關掉時留在 issue 上的留言。不填的話，issue 會直接關掉，不留留言。
 

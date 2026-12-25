@@ -4,10 +4,11 @@ import type { BoardDoc, SettingsDoc, StorePort } from './ports/store'
 
 const BOARD_DOCS: readonly string[] = ['flow', 'tracker', 'board'] satisfies BoardDoc[]
 
-// One board's view of the store (D155): its Runs, stations, source links, sprints and its own flow,
-// tracker and board documents, kept apart from every other board's by a prefix on each ref
-// and a suffix on each document. Accounts, sessions, tokens, the pause and the instance-wide
-// settings are the whole engine's and pass through. Two boards can both have a TSK-1.
+// One board's view of the store (D155): its Runs, stations, source links, sprints, epics and
+// its own flow, tracker and board documents, kept apart from every other board's by a prefix
+// on each ref and a suffix on each document. Accounts, sessions, tokens, the pause and the
+// instance-wide settings are the whole engine's and pass through. Two boards can both have a
+// TSK-1.
 export function scopedStore(store: StorePort, board: string): StorePort {
   const prefix = `${board}/`
   const into = (ref: Ref): Ref => `${prefix}${ref}`
@@ -50,6 +51,17 @@ export function scopedStore(store: StorePort, board: string): StorePort {
       Object.fromEntries(
         Object.entries(await store.itemSprints(refs.map(into))).map(([r, s]) => [out(r), out(s)]),
       ),
+    epics: async () =>
+      (await store.epics()).filter((e) => mine(e.ref)).map((e) => ({ ...e, ref: out(e.ref) })),
+    saveEpic: (epic: Parameters<StorePort['saveEpic']>[0]) =>
+      store.saveEpic({ ...epic, ref: into(epic.ref) }),
+    deleteEpic: (ref: Ref) => store.deleteEpic(into(ref)),
+    itemEpics: async (refs: readonly Ref[]) =>
+      Object.fromEntries(
+        Object.entries(await store.itemEpics(refs.map(into))).map(([r, e]) => [out(r), out(e)]),
+      ),
+    setItemEpic: (refs: readonly Ref[], epic: Ref | undefined) =>
+      store.setItemEpic(refs.map(into), epic === undefined ? undefined : into(epic)),
     archivedItems: async () =>
       (await store.archivedItems())
         .filter((a) => mine(a.ref))

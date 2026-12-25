@@ -9,6 +9,8 @@ interface Remote {
   state(n: number): Promise<'open' | 'closed'>
   comments(n: number): Promise<string[]>
   close(n: number): Promise<void>
+  // The title of the issue it is a sub-issue of; undefined where issues do not nest (D207).
+  parent(n: number): Promise<string | undefined>
 }
 
 async function json<T>(url: string, init: RequestInit): Promise<T> {
@@ -42,6 +44,13 @@ function github(): Remote {
     comments: async (n) =>
       (await send<{ body: string }[]>('GET', `${at}/${n}/comments`)).map((c) => c.body),
     close: async (n) => void (await send('PATCH', `${at}/${n}`, { state: 'closed' })),
+    async parent(n) {
+      const { parent_issue_url: up } = await send<{ parent_issue_url?: string | null }>(
+        'GET',
+        `${at}/${n}`,
+      )
+      return up == null ? undefined : (await send<{ title: string }>('GET', up)).title
+    },
   }
 }
 
@@ -78,6 +87,7 @@ function gitlab(): Remote {
         .filter((c) => !c.system)
         .map((c) => c.body),
     close: async (n) => void (await send('PUT', `${at}/${n}`, { state_event: 'close' })),
+    parent: async () => undefined,
   }
 }
 
@@ -199,4 +209,31 @@ test('an issue closed over there moves its card to Done', async ({ page }) => {
   )
   // Nothing ran on it, so nothing is said there.
   expect(await issues.comments(number)).toEqual([])
+})
+
+// D207: an epic added from the detail; on GitHub it is an issue the item's issue sits under.
+test('a person puts an issue under a new epic, and on GitHub it nests there too', async ({
+  page,
+}) => {
+  test.setTimeout(120_000)
+  const issues = remote()
+  const title = `e2e epic child ${Date.now()}`
+  const epic = `e2e epic ${Date.now()}`
+  const number = await issues.open(title, 'b')
+  await bringOn(page, title)
+  const card = page.getByRole('article', { name: title })
+  await reloadUntilVisible(page, card)
+  await card.getByRole('button', { name: title, exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Epic' }).click()
+  await page.getByPlaceholder('Search or add an epic').fill(epic)
+  await page.getByRole('option', { name: new RegExp(epic) }).click()
+  await expect(dialog.getByRole('button', { name: 'Epic' })).toContainText(epic)
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(card.getByText(epic)).toBeVisible()
+  if (test.info().project.name === 'github') expect(await issues.parent(number)).toBe(epic)
+  // The next rounds read the issue sitting there, and keep it under the epic.
+  await page.waitForTimeout(6_000)
+  await page.reload()
+  await expect(card.getByText(epic)).toBeVisible()
 })

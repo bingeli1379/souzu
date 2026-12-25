@@ -419,6 +419,33 @@ export function describeStoreContract(
       })
     })
 
+    it('epics keep their first order, an item is under the epic last set, and deleting an epic empties it (D207)', async () => {
+      expect(await store.epics()).toEqual([])
+      expect(await store.itemEpics([])).toEqual({})
+      await store.saveEpic({ ref: 'b/EPIC-1', title: 'Billing', issue: 'https://x.test/1' })
+      await store.saveEpic({ ref: 'a/EPIC-1', title: 'Search', issue: 'https://x.test/2' })
+      await store.saveEpic({ ref: 'b/EPIC-1', title: 'Payments' })
+      expect(await store.epics()).toEqual([
+        { ref: 'b/EPIC-1', title: 'Payments' },
+        { ref: 'a/EPIC-1', title: 'Search', issue: 'https://x.test/2' },
+      ])
+      await store.setItemEpic(['a/TSK-1', 'a/TSK-2'], 'a/EPIC-1')
+      await store.setItemEpic(['a/TSK-2', 'b/TSK-1'], 'b/EPIC-1')
+      await store.setItemEpic([], 'a/EPIC-1')
+      expect(await store.itemEpics(['a/TSK-1', 'a/TSK-2', 'b/TSK-1', 'a/TSK-9'])).toEqual({
+        'a/TSK-1': 'a/EPIC-1',
+        'a/TSK-2': 'b/EPIC-1',
+        'b/TSK-1': 'b/EPIC-1',
+      })
+      await store.setItemEpic(['a/TSK-1'], undefined)
+      await store.deleteEpic('b/EPIC-1')
+      await store.deleteEpic('b/EPIC-9')
+      expect(await store.epics()).toEqual([
+        { ref: 'a/EPIC-1', title: 'Search', issue: 'https://x.test/2' },
+      ])
+      expect(await store.itemEpics(['a/TSK-1', 'a/TSK-2', 'b/TSK-1'])).toEqual({})
+    })
+
     it('archived items keep their first time, oldest first, and restoring takes them off (D203)', async () => {
       expect(await store.archivedItems()).toEqual([])
       await store.setArchived(['a/TSK-1'], '2026-12-24T08:00:00.000Z')

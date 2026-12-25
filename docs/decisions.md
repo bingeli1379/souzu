@@ -2530,3 +2530,17 @@
   - 本地、GitHub、GitLab 的版子先要有 epic：照 D201 的本地 sprint，由 core 記在 store。
 - 理由：照 Jira 原生的形狀存，兩邊看到的才會一致，同事在 Jira Timeline 上看到的 bar 跟 souzu 的外框一樣；Jira 存不下的硬塞進子單或自訂欄位，會讓 Jira 那邊更亂。
 - 重新檢視：roadmap.md 的待確認有了答案時；團隊有 Jira Plans（Premium）、想在 Jira 依 category 分組時；要在 Jira 看到分段時。
+
+## D207 本地的 epic：store 記、自己編號，GitHub 的 epic 是 parent issue
+
+- 背景：2026-12-25 開工 roadmap 的 R1（D206）。本地、GitHub、GitLab 的版子沒有 epic，roadmap 一列一個 epic，要先有。
+- 決定：
+  - 照 D201 的本地 sprint：tracker 沒有 `epics` 的，core 在最裡面那層外面包 `withLocalEpics`，epic 與「哪張 item 掛哪個 epic」存 store 的 `epic`、`epic_item`。回傳 item 的每個方法都套上 epic，卡片改完標題不會閃掉 epic 標籤。
+  - ref 是 `EPIC-<n>`，自己的流水號，取現有最大的加一。roadmap.md 原本寫「跟 item 共用流水號」，但流水號在各 tracker plugin 自己的表裡（例如 sqlite 的 `ref_counter`），core 拿不到，要共用就得改五個 plugin，跟同一段「plugin 都不用改」矛盾。刪掉最後一個 epic 後號碼會再發一次，它底下已經沒有 item，不會指錯。
+  - 新增、改名、刪除限 `admin` 與 `maintainer`，跟 sprint 一樣（D206 的權限）。把 item 放進 epic 仍是每個人都能做的日常操作（D184）。
+  - R1 的畫面只在卡片詳情的 epic 選單打名字新增，改名與刪除等 R3 的 Roadmap 頁；使用者 MCP 三支都有（`create_epic`、`update_epic`、`delete_epic`）。`GET /api/boards/<id>/epics` 改回 `{ epics, makes }`，`makes` 說這個人在這裡能不能新增。
+  - GitHub：source 的 issue 會巢狀時（`SourcePort` 有 `createIssue`、`retitle`、`setParent`），每個 epic 也是一張 issue，store 記它的 key。souzu 這邊的改動先寫 GitHub 再寫 store，寫失敗 souzu 不動；刪 epic 是關掉那張 issue，下一輪才不會又變回 epic。同步時底下有 sub-issue 的 open issue 收成 epic、不拉成卡片；item 跟著它的 issue 在哪個 parent 底下換 epic。清單會落後幾秒，所以清單暗示的改名、新 epic、換 parent 都先 `get` 讀 issue 本身才動。在看板上自己建的卡沒有 issue，掛的 epic 只記在 souzu；只記在 souzu 的 epic（沒有 issue）底下的卡，同步不會把它移出來。
+  - 已經拉成卡片的 issue，之後多了 sub-issue 也還是卡片，不會中途變成 epic。
+  - GitLab 的 epic 要付費版，source 不實作那三個方法，epic 只存 store（D206）。
+- 理由：跟 sprint 同一招，資料庫 plugin 與第三方 tracker 都不用改；GitHub 的 sub-issue 每個方案都有，對上它，在 GitHub 上看得到同樣的分組。寫入先打外面，是為了不讓兩邊對不上時以 souzu 為準把對方蓋掉。
+- 重新檢視：roadmap 要讓 epic 有說明或日期時（R2 之後）；有人要在 GitHub 上把已經是卡片的 issue 改當 epic 時；GitLab 付費版能測時。

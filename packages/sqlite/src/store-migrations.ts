@@ -202,4 +202,15 @@ export const STORE_MIGRATIONS: readonly string[] = [
     ref         TEXT PRIMARY KEY,
     archived_at TEXT NOT NULL
   );`,
+  // D207: a local tracker's epics, and which one each item is under; no row is none.
+  `CREATE TABLE epic (
+    seq   INTEGER PRIMARY KEY AUTOINCREMENT,
+    ref   TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL,
+    issue TEXT
+  );
+  CREATE TABLE epic_item (
+    ref  TEXT PRIMARY KEY,
+    epic TEXT NOT NULL
+  );`,
 ]

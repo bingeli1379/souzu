@@ -34,6 +34,9 @@ import {
   updateItem,
   assignItem,
   setEpic,
+  createEpic,
+  renameEpic,
+  deleteEpic,
   updateTask,
   type Account,
   type Board,
@@ -527,6 +530,41 @@ export function createMcpServer({
       },
     },
     async ({ ref, epic }) => json(await setEpic(tracker, ref, epic)),
+  )
+  server.registerTool(
+    'create_epic',
+    {
+      description:
+        'Create an epic items can go under. Only on a board whose tracker has no epics of its ' +
+        'own (a Jira epic is made in Jira), and only an admin or a maintainer. Returns the epic.',
+      inputSchema: { title: z.string().describe("The epic's name") },
+    },
+    async ({ title }) => json(await createEpic(tracker, actor, title)),
+  )
+  server.registerTool(
+    'update_epic',
+    {
+      description:
+        'Rename an epic made with create_epic. Only an admin or a maintainer. Returns the epic.',
+      inputSchema: {
+        ref: z.string().describe('A ref from list_epics'),
+        title: z.string().describe('The new name'),
+      },
+    },
+    async ({ ref, title }) => json(await renameEpic(tracker, actor, ref, title)),
+  )
+  server.registerTool(
+    'delete_epic',
+    {
+      description:
+        'Delete an epic made with create_epic; its items are left under no epic. Only an admin ' +
+        'or a maintainer.',
+      inputSchema: { ref: z.string().describe('A ref from list_epics') },
+    },
+    async ({ ref }) => {
+      await deleteEpic(tracker, actor, ref)
+      return json({ ok: true })
+    },
   )
   server.registerTool(
     'delete_item',

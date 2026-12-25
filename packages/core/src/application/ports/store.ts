@@ -1,6 +1,6 @@
 import type { Access, Account } from '../../domain/account'
 import type { CancelMode, CancelReason, Denial, Outcome, Run, Verdict } from '../../domain/run'
-import type { Ref } from '../../domain/work-unit'
+import type { Epic, Ref } from '../../domain/work-unit'
 import type { SourceLink } from '../../domain/source-link'
 import type { Sprint } from '../../domain/sprint'
 
@@ -90,6 +90,11 @@ export interface UnitStation {
 export const sameUnitStation = (a?: UnitStation, b?: UnitStation): boolean =>
   a?.status === b?.status && a?.from === b?.from && a?.at === b?.at
 
+// An epic souzu keeps, with the issue it is over there where a source's issues nest (D207).
+export interface KeptEpic extends Epic {
+  issue?: string
+}
+
 export interface StorePort {
   // Throws RunConflict when the target already has a live Run (invariant 1).
   createRun(run: NewRun): Promise<Run>
@@ -163,6 +168,18 @@ export interface StorePort {
   itemSprints(refs: readonly Ref[]): Promise<Record<Ref, string>>
   // undefined takes them out of any sprint.
   setItemSprint(refs: readonly Ref[], sprint: string | undefined): Promise<void>
+
+  // A local tracker's epics (D207), in the order first saved; core keeps them for trackers
+  // without epics of their own.
+  epics(): Promise<KeptEpic[]>
+  // Writes the epic of epic.ref, replacing the one it had.
+  saveEpic(epic: KeptEpic): Promise<void>
+  // Removes the epic and takes every item out of it. Removing one it lacks changes nothing.
+  deleteEpic(ref: Ref): Promise<void>
+  // Which epic each item is under. Only refs that have one come back.
+  itemEpics(refs: readonly Ref[]): Promise<Record<Ref, Ref>>
+  // undefined takes them out of any epic.
+  setItemEpic(refs: readonly Ref[], epic: Ref | undefined): Promise<void>
 
   // The items a person archived (D203), each with when, oldest first. The tracker keeps them;
   // what is archived is off the board, the backlog and the history.

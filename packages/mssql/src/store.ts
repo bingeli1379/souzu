@@ -396,6 +396,48 @@ export function createMssqlStore(
       )
       return Object.fromEntries(found.map((r) => [String(r['ref']), String(r['sprint'])]))
     },
+    async epics() {
+      return (await rows(`SELECT ref, title, issue FROM ${s}.epic ORDER BY seq`)).map((r) => ({
+        ref: String(r['ref']),
+        title: String(r['title']),
+        ...optional('issue', r['issue']),
+      }))
+    },
+    async saveEpic(epic) {
+      await rows(
+        `MERGE ${s}.epic WITH (HOLDLOCK) AS t USING (SELECT @ref AS ref) AS n ON t.ref = n.ref
+         WHEN MATCHED THEN UPDATE SET title = @title, issue = @issue
+         WHEN NOT MATCHED THEN INSERT (ref, title, issue) VALUES (@ref, @title, @issue);`,
+        { ref: epic.ref, title: epic.title, issue: epic.issue ?? null },
+      )
+    },
+    async deleteEpic(ref) {
+      await rows(`DELETE FROM ${s}.epic_item WHERE epic = @ref`, { ref })
+      await rows(`DELETE FROM ${s}.epic WHERE ref = @ref`, { ref })
+    },
+    async itemEpics(refs) {
+      if (refs.length === 0) return {}
+      const found = await rows(
+        `SELECT ref, epic FROM ${s}.epic_item WHERE ref IN (SELECT value FROM OPENJSON(@refs))`,
+        { refs: JSON.stringify(refs) },
+      )
+      return Object.fromEntries(found.map((r) => [String(r['ref']), String(r['epic'])]))
+    },
+    async setItemEpic(refs, epic) {
+      if (refs.length === 0) return
+      if (epic === undefined)
+        await rows(`DELETE FROM ${s}.epic_item WHERE ref IN (SELECT value FROM OPENJSON(@refs))`, {
+          refs: JSON.stringify(refs),
+        })
+      else
+        await rows(
+          `MERGE ${s}.epic_item WITH (HOLDLOCK) AS t
+           USING (SELECT value AS ref FROM OPENJSON(@refs)) AS n ON t.ref = n.ref
+           WHEN MATCHED THEN UPDATE SET epic = @epic
+           WHEN NOT MATCHED THEN INSERT (ref, epic) VALUES (n.ref, @epic);`,
+          { refs: JSON.stringify(refs), epic },
+        )
+    },
     async archivedItems() {
       return (
         await rows(`SELECT ref, archived_at FROM ${s}.archived_item ORDER BY archived_at, ref`)

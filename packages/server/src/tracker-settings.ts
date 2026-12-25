@@ -13,6 +13,7 @@ import {
   withSharedStatuses,
   withUnkeyedItems,
   withLocalSprints,
+  withLocalEpics,
   withArchive,
   settleLocalSprints,
   unkeyedStation,
@@ -194,16 +195,22 @@ export async function createLiveTracker(
       store,
       storePlugin: deps.storePlugin,
     })
-    const localSprints = opened.tracker.sprints === undefined
+    // A tracker without epics of its own gets souzu's, as it gets sprints; on a board fed by
+    // issues that nest, each is an issue there too (D207).
+    const own =
+      opened.tracker.epics === undefined
+        ? withLocalEpics(opened.tracker, store, opened.source)
+        : opened.tracker
+    const localSprints = own.sprints === undefined
     if (!localSprints && settings.sprintWeeks !== undefined)
       throw new InvalidInput('this tracker runs its own sprints')
     // A local board, issue-fed ones included, always has a backlog; sprints only when it runs
     // them (D201, D204).
     const inner = localSprints
-      ? withLocalSprints(opened.tracker, store, ctx.clock, settings.sprintWeeks !== undefined, () =>
+      ? withLocalSprints(own, store, ctx.clock, settings.sprintWeeks !== undefined, () =>
           flow.current().workflow.statuses.map((s) => s.id),
         )
-      : opened.tracker
+      : own
     const layered = (t: TrackerPort): TrackerPort =>
       withRanking(
         withSharedStatuses(
@@ -217,9 +224,9 @@ export async function createLiveTracker(
     return {
       ...opened,
       localSprints,
-      ...(localSprints ? { unplanned: opened.tracker } : {}),
+      ...(localSprints ? { unplanned: own } : {}),
       tracker: layered(inner),
-      whole: layered(opened.tracker),
+      whole: layered(own),
     }
   }
   // The store in line with the board's setting, keeping the board's cards (D201).

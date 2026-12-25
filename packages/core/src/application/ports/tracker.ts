@@ -177,6 +177,13 @@ export interface TrackerPort {
   // undefined takes the item out of its epic. Does not touch the version. Throws NotFound when
   // ref is not an item.
   setEpic?(ref: Ref, epic: Ref | undefined): Promise<WorkUnit>
+  // Epics souzu keeps itself (D207), left out by a tracker whose epics live over there, as
+  // Jira's. Throws InvalidInput on a blank title.
+  createEpic?(title: string): Promise<Epic>
+  // Throws NotFound for an unknown epic, InvalidInput on a blank title.
+  renameEpic?(ref: Ref, title: string): Promise<Epic>
+  // Its items are left under no epic. Throws NotFound for an unknown epic.
+  deleteEpic?(ref: Ref): Promise<void>
   // Every engine's heartbeat on the project, one per whose items it takes (D133). Left out,
   // with writeHeartbeat, by a tracker only one process can have open, as sqlite.
   readHeartbeats?(): Promise<Heartbeat[]>

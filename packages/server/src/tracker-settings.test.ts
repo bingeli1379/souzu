@@ -339,6 +339,45 @@ describe('sprints of souzu’s own on the Tracker page (D201)', () => {
   })
 })
 
+describe('epics of souzu’s own (D207)', () => {
+  it('a local board keeps them, and its items carry them under the backlog cut too', async () => {
+    const { live } = await setup()
+    const epic = await live.port.createEpic!('Billing')
+    const made = await live.port.createItem({ title: 'Invoice', body: '', status: 'to-do' })
+    await live.port.setEpic!(made.ref, epic.ref)
+    expect((await live.port.list('item', ['to-do']))[0]?.epic).toEqual(epic)
+    expect((await live.port.plan!('done'))[0]?.items[0]?.epic).toEqual(epic)
+  })
+
+  it('a tracker with epics of its own keeps those', async () => {
+    const { dir, live } = await setup()
+    writeFileSync(
+      join(dir, 'epics.mjs'),
+      "export default { name: 'epics', apiVersion: 1, tracker: () => ({ list: async () => [], epics: async () => [{ ref: 'J-1', title: 'Theirs' }], setEpic: async () => ({}) }) }\n",
+    )
+    await live.save(admin, undefined, './epics.mjs', {})
+    expect(await live.port.epics?.()).toEqual([{ ref: 'J-1', title: 'Theirs' }])
+    expect('createEpic' in live.port).toBe(false)
+  })
+
+  it('on a board fed by issues that nest, an epic is an issue over there too', async () => {
+    const { dir, live, store } = await setup()
+    writeFileSync(
+      join(dir, 'nesting.mjs'),
+      `export default { name: 'nesting', apiVersion: 1, source: () => ({
+  list: async () => [], get: async () => undefined, comment: async () => {}, close: async () => {}, reopen: async () => {},
+  createIssue: async (title) => ({ key: 'https://example.test/7', name: '#7', url: 'https://example.test/7', title, body: '', closed: false, assignees: [] }),
+  retitle: async () => {}, setParent: async () => {},
+}) }\n`,
+    )
+    await live.save(admin, undefined, './nesting.mjs', {})
+    await live.port.createEpic!('Billing')
+    expect(await store.epics()).toEqual([
+      { ref: 'EPIC-1', title: 'Billing', issue: 'https://example.test/7' },
+    ])
+  })
+})
+
 describe('a board fed by issues plans like any local board (D204)', () => {
   const ISSUES = `
 const issue = (n, closed) => ({ key: 'https://example.test/' + n, name: '#' + n, url: 'https://example.test/' + n, title: 'Issue ' + n, body: '', closed, assignees: [] })

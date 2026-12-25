@@ -51,7 +51,7 @@ auth 是 plugin 的一個角色，config 寫法跟其他角色一樣（`plugin` 
 | access | 能做的事 |
 |---|---|
 | `admin` | 下面全部，加上管帳號：建帳號或加人、重設密碼（builtin）、改別人的 access、停用與刪除帳號；改實例設定（Tracker 頁的 tracker 與它的 token、Agents 頁的 agent 與它們的 key 或 token、General 頁的 poll 與 limits，D105、D107）。在看板上對 agent 等著的呼叫按 Always allow（會寫進那個 agent 的白名單，D107）。 |
-| `maintainer` | 下面全部，加上改流程設定（stage、規則、prompt）。 |
+| `maintainer` | 下面全部，加上改流程設定（stage、規則、prompt）；建立、開始、完成 sprint（D201）；新增、改名、刪除 souzu 存的 epic（D207）。 |
 | `member` | 用看板與 `/mcp` 做所有操作：建 item、移動、留言、Stop、hold、刪 item，對 agent 等著的呼叫按 Approve 或 Deny（D107）。 |
 
 - 版子（D155）：每個版子可以指定誰看得到（userId 清單），沒指定是每個人，`admin` 永遠看得到全部。看不到的版子不在 header 的選單上，它的 REST（`/api/boards/<id>/...`）與 `/mcp?board=<id>` 回 404，跟不存在的版子一樣，不透露名字。版子清單在齒輪的 Boards 頁，只給 `admin`。access 等級整台一個，不分版子。
