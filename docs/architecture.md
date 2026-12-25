@@ -125,6 +125,14 @@ interface TrackerPort {
   createEpic?(title: string): Promise<Epic>
   renameEpic?(ref: Ref, title: string): Promise<Epic>
   deleteEpic?(ref: Ref): Promise<void>     // its items are left under none
+  // D211. Optional: a tracker whose epics carry a plan (Jira): epics() fills Epic.plan
+  // (Start date, Due date, labels, components) and this writes it back.
+  planEpic?(ref: Ref, change: EpicPlanChange): Promise<void>  // labels and components added and taken off one by one
+  components?(): Promise<string[]>
+  createComponent?(name: string): Promise<void>
+  renameComponent?(name: string, to: string): Promise<void>
+  deleteComponent?(name: string): Promise<void>
+  roadmapDoctor?(components: boolean): Promise<DoctorFinding[]>  // fields off the epic's screen; Administer projects for components
 }
 
 interface Clock {
@@ -184,7 +192,7 @@ interface RunnerPort {
   updatePlugins?(source?: string): Promise<FetchedPlugin[]>   // fetch one, or all, again now
   connections?(): Record<string, Connection>   // each MCP server as the last doctor found it (D119)
   skills?(): AgentSkill[]            // the skills its agent can call on its own, for the prompt box (D126)
-  chat?(spec: ChatSpec): ChatHandle  // one turn of the board's assistant, MCP tools only (D205); left out by a runner that cannot run without a shell
+  chat?(spec: ChatSpec): ChatHandle  // one turn of the board's assistant, MCP and web tools only (D205, D212); left out by a runner that cannot run without a shell
 }
 interface ChatSpec {
   mcp: { url: string; token: string }   // the user MCP on the person's board; the token acts as them for this turn only

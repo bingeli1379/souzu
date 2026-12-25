@@ -84,7 +84,10 @@ const liveFlow = (statuses: StatusMapping) =>
   )
 
 // sprintWeeks: a board running sprints of souzu's own (D201).
-const appWith = (sprintWeeks?: number): ReturnType<typeof createApp> => {
+const appWith = (
+  sprintWeeks?: number,
+  agentSettings: LiveAgents = AGENTS,
+): ReturnType<typeof createApp> => {
   const store = memoryStore()
   const clock = { now: () => new Date() }
   const own = withLocalEpics(memoryTracker(), store)
@@ -100,7 +103,7 @@ const appWith = (sprintWeeks?: number): ReturnType<typeof createApp> => {
     store: memoryStore(),
     instance: createLiveInstance({ pollSeconds: 5 }),
     storeSettings: STORE_PAGE,
-    agentSettings: AGENTS,
+    agentSettings,
     approvals: APPROVALS,
     tokens: createRunTokens(),
   })
@@ -674,8 +677,7 @@ describe('tasks', () => {
 })
 
 describe("MCP for the user's AI client", () => {
-  const connect = async (): Promise<Client> => {
-    const app = appWith()
+  const connect = async (app = appWith()): Promise<Client> => {
     const client = new Client({ name: 'test', version: '0' })
     await client.connect(
       new StreamableHTTPClientTransport(new URL('http://localhost/mcp'), {
@@ -721,6 +723,7 @@ describe("MCP for the user's AI client", () => {
       'create_epic',
       'update_epic',
       'list_roadmap',
+      'update_roadmap_settings',
       'add_phase',
       'update_phase',
       'delete_phase',
@@ -739,9 +742,26 @@ describe("MCP for the user's AI client", () => {
       'add_attachment',
       'delete_attachment',
       'get_attachment',
+      'get_flow',
       'list_approvals',
       'approve_permission',
       'deny_permission',
+      'update_flow',
+      'push_statuses',
+      'get_general',
+      'update_general',
+      'get_tracker',
+      'update_tracker',
+      'get_store',
+      'update_store',
+      'get_agents',
+      'update_agents',
+      'get_repos',
+      'update_repos',
+      'get_assistant',
+      'update_assistant',
+      'update_boards',
+      'list_accounts',
     ])
   })
 
@@ -761,6 +781,91 @@ describe("MCP for the user's AI client", () => {
     await client.callTool({ name: 'approve_permission', arguments: { id: listed[0]?.id } })
     expect(await answered).toEqual({ behavior: 'allow', updatedInput: { command: 'git push' } })
     expect(APPROVALS.pending()).toEqual([])
+  })
+
+  it('sets the roadmap holidays by chat, and changes the flow (D212, D213)', async () => {
+    const client = await connect()
+    const saved = JSON.parse(
+      text(
+        await client.callTool({
+          name: 'update_roadmap_settings',
+          arguments: {
+            holidays: [{ name: 'New Year', start: '2027-01-01', end: '2027-01-01' }],
+          },
+        }),
+      ),
+    ) as { holidays: unknown[]; tags: string[] }
+    expect(saved.holidays).toEqual([{ name: 'New Year', start: '2027-01-01', end: '2027-01-01' }])
+    // What was not given stays.
+    expect(saved.tags).toEqual(['MVP', 'MMP'])
+    const bad = await client.callTool({
+      name: 'update_roadmap_settings',
+      arguments: { holidays: [{ name: 'x', start: '2027-01-02', end: '2027-01-01' }] },
+    })
+    expect(bad.isError).toBe(true)
+
+    const read = JSON.parse(text(await client.callTool({ name: 'get_flow', arguments: {} }))) as {
+      version?: number
+    }
+    const flow = structuredClone({ ...DEFAULT_FLOW, rules: [] }) as unknown as {
+      workflow: { statuses: { name: string }[] }
+    }
+    flow.workflow.statuses[0]!.name = 'Shaping'
+    const changed = await client.callTool({
+      name: 'update_flow',
+      arguments: { flow, ...(read.version === undefined ? {} : { version: read.version }) },
+    })
+    expect(text(changed)).toContain('"version"')
+    const after = JSON.parse(text(await client.callTool({ name: 'get_flow', arguments: {} }))) as {
+      version: number
+      flow: { workflow: { statuses: { name: string }[] } }
+    }
+    expect(after.version).toBe((read.version ?? 0) + 1)
+    expect(after.flow.workflow.statuses[0]?.name).toBe('Shaping')
+    // Saved on a version that is no longer the latest: refused, not written over it.
+    const stale = await client.callTool({
+      name: 'update_flow',
+      arguments: { flow, ...(read.version === undefined ? {} : { version: read.version }) },
+    })
+    expect(stale.isError).toBe(true)
+  })
+
+  it('never takes a secret through a conversation, and keeps the one set (D213)', async () => {
+    const saved: unknown[] = []
+    const agents = {
+      blocked: () => new Set<string>(),
+      form: async () => ({
+        fields: [{ key: 'env.ANTHROPIC_API_KEY', label: 'API key', type: 'secret' }],
+        defaults: {},
+      }),
+      view: async () => ({ version: 3, agents: [] }),
+      save: async (_: unknown, version: unknown, raw: unknown) => {
+        saved.push([version, raw])
+        return 4
+      },
+      check: async () => [],
+    } as unknown as LiveAgents
+    const client = await connect(appWith(undefined, agents))
+    const update = (key: string) =>
+      client.callTool({
+        name: 'update_agents',
+        arguments: {
+          agents: {
+            claude: { plugin: '@souzu/claude-cli', options: { env: { ANTHROPIC_API_KEY: key } } },
+          },
+        },
+      })
+    const refused = await update('sk-ant-api03-x')
+    expect(refused.isError).toBe(true)
+    expect(text(refused)).toContain('agent claude: env.ANTHROPIC_API_KEY is a secret')
+    expect(saved).toEqual([])
+    expect((await update('')).isError).not.toBe(true)
+    expect(saved).toEqual([
+      [
+        undefined,
+        { claude: { plugin: '@souzu/claude-cli', options: { env: { ANTHROPIC_API_KEY: '' } } } },
+      ],
+    ])
   })
 
   it('an item created through MCP is on the board', async () => {

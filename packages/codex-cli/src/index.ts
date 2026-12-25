@@ -130,6 +130,8 @@ function codexArgs(options: CodexOptions, spec: RunSpec, resume: string | undefi
       ? []
       : config('model_reasoning_effort', String(spec.effort ?? options.effort))),
     ...(options.inheritSettings ? [] : ['--ignore-user-config', '--ignore-rules']),
+    // Live results, not the cached index codex searches by default (D212).
+    ...config('web_search', 'live'),
     // The runner owns this name so it does not merge with the user's board MCP configuration.
     ...config('mcp_servers.souzu_run.url', spec.mcp.url),
     ...config('mcp_servers.souzu_run.bearer_token_env_var', TOKEN_ENV),

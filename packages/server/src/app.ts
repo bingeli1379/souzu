@@ -494,8 +494,7 @@ export function createApp({
     await store.deleteApiToken(id)
     return c.json({ ok: true })
   })
-  // The settings page (D91): not in the user MCP, since an agent tricked by an item would
-  // otherwise rewrite the prompts (the D57 exception, as for accounts).
+  // The settings page (D91); the user MCP has it as get_flow and update_flow (D213).
   app.get('/api/boards/:board/flow', async (c) => {
     assertEditsFlow(c.var.actor)
     return c.json({
@@ -599,8 +598,7 @@ export function createApp({
     const saved = await flow.save({ tracker, store }, c.var.actor, version, body.flow)
     return c.json({ version: saved.version })
   })
-  // The General page (D105): what the instance runs on, for an admin only. Like the flow, not
-  // in the user MCP.
+  // The General page (D105): what the instance runs on, for an admin only.
   app.get('/api/instance', async (c) => {
     assertEditsInstance(c.var.actor)
     const { version } = instance.saved()
@@ -610,16 +608,19 @@ export function createApp({
       instance: { poll: { intervalSeconds: pollSeconds }, limits },
     })
   })
-  app.put('/api/instance', async (c) => {
-    const body = await c.req.json<{ version?: unknown; instance?: unknown }>()
-    const version = typeof body.version === 'number' ? body.version : undefined
-    await instance.save(store, c.var.actor, version, body.instance)
+  const saveGeneral = async (actor: Account, version: number | undefined, raw: unknown) => {
+    await instance.save(store, actor, version, raw)
     const { defaultMaxAttempts } = instance.current().limits
     // A rule that sets no attempts takes the instance's.
     for (const { flow } of boards.all())
       if (defaultMaxAttempts !== flow.context.defaultMaxAttempts)
         flow.rebase({ ...flow.context, defaultMaxAttempts })
-    return c.json({ version: instance.saved().version })
+    return instance.saved().version
+  }
+  app.put('/api/instance', async (c) => {
+    const body = await c.req.json<{ version?: unknown; instance?: unknown }>()
+    const version = typeof body.version === 'number' ? body.version : undefined
+    return c.json({ version: await saveGeneral(c.var.actor, version, body.instance) })
   })
   // The Tracker page (D105): which tracker and its options, for an admin only. A secret is
   // never sent back, only whether it is set (D106).
@@ -669,8 +670,7 @@ export function createApp({
     const body = await c.req.json<{ plugin?: unknown; options?: unknown }>()
     return c.json(await storeSettings.save(c.var.actor, body.plugin, body.options))
   })
-  // The settings export (D167), for an admin only: it overwrites the agents and trackers, and
-  // like them it is not in the user MCP (the D57 exception).
+  // The settings export (D167), for an admin only: it overwrites the agents and trackers.
   const io = (actor: Account): SettingsIO => {
     assertEditsInstance(actor)
     if (settingsIO === undefined) throw new InvalidInput('this engine takes no settings import')
@@ -742,6 +742,15 @@ export function createApp({
       },
     ),
   )
+  // The person's answer to a call the assistant waits on (D213).
+  app.post('/api/assistant/chat/answer', async (c) => {
+    if (assistant === undefined) throw new NotFound('no assistant here')
+    const body = await c.req.json<{ id?: unknown; confirm?: unknown }>()
+    if (typeof body.id !== 'string' || typeof body.confirm !== 'boolean')
+      throw new InvalidInput('id and confirm are required')
+    assistant.answer(c.var.actor, body.id, body.confirm)
+    return c.json({ ok: true })
+  })
   app.delete('/api/assistant/chat', (c) => {
     assistant?.reset(c.var.actor)
     return c.json({})
@@ -813,7 +822,7 @@ export function createApp({
     return c.json({ findings, connections: agentSettings.connections() })
   })
   // The Repositories page (D120), for an admin only. A deploy key is never sent back, only
-  // whether there is one. Like the agents, not in the user MCP.
+  // whether there is one.
   app.get('/api/repos', (c) => {
     assertEditsInstance(c.var.actor)
     return c.json(repos?.view() ?? { keys: [], repos: [] })
@@ -1330,6 +1339,9 @@ export function createApp({
     if (runtime === undefined) return c.json({ error: 'you see no board' }, 403)
     return here.run(runtime, async () => {
       const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true })
+      const bearer = /^Bearer (.+)$/.exec(c.req.header('Authorization') ?? '')?.[1]
+      const guard = bearer === undefined ? undefined : assistant?.guard(bearer)
+      const listed = boards.view(c.var.actor)
       await createMcpServer({
         tracker,
         store,
@@ -1339,6 +1351,19 @@ export function createApp({
         actor: c.var.actor,
         board: runtime.board,
         boards: boards.visible(c.var.actor).map((r) => r.board),
+        ...(listed.version === undefined ? {} : { boardsVersion: listed.version }),
+        ...(guard === undefined ? {} : { guard }),
+        settings: {
+          instance: { saved: () => instance.saved(), save: saveGeneral },
+          trackerSettings,
+          storeSettings,
+          agentSettings,
+          ...(repos === undefined ? {} : { repos }),
+          ...(assistant === undefined ? {} : { assistant }),
+          boards,
+          ...(settingsIO === undefined ? {} : { settingsIO }),
+          ...(auth === undefined ? {} : { auth: auth.port }),
+        },
       }).connect(transport)
       return transport.handleRequest(c.req.raw)
     })

@@ -344,6 +344,16 @@ function expanded(value: string, where: string): string {
   })
 }
 
+// A secret written out in the file itself, not as ${VAR}: refused when the file came through a
+// conversation, where the value would stay in the AI's log (D213).
+function notLiteral(value: string, where: string, literals: boolean): string {
+  if (!literals && value.replace(VAR, '').trim() !== '')
+    fail(
+      `${where}: a secret never goes through a conversation: leave it empty or write it as \${VAR}, and fill it in on the settings page after the import`,
+    )
+  return value
+}
+
 // Whether the store holds nothing a person saved: no settings document, and at most the
 // default flow that init or a store switch writes onto the main board (D114, D131).
 export async function isFresh(store: StorePort): Promise<boolean> {
@@ -369,6 +379,7 @@ function filled(
   before: PluginSettings | undefined,
   plugin: string,
   where: string,
+  literals: boolean,
 ): Raw {
   let out = options
   for (const key of secretKeys(form, options)) {
@@ -379,7 +390,7 @@ function filled(
       typed !== undefined && typed !== ''
         ? typed
         : typeof inFile === 'string' && inFile !== ''
-          ? expanded(inFile, `${where} ${key}`)
+          ? expanded(notLiteral(inFile, `${where} ${key}`, literals), `${where} ${key}`)
           : kept
     out = setPath(out, key, value === '' ? undefined : value)
   }
@@ -523,6 +534,8 @@ export async function applyImport(
   picks: readonly string[],
   given: Readonly<Record<string, string>>,
   into: Readonly<Record<string, string>> = {},
+  // false: a secret written out in the file is refused, as for the user MCP (D213).
+  literals = true,
 ): Promise<{ written: string[] }> {
   const { store, secrets, configDir } = deps
   const file = parseExport(raw)
@@ -560,6 +573,7 @@ export async function applyImport(
         now.agents.settings[name],
         agent.plugin,
         `agent ${name}`,
+        literals,
       )
       const missing = checkRequired(options, form)
       if (missing !== undefined) fail(`agent ${name}: ${missing}`)
@@ -581,7 +595,11 @@ export async function applyImport(
   if (picked('repos') && file.repos !== undefined) {
     const keys: Record<string, { key: string }> = {}
     for (const [name, key] of Object.entries(file.repos.keys)) {
-      const value = typed(`repos:${name}`) ?? (key === '' ? '' : expanded(key, `SSH key ${name}`))
+      const value =
+        typed(`repos:${name}`) ??
+        (key === ''
+          ? ''
+          : expanded(notLiteral(key, `SSH key ${name}`, literals), `SSH key ${name}`))
       // Blank keeps this instance's key of that name; parseRepos asks for one it lacks.
       keys[name] = { key: value }
     }
@@ -647,6 +665,7 @@ export async function applyImport(
         before,
         inFile.plugin,
         `${b.name} tracker`,
+        literals,
       )
       const missing = checkRequired(options, form)
       if (missing !== undefined) fail(`${b.name} tracker: ${missing}`)
@@ -834,5 +853,7 @@ export interface SettingsIO {
     picks: readonly string[],
     given: Readonly<Record<string, string>>,
     into: Readonly<Record<string, string>>,
+    // false: a secret written out in the file is refused (D213).
+    literals?: boolean,
   ): Promise<{ written: string[] }>
 }

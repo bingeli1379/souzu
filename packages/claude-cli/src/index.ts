@@ -238,9 +238,9 @@ function claudeArgs(
   ]
 }
 
-// The assistant's turn (D205): no built-in tool at all, so no shell, file or web access on the
-// engine's machine; MCP only, the person's souzu and the agent's own servers. A tool outside
-// allowedTools is refused, since nobody is asked mid-turn.
+// The assistant's turn (D205, D212): of the built-in tools only web search and fetch, so no
+// shell or files on the engine's machine; then MCP, the person's souzu and the agent's own
+// servers. A tool outside allowedTools is refused, since nobody is asked mid-turn.
 function chatArgs(
   options: ClaudeOptions,
   spec: ChatSpec,
@@ -253,6 +253,9 @@ function chatArgs(
         type: 'http',
         url: spec.mcp.url,
         headers: { Authorization: `Bearer ${spec.mcp.token}` },
+        // A call can wait on the person's confirmation in the chat (D213), as a Run's waits
+        // on an approval.
+        timeout: Number(TOOL_TIMEOUT_MS),
       },
     },
   }
@@ -266,11 +269,13 @@ function chatArgs(
     'stream-json',
     '--verbose',
     '--tools',
-    '',
+    WEB_TOOLS.join(','),
     '--permission-mode',
     'default',
     '--allowedTools',
-    ['mcp__souzu', ...options.allowedTools.filter((t) => t.startsWith('mcp__'))].join(','),
+    ['mcp__souzu', ...WEB_TOOLS, ...options.allowedTools.filter((t) => t.startsWith('mcp__'))].join(
+      ',',
+    ),
     ...(options.settings === undefined ? [] : ['--settings', JSON.stringify(options.settings)]),
     '--mcp-config',
     JSON.stringify(mcp),
@@ -281,6 +286,10 @@ function chatArgs(
     ...(instructions === '' ? [] : ['--append-system-prompt', instructions]),
   ]
 }
+
+// Claude's own tools that reach the web: the assistant has them, and a new agent may use them
+// without asking (D212).
+const WEB_TOOLS = ['WebSearch', 'WebFetch']
 
 // The souzu MCP tool the CLI asks before a call allowedTools does not cover (D107).
 const ASK_TOOL = 'mcp__souzu__ask_permission'
@@ -307,11 +316,21 @@ const INSTALL = 'curl -fsSL https://claude.ai/install.sh | bash'
 
 // What the Agents page asks for (D111).
 const FORM: OptionsForm = {
-  // May read and edit files and run git and node; asked before anything else (D110).
+  // May read and edit files, run git and node, and search and read the web; asked before
+  // anything else (D110, D212).
   defaults: {
     permissions: 'allowlist',
     auth: 'inherit-login',
-    allowedTools: ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash(git:*)', 'Bash(node:*)'],
+    allowedTools: [
+      'Read',
+      'Edit',
+      'Write',
+      'Glob',
+      'Grep',
+      'Bash(git:*)',
+      'Bash(node:*)',
+      ...WEB_TOOLS,
+    ],
   },
   fields: [
     {

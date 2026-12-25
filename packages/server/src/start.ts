@@ -307,8 +307,8 @@ async function boot(
     exportParts: () => exportParts(exportDeps),
     export: (picks) => exportSettings(exportDeps, picks),
     preview: (raw) => previewImport(importDeps, raw),
-    async apply(actor, raw, picks, given, into) {
-      const done = await applyImport(importDeps, actor, raw, picks, given, into)
+    async apply(actor, raw, picks, given, into, literals) {
+      const done = await applyImport(importDeps, actor, raw, picks, given, into, literals)
       // Every page reads what it saved again, as after a store switch (D131).
       setTimeout(restart, 200)
       return done

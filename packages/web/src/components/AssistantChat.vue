@@ -5,10 +5,19 @@ import { renderMarkdown } from '../markdown'
 
 // The board's assistant (D205): a button at the bottom right opens a chat beside the board,
 // which can fill the window. The conversation is the person's own, kept by the engine.
+// A call the assistant waits on the person for (D213): settings, deleting, and every change
+// in a turn that read the web.
+interface ChatAsk {
+  id: string
+  tool: string
+  input: unknown
+  answer?: 'confirm' | 'decline'
+}
 interface ChatMessage {
   from: 'person' | 'assistant'
   text: string
   tools?: string[]
+  asks?: ChatAsk[]
   error?: boolean
 }
 interface ChatView {
@@ -19,6 +28,8 @@ interface ChatView {
 type ChatUpdate =
   | { type: 'tool'; name: string }
   | { type: 'text'; text: string }
+  | { type: 'ask'; ask: ChatAsk }
+  | { type: 'answer'; id: string; answer: 'confirm' | 'decline' }
   | { type: 'done'; error?: string }
 
 const open = ref(false)
@@ -53,7 +64,31 @@ const toBottom = async (): Promise<void> => {
   await nextTick()
   list.value?.scrollTo({ top: list.value.scrollHeight })
 }
-watch(() => [messages.value.length, messages.value.at(-1)?.text, open.value, full.value], toBottom)
+watch(
+  () => [
+    messages.value.length,
+    messages.value.at(-1)?.text,
+    messages.value.at(-1)?.asks?.length,
+    open.value,
+    full.value,
+  ],
+  toBottom,
+)
+
+// The answer arrives back on the turn's stream, which marks the card.
+const answering = ref<string>()
+async function answer(ask: ChatAsk, confirm: boolean): Promise<void> {
+  answering.value = ask.id
+  try {
+    await call('/api/assistant/chat/answer', sendJson('POST', { id: ask.id, confirm }))
+  } catch (e) {
+    toast.add({ title: messageOf(e), color: 'error' })
+  } finally {
+    answering.value = undefined
+  }
+}
+
+const shownInput = (input: unknown): string => JSON.stringify(input, null, 2)
 
 async function send(): Promise<void> {
   const message = draft.value.trim()
@@ -94,6 +129,11 @@ async function send(): Promise<void> {
         if (data === '') continue
         const u = JSON.parse(data) as ChatUpdate
         if (u.type === 'tool') shown.tools?.push(u.name)
+        if (u.type === 'ask') (shown.asks ??= []).push(u.ask)
+        if (u.type === 'answer') {
+          const ask = shown.asks?.find((a) => a.id === u.id)
+          if (ask !== undefined) ask.answer = u.answer
+        }
         if (u.type === 'text')
           shown.text = shown.text === '' ? u.text : `${shown.text}\n\n${u.text}`
         if (u.type === 'done' && u.error !== undefined) {
@@ -185,7 +225,8 @@ async function startOver(): Promise<void> {
         <UAlert v-if="unavailable" color="warning" variant="subtle" :title="unavailable" />
         <p v-else-if="loaded && messages.length === 0" class="text-sm text-muted">
           Ask about the board: what waits for you, why an item failed, what an agent did. It can
-          change things too, as you, once you ask it to.
+          change things too, as you, once you ask it to; settings and deletions wait for you to
+          confirm them here.
         </p>
         <template v-for="(m, i) in messages" :key="i">
           <p
@@ -206,6 +247,49 @@ async function startOver(): Promise<void> {
                 size="sm"
               />
             </div>
+            <div
+              v-for="ask in m.asks ?? []"
+              :key="ask.id"
+              class="flex flex-col gap-2 rounded-lg border px-3 py-2 text-sm"
+              :class="ask.answer === undefined ? 'border-warning' : 'border-default'"
+              :aria-label="`Confirm ${ask.tool}`"
+            >
+              <p class="flex items-center gap-1.5 font-medium">
+                <UIcon name="i-lucide-hand" class="size-4 text-warning" />
+                <span class="me-auto font-mono">{{ ask.tool }}</span>
+                <UBadge
+                  v-if="ask.answer !== undefined"
+                  :label="ask.answer === 'confirm' ? 'Confirmed' : 'Declined'"
+                  :color="ask.answer === 'confirm' ? 'success' : 'neutral'"
+                  variant="subtle"
+                  size="sm"
+                />
+              </p>
+              <pre
+                class="max-h-60 overflow-auto rounded bg-elevated p-2 text-xs whitespace-pre-wrap"
+                >{{ shownInput(ask.input) }}</pre>
+              <div
+                v-if="ask.answer === undefined && busy && i === messages.length - 1"
+                class="flex justify-end gap-2"
+              >
+                <UButton
+                  label="Decline"
+                  color="neutral"
+                  variant="outline"
+                  size="sm"
+                  :disabled="answering !== undefined"
+                  @click="answer(ask, false)"
+                />
+                <UButton
+                  label="Confirm"
+                  icon="i-lucide-check"
+                  size="sm"
+                  :loading="answering === ask.id"
+                  :disabled="answering !== undefined"
+                  @click="answer(ask, true)"
+                />
+              </div>
+            </div>
             <!-- eslint-disable-next-line vue/no-v-html -- markdown-it with html disabled -->
             <div
               v-if="m.text"
@@ -214,7 +298,9 @@ async function startOver(): Promise<void> {
               v-html="renderMarkdown(m.text, '')"
             />
             <p
-              v-else-if="busy && i === messages.length - 1"
+              v-else-if="
+                busy && i === messages.length - 1 && !m.asks?.some((a) => a.answer === undefined)
+              "
               class="flex items-center gap-2 text-sm text-muted"
             >
               <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />

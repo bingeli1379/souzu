@@ -593,7 +593,7 @@ describe('claude-cli assistant chat (D205)', () => {
     return { handle, events }
   }
 
-  it('runs with no built-in tool, the person on the user MCP, and only MCP tools allowed', async () => {
+  it('runs with only the web tools built in, the person on the user MCP, and only MCP and web tools allowed', async () => {
     const t = setup('chat', {
       allowedTools: ['Read', 'Bash(git:*)', 'mcp__gitlab'],
       appendSystemPrompt: 'Answer in English.',
@@ -604,9 +604,11 @@ describe('claude-cli assistant chat (D205)', () => {
     const [call] = t.calls()
     expect(call?.cwd).toBe(realpathSync(t.dir))
     expect(t.arg(call?.args ?? [], '-p')).toBe('What waits in To Do?')
-    // An empty --tools: no shell, no files, no web on the engine's machine.
-    expect(t.arg(call?.args ?? [], '--tools')).toBe('')
-    expect(t.arg(call?.args ?? [], '--allowedTools')).toBe('mcp__souzu,mcp__gitlab')
+    // Web search and fetch, and no shell or files on the engine's machine (D212).
+    expect(t.arg(call?.args ?? [], '--tools')).toBe('WebSearch,WebFetch')
+    expect(t.arg(call?.args ?? [], '--allowedTools')).toBe(
+      'mcp__souzu,WebSearch,WebFetch,mcp__gitlab',
+    )
     expect(call?.args).not.toContain('--permission-prompt-tool')
     const mcp = JSON.parse(t.arg(call?.args ?? [], '--mcp-config') ?? '{}') as {
       mcpServers: Record<string, { url: string; headers?: Record<string, string> }>
@@ -614,6 +616,8 @@ describe('claude-cli assistant chat (D205)', () => {
     expect(mcp.mcpServers['souzu']).toMatchObject({
       url: 'http://127.0.0.1:8787/mcp?board=main',
       headers: { Authorization: 'Bearer person-token' },
+      // A call can wait on the person's confirmation in the chat (D213).
+      timeout: 86400000,
     })
     expect(mcp.mcpServers['gitlab']?.url).toBe('https://gitlab.example/mcp')
     expect(t.arg(call?.args ?? [], '--append-system-prompt')).toBe(

@@ -15,8 +15,6 @@
 
 每個看板的 tracker、流程跟 item 都是各自的，所以一個位址連一個看板。
 
-流程設定、agent 跟帳號不在這個 server 裡，要到看板上改。
-
 ## 寫法說明
 
 表格裡，輸入名稱後面的 `?` 表示可以不填。`ref` 是 item 或 task 的編號，像是 `TSK-12`。status 用的是流程裡的邏輯名稱，不是 tracker 上的顯示名稱。
@@ -76,15 +74,16 @@
 
 要 admin 或 maintainer 才能改 [roadmap](/zh/guide/daily/roadmap)。日期都是 `YYYY-MM-DD`，phase 的開始日跟結束日都算在裡面。
 
-| Tool              | 作用                                                                                                                                        | 輸入                                            |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `list_roadmap`    | 讀整份 roadmap：phase 種類、tag、同期數算哪種、假日、依順序的 category，再來是照 roadmap 順序排的每個 epic，帶它的 tag、category 跟 phase。 | 無                                              |
-| `add_phase`       | 幫 epic 加一段 phase。                                                                                                                      | `epic`、`type`：phase 種類的 id、`start`、`end` |
-| `update_phase`    | 改 phase 的種類或日期，沒填的不動。                                                                                                         | `id`、`type?`、`start?`、`end?`                 |
-| `delete_phase`    | 刪掉一段 phase。                                                                                                                            | `id`                                            |
-| `create_category` | 在最後面加一個 category，回傳它的 id。                                                                                                      | `name`                                          |
-| `update_category` | 幫 category 改名，或是調整它在 category 之間的順序（`position` 0 是第一個），沒填的不動。                                                   | `id`、`name?`、`position?`                      |
-| `delete_category` | 刪掉 category，底下的 epic 就不在任何 category 裡。                                                                                         | `id`                                            |
+| Tool                      | 作用                                                                                                                                                                                                                                           | 輸入                                                               |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `list_roadmap`            | 讀整份 roadmap：phase 種類、tag、同期數算哪種、假日、依順序的 category，再來是照 roadmap 順序排的每個 epic，帶它的 tag、category 跟 phase。接 Jira 時，Jira 上有日期但還沒有 phase 的 epic 會帶著那段日期，可以用 `add_phase` 變成一段 phase。 | 無                                                                 |
+| `update_roadmap_settings` | 改 roadmap 設定：`phaseTypes`、`tags`、`counted`（最下面那列算哪種 phase）、`holidays`，接 Jira 時還有 `categoriesIn`。給了的那項整份換掉，沒給的不動。還有 phase 在用的種類刪不掉。回傳設定。                                                 | `phaseTypes`、`tags`、`counted`、`holidays`、`categoriesIn` 任幾個 |
+| `add_phase`               | 幫 epic 加一段 phase。                                                                                                                                                                                                                         | `epic`、`type`：phase 種類的 id、`start`、`end`                    |
+| `update_phase`            | 改 phase 的種類或日期，沒填的不動。                                                                                                                                                                                                            | `id`、`type?`、`start?`、`end?`                                    |
+| `delete_phase`            | 刪掉一段 phase。                                                                                                                                                                                                                               | `id`                                                               |
+| `create_category`         | 在最後面加一個 category，回傳它的 id。                                                                                                                                                                                                         | `name`                                                             |
+| `update_category`         | 幫 category 改名，或是調整它在 category 之間的順序（`position` 0 是第一個），沒填的不動。                                                                                                                                                      | `id`、`name?`、`position?`                                         |
+| `delete_category`         | 刪掉 category，底下的 epic 就不在任何 category 裡。                                                                                                                                                                                            | `id`                                                               |
 
 tag、category 跟順序用 `update_epic` 設在每個 epic 上。
 
@@ -109,6 +108,31 @@ tag、category 跟順序用 `update_epic` 設在每個 epic 上。
 | `add_attachment`    | 在 item 上加附件，上限 10 MB。想在內文顯示圖片，就用 `update_item` 把 `![name](attachment:<id>)` 放進去。 | `ref`、`filename`、`mimeType`、`base64` |
 | `get_attachment`    | 讀附件。圖片會直接當圖片回來，其他檔案是 base64。                                                         | `ref`、`id`                             |
 | `delete_attachment` | 刪附件。內文還在顯示它的時候會失敗，要先把 `![...](attachment:<id>)` 拿掉。                               | `ref`、`id`                             |
+
+## 設定
+
+設定頁也有對應的 tool，權限跟各自的頁面一樣。`get_` 開頭的讀頁面上看到的內容跟它的 `version`，`update_` 開頭的把整份改好、連同那個 `version` 送回去。中間有人存過的話會被拒絕，不會蓋掉別人的修改。
+
+| Tool                                | 做什麼                                                                                                                   | 參數                                             |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
+| `get_flow`                          | 讀這個看板的流程，跟流程設定頁看到的一樣：照看板順序的每一站跟它的去向、角色、規則，還有版本。只給 admin 或 maintainer。 | 無                                               |
+| `update_flow`                       | 把這個看板的流程換成給的那份。只給 admin 或 maintainer。                                                                 | `flow`                                           |
+| `push_statuses`                     | 讓 tracker 自己的 status 跟站對上。沒帶 `apply` 只回會改哪些。只給 admin。                                               | `stations`、`tasks?`、`entry`、`done?`、`apply?` |
+| `get_general`、`update_general`     | General 頁：engine 多久看一次、各種上限。只給 admin。                                                                    | `value`                                          |
+| `get_tracker`、`update_tracker`     | 這個看板的 tracker：用哪個 plugin、選項、表單欄位。只給 admin。                                                          | `plugin`、`options`、`sprintWeeks?`              |
+| `get_store`、`update_store`         | engine 用的 store。換到另一個時資料不會搬過去，engine 會在新的上面重新開始。只給 admin。                                 | `plugin`、`options`                              |
+| `get_agents`、`update_agents`       | 規則挑的 agent，各自的 runner plugin 跟選項。存完會回每個 agent 檢查的結果。只給 admin。                                 | `agents`                                         |
+| `get_repos`、`update_repos`         | agent 工作的 repo，跟 SSH key 的名字。只給 admin。                                                                       | `keys`、`repos`                                  |
+| `get_assistant`、`update_assistant` | 看板助理用哪個 agent、prompt 寫什麼。只給 admin。                                                                        | `agent?`、`prompt?`                              |
+| `update_boards`                     | 換掉整份看板清單。admin 呼叫 `list_boards` 會看到每個看板的 `people`。沒有 id 的是新看板，沒列到的會被刪掉。只給 admin。 | `boards`                                         |
+| `list_accounts`                     | 列出所有能登入的人。只給 admin。                                                                                         | 無                                               |
+| `add_accounts`                      | 用帳號名稱把外部登入系統的人加進來。只給 admin。                                                                         | `usernames`、`access?`                           |
+| `update_account`                    | 改某人的權限，或停用、啟用。只給 admin。                                                                                 | `userId`、`access?`、`disabled?`                 |
+| `delete_account`                    | 刪掉帳號。只給 admin。                                                                                                   | `userId`                                         |
+| `export_settings`                   | 把設定讀成另一台能匯入的檔案，不帶任何 secret。只給 admin。                                                              | `picks?`                                         |
+| `import_settings`                   | 把設定檔裡勾的部分寫進這台，寫完 engine 會重新開始。只給 admin。                                                         | `file`、`picks`、`into?`                         |
+
+secret 不會經過這些 tool，因為交給 AI 的值會留在它的對話紀錄裡。讀的時候只看得到哪些 secret 有設（`secretsSet`）。寫的時候填了值的 secret 會整個被拒絕，留空就沿用原本的，要換新的就到設定頁填。SSH key、密碼、API token 也一樣，所以 Souzu 自己管密碼的帳號、重設密碼、API token 都要在看板上做。匯入時檔案裡直接寫出值的 secret 會被拒絕：留空就沿用這台的，寫成 `${VAR}` 就讀這台的環境變數。這台沒有的，匯入後到設定頁填。
 
 ## Engine
 

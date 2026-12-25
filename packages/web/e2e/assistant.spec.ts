@@ -39,3 +39,31 @@ test('the assistant answers from the board, and the chat fills the window and st
   await chat.getByRole('button', { name: 'New chat' }).click()
   await expect(chat.getByText('How many items are there?')).toHaveCount(0)
 })
+
+// D213: after a page is read, a change waits for the person, who sees what it would do and
+// confirms or declines it in the chat.
+test('a change after the web waits in the chat until the person confirms it', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Open the assistant' }).click()
+  const chat = page.getByRole('dialog', { name: 'Assistant' })
+  const say = async (message: string) => {
+    await chat.getByRole('textbox', { name: 'Message' }).fill(message)
+    await chat.getByRole('textbox', { name: 'Message' }).press('Enter')
+  }
+
+  await say('web new sprint Declined sprint')
+  const declined = chat.getByLabel('Confirm create_sprint').last()
+  await expect(declined).toContainText('"name": "Declined sprint"', { timeout: 15_000 })
+  await declined.getByRole('button', { name: 'Decline' }).click()
+  await expect(declined.getByText('Declined', { exact: true })).toBeVisible()
+  await expect(chat.getByText(/^I could not: the person declined this/)).toBeVisible()
+
+  await say('web new sprint Confirmed sprint')
+  const confirmed = chat.getByLabel('Confirm create_sprint').last()
+  await expect(confirmed).toContainText('"name": "Confirmed sprint"', { timeout: 15_000 })
+  await confirmed.getByRole('button', { name: 'Confirm' }).click()
+  await expect(confirmed.getByText('Confirmed', { exact: true })).toBeVisible()
+  // Past the person, the call reaches the board, which here keeps a backlog only.
+  await expect(chat.getByText(/^I could not: this board runs no sprints/)).toBeVisible()
+  await chat.getByRole('button', { name: 'New chat' }).click()
+})

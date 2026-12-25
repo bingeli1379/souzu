@@ -55,7 +55,7 @@ Souzu 不會驗證 verdict 對不對。agent 回報 `succeeded`，它就照表�
 
 ## 需要你核准的工具
 
-agent 想用一個沒有預先放行的工具時，會怎樣取決於 **Agents** 頁上那個 agent 的 **Permissions** 設定。預設是 **Default mode: Allowed tools, the rest asked on the board**，清單內的工具跟 Souzu 自己的工具直接放行，其他的會停下來等你。
+agent 想用一個沒有預先放行的工具時，會怎樣取決於 **Agents** 頁上那個 agent 的 **Permissions** 設定。預設是 **Default mode: Allowed tools, the rest asked on the board**，清單內的工具跟 Souzu 自己的工具直接放行，其他的會停下來等你。新建的 Claude agent，清單一開始有讀寫檔案、`git` 跟 `node` 指令，還有上網搜尋跟讀網頁。
 
 這時卡片標 **Waiting for you**，卡片詳情列出它要跑什麼，有三個按鈕：
 

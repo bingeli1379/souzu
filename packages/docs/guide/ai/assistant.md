@@ -19,7 +19,32 @@ The engine being paused does not stop it, so you can still ask what is going on.
 
 It acts as you. It sees the boards you see and can do what you can do on the board, and nothing more: a member asking it to create a sprint is turned down, as they would be on the Backlog page.
 
-It has no shell and no files, and it does not browse the web. Its tools are Souzu's own, the same ones [your AI client](/guide/ai/mcp) gets, plus the MCP servers of the agent it runs on.
+It has no shell and no files. It can search the web and read pages, and its other tools are Souzu's own, the same ones [your AI client](/guide/ai/mcp) gets, plus the MCP servers of the agent it runs on.
+
+It can change the settings pages too, such as the flow, the tracker, the agents or the accounts, with the access you have on them.
+
+## Confirming a change
+
+Some changes wait for you in the chat: a card shows the tool and everything it would send, with **Decline** and **Confirm** under it. Nothing happens until you click **Confirm**. **Decline** tells the assistant you said no, and it asks what you want instead. A card left unanswered when the reply ends counts as declined.
+
+These wait for you:
+
+- Every change to the settings.
+- Deleting anything.
+- Letting an agent make a call it is waiting on you for.
+- Every change once it has searched or read the web in this conversation, since a page can carry instructions written for the AI that reads it. **New chat** starts a conversation without that.
+
+Everyday work on the board, such as moving a card, commenting, creating an item or planning the roadmap, does not wait. Ask it to look up next year's public holidays and put them on the roadmap: it searches, and a card lists the holidays it would save.
+
+If someone saves the same settings while a card waits, confirming it is refused rather than writing over their change. Read the card before you confirm it. Changing the tracker's address while its token stays the same, for example, sends that token to the new address.
+
+## Secrets
+
+Tokens, passwords and SSH keys never go through the chat, because what an AI is given stays in its conversation log. The assistant sees only which secrets are set, and when a setting needs a new one, it tells you where on the settings page to fill it in.
+
+## What a card does not stop
+
+A card doesn't stop what it reads from leaving: web fetching can carry board data out in an address, and the MCP servers of the agent it runs on can still write after a web search. To tighten it, give the assistant an agent without other MCP servers.
 
 ## Setting it up
 

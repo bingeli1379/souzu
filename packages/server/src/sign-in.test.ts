@@ -2,6 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { createBuiltinAuth } from '@souzu/auth-builtin'
 import {
+  type Account,
   type RunnerPort,
   createStatusMap,
   type AuthPort,
@@ -325,6 +326,99 @@ describe('accounts', () => {
       headers: { Authorization: `Bearer ${token}` },
     })
     expect(after.status).toBe(401)
+  })
+
+  it('holds settings and every change after the web until the person answers on the board (D213)', async () => {
+    let real: LiveAssistant | undefined
+    const assistant = new Proxy({} as LiveAssistant, {
+      get:
+        (_, key) =>
+        (...args: unknown[]) => {
+          if (real === undefined) throw new Error('the assistant is not built yet')
+          return (real[key as keyof LiveAssistant] as (...a: unknown[]) => unknown)(...args)
+        },
+    })
+    const e = engine(undefined, undefined, { assistant })
+    const said: string[] = []
+    const calls: Record<string, [string, Record<string, unknown>][]> = {
+      web: [
+        ['list_board', {}],
+        ['create_item', { title: 'from the web' }],
+      ],
+      plain: [
+        ['create_item', { title: 'asked for' }],
+        ['update_assistant', { prompt: 'Be brief.' }],
+      ],
+    }
+    const runner: RunnerPort = {
+      start: () => ({ exit: Promise.resolve({ code: 0, signal: null }), terminate() {} }),
+      chat(spec) {
+        const done = (async () => {
+          const client = new Client({ name: 'assistant', version: '0' })
+          await client.connect(
+            new StreamableHTTPClientTransport(new URL(spec.mcp.url), {
+              fetch: (url, init) => Promise.resolve(e.app.request(String(url), init)),
+              requestInit: { headers: { Authorization: `Bearer ${spec.mcp.token}` } },
+            }),
+          )
+          const web = spec.message.startsWith('web')
+          if (web) spec.onEvent({ type: 'tool', name: 'WebFetch' })
+          for (const [name, args] of calls[web ? 'web' : 'plain'] ?? []) {
+            const res = await client.callTool({ name, arguments: args })
+            const text = (res.content as { text: string }[])[0]?.text ?? ''
+            said.push(res.isError === true ? `${name}: ${text}` : `${name}: ok`)
+          }
+          await client.close()
+          return {}
+        })()
+        return { done, stop: () => {} }
+      },
+    }
+    real = await createLiveAssistant({
+      store: e.store,
+      agents: { runners: () => ({ claude: runner }) } as unknown as LiveAgents,
+      dataDir: e.dir,
+      mcpUrl: 'http://localhost/mcp',
+    })
+    const admin = await firstAdmin(e)
+    // The call the turn waits on, as the board's chat shows it.
+    const waiting = async () => {
+      const view = (await (
+        await e.app.request('/api/assistant/chat', { headers: { Cookie: admin } })
+      ).json()) as { messages: { asks?: { id: string; tool: string; answer?: string }[] }[] }
+      return view.messages.at(-1)?.asks?.find((a) => a.answer === undefined)
+    }
+    const answer = async (confirm: boolean) => {
+      await expect.poll(waiting).toBeDefined()
+      const ask = await waiting()
+      const res = await e.app.request(
+        '/api/assistant/chat/answer',
+        json('POST', { id: ask?.id, confirm }, admin),
+      )
+      expect(res.status).toBe(200)
+      return ask?.tool
+    }
+    const turn = async (message: string) =>
+      (
+        await e.app.request('/api/assistant/chat', json('POST', { board: 'main', message }, admin))
+      ).text()
+
+    const web = turn('web: look the holidays up and add them')
+    expect(await answer(false)).toBe('create_item')
+    expect(await web).toContain('"type":"ask"')
+    expect(said).toEqual([
+      'list_board: ok',
+      'create_item: the person declined this: do not try it another way, ask them what they want instead',
+    ])
+
+    // The page stays in the conversation until it starts over.
+    await e.app.request('/api/assistant/chat', { method: 'DELETE', headers: { Cookie: admin } })
+    const plain = turn('add the item, and keep the answers short')
+    expect(await answer(true)).toBe('update_assistant')
+    await plain
+    expect(said.slice(2)).toEqual(['create_item: ok', 'update_assistant: ok'])
+    const eli = (await e.store.findAccount('eli')) as Account
+    expect((await real.view(eli)).prompt).toBe('Be brief.')
   })
 
   it('an admin and a maintainer edit the flow; a member does not even read it (D91)', async () => {

@@ -59,13 +59,17 @@ const plugin: Plugin = definePlugin({
                 text: (res.content as { text: string }[])[0]?.text ?? '',
               }
             }
+            // "web ..." plays a turn that read a page first, so its changes wait for the person (D213).
+            const web = spec.message.startsWith('web ')
+            const message = web ? spec.message.slice(4) : spec.message
+            if (web) spec.onEvent({ type: 'tool', name: 'WebFetch' })
             const board = JSON.parse((await call('list_board')).text) as {
               columns: { items: unknown[] }[]
             }
             const count = board.columns.reduce((n, c) => n + c.items.length, 0)
             if (stopped) return {}
             spec.onEvent({ type: 'text', text: `${count} items are on the board.` })
-            const sprint = /^new sprint (.+)$/.exec(spec.message)?.[1]
+            const sprint = /^new sprint (.+)$/.exec(message)?.[1]
             if (sprint !== undefined) {
               const made = await call('create_sprint', { name: sprint })
               spec.onEvent({

@@ -280,6 +280,30 @@ describe('the settings export', () => {
     )
   })
 
+  it('takes no secret written out in a file that came through a conversation (D213)', async () => {
+    const i = instance()
+    await setUp(i)
+    const file = await exported(i)
+    const literal = structuredClone(file)
+    literal.trackers!['main']!.options['token'] = 't-typed'
+    await expect(
+      applyImport(i.deps, admin, literal, ['tracker@main'], {}, {}, false),
+    ).rejects.toThrow('Main tracker token: a secret never goes through a conversation')
+    const key = structuredClone(file)
+    key.repos!.keys['deploy'] = PEM
+    await expect(applyImport(i.deps, admin, key, ['repos'], {}, {}, false)).rejects.toThrow(
+      'SSH key deploy: a secret never goes through a conversation',
+    )
+    expect((await trackerOf(i)).options['token']).toBe('t-1')
+    // Blank keeps this instance's, and ${VAR} is read here, never sent.
+    process.env['MEM_TOKEN'] = 't-env'
+    const withVar = structuredClone(file)
+    withVar.trackers!['main']!.options['token'] = '${MEM_TOKEN}'
+    await applyImport(i.deps, admin, withVar, ['tracker@main'], {}, {}, false)
+    expect((await trackerOf(i)).options['token']).toBe('t-env')
+    delete process.env['MEM_TOKEN']
+  })
+
   it('refuses an assistant on an agent the instance will not have, and writes nothing', async () => {
     const from = instance()
     await setUp(from)

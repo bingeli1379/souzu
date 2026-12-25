@@ -1,4 +1,11 @@
-import { Forbidden, InvalidInput, type Account, type ChatSpec, type RunnerPort } from '@souzu/core'
+import {
+  Forbidden,
+  InvalidInput,
+  NotFound,
+  type Account,
+  type ChatSpec,
+  type RunnerPort,
+} from '@souzu/core'
 import { createSqliteStore, migrate, openDatabase, STORE_MIGRATIONS } from '@souzu/sqlite'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -87,6 +94,55 @@ describe('the assistant (D205)', () => {
         { from: 'assistant', text: 'Two.', tools: ['mcp__souzu__list_board'] },
       ],
     })
+  })
+
+  it('marks a conversation that read the web, holds a call for the person, and drops it at the end (D213)', async () => {
+    const claude = chatting()
+    const { assistant } = await setup({ claude: claude.runner })
+    const me = person('admin')
+    const updates: ChatUpdate[] = []
+    assistant.send(me, 'main', 'Find the holidays', (u) => updates.push(u))
+    const token = claude.specs[0]?.mcp.token ?? ''
+    const guard = assistant.guard(token)
+    expect(assistant.guard('another')).toBeUndefined()
+    claude.specs[0]?.onEvent({ type: 'tool', name: 'mcp__souzu__list_roadmap' })
+    expect(guard?.webbed()).toBe(false)
+    claude.specs[0]?.onEvent({ type: 'tool', name: 'WebSearch' })
+    expect(guard?.webbed()).toBe(true)
+
+    const first = guard?.confirm('update_roadmap_settings', { holidays: [] })
+    const asked = updates.find((u) => u.type === 'ask')
+    expect(asked).toMatchObject({
+      ask: { tool: 'update_roadmap_settings', input: { holidays: [] } },
+    })
+    const id = asked?.type === 'ask' ? asked.ask.id : ''
+    expect(() => assistant.answer(person('admin', 'someone-else'), id, true)).toThrow(NotFound)
+    assistant.answer(me, id, true)
+    await expect(first).resolves.toBe(true)
+    expect(updates).toContainEqual({ type: 'answer', id, answer: 'confirm' })
+
+    // Still waiting when the turn ends: declined, and the token goes with the turn.
+    const second = guard?.confirm('delete_item', { ref: 'SOU-1' })
+    claude.finish[0]?.({})
+    await expect(second).resolves.toBe(false)
+    await settle()
+    expect(assistant.guard(token)).toBeUndefined()
+    expect(assistant.chat(me).messages[1]?.asks).toMatchObject([
+      { tool: 'update_roadmap_settings', answer: 'confirm' },
+      { tool: 'delete_item', answer: 'decline' },
+    ])
+    // A call that reaches the guard after the turn ended is declined at once.
+    await expect(guard?.confirm('delete_item', { ref: 'SOU-2' })).resolves.toBe(false)
+
+    // The page stays in what the model carries on with: the next turn is still webbed, until
+    // the conversation starts over.
+    assistant.send(me, 'main', 'Go on', () => {})
+    expect(assistant.guard(claude.specs[1]?.mcp.token ?? '')?.webbed()).toBe(true)
+    claude.finish[1]?.({})
+    await settle()
+    assistant.reset(me)
+    assistant.send(me, 'main', 'Start over', () => {})
+    expect(assistant.guard(claude.specs[2]?.mcp.token ?? '')?.webbed()).toBe(false)
   })
 
   it('carries the conversation on, keeps each person apart, and starts over on reset', async () => {

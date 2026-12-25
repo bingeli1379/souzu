@@ -26,7 +26,7 @@
 | version | work unit 的不透明版本，title、body、status 改了就變。編輯帶著開始時的 version，被別人改過就是 `EditConflict`。 |
 | origin | task 是誰建立的，`refine`、`splitter`、`human` 三種。 |
 | hold | item 上的 label（名稱可設定）。貼上後 AI 不碰這張 item。 |
-| assistant | 看板右下角的對話（D205）。用 Assistant 頁選的 agent 與 prompt，以正在說話的人的身分透過使用者 MCP 操作，只有 MCP tool，沒有 shell。不算 Run。 |
+| assistant | 看板右下角的對話（D205）。用 Assistant 頁選的 agent 與 prompt，以正在說話的人的身分透過使用者 MCP 操作，只有 MCP tool 與上網，沒有 shell；改設定、刪東西、讀過網頁之後改東西，都要人在對話框按確認（D213）。不算 Run。 |
 | roadmap | 一個版子的時程頁（D206，草稿見 roadmap.md）。一列一個 epic，依 category 分組，畫 phase 的 bar。 |
 | category | roadmap 上 epic 那一層之上的分組，只有一層。接 Jira 時對到帶前綴的 label 或 component（D206）。 |
 | phase | epic 在 roadmap 上的一段時間，有種類、開始日、結束日，一個 epic 可以有好幾段。存在 souzu，接 Jira 時只同步外框到 epic 的 Start date、Due date（D206）。 |
