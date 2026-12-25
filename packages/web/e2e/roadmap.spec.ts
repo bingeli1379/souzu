@@ -92,6 +92,32 @@ test('the roadmap draws each epic’s phases by category, today and holidays, on
   await page.reload()
   await expect(page.getByRole('button', { name: 'Month' })).toHaveAttribute('aria-pressed', 'true')
   await expect(row.getByRole('img', { name: /^Dev / })).toBeVisible()
+
+  // D210: a row per phase as CSV and as a table to paste, and the page drawn as a file.
+  const exported = async (item: string): Promise<string> => {
+    await page.getByRole('button', { name: 'Export' }).click()
+    const [file] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('menuitem', { name: item }).click(),
+    ])
+    const path = await file.path()
+    const { readFile } = await import('node:fs/promises')
+    return readFile(path, 'utf8')
+  }
+  const csv = await exported('Download CSV')
+  expect(csv).toContain('Category,Epic,Title,Tag,Phase,Start,End')
+  expect(csv).toContain(`Journey ${stamp},${epic.ref},SMS ${stamp},MVP,Dev,${day(-3)},${day(10)}`)
+  const html = await exported('Export HTML')
+  expect(html).toContain(`SMS ${stamp}`)
+  expect(html).toContain('By month')
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.getByRole('button', { name: 'Export' }).click()
+  await page.getByRole('menuitem', { name: 'Copy as table' }).click()
+  await expect(page.getByText('Copied', { exact: true })).toBeVisible()
+  const pasted = await page.evaluate(() => navigator.clipboard.readText())
+  expect(pasted.split('\n')).toContain(
+    [`Journey ${stamp}`, epic.ref, `SMS ${stamp}`, 'MVP', 'Research', day(-20), day(-4)].join('\t'),
+  )
 })
 
 // D209: an admin plans on the page itself, and takes a change back with Undo.
@@ -150,9 +176,9 @@ test('a person plans an epic on the roadmap by clicking and dragging, and undoes
   await toolbar.getByRole('combobox', { name: 'Phase type' }).click()
   await page.getByRole('option', { name: 'Dev' }).click()
   await expect(row.getByRole('img', { name: /^Dev / })).toBeVisible()
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await page.keyboard.press('ControlOrMeta+z')
   await expect(row.getByRole('img', { name: /^Research / })).toBeVisible()
-  await page.getByRole('button', { name: 'Redo' }).click()
+  await page.keyboard.press('ControlOrMeta+Shift+z')
   await expect(row.getByRole('img', { name: /^Dev / })).toBeVisible()
 
   // The tag goes through the list.

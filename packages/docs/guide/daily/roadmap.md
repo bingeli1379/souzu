@@ -36,13 +36,21 @@ An admin or a maintainer changes the roadmap right on the page; everyone else wh
 - Click the tag beside an epic to go to the next tag in the list, and to none after the last.
 - Drag an epic by its handle onto another epic: over the upper half of a row it goes before that one, over the lower half after it, and it joins that row's category. Over a category's name it goes first in that category. A line shows where it will land.
 - **+ Epic** and **+ Category** add one. The **⋯** beside an epic or a category renames or deletes it. On Jira the epics are Jira's, so **+ Epic** and an epic's **⋯** aren't there.
-- **Undo** and **Redo**, or **Cmd/Ctrl+Z** and **Shift+Cmd/Ctrl+Z**, take back what you changed since the page opened: phases, tags, moving epics, and renames. Adding or deleting an epic or a category isn't undone.
+- **Cmd/Ctrl+Z** undoes and **Shift+Cmd/Ctrl+Z** redoes what you changed since the page opened: phases, tags, moving epics, and renames. Adding or deleting an epic or a category isn't undone.
 
 You can also ask your AI client or the [board assistant](/guide/ai/assistant) through the [user MCP](/reference/user-mcp-tools#roadmap), for example "add a Dev phase to SMS from Jan 5 to Jan 23".
 
 ## Open an epic
 
 The arrow beside an epic lists the items under it, with their status. Click one to open its card. Items get no bars, so the roadmap stays about the epics.
+
+## Export
+
+**Export** at the top right takes the roadmap elsewhere. Anyone who sees the board can use it.
+
+- **Download CSV**: one row per phase, with the category, the epic's ref and title, its tag, the phase type, and the first and last day. An epic without phases gets one row with the phase blank. It opens in Excel with names in any language intact.
+- **Copy as table**: the same rows, ready to paste into Google Sheets or Excel, where they split into columns.
+- **Export HTML**: a page drawn as the roadmap is on the unit you picked, with its categories, bars, this week, holidays and the bottom row. It needs nothing else to open, so you can send it to someone without Souzu.
 
 ## Settings
 

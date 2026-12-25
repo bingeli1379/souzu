@@ -2563,10 +2563,21 @@
 - 決定：
   - `admin` 與 `maintainer` 在頁面上改，照 roadmap.md 的「編輯」：在列的空白處按住拖過幾天新增一段 phase（第一種，拖的時候畫虛線框；只點一下不新增，作者試用時說點一下就加不好），拖色塊平移，拖左右邊緣改起訖，點 tag 輪到下一個，拖 epic 的把手換位置與 category（一列的上半部放前面、下半部放後面，拖的時候有一條線標出落點，作者試用時看不出放開會去哪），`⋯` 改名與刪除，**+ Epic**、**+ Category** 新增。`member` 看不到這些控制。只放開時才送出修改，拖的過程只在畫面上預覽。
   - 點 phase 是選取，roadmap 上方出一條工具列改種類、日期、刪除；Delete、Backspace 刪，Esc 取消。拖曳跟下拉選單會搶同一個 pointer 事件，所以不在色塊上直接開選單。
-  - Undo、Redo 每一步記著兩個請求：反過來的修改與再做一次。只存在這一頁，重新整理就沒了。重新新增的 phase 會拿到新的 id，之後的步驟透過舊 id 對到新的。新增與刪除 epic、category 不進 Undo：刪掉的 epic ref 不會再發一次、GitHub 上的 issue 也已經關了，假裝能還原會騙人；刪除前另外確認。
+  - Undo、Redo 只有快捷鍵（Cmd/Ctrl+Z、Shift+Cmd/Ctrl+Z），沒有按鈕（作者試用時覺得兩顆按鈕佔位子又用不太到）。每一步記著兩個請求：反過來的修改與再做一次。只存在這一頁，重新整理就沒了。重新新增的 phase 會拿到新的 id，之後的步驟透過舊 id 對到新的。新增與刪除 epic、category 不進 Undo：刪掉的 epic ref 不會再發一次、GitHub 上的 issue 也已經關了，假裝能還原會騙人；刪除前另外確認。
   - 刪 phase type 時，有 phase 還是這個種類就擋下來，請人先改掉那些 phase，不讓畫面上出現沒有顏色的孤兒色塊。設定匯入也照同一條檢查。
   - 展開 epic 列出底下的 item：取看板上的與 `plan()` 裡 backlog、sprint 的，篩出 epic 對得上的，Jira 的卡本來就帶 epic，所以不加 port 方法。已完成的 sprint 裡做完的不列。點了開卡片詳情。
   - roadmap 設定跟著設定匯出（D167），一個版子一塊 `roadmap@<版子 id>`，只有存過的才有；phase 與 epic 的位置是資料，不帶。
   - 直接開 `?view=roadmap` 或 `?view=history`、網址沒帶 `?board=` 時，頁面要等 App 選定版子才讀，不然打到空的版子 id。History 從 D203 起就有這個問題，這次一起修。
 - 理由：選取加工具列是看板詳情一樣的模式，拖跟點不打架；Undo 只做得到的事，比一個時有時無的 Undo 好預期。
 - 重新檢視：要在 Undo 裡還原刪除時（得先讓 epic 能軟刪除）；R4 接 Jira 後，Jira 的 tag、category 改由 Jira 讀寫時。
+
+## D210 Roadmap 匯出：CSV、複製成表格、HTML，都在瀏覽器裡做
+
+- 背景：2026-12-25 做 roadmap 的 R5（D206）。作者同事（PO）一開始就說要能把 roadmap 匯出到 Google Sheets；他截圖上的工具也有「匯出 HTML」。
+- 決定：
+  - Roadmap 頁右上角 Export 選單三項：Download CSV、Copy as table、Export HTML。看得到版子的人都能用，匯出只是讀。
+  - 都用頁面上已經讀到的資料在瀏覽器裡產生，server 不加端點；使用者 MCP 的 `list_roadmap` 已經給得出同樣的資料，不另開 tool。
+  - CSV 與表格一段 phase 一列：category、epic ref、標題、tag、phase 種類、開始日、結束日；沒有 phase 的 epic 一列、phase 欄空白。CSV 開頭帶 BOM，Excel 才認得 UTF-8，中文不亂碼；表格用 tab 分隔，格子裡的 tab、換行換成空白，貼上時才不會多切欄。
+  - HTML 是單一檔案，CSS 寫在裡面，不帶 script、不連外，照目前選的單位畫：category 分組、色塊、這週、假日、同期數。軸的範圍跟頁面一樣從今天前後算；欄與色塊用佔整條軸的比例擺，打開的視窗多寬就撐多寬，比 roadmap 本身窄時橫向捲動（作者試用時看到固定寬度右邊空一截）。
+- 理由：資料已經在頁面上，再繞一趟 server 只是多一個端點要維護；三種格式都是同一份列資料的不同包裝。
+- 重新檢視：要排程匯出、或從 CLI 匯出時；要匯出到 Google Sheets 以外、需要 API 直接寫入的地方時。

@@ -103,7 +103,7 @@ sequenceDiagram
 
 ```
 ┌ Roadmap ────────────────────────────────────────────────────────────────────┐
-│ [Week|Month|Quarter]  [＋ Epic] [＋ Category]   [Undo] [Redo]  [Export ▾]   │
+│ [＋ Epic] [＋ Category]                    [Week|Month|Quarter] [Export ▾] ⚙ │
 ├───────────────────────┬──────┬──────┬──────┬──────┬──────┬──────┬──────────┤
 │ Epic / Category       │Nov 23│Nov 30│Dec 7 │Dec 14│Dec 21│Dec 28│ ...      │
 ├───────────────────────┼──────┴──────┴──────┴──────┴──────┴──────┴──────────┤
@@ -132,7 +132,7 @@ sequenceDiagram
 - 點 tag 依清單順序切到下一個，最後一個之後是沒有 tag。
 - 拖 epic 的把手改順序，拖到另一組就換 category。滑過一列的上半部放在它前面、下半部放在它後面，滑過 category 的名字放在那組第一個；拖的時候有一條線標出會放在哪（作者 2026-12-25 試用時看不出放開會去哪，D209）。
 - 點名字改名（epic、category）。
-- Undo、Redo 只記這一頁這一次打開之後做過的編輯，每一步就是送一次反向的修改，不另外存歷史。記的是 phase、tag、拖列、改名；新增與刪除 epic、category 不記，刪掉的 epic ref 回不來，GitHub 上的 issue 也已經關了（D209）。
+- Undo、Redo 只有快捷鍵，沒有按鈕（D209），只記這一頁這一次打開之後做過的編輯，每一步就是送一次反向的修改，不另外存歷史。記的是 phase、tag、拖列、改名；新增與刪除 epic、category 不記，刪掉的 epic ref 回不來，GitHub 上的 issue 也已經關了（D209）。
 - 點 phase 是選取：roadmap 上方出現一條工具列改種類、改日期、刪除（D209）；拖曳與下拉選單會搶同一個點擊，所以不在色塊上直接開選單。
 
 ## 匯出
@@ -188,7 +188,7 @@ category 的清單與順序放在 `roadmap` 文件。item 掛哪個 epic，本�
 | R2 | Roadmap 頁唯讀：View 選單、category 分組、phase 的 bar、週月季、今天、holiday、同期數；phase、category、tag 先從使用者 MCP 與 API 寫（已完成，D208） | 用 API 塞好資料，頁面照樣畫出來；切單位格子跟著變；今天那欄有底色 |
 | R3 | 編輯：新增、拖、拉長、改種類、刪 phase；切 tag；拖列換順序與 category；改名；Undo、Redo；roadmap 設定與它的設定匯出；展開 epic 列出 item（已完成，D209） | 每種操作重新整理後還在；Undo 一步回到上一步；`member` 看得到、改不了 |
 | R4 | Jira 同步：外框寫回 Start date、Due date；tag 對 label；category 對 component 或 label；Jira 改日期時 phase 跟著調；`doctor` 檢查欄位在不在畫面上 | 在 souzu 排兩段 phase，Jira 的 Timeline 上 epic 的 bar 是外框；在 Jira 把 epic 往後拖一週，souzu 的兩段一起往後一週；tag 改成 MMP，Jira 的 label 跟著換 |
-| R5 | 匯出：CSV、複製成表格 | 下載的 CSV 用試算表打開欄位正確；貼進 Google Sheets 自動分欄 |
+| R5 | 匯出：CSV、複製成表格、HTML（已完成，D210） | 下載的 CSV 用試算表打開欄位正確；貼進 Google Sheets 自動分欄 |
 
 ## 待驗證
 

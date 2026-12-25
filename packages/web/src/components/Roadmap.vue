@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { call, messageOf, sendJson, type Item } from '../api'
 import { addDays, columns as axis, dayAt, overlaps, span, x as at, type Unit } from '../timeline'
+import { toCsv, toHtml, toTsv } from '../roadmap-export'
 import RoadmapSettings, { type Settings } from './RoadmapSettings.vue'
 import SprintDates from './SprintDates.vue'
 
@@ -507,7 +508,57 @@ async function toggle(epic: Epic): Promise<void> {
 
 const settingsOpen = ref(false)
 
-// Cmd or Ctrl+Z undoes, with Shift redoes; Delete or Backspace removes the selected phase.
+// Export (D210): what is on the page now, made into a file here, the unit picked included.
+function download(name: string, type: string, text: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.click()
+  URL.revokeObjectURL(url)
+}
+const exportItems = computed(() => {
+  const m = map.value
+  if (m === undefined) return []
+  return [
+    [
+      {
+        label: 'Download CSV',
+        icon: 'i-lucide-file-spreadsheet',
+        onSelect: () => download(`roadmap-${today}.csv`, 'text/csv;charset=utf-8', toCsv(m)),
+      },
+      {
+        label: 'Copy as table',
+        icon: 'i-lucide-clipboard-copy',
+        onSelect: async () => {
+          try {
+            await navigator.clipboard.writeText(toTsv(m))
+            toast.add({
+              title: 'Copied',
+              description: 'Paste it into Google Sheets or Excel: it splits into columns.',
+              color: 'success',
+            })
+          } catch (e) {
+            toast.add({ title: messageOf(e), color: 'error' })
+          }
+        },
+      },
+      {
+        label: 'Export HTML',
+        icon: 'i-lucide-file-code',
+        onSelect: () =>
+          download(
+            `roadmap-${today}.html`,
+            'text/html;charset=utf-8',
+            toHtml(m, unit.value, today),
+          ),
+      },
+    ],
+  ]
+})
+
+// Cmd or Ctrl+Z undoes, with Shift redoes, with no buttons for either (D209); Delete or
+// Backspace removes the selected phase.
 function key(e: KeyboardEvent): void {
   if (!edits.value) return
   const typing = (e.target as HTMLElement | null)?.closest('input, textarea, [contenteditable]')
@@ -570,24 +621,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             </form>
           </template>
         </UPopover>
-        <UButton
-          icon="i-lucide-undo-2"
-          aria-label="Undo"
-          color="neutral"
-          variant="ghost"
-          size="sm"
-          :disabled="done.length === 0 || busy"
-          @click="undo"
-        />
-        <UButton
-          icon="i-lucide-redo-2"
-          aria-label="Redo"
-          color="neutral"
-          variant="ghost"
-          size="sm"
-          :disabled="undone.length === 0 || busy"
-          @click="redo"
-        />
       </template>
       <span class="ms-auto flex items-center gap-2">
         <UFieldGroup aria-label="Time unit">
@@ -602,6 +635,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             @click="unit = u.value"
           />
         </UFieldGroup>
+        <UDropdownMenu v-if="map" :items="exportItems" :content="{ align: 'end' }">
+          <UButton
+            label="Export"
+            icon="i-lucide-download"
+            trailing-icon="i-lucide-chevron-down"
+            color="neutral"
+            variant="outline"
+            size="sm"
+          />
+        </UDropdownMenu>
         <UButton
           v-if="edits && map"
           icon="i-lucide-settings-2"
