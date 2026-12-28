@@ -415,7 +415,7 @@ test('an item opened from the roadmap off the board is edited and moved where it
   await dialog.getByRole('button', { name: 'More actions' }).click()
   await page.getByRole('menuitem', { name: 'Move to' }).click()
   await page.getByRole('menuitem', { name: 'Refining', exact: true }).click()
-  await expect(page.getByText(`${item.ref} moved to Refining`)).toBeVisible()
+  await expect(page.getByText(`${item.ref} moved to Refining`, { exact: true })).toBeVisible()
   const moved = (await (await request.get(`/api/boards/main/items/${item.ref}`)).json()) as {
     item: { status: string; title: string }
   }
