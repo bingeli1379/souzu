@@ -253,6 +253,49 @@ describe('accounts', () => {
     return { admin, amy, member: cookieOf(await login(e.app, 'amy', 'member pass')) }
   }
 
+  it('a viewer reads the board and changes nothing but what is their own (D227)', async () => {
+    const e = engine()
+    const { admin, amy, member } = await withMember(e)
+    const lowered = await e.app.request(
+      `/api/accounts/${amy.userId}`,
+      json('PATCH', { access: 'viewer' }, admin),
+    )
+    expect(lowered.status).toBe(200)
+    const board = '/api/boards/main'
+    expect((await e.app.request(`${board}/board`, { headers: { Cookie: member } })).status).toBe(
+      200,
+    )
+    for (const [method, path] of [
+      ['POST', '/items'],
+      ['DELETE', '/items/TSK-1'],
+      ['PUT', '/flow'],
+      ['POST', '/sprints'],
+      ['POST', '/epics'],
+    ] as const)
+      expect(
+        (await e.app.request(board + path, json(method, { title: 'x', body: '' }, member))).status,
+      ).toBe(403)
+    expect((await e.app.request('/api/engine/pause', json('POST', {}, member))).status).toBe(403)
+    // Not taken for more than a member where a member is turned away.
+    expect((await e.app.request(`${board}/flow`, { headers: { Cookie: member } })).status).toBe(403)
+
+    const made = await e.app.request('/api/tokens', json('POST', { name: 'mine' }, member))
+    expect(made.status).toBe(201)
+    const { token } = (await made.json()) as { token: string }
+    const tools = await e.app.request('/mcp', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+    })
+    const listed = await tools.text()
+    expect(listed).toContain('"list_board"')
+    expect(listed).not.toMatch(/"(create_item|move_item|update_flow|pause_engine)"/)
+  })
+
   it('only an admin manages them', async () => {
     const e = engine()
     const { admin, amy, member } = await withMember(e)

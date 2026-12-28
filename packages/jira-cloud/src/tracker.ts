@@ -81,6 +81,7 @@ const FIELDS = [
   'issuelinks',
   'assignee',
   'updated',
+  'duedate',
 ]
 
 interface JiraAttachment {
@@ -98,6 +99,7 @@ interface Issue {
     description: AdfDoc | null
     status: { id: string; name?: string }
     updated?: string
+    duedate?: string | null
     labels: string[]
     issuetype: { id: string; subtask?: boolean }
     project: { key: string }
@@ -342,6 +344,9 @@ export function createJiraTracker(
         ? { statusName: issue.fields.status.name }
         : {}),
       ...(lacks.length === 0 ? {} : { lacks }),
+      ...(kind === 'item' && typeof issue.fields.duedate === 'string'
+        ? { dueDate: issue.fields.duedate }
+        : {}),
       labels: issue.fields.labels,
       ...(issue.fields.assignee
         ? {
@@ -1533,6 +1538,19 @@ export function createJiraTracker(
       } catch (e) {
         if (!(e instanceof JiraHttpError && e.status === 404)) throw e
       }
+    },
+
+    async setDueDate(ref, day) {
+      await getItem(ref)
+      try {
+        await jira('PUT', `/issue/${ref}`, { fields: { duedate: day ?? null } })
+      } catch (e) {
+        if (!(e instanceof JiraHttpError) || e.status !== 400) throw e
+        throw new InvalidInput(
+          `Jira did not take the date: ${await offScreen(['duedate'], e.message)} has to be on the screen of ${ref}'s issue type`,
+        )
+      }
+      return toWorkUnit(await getIssue(ref))
     },
 
     async assign(ref, assignee) {

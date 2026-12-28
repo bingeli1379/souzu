@@ -25,6 +25,7 @@
 | **Failed** 或 **Gave up after N tries** | 上一次執行失敗，把卡片送到這裡。外框會變紅，直到你把它移走或下一次執行開始。滑鼠停在標籤上可以看是哪條規則送來的         |
 | **On hold**                             | 卡片貼了 hold label，agent 不會碰它                                                                                      |
 | 右上角的 **4d**，旁邊有隻蝸牛           | 卡片在這一欄停了 4 個工作天，已經到了流程設定的天數。週末跟 roadmap 上的假日不算。點進去也看得到，在標題列的 status 後面 |
+| 右上角的日期                            | 卡片的到期日。過了那天還沒做完會變紅                                                                                     |
 | **2/5 tasks**                           | 底下 task 做完了幾個                                                                                                     |
 
 卡片放在某個 epic 底下的話，卡片上也會顯示 epic。版子知道有哪些人的時候，右下角的頭像是 assignee，點下去可以換指派的人。
@@ -55,7 +56,7 @@ Engine 暫停時，最上面會有一條提示。怎麼暫停跟恢復，看[暫
 
 ## 卡片詳情
 
-點一張卡就會開啟詳情。最上面是 ref、目前的 status、epic 跟 assignee。卡片放在 Jira 上，或是從 GitHub、GitLab 的 issue 拉進來的，ref 旁邊會多一個箭頭圖示，點了會另開分頁打開原本那張。下面是標題、內文，還有這幾個按鈕：
+點一張卡就會開啟詳情。最上面是 ref 跟目前的 status。Epic、assignee 跟到期日在右邊，手機上會排在描述下面。卡片放在 Jira 上，或是從 GitHub、GitLab 的 issue 拉進來的，ref 旁邊會多一個箭頭圖示，點了會另開分頁打開原本那張。下面是標題、內文，還有這幾個按鈕：
 
 | 按鈕                   | 功能                                                                                                                            |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
@@ -66,9 +67,13 @@ Engine 暫停時，最上面會有一條提示。怎麼暫停跟恢復，看[暫
 
 刪除前會再確認一次，刪掉之後卡片連同它的 task、留言跟附件就都沒了。
 
+### 到期日
+
+點詳情裡 **Due** 旁邊的日期，在月曆上選一天。再點一次就能改掉或清掉。接 Jira 的版子，這就是 Jira 上的 **Due date**，兩邊看到的是同一天。其他版子由 Souzu 自己存。
+
 ### Epic
 
-點詳情最上面的 epic，可以把卡片換到別的 epic，或是移出來。Jira 有自己的 epic，要在 Jira 上建。其他 tracker 的 epic 由 Souzu 自己存：admin 或 maintainer 在選單裡打一個新名字，點 **Create "…"**，就會建好 epic，並把這張卡放進去。改名跟刪除目前要透過[使用者 MCP](/zh/reference/user-mcp-tools)。刪掉 epic 之後，底下的卡片就不在任何 epic 裡。
+點詳情裡的 epic，可以把卡片換到別的 epic，或是移出來。Jira 有自己的 epic，要在 Jira 上建。其他 tracker 的 epic 由 Souzu 自己存：admin 或 maintainer 在選單裡打一個新名字，點 **Create "…"**，就會建好 epic，並把這張卡放進去。改名跟刪除目前要透過[使用者 MCP](/zh/reference/user-mcp-tools)。刪掉 epic 之後，底下的卡片就不在任何 epic 裡。
 
 接 GitHub 時，每個 epic 也是一張 issue，從 issue 拉進來的卡會變成它的 sub-issue，見 [GitHub Issues](/zh/guide/trackers/github#epic)。
 

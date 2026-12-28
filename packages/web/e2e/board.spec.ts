@@ -1414,12 +1414,83 @@ test('when an item entered a status can be corrected in its detail', async ({ pa
   const times = page.getByRole('dialog').getByRole('region', { name: 'Time in status' })
   await expect(times.getByRole('listitem')).toHaveText(/<1m/)
   await times.getByRole('button', { name: 'Correct the times' }).click()
-  const entered = times.getByLabel('Entered To Do')
-  const day = new Date(Date.now() - 3 * 86_400_000)
-  day.setMinutes(day.getMinutes() - day.getTimezoneOffset())
-  await entered.fill(day.toISOString().slice(0, 16))
+  // A day of last month: always in the past, and on the calendar one page back.
+  const entered = times.getByRole('group', { name: 'Entered To Do' })
+  await entered.getByRole('button', { name: /^Day/ }).click()
+  await page.getByRole('button', { name: /previous month|previous page/i }).click()
+  await page.locator('[data-reka-calendar-cell-trigger]:not([data-outside-view])').first().click()
   await times.getByRole('button', { name: 'Save' }).click()
-  await expect(times.getByRole('listitem')).toHaveText(/3d/)
+  await expect(times.getByRole('listitem')).toHaveText(/\d+d/)
+})
+
+// D228: a day it is due on the card, red once past.
+test('a card is given a due date in its detail, and wears it on the board', async ({
+  page,
+  request,
+}) => {
+  const title = `Due ${Date.now()}`
+  await createThroughApi(request, title)
+  await page.goto('/')
+  const card = page.getByRole('article', { name: title })
+  await reloadUntilVisible(page, card)
+  await card.getByRole('button', { name: title, exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Due date' }).click()
+  await page.getByRole('button', { name: /previous year/i }).click()
+  await page.locator('[data-reka-calendar-cell-trigger]:not([data-outside-view])').first().click()
+  const due = dialog.getByRole('button', { name: /^Due date: \d{4}-\d{2}-01$/ })
+  await expect(due).toBeVisible()
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await card.getByText(/ 1, \d{4}$/).hover()
+  await expect(page.getByRole('tooltip')).toContainText('Was due')
+
+  // Taken off again.
+  await card.getByRole('button', { name: title, exact: true }).click()
+  await due.click()
+  await page.getByRole('button', { name: 'Clear', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: 'Due date', exact: true })).toBeVisible()
+})
+
+// D229: what a Chinese Jira account exports, looked over and brought in.
+test('the cards of a Jira export come in with their refs, after a look at what is what', async ({
+  page,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'a board that keeps its own cards')
+  const n = Date.now() % 1_000_000
+  const csv = [
+    '摘要,議題索引鍵,議題類型,狀態,狀態類別,截止日期,標籤,標籤,描述,自訂欄位 (驗收條件),父系索引鍵',
+    `帳務 ${n},CDPP-${n}1,大型工作,待辦事項,待辦事項,,,,,,`,
+    `"發票, 寄信",CDPP-${n}2,故事,驗證中,進行中,31/十二月/30 12:00 上午,MVP,web,h2. 目標,* 手機可用,CDPP-${n}1`,
+  ].join('\n')
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('menuitem', { name: 'Import from Jira' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Import from Jira' })
+  await dialog
+    .getByLabel('Jira export')
+    .setInputFiles({ name: 'Jira.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
+  await expect(dialog.getByRole('combobox', { name: '大型工作 comes in as' })).toHaveText('Epic')
+  await expect(dialog.getByRole('checkbox', { name: /驗收條件/ })).toBeChecked()
+  const status = dialog.getByRole('combobox', { name: '驗證中 goes to' })
+  await expect(status).toHaveText('In Progress')
+  await status.click()
+  await page.getByRole('option', { name: 'Refining' }).click()
+  await dialog.getByRole('button', { name: 'Import', exact: true }).click()
+  await expect(dialog.getByRole('status')).toContainText(
+    'Brought in 1 card, 0 tasks and 1 new epic.',
+  )
+  await dialog
+    .getByRole('contentinfo')
+    .or(dialog)
+    .getByRole('button', { name: 'Close' })
+    .last()
+    .click()
+  const card = page
+    .getByRole('region', { name: /^Refining/ })
+    .getByRole('article', { name: '發票, 寄信' })
+    .filter({ hasText: `CDPP-${n}2` })
+  await expect(card).toContainText(`帳務 ${n}`)
+  await expect(card).toContainText('Dec 31, 2030')
 })
 
 // D181: a person adds a task to an item by hand, for an agent (To Do) or for a person (Manual).

@@ -160,4 +160,17 @@ export const STORE_MIGRATIONS: readonly ((s: string) => string)[] = [
       at     ${TIME} NOT NULL,
       INDEX status_change_by_ref (ref, seq)
     );`,
+  // D227: viewer joins the access levels. SQL Server named the old CHECK itself, the only one on
+  // the table; it is turned off rather than looked up and dropped, since reading the catalog
+  // here deadlocks with another migration on the same database.
+  (s) => `
+    ALTER TABLE ${s}.account NOCHECK CONSTRAINT ALL;
+    ALTER TABLE ${s}.account ADD CONSTRAINT account_access
+      CHECK (access IN ('admin','maintainer','member','viewer'));`,
+  // D228: the day an item is due, on a tracker without due dates; no row is none.
+  (s) => `
+    CREATE TABLE ${s}.item_due (
+      ref      ${KEY} PRIMARY KEY,
+      due_date ${KEY} NOT NULL
+    );`,
 ]

@@ -26,6 +26,9 @@ import {
   holdItem,
   listBoard,
   moveItem,
+  setDueDate,
+  importJira,
+  planJiraImport,
   rankItem,
   moveTask,
   pauseEngine,
@@ -135,6 +138,7 @@ const confirms = (name: string, input: unknown): boolean =>
   name === 'approve_permission' ||
   // Turns a feature of the tracker's project on for everyone on it.
   name === 'enable_backlog' ||
+  (name === 'import_jira' && (input as { apply?: unknown }).apply === true) ||
   (name === 'push_statuses' && (input as { apply?: unknown }).apply === true) ||
   // Moving the categories rewrites a label or component on every epic of the tracker.
   (name === 'update_roadmap_settings' &&
@@ -181,6 +185,12 @@ export function createMcpServer({
           )
         return handler(...args)
       })
+  }
+  // A viewer's client gets the tools that read, so nothing else can be tried (D227).
+  if (actor.access === 'viewer') {
+    const register = server.registerTool.bind(server) as (...args: unknown[]) => unknown
+    ;(server as { registerTool: unknown }).registerTool = (name: string, ...rest: unknown[]) =>
+      READS.has(name) ? register(name, ...rest) : undefined
   }
   const { entry } = workflow.roles
   const noAgent = 'while no agent works on its item (stop_run first)'
@@ -493,6 +503,63 @@ export function createMcpServer({
       await closings.chooseClosing(input.ref, input.to, closing_comment)
       return json(await moveItem({ tracker, store, clock }, workflow, input))
     },
+  )
+  server.registerTool(
+    'import_jira',
+    {
+      description:
+        'Bring the cards of a Jira CSV export onto a board that keeps its own, with their Jira ' +
+        'refs; not on a board whose tracker is Jira. Without apply it changes nothing and ' +
+        'answers the plan: what each issue type comes in as, which status of the board each ' +
+        'Jira status goes to, the custom fields there are, and refs already here, which are ' +
+        'left alone. Show the person the plan, then send it again with apply: true and what ' +
+        'they changed. The engine is paused when cards land where an agent would start on ' +
+        'them; the answer says so in paused. Only an admin or a maintainer.',
+      inputSchema: {
+        csv: z.string().describe('The whole file, as exported with all fields'),
+        types: z
+          .record(z.string(), z.enum(['item', 'epic', 'task', 'skip']))
+          .optional()
+          .describe('By issue type, where the plan is not right'),
+        statuses: z
+          .record(z.string(), z.string())
+          .optional()
+          .describe('Status of the board by Jira status, where the plan is not right'),
+        fields: z
+          .array(z.string())
+          .optional()
+          .describe('Custom fields to put under the description; left out, those the plan picked'),
+        to: z.enum(['board', 'backlog']).default('board'),
+        apply: z.boolean().optional(),
+      },
+    },
+    async ({ csv, types, statuses: to_, fields, to, apply }) => {
+      const plan = await planJiraImport({ tracker, store }, workflow, actor, csv)
+      if (apply !== true) return json(plan)
+      return json(
+        await importJira({ tracker, store }, { workflow, rules }, actor, {
+          csv,
+          types: types ?? {},
+          statuses: to_ ?? {},
+          fields: fields ?? plan.fields.filter((f) => f.picked).map((f) => f.name),
+          to,
+        }),
+      )
+    },
+  )
+  server.registerTool(
+    'set_due_date',
+    {
+      description:
+        "Set the day an item is due, or leave due out to take it off. It is the item's dueDate " +
+        'in list_board and get_item; the board marks one past its day red until it is done. On ' +
+        'Jira it is the Due date of the issue. Returns the item.',
+      inputSchema: {
+        ref: z.string().describe('The item ref, e.g. TSK-12'),
+        due: z.string().optional().describe('The day, as 2026-12-31'),
+      },
+    },
+    async ({ ref, due }) => json(await setDueDate(tracker, ref, due)),
   )
   server.registerTool(
     'correct_status_times',

@@ -1,4 +1,4 @@
-import type { Account } from '../../domain/account'
+import { plansWork, type Account } from '../../domain/account'
 import {
   inPlanOrder,
   type CarryOver,
@@ -39,7 +39,7 @@ async function sprinting(tracker: TrackerPort): Promise<{ t: Sprinting; sprints:
 // Moving items in and out of sprints is everyday work; making, starting and completing one
 // decides what the engine works on, as the flow does (D201).
 export function assertPlansSprints(actor: Account): void {
-  if (actor.access === 'member')
+  if (!plansWork(actor))
     throw new Forbidden('only an admin or a maintainer creates, starts and completes sprints')
 }
 

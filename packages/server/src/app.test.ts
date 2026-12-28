@@ -6,6 +6,7 @@ import {
   withArchive,
   withLocalSprints,
   withLocalAssignees,
+  withLocalDueDates,
   withStatusHistory,
   withLocalEpics,
   MAIN_BOARD,
@@ -53,6 +54,7 @@ import { oneBoard } from './testing/one-board'
 
 const mapping: StatusMapping = {
   item: { refining: 'Refining', 'ready-to-split': 'Ready to Split', done: 'Done' },
+  task: { 'to-do': 'To Do', manual: 'Manual', done: 'Done' },
 }
 const statuses = createStatusMap(mapping)
 const workflow: Workflow = {
@@ -760,6 +762,8 @@ describe("MCP for the user's AI client", () => {
       'complete_sprint',
       'move_to_sprint',
       'move_item',
+      'import_jira',
+      'set_due_date',
       'correct_status_times',
       'rank_item',
       'answer_item',
@@ -998,6 +1002,86 @@ describe("MCP for the user's AI client", () => {
     expect(await titles({})).toEqual(['Nobody’s'])
     expect(await titles({ unassigned: true })).toEqual(['Nobody’s'])
     expect(await titles({ people: ['amy'] })).toEqual([])
+  })
+
+  it('sets the day an item is due and takes it off, and refuses what is no day (D57, D228)', async () => {
+    const client = await connect(appWith(undefined, AGENTS, withLocalDueDates))
+    const call = (name: string, args: Record<string, unknown>) =>
+      client.callTool({ name, arguments: args })
+    const { ref } = JSON.parse(text(await call('create_item', { title: 'Ship', body: '' }))) as {
+      ref: string
+    }
+    const due = async () =>
+      (JSON.parse(text(await call('get_item', { ref }))) as { item: WorkUnit }).item.dueDate
+    await call('set_due_date', { ref, due: '2026-12-31' })
+    expect(await due()).toBe('2026-12-31')
+    const bad = await call('set_due_date', { ref, due: '2026-02-30' })
+    expect(bad.isError).toBe(true)
+    expect(text(bad)).toContain('is not a day')
+    await call('set_due_date', { ref })
+    expect(await due()).toBeUndefined()
+  })
+
+  it('brings a Jira export in after a look at the plan, and leaves alone what is here (D57, D229)', async () => {
+    const client = await connect(appWith(undefined, AGENTS, withLocalDueDates))
+    const call = async <T>(name: string, args: Record<string, unknown>): Promise<T> =>
+      JSON.parse(text(await client.callTool({ name, arguments: args }))) as T
+    const csv = [
+      'Summary,Issue key,Issue Type,Status,Status Category,Due date,Labels,Labels,Description,Custom field (Acceptance Criteria),Custom field (Rank),Comment,Assignee,Parent key',
+      'Billing,CDPP-1,Epic,To Do,To Do,,,,,,,,,',
+      'Invoice,CDPP-2,Story,Shipped,Done,31/Dec/26 12:00 AM,MVP,web,Send *it*,* on time,0|i,28/Dec/26 4:55 PM;u1;Looks good,Zoe,CDPP-1',
+      'Draft,CDPP-3,Sub-task,To Do,To Do,,,,,,,,,CDPP-2',
+      'Lost,CDPP-4,Sub-task,To Do,To Do,,,,,,,,,CDPP-9',
+    ].join('\n')
+    const plan = await call<Record<string, unknown>>('import_jira', { csv })
+    expect(plan).toEqual({
+      types: [
+        { name: 'Epic', count: 1, as: 'epic' },
+        { name: 'Story', count: 1, as: 'item' },
+        { name: 'Sub-task', count: 2, as: 'task' },
+      ],
+      statuses: [
+        { name: 'Shipped', count: 1, to: 'done' },
+        { name: 'To Do', count: 2, to: 'refining' },
+      ],
+      fields: [{ name: 'Acceptance Criteria', count: 1, picked: true }],
+      existing: [],
+      unread: 0,
+    })
+    const first = await call<Record<string, unknown>>('import_jira', { csv, apply: true })
+    expect(first).toMatchObject({
+      epics: 1,
+      items: ['CDPP-2'],
+      tasks: ['CDPP-3'],
+      failed: [{ ref: 'CDPP-4' }],
+      unknown: ['Zoe'],
+    })
+    const read = await call<{
+      item: WorkUnit
+      comments: { body: string }[]
+      tasks: { ref: string }[]
+    }>('get_item', { ref: 'CDPP-2' })
+    expect(read.item).toMatchObject({
+      status: 'done',
+      dueDate: '2026-12-31',
+      labels: ['MVP', 'web'],
+      body: 'Send **it**\n\n## Acceptance Criteria\n\n- on time',
+      epic: { title: 'Billing' },
+    })
+    expect(read.comments.map((c) => c.body)).toEqual(['*From Jira: 2026-12-28*\n\nLooks good'])
+    expect(read.tasks.map((t) => t.ref)).toEqual(['CDPP-3'])
+
+    const again = await call<Record<string, unknown>>('import_jira', { csv, apply: true })
+    expect(again).toMatchObject({ epics: 0, items: [], tasks: [], existing: ['CDPP-2', 'CDPP-3'] })
+    // Its own numbers go on as before.
+    expect((await call<WorkUnit>('create_item', { title: 'New', body: '' })).ref).toMatch(/^M-/)
+    const bad = await client.callTool({
+      name: 'import_jira',
+      arguments: { csv, statuses: { Shipped: 'gone' }, apply: true },
+    })
+    expect(text(bad)).toContain('status "gone" is not on the board')
+    const none = await client.callTool({ name: 'import_jira', arguments: { csv: 'a,b\n1,2' } })
+    expect(text(none)).toContain('no column Issue key')
   })
 
   it('corrects when an item entered a status, and says which times it refuses (D57, D223)', async () => {

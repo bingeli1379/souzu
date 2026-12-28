@@ -129,6 +129,7 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
   const epicDocs = db.collection<ByString>('epics')
   const epicItems = db.collection<ByString>('epic_items')
   const assigneeDocs = db.collection<ByString>('item_assignees')
+  const dueDocs = db.collection<ByString>('item_due_dates')
   const changeDocs = db.collection<Document>('status_changes')
   const phaseDocs = db.collection<ByString>('roadmap_phases')
   const placementDocs = db.collection<ByString>('roadmap_epics')
@@ -437,6 +438,15 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
     async setItemAssignee(ref, userId) {
       if (userId === undefined) await assigneeDocs.deleteOne({ _id: ref })
       else await assigneeDocs.updateOne({ _id: ref }, { $set: { userId } }, { upsert: true })
+    },
+    async itemDueDates(refs) {
+      if (refs.length === 0) return {}
+      const found = await dueDocs.find({ _id: { $in: [...refs] } }).toArray()
+      return Object.fromEntries(found.map((d) => [String(d['_id']), String(d['day'])]))
+    },
+    async setItemDueDate(ref, day) {
+      if (day === undefined) await dueDocs.deleteOne({ _id: ref })
+      else await dueDocs.updateOne({ _id: ref }, { $set: { day } }, { upsert: true })
     },
     async statusHistory(refs) {
       if (refs.length === 0) return {}

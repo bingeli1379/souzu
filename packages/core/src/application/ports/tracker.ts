@@ -17,6 +17,9 @@ export interface NewItem {
   title: string
   body: string
   status: string
+  // The ref it already has elsewhere, e.g. in Jira (D229); left out, the tracker gives one.
+  // Only on a tracker with takesRefs.
+  ref?: Ref
 }
 
 export interface NewTask {
@@ -26,6 +29,8 @@ export interface NewTask {
   origin: Origin
   // Tasks of the same item this one waits for.
   blockedBy: Ref[]
+  // As on NewItem.
+  ref?: Ref
 }
 
 export interface ItemPatch {
@@ -124,6 +129,9 @@ export interface TrackerPort {
   // Between the item's tasks. Same freshness as children.
   dependencies(item: Ref): Promise<Dependency[]>
   createItem(item: NewItem): Promise<WorkUnit>
+  // New units can bring a ref of their own; InvalidInput when it is one the tracker might give
+  // out itself. Left out by a tracker that numbers everything, as Jira does.
+  readonly takesRefs?: true
   // Throws NotFound when item is not an item, InvalidInput when a blockedBy ref is not one
   // of its tasks. The task and its dependencies are separate writes (D47).
   createTask(item: Ref, task: NewTask): Promise<WorkUnit>
@@ -179,6 +187,9 @@ export interface TrackerPort {
   // Whose items the engine takes: an assignee id. Unset: everyone's (D133). Whose cards the
   // board shows is the viewer's own filter (D144).
   readonly assignee?: string
+  // The day an item is due, or none. Left out by a tracker without due dates, whose items get
+  // them in the store (D228). Leaves the version alone.
+  setDueDate?(ref: Ref, day: string | undefined): Promise<WorkUnit>
   // Left out, with people, by a tracker with no assignees, which core then gives souzu's
   // accounts (withLocalAssignees, D218). undefined unassigns. Does not
   // touch the version. Throws NotFound when ref is not an item.

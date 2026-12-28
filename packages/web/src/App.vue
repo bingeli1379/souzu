@@ -36,6 +36,8 @@ import ImportSettings from './components/ImportSettings.vue'
 import Repositories from './components/Repositories.vue'
 import Store from './components/Store.vue'
 import StaleBadge from './components/StaleBadge.vue'
+import DueBadge from './components/DueBadge.vue'
+import ImportJira from './components/ImportJira.vue'
 import Tracker from './components/Tracker.vue'
 import ItemDetail from './components/ItemDetail.vue'
 import Settings from './components/Settings.vue'
@@ -51,6 +53,7 @@ import { epicColour, stationColour } from './palette'
 import { avatarOf, UNASSIGNED_AVATAR, type Person } from './person'
 import { copyCode } from './markdown'
 import { isTyping, undoKey, undoSteps } from './undo'
+import { mayChange } from './viewer'
 import { passesFilter, type CardFilter, type PlacedEpics, type StationColour } from '@souzu/core'
 
 interface Column {
@@ -197,6 +200,8 @@ const blockedAgents = ref<string[]>([])
 // Statuses keyed to something the tracker lacks: the engine starts nothing until they are
 // mapped on the settings page (D91).
 const unmatched = ref<string[]>([])
+const imports = ref(false)
+const importJiraOpen = ref(false)
 const unmatchedNames = computed(() =>
   unmatched.value
     .map((s) => (s.startsWith('task ') ? `task status ${s.slice(5)}` : statusName(s)))
@@ -227,8 +232,10 @@ const accountsOpen = ref(false)
 const editsFlow = computed(
   () =>
     auth.value?.mode === 'none' ||
-    (auth.value?.me !== undefined && auth.value.me.access !== 'member'),
+    auth.value?.me?.access === 'admin' ||
+    auth.value?.me?.access === 'maintainer',
 )
+watch(auth, (now) => (mayChange.value = now?.me?.access !== 'viewer'), { immediate: true })
 // The gear holds what is the instance's, each item for whoever may change it; what is your
 // own stays under your name (D105).
 const isAdmin = computed(() => auth.value?.mode === 'none' || auth.value?.me?.access === 'admin')
@@ -240,6 +247,9 @@ const settingsItems = computed(() =>
       items: [
         ...(editsFlow.value
           ? [{ label: 'Workflow', onSelect: () => (settingsOpen.value = true) }]
+          : []),
+        ...(editsFlow.value && imports.value
+          ? [{ label: 'Import from Jira', onSelect: () => (importJiraOpen.value = true) }]
           : []),
         ...(isAdmin.value
           ? [
@@ -357,9 +367,9 @@ const detailSeen = computed(() => {
 // moment. `before` is what the board showed then: once it lists anything else, it is newer
 // than us, the engine's move included, and wins.
 const recent = new Map<string, { item: Item | null; before: string | undefined; at: number }>()
-// The assignee too: on a local board it changes without a new version (D218).
+// The assignee and the due day too: on a local board they change without a new version.
 const stateOf = (i: Item | undefined): string | undefined =>
-  i === undefined ? undefined : `${i.status}|${i.version}|${i.assignee ?? ''}`
+  i === undefined ? undefined : `${i.status}|${i.version}|${i.assignee ?? ''}|${i.dueDate ?? ''}`
 function remember(item: Item | null, ref: string, before: Item | undefined): void {
   recent.set(ref, { item, before: stateOf(before), at: Date.now() })
 }
@@ -628,6 +638,7 @@ async function load(): Promise<void> {
       cleared: number
       sourced: boolean
       unmatched: string[]
+      imports: boolean
       failed: Record<string, { outcome: 'failed' | 'max_attempts'; rule: string; attempts: number }>
       approvals: Approval[]
       blockedAgents: string[]
@@ -671,6 +682,7 @@ async function load(): Promise<void> {
     sprints.value = board.sprints
     blockedAgents.value = board.blockedAgents
     unmatched.value = board.unmatched
+    imports.value = board.imports
     failed.value = board.failed
     tasks.value = board.tasks
     stale.value = board.stale
@@ -822,7 +834,14 @@ function onKey(e: KeyboardEvent): void {
   const which = undoKey(e)
   // A dialog over the board has the keys; the assistant beside it does not.
   const covered = document.querySelector('[role="dialog"][data-state="open"]') !== null
-  if (which === undefined || shownView.value !== 'board' || isTyping(e) || covered) return
+  if (
+    which === undefined ||
+    !mayChange.value ||
+    shownView.value !== 'board' ||
+    isTyping(e) ||
+    covered
+  )
+    return
   e.preventDefault()
   void steps[which]()
 }
@@ -1154,8 +1173,9 @@ onMounted(start)
               :working="completing.working"
               @completed="completed"
             />
+            <UBadge v-if="!mayChange" label="View only" color="neutral" variant="subtle" />
             <UButton
-              v-if="paused"
+              v-else-if="paused"
               label="Resume"
               icon="i-lucide-play"
               color="neutral"
@@ -1320,6 +1340,18 @@ onMounted(start)
               />
             </UDropdownMenu>
             <Settings v-if="editsFlow" v-model:open="settingsOpen" @saved="load" />
+            <ImportJira
+              v-if="editsFlow"
+              v-model:open="importJiraOpen"
+              :stations="columns.map((c) => ({ id: c.status, name: c.displayName }))"
+              @imported="
+                () => {
+                  void load()
+                  void loadPlaces()
+                  backlogRound++
+                }
+              "
+            />
             <Tracker
               v-if="isAdmin"
               v-model:open="trackerOpen"
@@ -1335,7 +1367,7 @@ onMounted(start)
             <Store v-if="isAdmin" v-model:open="storeOpen" />
             <Agents v-if="isAdmin" v-model:open="agentsOpen" />
             <Assistant v-if="isAdmin" v-model:open="assistantOpen" />
-            <AssistantChat />
+            <AssistantChat v-if="mayChange" />
             <Repositories v-if="isAdmin" v-model:open="reposOpen" />
             <General v-if="isAdmin" v-model:open="generalOpen" />
             <ExportSettings v-if="isAdmin" v-model:open="exportOpen" />
@@ -1513,7 +1545,7 @@ onMounted(start)
                   </span>
                   <span class="flex items-center gap-1">
                     <UModal
-                      v-if="column.status === doneStatus && column.total > 0"
+                      v-if="mayChange && column.status === doneStatus && column.total > 0"
                       v-model:open="clearOpen"
                       :title="`Clear ${column.displayName}?`"
                       :description="`The ${column.total} cards in it leave the board for everyone. They stay in the tracker, and Show brings them back.`"
@@ -1546,7 +1578,7 @@ onMounted(start)
                 </h2>
                 <!-- The same dashed outline as the Backlog page's add field: a place to add, not a card. -->
                 <UButton
-                  v-if="column.status === entryStatus"
+                  v-if="mayChange && column.status === entryStatus"
                   label="New item"
                   icon="i-lucide-plus"
                   variant="ghost"
@@ -1560,7 +1592,7 @@ onMounted(start)
                   :key="item.ref"
                   :aria-label="item.title"
                   :style="{ viewTransitionName: flightName(item.ref) }"
-                  :draggable="!pending.includes(item.ref)"
+                  :draggable="mayChange && !pending.includes(item.ref)"
                   class="card-frame relative rounded-[calc(var(--radius-xl)+1.5px)] p-[1.5px] transition-colors duration-150"
                   :class="{
                     'opacity-60': pending.includes(item.ref),
@@ -1633,11 +1665,18 @@ onMounted(start)
                           size="sm"
                         />
                       </p>
-                      <StaleBadge
-                        v-if="stale[item.ref] !== undefined"
-                        :days="stale[item.ref]!"
-                        :status="column.displayName"
-                      />
+                      <span class="flex shrink-0 items-center gap-1">
+                        <DueBadge
+                          v-if="item.dueDate"
+                          :day="item.dueDate"
+                          :done="item.status === doneStatus"
+                        />
+                        <StaleBadge
+                          v-if="stale[item.ref] !== undefined"
+                          :days="stale[item.ref]!"
+                          :status="column.displayName"
+                        />
+                      </span>
                     </div>
                     <!-- Its ::after covers the whole card, so a click anywhere opens the item while
                      keyboard users still get one focusable button; moving without dragging is
@@ -1666,7 +1705,7 @@ onMounted(start)
                            instead of opening the item. -->
                       <UTooltip :text="cardPerson(item)" :delay-duration="100">
                         <USelectMenu
-                          v-if="people.length > 0"
+                          v-if="mayChange && people.length > 0"
                           :model-value="item.assignee ?? UNASSIGNED"
                           :items="pickable"
                           value-key="value"
@@ -1705,6 +1744,7 @@ onMounted(start)
               >
                 {{ cleared }} cleared
                 <UButton
+                  v-if="mayChange"
                   label="Show"
                   color="neutral"
                   variant="link"
@@ -1737,6 +1777,7 @@ onMounted(start)
         :is-admin="isAdmin"
         :people="people"
         :stale-days="stale[detailRef]"
+        :done="detailItem?.status === doneStatus"
         @answered="load"
         @updated="updated"
         @assigned="assignedInDetail"

@@ -1,4 +1,4 @@
-import type { Account } from '../../domain/account'
+import { plansWork, type Account } from '../../domain/account'
 import {
   calendarDay,
   CATEGORY_PREFIX,
@@ -55,8 +55,7 @@ const SYNC_AUTHOR = 'souzu'
 
 // Planning the roadmap decides what the team works on next, as sprints do (D206).
 function assertPlans(actor: Account): void {
-  if (actor.access === 'member')
-    throw new Forbidden('only an admin or a maintainer changes the roadmap')
+  if (!plansWork(actor)) throw new Forbidden('only an admin or a maintainer changes the roadmap')
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>

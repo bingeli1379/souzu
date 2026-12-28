@@ -189,6 +189,10 @@ export interface StorePort {
   // undefined unassigns.
   setItemAssignee(ref: Ref, userId: string | undefined): Promise<void>
 
+  // The day each item is due (D228); undefined takes it off. Only refs that have one come back.
+  itemDueDates(refs: readonly Ref[]): Promise<Record<Ref, string>>
+  setItemDueDate(ref: Ref, day: string | undefined): Promise<void>
+
   // The statuses each item has entered (D219), in the order written. Only refs that have any
   // come back.
   statusHistory(refs: readonly Ref[]): Promise<Record<Ref, StatusChange[]>>

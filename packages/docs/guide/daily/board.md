@@ -25,6 +25,7 @@ Each card shows its ref, its title, and a few badges when they apply:
 | **Failed** or **Gave up after N tries** | The last run ended badly and sent the card here. The outline turns red until you move it or the next run starts. Hover the badge to see which rule did it                                                       |
 | **On hold**                             | The hold label is on the card, so no agent touches it                                                                                                                                                           |
 | **4d** with a snail, top right          | The card has sat in this column for 4 working days, which is as long as the flow allows there or longer. Weekends and the roadmap's holidays don't count. The open card has it too, after the status at the top |
+| A date with a calendar, top right       | The day the card is due. It turns red once the day has passed, until the card is done                                                                                                                           |
 | **2/5 tasks**                           | How many of its tasks are done                                                                                                                                                                                  |
 
 A card under an epic also shows its epic. If the board knows people, the avatar at the bottom right is the assignee, and you can click it to change who the card is assigned to.
@@ -55,7 +56,7 @@ If the board's cards come from GitHub or GitLab issues, moving a card to the fin
 
 ## Card detail
 
-Click a card to open its detail. The header shows the ref, the current status, the epic and the assignee. When the card lives on Jira, or came in from a GitHub or GitLab issue, an arrow icon next to the ref opens the original in a new tab. Below it are the title, the body, and these buttons:
+Click a card to open its detail. The header shows the ref and the current status. The epic, the assignee and the due date are on the right, or under the description on a phone. When the card lives on Jira, or came in from a GitHub or GitLab issue, an arrow icon next to the ref opens the original in a new tab. Below it are the title, the body, and these buttons:
 
 | Button                 | What it does                                                                                                                                                                             |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -66,9 +67,13 @@ Click a card to open its detail. The header shows the ref, the current status, t
 
 Deleting asks you to confirm, and it removes the card with its tasks, comments and attachments for good.
 
+### Due date
+
+Click the day next to **Due** in the detail and pick one on the calendar. Click it again to change or clear it. On a Jira board it is the issue's **Due date**, so both sides show the same day. On other boards Souzu keeps it.
+
 ### Epics
 
-Click the epic in the detail's header to put the card under another one, or under none. Jira keeps its own epics, so you make them in Jira. On every other tracker Souzu keeps them: an admin or a maintainer types a new name in the picker and picks **Create "…"**, and the card goes under the new epic. Renaming or deleting one goes through the [user MCP](/reference/user-mcp-tools) for now. Deleting leaves its cards under no epic.
+Click the epic in the detail to put the card under another one, or under none. Jira keeps its own epics, so you make them in Jira. On every other tracker Souzu keeps them: an admin or a maintainer types a new name in the picker and picks **Create "…"**, and the card goes under the new epic. Renaming or deleting one goes through the [user MCP](/reference/user-mcp-tools) for now. Deleting leaves its cards under no epic.
 
 On GitHub each epic is also an issue, and a card that came from an issue becomes its sub-issue. See [GitHub Issues](/guide/trackers/github#epics).
 

@@ -460,6 +460,16 @@ export function describeStoreContract(
       expect(await store.itemAssignees(['a/TSK-1', 'b/TSK-1'])).toEqual({ 'b/TSK-1': 'eli' })
     })
 
+    it('an item is due on the day set last, until on none (D228)', async () => {
+      expect(await store.itemDueDates([])).toEqual({})
+      await store.setItemDueDate('a/TSK-1', '2026-12-30')
+      await store.setItemDueDate('a/TSK-1', '2026-12-31')
+      expect(await store.itemDueDates(['a/TSK-1', 'b/TSK-1'])).toEqual({ 'a/TSK-1': '2026-12-31' })
+      await store.setItemDueDate('a/TSK-1', undefined)
+      await store.setItemDueDate('a/TSK-9', undefined)
+      expect(await store.itemDueDates(['a/TSK-1'])).toEqual({})
+    })
+
     it("keeps each item's statuses in the order written, until cleared (D219)", async () => {
       const at = '2026-12-28T04:00:00.000Z'
       expect(await store.statusHistory([])).toEqual({})
@@ -591,6 +601,9 @@ export function describeStoreContract(
 
     it('updateAccount changes only what it is given, and NotFound for an unknown one', async () => {
       await store.createAccount(newAccount('u1'))
+      expect(await store.updateAccount('u1', { access: 'viewer' })).toMatchObject({
+        access: 'viewer',
+      })
       expect(await store.updateAccount('u1', { access: 'maintainer' })).toMatchObject({
         access: 'maintainer',
         displayName: 'Name of u1',

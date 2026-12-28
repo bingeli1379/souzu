@@ -9,6 +9,7 @@ const ACCESS: { value: Access; label: string; hint: string }[] = [
   { value: 'admin', label: 'Admin', hint: 'Manages accounts and settings' },
   { value: 'maintainer', label: 'Maintainer', hint: 'Changes settings' },
   { value: 'member', label: 'Member', hint: 'Uses the board' },
+  { value: 'viewer', label: 'Viewer', hint: 'Looks, changes nothing' },
 ]
 
 const accounts = ref<Account[]>([])

@@ -58,6 +58,8 @@ export interface WorkUnit {
   // The statuses of the flow it can never be in: the tracker gives items like it a workflow
   // without them (D225). A rule that may need one leaves it alone.
   lacks?: string[]
+  // Items only: the day it is due, as 2026-12-31 (D228).
+  dueDate?: string
   // The tracker's id for the person it is assigned to, and their name. Unset when nobody is,
   // or the tracker has no assignees. On a local tracker, a souzu account (D218).
   assignee?: string

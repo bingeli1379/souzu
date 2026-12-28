@@ -2787,3 +2787,39 @@
 - 決定：表單欄位多 `scopes`：決定 tracker 上哪些 item 在看板上。只有這種欄位變了時不用清空看板，用新的設定讀一次，原本在看板上的卡都還在就存；少了就擋，列出是哪幾張。Jira 的 `issueTypes.items` 標這個。
 - 理由：多勾一種類型不會讓任何卡消失，卻要重建看板、重填 token。
 - 限制：只看看板上的卡，接 Jira 而且有 sprint 時，backlog 裡的不檢查。
+
+## D227 `viewer`：只能看的權限等級
+
+- 背景：2026-12-28 作者要讓沒有編輯權限的人進來看。原本最低的 `member` 可以移卡、刪卡。
+- 決定：
+  - `Access` 多 `viewer`。整台一個等級，不分版子，跟其他等級一樣（D89）；看得到哪些版子照舊由 Boards 頁決定。
+  - 擋在 server 的入口：不是 GET 的一律 403，只留登出、改自己的密碼、管自己的 token。以後新加的寫入預設就擋住。使用者 MCP 不註冊會改東西的 tool。看板助理也關掉，它會花錢跑 agent。
+  - core 原本用「是 `member` 就擋」判斷，多一個等級就會放行。改成 `plansWork`（`admin` 或 `maintainer`）正面判斷，新等級預設什麼都沒有。
+  - 畫面上會失敗的按鈕都不顯示，標題列寫 View only。開關只有一個（`packages/web/src/viewer.ts`）。
+- 代價：SQLite 改不了 CHECK，migration 新增一欄再改名，不重建表，`session` 與 `api_token` 的外鍵才不會斷。
+- 重新檢視：有人要在某個版子能改、在另一個版子只能看時。
+
+## D228 卡片的到期日，Jira 用自己的，本地的存 store
+
+- 決定：TrackerPort 多選填的 `setDueDate`，`WorkUnit` 多 `dueDate`（只有日期）。Jira 讀寫 issue 的 `duedate`；沒有這個方法的 tracker 由 core 包 `withLocalDueDates` 存 store（`item_due`），跟指派同一招（D218），兩個共用 `decoratedItems`。使用者 MCP 是 `set_due_date`。
+- 詳情頁的標題列只留 ref、status 與蝸牛；epic、負責人、到期日排在右欄最上面，手機上在描述下面（作者 2026-12-28 試用後覺得標題列太擠）。選日期一律用 Nuxt UI 的月曆：一天的是 `DayPicker.vue`，選了就算數，沒有存檔鈕；起訖的照舊是 `SprintDates.vue`。
+- 過了那天、不在完成的站才標紅，「今天」照看的人的時區。改日期留一行紀錄。GitHub、GitLab 的版子也存 souzu，不寫回 issue。
+- 重新檢視：要照到期日排序或篩選時；GitLab issue 自己的 due date 要同步時。
+
+## D229 匯入 Jira 匯出的 CSV，卡號照舊
+
+- 背景：2026-12-28 作者要把 Jira 的卡搬進本地看板。先從 KAN 匯出真的檔案看格式，內容與限制照它寫，去掉名字後留在 `packages/core/src/testing/jira-export.ts` 當測試資料。
+- 查到的（Jira Cloud，2026-12-28）：
+  - 欄位名、狀態、類型、日期的月份都用匯出者帳號的語言，`Accept-Language` 沒有用。日期像 `31/十二月/26 12:00 上午`。
+  - 有好幾個值的欄位（label、留言）是好幾個同名的欄。留言是 `時間;帳號 id;內容`，名字要從受託人、回報者等欄位對回來。
+  - 描述與留言是 Jira 的 wiki markup，不是 markdown，也不是 API 的 ADF。
+  - 沒有欄位說哪種類型是 epic。有「父系索引鍵」與「狀態類別」。
+- 決定：
+  - 只收 CSV，認得繁體中文（照真的檔案）與英文（照 Jira 的欄位名，還沒拿英文帳號匯出的檔案對過）。
+  - 先出計畫再匯：類型先看名字，認不出來看父子關係；狀態先比站的名字，再看狀態類別。猜的都讓人改。畫面與使用者 MCP 的 `import_jira` 同一組 use case。
+  - 卡號照用（作者選的）。`NewItem`、`NewTask` 多選填的 `ref`，tracker 用 `takesRefs` 表示收得下，五個資料庫的都收。跟版子自己的前綴一樣的不收，不然會撞到之後自己編的號。
+  - 已經在版子上的卡號跳過，所以同一份檔案可以再匯；一張卡失敗不影響其他張，最後列出來。
+  - 有卡落在規則會接的站時先暫停 engine，理由同 D224。Jira 上進行中的 sub-task 變成 `manual`，那是人在做的。
+  - 接 Jira 的版子不給匯，卡已經在那裡。
+- 不帶過來的：附件（檔案裡沒有）、sprint、優先順序、epic 自己的描述與日期（souzu 的 epic 只有名字）。
+- 重新檢視：有人的 Jira 是別的語言時；一次匯幾千張太慢時。

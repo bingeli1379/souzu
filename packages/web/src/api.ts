@@ -12,6 +12,8 @@ export interface Item {
   assignee?: string
   assigneeName?: string
   epic?: { ref: string; title: string }
+  // The day it is due, as 2026-12-31 (D228).
+  dueDate?: string
   // Its page outside souzu, as the Jira issue or the GitHub issue it came from.
   url?: string
 }
@@ -127,7 +129,7 @@ export interface ItemDetail {
   runs: Run[]
 }
 
-export type Access = 'admin' | 'maintainer' | 'member'
+export type Access = 'admin' | 'maintainer' | 'member' | 'viewer'
 
 export interface Account {
   userId: string
@@ -190,7 +192,7 @@ export const boardLink = (id: string): string => {
 }
 
 const OWNED =
-  /^\/api\/(flow|tracker|board|backlog|items|tasks|people|epics|roadmap|sprints|completed|archived)(?=[/?]|$)/
+  /^\/api\/(flow|tracker|board|backlog|items|import\/jira|tasks|people|epics|roadmap|sprints|completed|archived)(?=[/?]|$)/
 const onBoard = (path: string): string =>
   path.replace(
     OWNED,

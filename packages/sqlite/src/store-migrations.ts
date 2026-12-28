@@ -241,4 +241,16 @@ export const STORE_MIGRATIONS: readonly string[] = [
     at     TEXT NOT NULL
   );
   CREATE INDEX status_change_by_ref ON status_change(ref, seq);`,
+  // D227: viewer joins the access levels. SQLite cannot change a CHECK, so the column is made
+  // again; rebuilding the table would break the sessions and tokens that point at it.
+  `ALTER TABLE account ADD COLUMN level TEXT NOT NULL DEFAULT 'member'
+    CHECK (level IN ('admin','maintainer','member','viewer'));
+  UPDATE account SET level = access;
+  ALTER TABLE account DROP COLUMN access;
+  ALTER TABLE account RENAME COLUMN level TO access;`,
+  // D228: the day an item is due, on a tracker without due dates; no row is none.
+  `CREATE TABLE item_due (
+    ref      TEXT PRIMARY KEY,
+    due_date TEXT NOT NULL
+  );`,
 ]

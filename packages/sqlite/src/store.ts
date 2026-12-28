@@ -359,6 +359,21 @@ export function createSqliteStore(db: DatabaseSync, clock: Clock): StorePort {
            ON CONFLICT(ref) DO UPDATE SET user_id = excluded.user_id`,
         ).run(ref, userId)
     },
+    async itemDueDates(refs) {
+      if (refs.length === 0) return {}
+      const rows = db
+        .prepare(`SELECT ref, due_date FROM item_due WHERE ref IN (${refs.map(() => '?').join()})`)
+        .all(...refs)
+      return Object.fromEntries(rows.map((r) => [String(r['ref']), String(r['due_date'])]))
+    },
+    async setItemDueDate(ref, day) {
+      if (day === undefined) db.prepare('DELETE FROM item_due WHERE ref = ?').run(ref)
+      else
+        db.prepare(
+          `INSERT INTO item_due (ref, due_date) VALUES (?, ?)
+           ON CONFLICT(ref) DO UPDATE SET due_date = excluded.due_date`,
+        ).run(ref, day)
+    },
     async statusHistory(refs) {
       if (refs.length === 0) return {}
       return historyOf(

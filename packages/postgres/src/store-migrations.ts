@@ -150,4 +150,13 @@ export const STORE_MIGRATIONS: readonly string[] = [
     at     text NOT NULL
   );
   CREATE INDEX status_change_by_ref ON status_change(ref, seq);`,
+  // D227: viewer joins the access levels.
+  `ALTER TABLE account DROP CONSTRAINT account_access_check;
+  ALTER TABLE account ADD CONSTRAINT account_access_check
+    CHECK (access IN ('admin','maintainer','member','viewer'));`,
+  // D228: the day an item is due, on a tracker without due dates; no row is none.
+  `CREATE TABLE item_due (
+    ref      text PRIMARY KEY,
+    due_date text NOT NULL
+  );`,
 ]

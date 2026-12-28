@@ -55,6 +55,11 @@ import {
   listBoard,
   MAX_ATTACHMENT_BYTES,
   moveItem,
+  plansWork,
+  setDueDate,
+  importJira,
+  planJiraImport,
+  type JiraImportChoices,
   rankItem,
   moveTask,
   NotFound,
@@ -339,6 +344,8 @@ export function createApp({
 
   // Asking who is signed in, signing in, and the first admin are open; everything else needs
   // an account, unless a route is added to this list on purpose.
+  // What a viewer still changes: their own session and password, and their tokens (D227).
+  const VIEWER_OWN = new Set(['/api/auth/logout', '/api/me/password'])
   const OPEN = new Set(['/api/health', '/api/auth/state', '/api/auth/login', '/api/auth/setup'])
   app.use(async (c, next) => {
     const path = c.req.path
@@ -365,6 +372,15 @@ export function createApp({
     }
     if (actor === undefined) return c.json({ error: 'sign in first' }, 401)
     c.set('actor', actor)
+    // One gate for every write there is or will be; the MCP server leaves their tools out itself.
+    if (
+      actor.access === 'viewer' &&
+      !['GET', 'HEAD', 'OPTIONS'].includes(c.req.method) &&
+      path !== '/mcp' &&
+      !VIEWER_OWN.has(path) &&
+      !path.startsWith('/api/tokens')
+    )
+      throw new Forbidden('you can look at this board but not change it: ask an admin for access')
     return signedIn.run(actor, next)
   })
   app.use('/api/boards/:board/*', async (c, next) =>
@@ -873,6 +889,30 @@ export function createApp({
     // Checked before answering, so the page shows what is wrong with what was just saved.
     return c.json({ version: saved, ...(await checkAgents(agentSettings, c.var.actor)) })
   })
+  // Cards from a Jira export (D229): a plan to look over first, then the same file with what was
+  // picked.
+  app.post('/api/boards/:board/import/jira/plan', async (c) => {
+    const { csv } = await c.req.json<{ csv?: unknown }>()
+    return c.json(
+      await planJiraImport({ tracker, store }, flow.current().workflow, c.var.actor, text(csv)),
+    )
+  })
+  app.post('/api/boards/:board/import/jira', async (c) => {
+    const body = await c.req.json<Partial<Record<keyof JiraImportChoices, unknown>>>()
+    const picks = (v: unknown): Record<string, string> =>
+      Object.fromEntries(
+        Object.entries((v ?? {}) as Record<string, unknown>).map(([k, to]) => [k, text(to)]),
+      )
+    return c.json(
+      await importJira({ tracker, store }, flow.current(), c.var.actor, {
+        csv: text(body.csv),
+        types: picks(body.types),
+        statuses: picks(body.statuses),
+        fields: Array.isArray(body.fields) ? body.fields.map(text) : [],
+        to: body.to === 'backlog' ? 'backlog' : 'board',
+      }),
+    )
+  })
   app.get('/api/boards/:board/board', async (c) => {
     const { workflow, rules, holdLabel } = flow.current()
     const board = await listBoard(
@@ -893,6 +933,8 @@ export function createApp({
       // Its items came from a source: a move to done asks what to leave on the issue (D158).
       sourced: trackerSettings.sourced(),
       unmatched: flow.unmatched,
+      // Whether cards can come in from a Jira export (D229).
+      imports: tracker.takesRefs === true,
       approvals: approvals.pending(c.req.param('board')),
       blockedAgents: [...agentSettings.blocked()],
     })
@@ -1113,13 +1155,19 @@ export function createApp({
     return c.json(await assignItem(tracker, c.req.param('ref'), body.assignee ?? undefined))
   })
   app.get('/api/boards/:board/people', async (c) => c.json((await tracker.people?.()) ?? []))
+  app.put('/api/boards/:board/items/:ref/due', async (c) => {
+    const { dueDate } = await c.req.json<{ dueDate?: unknown }>()
+    if (dueDate !== null && typeof dueDate !== 'string')
+      throw new InvalidInput('dueDate must be a day or null')
+    return c.json(await setDueDate(tracker, c.req.param('ref'), dueDate ?? undefined))
+  })
   // Empty when the tracker has no epics, as people is with no assignees (D184), each with its
   // tag and category on the roadmap, for narrowing the board by them (D220). makes: the
   // person can add one here, which only souzu's own epics take (D207).
   app.get('/api/boards/:board/epics', async (c) =>
     c.json({
       ...(await placedEpics(tracker, store)),
-      makes: tracker.createEpic !== undefined && c.var.actor.access !== 'member',
+      makes: tracker.createEpic !== undefined && plansWork(c.var.actor),
     }),
   )
   const epicTitle = async (c: { req: { json: <T>() => Promise<T> } }): Promise<string> => {
@@ -1136,7 +1184,7 @@ export function createApp({
   // The roadmap (D206, D208): anyone reads it; edits says whether this person changes it, and
   // makesEpics whether epics are made here, as souzu's own are (D207).
   app.get('/api/boards/:board/roadmap', async (c) => {
-    const edits = c.var.actor.access !== 'member'
+    const edits = plansWork(c.var.actor)
     return c.json({
       ...(await readRoadmap(tracker, store)),
       edits,

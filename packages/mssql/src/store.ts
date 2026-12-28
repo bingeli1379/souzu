@@ -386,6 +386,25 @@ export function createMssqlStore(
           { ref, userId },
         )
     },
+    async itemDueDates(refs) {
+      if (refs.length === 0) return {}
+      const found = await rows(
+        `SELECT ref, due_date FROM ${s}.item_due WHERE ref IN (SELECT value FROM OPENJSON(@refs))`,
+        { refs: JSON.stringify(refs) },
+      )
+      return Object.fromEntries(found.map((r) => [String(r['ref']), String(r['due_date'])]))
+    },
+    async setItemDueDate(ref, day) {
+      if (day === undefined) await rows(`DELETE FROM ${s}.item_due WHERE ref = @ref`, { ref })
+      else
+        await rows(
+          `MERGE ${s}.item_due WITH (HOLDLOCK) AS t
+           USING (SELECT @ref AS ref) AS n ON t.ref = n.ref
+           WHEN MATCHED THEN UPDATE SET due_date = @day
+           WHEN NOT MATCHED THEN INSERT (ref, due_date) VALUES (n.ref, @day);`,
+          { ref, day },
+        )
+    },
     async statusHistory(refs) {
       if (refs.length === 0) return {}
       return historyOf(

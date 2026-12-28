@@ -145,3 +145,20 @@ markdown 表達不了的，像 @提到某人、表格、panel、表情符號、�
 ## Roadmap
 
 [Roadmap](/zh/guide/daily/roadmap#接-jira-時) 上的 epic，Start date、Due date、tag、category 都存在 Jira。epic 的畫面上要有 **Start date**、**Due date** 跟 **Labels**，跑 `souzu doctor` 可以確認。
+
+## 把 Jira 的卡搬到本機看板
+
+不想接 Jira、想直接把卡放在 Souzu 的話，可以用檔案搬過來。自己存卡片的版子都可以，admin 跟 maintainer 能用。接 Jira 的版子選單裡沒有這一項，因為卡本來就在那裡。
+
+1. 在 Jira 列出要搬的卡，匯出成 CSV，選全部欄位。只匯出目前欄位也可以，但不會有描述跟留言。
+2. 在 Souzu 打開齒輪選單，選 **Import from Jira**，挑剛剛的檔案。
+3. 看一下 Souzu 猜得對不對：每種 issue type 要變成卡片、epic、卡片底下的 task，還是不要；每個 Jira status 要放到哪一欄。像驗收條件這種自訂欄位，可以勾起來接在描述下面。
+4. 選要放到看板還是 backlog，按 **Import**。
+
+卡號會照 Jira 的，像 `CDPP-12`。標題、描述、epic、sub-task、label、到期日跟留言都會一起過來。版子上剛好有一個同名的人，就會指派給他。附件、sprint 跟優先順序不會過來。
+
+同一份檔案可以再匯一次，已經在版子上的卡不會動。匯完之後兩邊就各走各的，一邊改了，另一邊不會跟著變。
+
+如果有卡會落在 AI 會接手的那一欄，Souzu 會先把 engine 暫停。看過看板沒問題，再按 **Resume**。
+
+Jira 匯出的欄位名稱跟著匯出那個帳號的語言走，Souzu 看得懂英文跟繁體中文。

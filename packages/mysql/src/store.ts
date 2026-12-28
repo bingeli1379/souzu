@@ -329,6 +329,19 @@ export function createMysqlStore(pool: mysql.Pool, clock: Clock): StorePort {
           [ref, userId],
         )
     },
+    async itemDueDates(refs) {
+      if (refs.length === 0) return {}
+      const found = await rows('SELECT ref, due_date FROM item_due WHERE ref IN (?)', [[...refs]])
+      return Object.fromEntries(found.map((r) => [String(r['ref']), String(r['due_date'])]))
+    },
+    async setItemDueDate(ref, day) {
+      if (day === undefined) await rows('DELETE FROM item_due WHERE ref = ?', [ref])
+      else
+        await rows(
+          'INSERT INTO item_due (ref, due_date) VALUES (?, ?) ON DUPLICATE KEY UPDATE due_date = VALUES(due_date)',
+          [ref, day],
+        )
+    },
     async statusHistory(refs) {
       if (refs.length === 0) return {}
       return historyOf(

@@ -1,6 +1,7 @@
 import type { Account } from '../domain/account'
 import { seesBoard, type Board } from '../domain/board'
-import type { Kind, Ref, WorkUnit } from '../domain/work-unit'
+import type { Ref, WorkUnit } from '../domain/work-unit'
+import { decoratedItems } from './decorated-items'
 import { InvalidInput } from './invalid-input'
 import { NotFound } from './not-found'
 import type { StorePort } from './ports/store'
@@ -33,28 +34,15 @@ export function withLocalAssignees(
         : { ...u, assignee, assigneeName }
     })
   }
-  const withAssignee = async (unit: WorkUnit): Promise<WorkUnit> =>
-    (await withAssignees([unit]))[0] as WorkUnit
+  const { one, ...items } = decoratedItems(tracker, withAssignees, (ref) =>
+    store.setItemAssignee(ref, undefined),
+  )
   const people = async (): Promise<Person[]> =>
     (await store.listAccounts())
       .filter((a) => !a.disabled && seesBoard(a, board()))
       .map((a) => ({ id: a.userId, name: nameOf(a) }))
 
-  return Object.assign(Object.create(tracker) as TrackerPort, {
-    list: async (kind: Kind, statuses: readonly string[]) =>
-      withAssignees(await tracker.list(kind, statuses)),
-    get: async (ref: Ref) => withAssignee(await tracker.get(ref)),
-    transition: async (...args: Parameters<TrackerPort['transition']>) =>
-      withAssignee(await tracker.transition(...args)),
-    updateItem: async (...args: Parameters<TrackerPort['updateItem']>) =>
-      withAssignee(await tracker.updateItem(...args)),
-    addLabel: async (ref: Ref, label: string) => withAssignee(await tracker.addLabel(ref, label)),
-    removeLabel: async (ref: Ref, label: string) =>
-      withAssignee(await tracker.removeLabel(ref, label)),
-    async deleteItem(ref: Ref) {
-      await tracker.deleteItem(ref)
-      await store.setItemAssignee(ref, undefined)
-    },
+  return Object.assign(Object.create(tracker) as TrackerPort, items, {
     people,
     async assign(ref: Ref, assignee: string | undefined) {
       const item = await tracker.get(ref)
@@ -62,7 +50,7 @@ export function withLocalAssignees(
       if (assignee !== undefined && !(await people()).some((p) => p.id === assignee))
         throw new InvalidInput(`${assignee} is not someone who sees this board`)
       await store.setItemAssignee(ref, assignee)
-      return withAssignee(item)
+      return one(item)
     },
   } satisfies Partial<TrackerPort>)
 }

@@ -5,6 +5,7 @@ import { call, messageOf, sendJson, type Item } from '../api'
 import { dayAfter, dayOf, lastDay, sprintDates, type Sprint } from '../sprint'
 import { epicColour } from '../palette'
 import SprintDates from './SprintDates.vue'
+import { mayChange } from '../viewer'
 
 // The sprints not closed and the backlog (D201): plan what the next sprint holds, start one,
 // and send items between them. The board shows only the sprint under way; a local board
@@ -407,7 +408,7 @@ const searching = computed(() => query.value.trim() !== '')
           <li
             v-for="item in section.items"
             :key="item.ref"
-            draggable="true"
+            :draggable="mayChange"
             class="relative flex cursor-grab items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm select-none active:cursor-grabbing"
             @dragstart="startDrag($event, item.ref, section.sprint?.id)"
             @dragover.prevent="rowOver($event, item.ref)"
@@ -444,6 +445,7 @@ const searching = computed(() => query.value.trim() !== '')
               :class="props.colour(item.status)"
             />
             <UDropdownMenu
+              v-if="mayChange"
               :items="placesFor(item.ref, section.sprint?.id)"
               :content="{ align: 'end' }"
             >
@@ -469,7 +471,7 @@ const searching = computed(() => query.value.trim() !== '')
         <!-- A dashed outline with a plus: plain enough not to pass for one more item, and still
              plainly a place to add one. -->
         <form
-          v-if="!section.sprint"
+          v-if="mayChange && !section.sprint"
           class="flex items-center gap-2 rounded-lg border border-dashed border-primary/40 px-1 py-0.5 transition-colors focus-within:border-primary hover:border-primary/70"
           @submit.prevent="add"
         >

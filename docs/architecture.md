@@ -184,6 +184,9 @@ interface StorePort {
   // D218: the account each item is assigned to, on a tracker without assignees.
   itemAssignees(refs: readonly Ref[]): Promise<Record<Ref, string>>
   setItemAssignee(ref: Ref, userId: string | undefined): Promise<void>
+  // D228: the day each item is due, on a tracker without due dates.
+  itemDueDates(refs: readonly Ref[]): Promise<Record<Ref, string>>
+  setItemDueDate(ref: Ref, day: string | undefined): Promise<void>
   // D219: the statuses each item entered, in the order written.
   statusHistory(refs: readonly Ref[]): Promise<Record<Ref, StatusChange[]>>
   addStatusChange(ref: Ref, change: StatusChange): Promise<void>

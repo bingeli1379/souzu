@@ -145,3 +145,20 @@ Underline, text colour, sub/superscript and alignment have no markdown form, so 
 ## The roadmap
 
 An epic on the [roadmap](/guide/daily/roadmap#on-jira) keeps its Start date, Due date, tag and category in Jira. Put **Start date**, **Due date** and **Labels** on the epic's screen, and run `souzu doctor` to check they're there.
+
+## Moving cards from Jira to a local board
+
+If you would rather keep the cards in Souzu than connect Jira, bring them over with a file. An admin or a maintainer can do this on any board that keeps its own cards. A board connected to Jira has no such item in its menu, since its cards are already there.
+
+1. In Jira, list the issues you want and export them as CSV with all fields. An export with only the current fields works too, but has no descriptions or comments.
+2. In Souzu, open the gear menu, pick **Import from Jira**, and choose the file.
+3. Look over what Souzu guessed: what each issue type becomes (a card, an epic, a task of a card, or left out), and which status each Jira status goes to. Custom fields such as acceptance criteria can go under the description.
+4. Pick the board or the backlog, and press **Import**.
+
+Cards keep their Jira refs, like `CDPP-12`. Titles, descriptions, epics, sub-tasks, labels, due dates and comments come along. A card is assigned when exactly one person on the board has the same name. Attachments, sprints and priorities don't come along.
+
+You can import the same file again: cards already on the board are left alone. After the import the two sides are separate, so a change in one doesn't show in the other.
+
+If cards land in a status where an agent would start on them, Souzu pauses the engine first. Look over the board, then press **Resume**.
+
+Jira names the columns in the language of the account that exports. Souzu reads English and Traditional Chinese.

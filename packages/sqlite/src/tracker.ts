@@ -15,6 +15,7 @@ import {
   toAttachment,
   toComment,
   type Row,
+  refFor,
 } from '@souzu/store-rows'
 import type { DatabaseSync } from 'node:sqlite'
 
@@ -62,6 +63,7 @@ export function createSqliteTracker(
   }
 
   return {
+    takesRefs: true,
     list(kind, statuses) {
       const keys = statuses.map((s) => ctx.statuses.toTracker(kind, s))
       const rows = db
@@ -92,7 +94,8 @@ export function createSqliteTracker(
         .all(item)
         .map((r) => ({ task: String(r['task']), blockedBy: String(r['blocked_by']) }))
     },
-    createItem(item) {
+    // async so a refused ref becomes a rejection, like every other tracker.
+    async createItem(item) {
       const now = ctx.clock.now().toISOString()
       const row = db
         .prepare(
@@ -101,7 +104,7 @@ export function createSqliteTracker(
              (SELECT COALESCE(MAX(rank), 0) + 1 FROM work_unit WHERE kind = 'item')) RETURNING *`,
         )
         .get(
-          nextRef(),
+          refFor(item.ref, refPrefix, nextRef),
           item.title,
           item.body,
           ctx.statuses.toTracker('item', item.status),
@@ -109,7 +112,7 @@ export function createSqliteTracker(
           now,
         )
       if (row === undefined) throw new Error('insert returned no row')
-      return Promise.resolve(toWorkUnit(ctx, row))
+      return toWorkUnit(ctx, row)
     },
     async createTask(item, task) {
       if (get(item).kind !== 'item') throw new NotFound(`${item} is not an item`)
@@ -129,7 +132,7 @@ export function createSqliteTracker(
            VALUES (?, 'task', ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
         )
         .get(
-          nextRef(),
+          refFor(task.ref, refPrefix, nextRef),
           item,
           task.title,
           task.body,

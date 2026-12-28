@@ -171,4 +171,17 @@ export const STORE_MIGRATIONS: readonly (readonly string[])[] = [
       INDEX status_change_by_ref (ref, seq)
     ) ${TABLE}`,
   ],
+  // D227: viewer joins the access levels. MySQL named the first CHECK of the table itself.
+  [
+    `ALTER TABLE account DROP CHECK account_chk_1`,
+    `ALTER TABLE account ADD CONSTRAINT account_access
+      CHECK (access IN ('admin','maintainer','member','viewer'))`,
+  ],
+  // D228: the day an item is due, on a tracker without due dates; no row is none.
+  [
+    `CREATE TABLE item_due (
+      ref      VARCHAR(255) PRIMARY KEY,
+      due_date VARCHAR(10) NOT NULL
+    ) ${TABLE}`,
+  ],
 ]

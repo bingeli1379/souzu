@@ -1,11 +1,7 @@
 <script setup lang="ts">
-import {
-  CalendarDate,
-  DateFormatter,
-  getLocalTimeZone,
-  type DateValue,
-} from '@internationalized/date'
+import { DateFormatter, getLocalTimeZone, type DateValue } from '@internationalized/date'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { toCalendar, toDay } from '../day'
 
 // A sprint's first and last day, picked on one calendar: the start, then the end (D202). Days
 // are kept as a date input would, YYYY-MM-DD, empty when there is none.
@@ -16,15 +12,6 @@ const { name = 'Sprint days' } = defineProps<{
   // What the button is called to a screen reader.
   name?: string
 }>()
-
-const toCalendar = (day: string): CalendarDate | undefined => {
-  const [y, m, d] = day.split('-').map(Number)
-  return y === undefined || m === undefined || d === undefined || day === ''
-    ? undefined
-    : new CalendarDate(y, m, d)
-}
-const toDay = (date: DateValue): string =>
-  new CalendarDate(date.year, date.month, date.day).toString()
 
 const range = computed({
   get: () => ({ start: toCalendar(model.value.start), end: toCalendar(model.value.end) }),

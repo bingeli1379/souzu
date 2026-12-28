@@ -27,6 +27,7 @@ import ActivityLine from './ActivityLine.vue'
 import CommentCard from './CommentCard.vue'
 import ImageLightbox from './ImageLightbox.vue'
 import { TASK_COLOR } from '../task-status'
+import { mayChange } from '../viewer'
 
 const props = defineProps<{
   taskRef: string
@@ -364,7 +365,7 @@ async function addComment(): Promise<void> {
             <!-- The buttons drop under a long title rather than squeeze it. -->
             <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
               <h2 class="min-w-64 flex-1 text-xl font-semibold">{{ detail.task.title }}</h2>
-              <span class="ms-auto flex shrink-0 flex-wrap justify-end gap-2">
+              <span v-if="mayChange" class="ms-auto flex shrink-0 flex-wrap justify-end gap-2">
                 <UButton
                   v-if="stoppable"
                   label="Stop"
@@ -478,7 +479,7 @@ async function addComment(): Promise<void> {
           <section aria-labelledby="task-comments-heading" class="flex flex-col gap-3">
             <h3 id="task-comments-heading" class="text-sm font-medium">Comments</h3>
             <!-- Not a <form>: the editor toolbar buttons would submit it. -->
-            <div class="flex flex-col gap-2">
+            <div v-if="mayChange" class="flex flex-col gap-2">
               <span id="task-comment-label" class="text-sm font-medium">Add a comment</span>
               <UEditor
                 v-slot="{ editor }"

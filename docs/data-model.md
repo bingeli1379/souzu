@@ -258,7 +258,7 @@ CREATE TABLE account (
   user_id       TEXT PRIMARY KEY,               -- from the auth plugin
   username      TEXT NOT NULL UNIQUE,
   display_name  TEXT NOT NULL,
-  access        TEXT NOT NULL CHECK (access IN ('admin','maintainer','member')),
+  access        TEXT NOT NULL CHECK (access IN ('admin','maintainer','member','viewer')),
   password_hash TEXT,                           -- builtin only; scrypt
   disabled_at   TEXT,
   created_at    TEXT NOT NULL,
@@ -349,6 +349,12 @@ CREATE TABLE epic_item (
 CREATE TABLE item_assignee (
   ref     TEXT PRIMARY KEY,                     -- carries the <board id>/ prefix (D155)
   user_id TEXT NOT NULL
+);
+
+-- D228: the day an item is due, on a tracker without due dates. No row is none.
+CREATE TABLE item_due (
+  ref      TEXT PRIMARY KEY,                    -- carries the <board id>/ prefix (D155)
+  due_date TEXT NOT NULL                        -- YYYY-MM-DD
 );
 
 -- D219: an item entering a status (the station's logical name), in the order written. The last

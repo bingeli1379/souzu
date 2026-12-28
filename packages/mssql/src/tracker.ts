@@ -15,6 +15,7 @@ import {
   rankNextTo,
   toAttachment,
   toComment,
+  refFor,
 } from '@souzu/store-rows'
 import type sql from 'mssql'
 import { run, transaction, type Row } from './database'
@@ -100,6 +101,7 @@ export function createMssqlTracker(
   }
 
   return {
+    takesRefs: true,
     async list(kind, statuses) {
       if (statuses.length === 0) return []
       const keys = statuses.map((st) => ctx.statuses.toTracker(kind, st))
@@ -130,7 +132,7 @@ export function createMssqlTracker(
     },
     async createItem(item) {
       const now = ctx.clock.now().toISOString()
-      const ref = await nextRef()
+      const ref = await refFor(item.ref, refPrefix, nextRef)
       await changed(
         `INSERT INTO ${s}.work_unit (ref, kind, title, body, status, created_at, updated_at, [rank])
          SELECT @ref, 'item', @title, @body, @status, @now, @now, COALESCE(MAX([rank]), 0) + 1
@@ -156,7 +158,7 @@ export function createMssqlTracker(
       if (foreign.length > 0)
         throw new InvalidInput(`${foreign.join(', ')} is not a task of ${item}`)
       const now = ctx.clock.now().toISOString()
-      const ref = await nextRef()
+      const ref = await refFor(task.ref, refPrefix, nextRef)
       await changed(
         `INSERT INTO ${s}.work_unit (ref, kind, parent, title, body, status, origin, created_at, updated_at)
          VALUES (@ref, 'task', @item, @title, @body, @status, @origin, @now, @now)`,

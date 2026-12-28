@@ -4,6 +4,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { call, messageOf, sendJson, type Item } from '../api'
 import { epicColour } from '../palette'
 import type { Sprint } from '../sprint'
+import { mayChange } from '../viewer'
 
 // Done work to look back on (D203): the closed sprints, last first, each opened to its finished
 // items; on a board without sprints, every item in done. Anything here can be archived, which
@@ -176,7 +177,7 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
               completed {{ day(sprint.completedAt) }}
             </span>
             <UButton
-              v-if="(opened.has(sprint.id) || searching) && items.length > 0"
+              v-if="mayChange && (opened.has(sprint.id) || searching) && items.length > 0"
               label="Archive all"
               icon="i-lucide-archive"
               color="neutral"
@@ -206,6 +207,7 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
               />
               <span class="min-w-0 flex-1 truncate">{{ item.title }}</span>
               <UButton
+                v-if="mayChange"
                 icon="i-lucide-archive"
                 :aria-label="`Archive ${item.ref}`"
                 color="neutral"
@@ -226,7 +228,7 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
           <h3 class="font-semibold">Done</h3>
           <span class="text-sm text-dimmed">{{ doneItems.length }} items</span>
           <UButton
-            v-if="doneItems.length > 0"
+            v-if="mayChange && doneItems.length > 0"
             label="Archive all"
             icon="i-lucide-archive"
             color="neutral"
@@ -253,6 +255,7 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
             />
             <span class="min-w-0 flex-1 truncate">{{ item.title }}</span>
             <UButton
+              v-if="mayChange"
               icon="i-lucide-archive"
               :aria-label="`Archive ${item.ref}`"
               color="neutral"
@@ -306,6 +309,7 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
             <span class="min-w-0 flex-1 truncate">{{ item.title }}</span>
             <span class="hidden text-xs text-dimmed sm:inline">archived {{ day(at) }}</span>
             <UButton
+              v-if="mayChange"
               label="Restore"
               icon="i-lucide-archive-restore"
               color="neutral"

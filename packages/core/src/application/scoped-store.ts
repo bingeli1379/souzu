@@ -69,6 +69,11 @@ export function scopedStore(store: StorePort, board: string): StorePort {
       ),
     setItemAssignee: (ref: Ref, userId: string | undefined) =>
       store.setItemAssignee(into(ref), userId),
+    itemDueDates: async (refs: readonly Ref[]) =>
+      Object.fromEntries(
+        Object.entries(await store.itemDueDates(refs.map(into))).map(([r, d]) => [out(r), d]),
+      ),
+    setItemDueDate: (ref: Ref, day: string | undefined) => store.setItemDueDate(into(ref), day),
     statusHistory: async (refs: readonly Ref[]) =>
       Object.fromEntries(
         Object.entries(await store.statusHistory(refs.map(into))).map(([r, h]) => [out(r), h]),

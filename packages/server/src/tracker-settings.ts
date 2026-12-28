@@ -19,6 +19,7 @@ import {
   withLocalSprints,
   withLocalEpics,
   withLocalAssignees,
+  withLocalDueDates,
   withStatusHistory,
   withArchive,
   settleLocalSprints,
@@ -206,10 +207,12 @@ export async function createLiveTracker(
     })
     // A tracker without assignees of its own hands items to souzu's accounts (D218). A source's
     // items are assigned over there, and only read here (D158).
-    const peopled =
+    const assigned =
       opened.source === undefined && opened.tracker.assign === undefined
         ? withLocalAssignees(opened.tracker, store, deps.board)
         : opened.tracker
+    const peopled =
+      assigned.setDueDate === undefined ? withLocalDueDates(assigned, store) : assigned
     // A tracker without epics of its own gets souzu's, as it gets sprints; on a board fed by
     // issues that nest, each is an issue there too (D207).
     const own =

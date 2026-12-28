@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { parseTime } from '@internationalized/date'
 import { runReport, TASK_STATUS_DISPLAY, type StationColour } from '@souzu/core'
 import { durationText, localInput, timeInStatus } from '../status-time'
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
@@ -36,7 +37,10 @@ import { TASK_COLOR } from '../task-status'
 import ActivityLine from './ActivityLine.vue'
 import CommentCard from './CommentCard.vue'
 import ImageLightbox from './ImageLightbox.vue'
+import DayPicker from './DayPicker.vue'
+import DueBadge from './DueBadge.vue'
 import StaleBadge from './StaleBadge.vue'
+import { mayChange } from '../viewer'
 import TaskDetail from './TaskDetail.vue'
 
 const props = defineProps<{
@@ -57,6 +61,8 @@ const props = defineProps<{
   people: Person[]
   // Working days it has sat where it is, once that is as long as its station allows (D219).
   staleDays?: number | undefined
+  // In the station where items are finished: past its due day is then no longer late.
+  done: boolean
 }>()
 const emit = defineEmits<{
   updated: [item: Item]
@@ -190,6 +196,8 @@ const times = computed(() => timeInStatus(detail.value?.statusHistory ?? [], new
 // may have been in one more than once.
 const timing = ref<{ status: string; was: string; shown: string; at: string }[]>()
 const savingTimes = ref(false)
+const clock = ({ hour, minute }: { hour: number; minute: number }): string =>
+  `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
 function editTimes(): void {
   timing.value = (detail.value?.statusHistory ?? []).map((h) => ({
     status: h.status,
@@ -260,6 +268,20 @@ async function assign(to: string): Promise<void> {
     current.item = assigned
     emit('updated', assigned)
     emit('assigned', assigned.ref, was, assigned.assignee)
+  } catch (e) {
+    toast.add({ title: messageOf(e), color: 'error' })
+  }
+}
+async function setDue(day: string): Promise<void> {
+  const current = detail.value
+  if (!current || day === (current.item.dueDate ?? '')) return
+  try {
+    const due = await call<Item>(
+      `/api/items/${encodeURIComponent(current.item.ref)}/due`,
+      sendJson('PUT', { dueDate: day === '' ? null : day }),
+    )
+    current.item = due
+    emit('updated', due)
   } catch (e) {
     toast.add({ title: messageOf(e), color: 'error' })
   }
@@ -800,46 +822,6 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
           :days="staleDays"
           :status="statusName(item.status)"
         />
-        <USelectMenu
-          v-if="item && (epics.length > 0 || item.epic || makesEpics)"
-          :model-value="item.epic?.ref ?? NO_EPIC"
-          :disabled="!detail"
-          :items="epicChoices"
-          value-key="value"
-          :create-item="makesEpics"
-          :search-input="{ placeholder: makesEpics ? 'Search or add an epic' : 'Search epics' }"
-          :content="{ align: 'end' }"
-          variant="none"
-          aria-label="Epic"
-          :ui="{ base: 'p-0', trailing: 'hidden', content: 'min-w-64' }"
-          @update:model-value="(v) => putUnder(String(v))"
-          @create="makeEpic"
-        >
-          <!-- The card's tag, colour and all, so the two read as one epic (D176). -->
-          <UBadge
-            :label="item.epic?.title ?? 'No epic'"
-            color="neutral"
-            variant="outline"
-            size="sm"
-            trailing-icon="i-lucide-chevron-down"
-            :class="item.epic ? epicColour(item.epic.ref) : 'text-dimmed'"
-          />
-        </USelectMenu>
-        <USelectMenu
-          v-if="item && people.length > 0"
-          :model-value="item.assignee ?? UNASSIGNED"
-          :disabled="!detail"
-          :items="assignable"
-          value-key="value"
-          :avatar="assigneeAvatar"
-          :search-input="{ placeholder: 'Search people' }"
-          :content="{ align: 'end' }"
-          size="xs"
-          variant="ghost"
-          aria-label="Assignee"
-          :ui="{ base: 'font-medium', trailingIcon: 'size-3', content: 'min-w-48' }"
-          @update:model-value="(v) => assign(String(v))"
-        />
       </span>
     </template>
     <template #body>
@@ -877,7 +859,7 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                   class="ms-1 align-middle"
                 />
               </h2>
-              <span class="ms-auto flex shrink-0 flex-wrap justify-end gap-2">
+              <span v-if="mayChange" class="ms-auto flex shrink-0 flex-wrap justify-end gap-2">
                 <UButton
                   v-if="stoppable"
                   label="Stop"
@@ -975,14 +957,102 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
         <template v-if="detail">
           <!-- Work on the left, what came with it on the right, so a row never stretches across
                the whole dialog. -->
-          <div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_16rem]">
-            <div class="flex min-w-0 flex-col gap-8">
+          <div
+            class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_16rem] lg:grid-rows-[auto_1fr] lg:gap-y-0"
+          >
+            <!-- First on a phone, on top of the side column beside the text. -->
+            <section
+              v-if="item"
+              aria-label="Details"
+              class="min-w-0 lg:col-start-2 lg:border-l lg:border-default lg:pb-8 lg:pl-6"
+            >
+              <dl class="flex flex-col gap-2 text-sm">
+                <div
+                  v-if="epics.length > 0 || item.epic || makesEpics"
+                  class="flex min-h-7 items-center justify-between gap-3"
+                >
+                  <dt class="text-muted">Epic</dt>
+                  <dd class="min-w-0">
+                    <USelectMenu
+                      :model-value="item.epic?.ref ?? NO_EPIC"
+                      :disabled="!mayChange"
+                      :items="epicChoices"
+                      value-key="value"
+                      :create-item="makesEpics"
+                      :search-input="{
+                        placeholder: makesEpics ? 'Search or add an epic' : 'Search epics',
+                      }"
+                      :content="{ align: 'end' }"
+                      variant="none"
+                      aria-label="Epic"
+                      :ui="{ base: 'p-0', trailing: 'hidden', content: 'min-w-64' }"
+                      @update:model-value="(v) => putUnder(String(v))"
+                      @create="makeEpic"
+                    >
+                      <!-- The card's tag, colour and all, so the two read as one epic (D176). -->
+                      <UBadge
+                        :label="item.epic?.title ?? 'No epic'"
+                        color="neutral"
+                        variant="outline"
+                        size="sm"
+                        trailing-icon="i-lucide-chevron-down"
+                        :class="item.epic ? epicColour(item.epic.ref) : 'text-dimmed'"
+                      />
+                    </USelectMenu>
+                  </dd>
+                </div>
+                <div
+                  v-if="people.length > 0"
+                  class="flex min-h-7 items-center justify-between gap-3"
+                >
+                  <dt class="text-muted">Assignee</dt>
+                  <dd class="min-w-0">
+                    <USelectMenu
+                      :model-value="item.assignee ?? UNASSIGNED"
+                      :disabled="!mayChange"
+                      :items="assignable"
+                      value-key="value"
+                      :avatar="assigneeAvatar"
+                      :search-input="{ placeholder: 'Search people' }"
+                      :content="{ align: 'end' }"
+                      size="xs"
+                      variant="ghost"
+                      class="-me-2"
+                      aria-label="Assignee"
+                      :ui="{ base: 'font-medium', trailingIcon: 'size-3', content: 'min-w-48' }"
+                      @update:model-value="(v) => assign(String(v))"
+                    />
+                  </dd>
+                </div>
+                <div class="flex min-h-7 items-center justify-between gap-3">
+                  <dt class="text-muted">Due</dt>
+                  <dd class="min-w-0">
+                    <DayPicker
+                      v-if="mayChange"
+                      :model-value="item.dueDate ?? ''"
+                      name="Due date"
+                      clearable
+                      size="xs"
+                      variant="ghost"
+                      class="-me-2"
+                      @update:model-value="setDue"
+                    >
+                      <DueBadge v-if="item.dueDate" :day="item.dueDate" :done="done" />
+                      <span v-else class="font-normal text-dimmed">None</span>
+                    </DayPicker>
+                    <DueBadge v-else-if="item.dueDate" :day="item.dueDate" :done="done" />
+                    <span v-else class="text-dimmed">None</span>
+                  </dd>
+                </div>
+              </dl>
+            </section>
+            <div class="flex min-w-0 flex-col gap-8 lg:col-start-1 lg:row-span-2 lg:row-start-1">
               <section aria-labelledby="tasks-heading" class="flex flex-col gap-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <h3 id="tasks-heading" class="text-sm font-semibold text-highlighted">Tasks</h3>
                   <!-- Like editing a task: not while an agent works on the item (D86, D181). -->
                   <UTooltip
-                    v-if="!taskDraft"
+                    v-if="mayChange && !taskDraft"
                     text="Stop the agent first"
                     :disabled="detail.runs[0]?.state !== 'running'"
                   >
@@ -997,7 +1067,10 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                     />
                   </UTooltip>
                   <!-- The last outcome is the way forward, so it is the solid one. -->
-                  <span v-if="outcomes.length > 0" class="ms-auto flex flex-wrap justify-end gap-2">
+                  <span
+                    v-if="mayChange && outcomes.length > 0"
+                    class="ms-auto flex flex-wrap justify-end gap-2"
+                  >
                     <UButton
                       v-for="({ to, label }, i) in outcomes"
                       :key="to"
@@ -1105,7 +1178,7 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                   Comments
                 </h3>
                 <!-- Not a <form>: the editor toolbar buttons would submit it. -->
-                <div class="flex flex-col gap-2">
+                <div v-if="mayChange" class="flex flex-col gap-2">
                   <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                     <span id="item-comment-label" class="text-sm font-medium">{{
                       answerTo ? 'Answer the agent' : 'Add a comment'
@@ -1182,7 +1255,9 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                 </div>
               </section>
             </div>
-            <aside class="flex min-w-0 flex-col gap-8 lg:border-l lg:border-default lg:pl-6">
+            <aside
+              class="flex min-w-0 flex-col gap-8 lg:col-start-2 lg:border-l lg:border-default lg:pl-6"
+            >
               <section aria-labelledby="attachments-heading" class="flex flex-col gap-2">
                 <div class="flex items-center justify-between">
                   <h3 id="attachments-heading" class="text-sm font-semibold text-highlighted">
@@ -1200,6 +1275,7 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                     @change="upload"
                   />
                   <UButton
+                    v-if="mayChange"
                     label="Attach"
                     icon="i-lucide-paperclip"
                     color="neutral"
@@ -1249,7 +1325,7 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                       </a>
                       <span class="text-xs text-muted">{{ size(a.size) }}</span>
                     </span>
-                    <span class="ml-auto flex shrink-0 items-center gap-1">
+                    <span v-if="mayChange" class="ml-auto flex shrink-0 items-center gap-1">
                       <UButton
                         v-if="editing && isImage(a)"
                         label="Insert"
@@ -1324,7 +1400,7 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                       class="max-h-32 overflow-auto rounded bg-default p-2 font-mono text-xs break-all whitespace-pre-wrap"
                       >{{ callText(a.input) }}</pre>
                   </template>
-                  <span class="flex flex-wrap gap-2">
+                  <span v-if="mayChange" class="flex flex-wrap gap-2">
                     <UButton
                       label="Approve"
                       size="sm"
@@ -1362,7 +1438,7 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                     Time in status
                   </h3>
                   <UButton
-                    v-if="!timing"
+                    v-if="mayChange && !timing"
                     icon="i-lucide-pencil"
                     aria-label="Correct the times"
                     color="neutral"
@@ -1381,15 +1457,30 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                       size="sm"
                       :class="['w-fit', statusColour(t.status)]"
                     />
-                    <UInput
-                      v-model="t.at"
-                      type="datetime-local"
-                      size="sm"
-                      required
-                      :max="localInput(new Date().toISOString())"
+                    <span
+                      role="group"
                       :aria-label="`Entered ${statusName(t.status)}`"
-                      class="w-full"
-                    />
+                      class="flex gap-2"
+                    >
+                      <DayPicker
+                        :model-value="t.at.slice(0, 10)"
+                        name="Day"
+                        size="sm"
+                        :max="localInput(new Date().toISOString()).slice(0, 10)"
+                        class="min-w-0 flex-1"
+                        @update:model-value="(day) => (t.at = `${day}T${t.at.slice(11)}`)"
+                      />
+                      <UInputTime
+                        :model-value="parseTime(t.at.slice(11))"
+                        :hour-cycle="24"
+                        size="sm"
+                        aria-label="Time"
+                        @update:model-value="
+                          (time) =>
+                            time && 'hour' in time && (t.at = `${t.at.slice(0, 11)}${clock(time)}`)
+                        "
+                      />
+                    </span>
                   </div>
                   <span class="flex justify-end gap-2">
                     <UButton
