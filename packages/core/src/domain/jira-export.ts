@@ -11,6 +11,8 @@ export interface ExportedIssue {
   parent?: Ref
   body: string
   dueDate?: string
+  // Its story points (D236).
+  estimate?: number
   labels: string[]
   assignee?: string
   comments: { by?: string; on?: string; body: string }[]
@@ -53,6 +55,9 @@ const PEOPLE: readonly (readonly [readonly string[], readonly string[]])[] = [
     ['watchers id', '追蹤者 id'],
   ],
 ]
+// What Jira calls the field its boards estimate in, by default and on older projects. The name is
+// the same in every language.
+const STORY_POINTS = /^story points?(?: estimate)?$/i
 const CUSTOM = /^(?:custom field|自訂欄位) \((.+)\)$/i
 // Jira's own bookkeeping, which says nothing on a card.
 const NOISE = new Set(['rank', 'development', 'issue color', '議題顏色'])
@@ -194,10 +199,16 @@ export function readJiraExport(csv: string): {
             body: wikiToMarkdown(body),
           }
         }),
+        ...custom.reduce<{ estimate?: number }>((found, [i, name]) => {
+          const value = row[i]?.trim() ?? ''
+          return STORY_POINTS.test(name) && value !== '' && Number(value) >= 0
+            ? { estimate: Number(value) }
+            : found
+        }, {}),
         fields: Object.fromEntries(
           custom.flatMap(([i, name]) => {
             const value = row[i]?.trim() ?? ''
-            return value === '' || value === '{}' ? [] : [[name, value]]
+            return STORY_POINTS.test(name) || value === '' || value === '{}' ? [] : [[name, value]]
           }),
         ),
       },

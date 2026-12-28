@@ -37,8 +37,10 @@ import Repositories from './components/Repositories.vue'
 import Store from './components/Store.vue'
 import StaleBadge from './components/StaleBadge.vue'
 import DueBadge from './components/DueBadge.vue'
+import EstimateBadge from './components/EstimateBadge.vue'
 import ImportJira from './components/ImportJira.vue'
 import Tracker from './components/Tracker.vue'
+import Planning from './components/Planning.vue'
 import ItemDetail from './components/ItemDetail.vue'
 import Settings from './components/Settings.vue'
 import Backlog from './components/Backlog.vue'
@@ -56,8 +58,15 @@ import { epicColour, stationColour } from './palette'
 import { avatarOf, UNASSIGNED_AVATAR, type Person } from './person'
 import { copyCode } from './markdown'
 import { isTyping, undoKey, undoSteps } from './undo'
+import { estimates } from './estimates'
 import { mayChange } from './viewer'
-import { passesFilter, type CardFilter, type PlacedEpics, type StationColour } from '@souzu/core'
+import {
+  passesFilter,
+  type CardFilter,
+  type EstimateStep,
+  type PlacedEpics,
+  type StationColour,
+} from '@souzu/core'
 
 interface Column {
   status: string
@@ -228,6 +237,7 @@ const boardItems = computed(() =>
 )
 const reposOpen = ref(false)
 const trackerOpen = ref(false)
+const planningOpen = ref(false)
 const storeOpen = ref(false)
 const agentsOpen = ref(false)
 const assistantOpen = ref(false)
@@ -251,26 +261,36 @@ const settingsItems = computed(() =>
         ...(editsFlow.value
           ? [{ label: 'Workflow', onSelect: () => (settingsOpen.value = true) }]
           : []),
-        ...(editsFlow.value && imports.value
-          ? [{ label: 'Import from Jira', onSelect: () => (importJiraOpen.value = true) }]
-          : []),
         ...(isAdmin.value
           ? [
-              { label: 'Agents', onSelect: () => (agentsOpen.value = true) },
-              { label: 'Assistant', onSelect: () => (assistantOpen.value = true) },
+              { label: 'Planning', onSelect: () => (planningOpen.value = true) },
               { label: 'Repositories', onSelect: () => (reposOpen.value = true) },
             ]
           : []),
       ],
     },
     {
-      label: 'Data',
+      label: 'AI',
       items: isAdmin.value
         ? [
-            { label: 'Tracker', onSelect: () => (trackerOpen.value = true) },
-            { label: 'Store', onSelect: () => (storeOpen.value = true) },
+            { label: 'Agents', onSelect: () => (agentsOpen.value = true) },
+            { label: 'Assistant', onSelect: () => (assistantOpen.value = true) },
           ]
         : [],
+    },
+    {
+      label: 'Data',
+      items: [
+        ...(isAdmin.value
+          ? [
+              { label: 'Tracker', onSelect: () => (trackerOpen.value = true) },
+              { label: 'Store', onSelect: () => (storeOpen.value = true) },
+            ]
+          : []),
+        ...(editsFlow.value && imports.value
+          ? [{ label: 'Import from Jira', onSelect: () => (importJiraOpen.value = true) }]
+          : []),
+      ],
     },
     {
       label: 'Engine',
@@ -370,7 +390,9 @@ const detailSeen = computed(() => {
 const recent = new Map<string, { item: Item | null; before: string | undefined; at: number }>()
 // The assignee and the due day too: on a local board they change without a new version.
 const stateOf = (i: Item | undefined): string | undefined =>
-  i === undefined ? undefined : `${i.status}|${i.version}|${i.assignee ?? ''}|${i.dueDate ?? ''}`
+  i === undefined
+    ? undefined
+    : `${i.status}|${i.version}|${i.assignee ?? ''}|${i.dueDate ?? ''}|${i.estimate ?? ''}`
 function remember(item: Item | null, ref: string, before: Item | undefined): void {
   recent.set(ref, { item, before: stateOf(before), at: Date.now() })
 }
@@ -640,6 +662,7 @@ async function load(): Promise<void> {
       roles: { entry: string; done?: string }
       cleared: number
       sourced: boolean
+      estimates: EstimateStep[]
       unmatched: string[]
       imports: boolean
       failed: Record<string, { outcome: 'failed' | 'max_attempts'; rule: string; attempts: number }>
@@ -680,6 +703,7 @@ async function load(): Promise<void> {
     doneStatus.value = board.roles.done
     entryStatus.value = board.roles.entry
     sourced.value = board.sourced
+    estimates.value = board.estimates
     cleared.value = board.cleared
     planning.value = board.planning
     backlogOff.value = board.backlogOff === true
@@ -1245,8 +1269,8 @@ onMounted(start)
                     </UFormField>
                   </form>
                   <div class="flex flex-col gap-1">
-                    <span class="text-sm font-medium">Body</span>
-                    <MarkdownEditor v-model="body" label="Body" size="medium" numbered />
+                    <span class="text-sm font-medium">Description</span>
+                    <MarkdownEditor v-model="body" label="Description" size="medium" numbered />
                   </div>
                   <UButton
                     label="Create"
@@ -1350,6 +1374,16 @@ onMounted(start)
                 () => {
                   void load()
                   void loadPeople()
+                  backlogRound++
+                }
+              "
+            />
+            <Planning
+              v-if="isAdmin"
+              v-model:open="planningOpen"
+              @saved="
+                () => {
+                  void load()
                   // Sprints turned on or off change what the Backlog page holds (D202).
                   backlogRound++
                 }
@@ -1643,9 +1677,12 @@ onMounted(start)
                   <div
                     class="relative rounded-xl bg-default p-3 shadow-[0_1px_2px_rgb(22_26_46/0.06)]"
                   >
-                    <div class="flex items-center justify-between gap-2">
+                    <!-- With everything on at once the badges drop a line rather than break the ref. -->
+                    <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                       <p class="flex min-h-5 items-center gap-2 text-xs text-muted">
-                        <span class="font-medium text-dimmed">{{ item.ref }}</span>
+                        <span class="font-medium whitespace-nowrap text-dimmed">{{
+                          item.ref
+                        }}</span>
                         <UBadge
                           v-if="waitingOn(item.ref).length > 0"
                           label="Waiting for you"
@@ -1694,7 +1731,7 @@ onMounted(start)
                           size="sm"
                         />
                       </p>
-                      <span class="flex shrink-0 items-center gap-1">
+                      <span class="ms-auto flex shrink-0 items-center gap-1">
                         <DueBadge
                           v-if="item.dueDate"
                           :day="item.dueDate"
@@ -1718,7 +1755,12 @@ onMounted(start)
                       {{ item.title }}
                     </button>
                     <div
-                      v-if="item.epic || people.length > 0 || item.assignee !== undefined"
+                      v-if="
+                        item.epic ||
+                        people.length > 0 ||
+                        item.assignee !== undefined ||
+                        (item.estimate !== undefined && estimates.length > 0)
+                      "
                       class="mt-2 flex min-h-6 items-center justify-between gap-2"
                     >
                       <UBadge
@@ -1730,39 +1772,49 @@ onMounted(start)
                         :class="['flex w-fit min-w-0', epicColour(item.epic.ref)]"
                       />
                       <span v-else />
-                      <!-- Above the title button's overlay, so a click here picks a person
+                      <span class="flex shrink-0 items-center gap-1.5">
+                        <EstimateBadge
+                          v-if="item.estimate !== undefined && estimates.length > 0"
+                          :points="item.estimate"
+                        />
+                        <!-- Above the title button's overlay, so a click here picks a person
                            instead of opening the item. -->
-                      <UTooltip :text="cardPerson(item)" :delay-duration="100">
-                        <USelectMenu
-                          v-if="mayChange && people.length > 0"
-                          :model-value="item.assignee ?? UNASSIGNED"
-                          :items="pickable"
-                          value-key="value"
-                          :search-input="{ placeholder: 'Search people' }"
-                          :content="{ align: 'end' }"
-                          variant="none"
-                          :aria-label="`Assignee: ${cardPerson(item)}`"
-                          :ui="{
-                            base: 'p-0 rounded-full',
-                            trailing: 'hidden',
-                            content: 'min-w-48',
-                          }"
-                          class="relative z-10 shrink-0"
-                          @update:model-value="(v) => assignCard(item, String(v))"
+                        <UTooltip
+                          v-if="people.length > 0 || item.assignee !== undefined"
+                          :text="cardPerson(item)"
+                          :delay-duration="100"
                         >
+                          <USelectMenu
+                            v-if="mayChange && people.length > 0"
+                            :model-value="item.assignee ?? UNASSIGNED"
+                            :items="pickable"
+                            value-key="value"
+                            :search-input="{ placeholder: 'Search people' }"
+                            :content="{ align: 'end' }"
+                            variant="none"
+                            :aria-label="`Assignee: ${cardPerson(item)}`"
+                            :ui="{
+                              base: 'p-0 rounded-full',
+                              trailing: 'hidden',
+                              content: 'min-w-48',
+                            }"
+                            class="relative z-10 shrink-0"
+                            @update:model-value="(v) => assignCard(item, String(v))"
+                          >
+                            <UAvatar
+                              v-bind="cardFace(item)"
+                              size="xs"
+                              :class="item.assignee === undefined ? 'opacity-50' : ''"
+                            />
+                          </USelectMenu>
                           <UAvatar
+                            v-else
                             v-bind="cardFace(item)"
                             size="xs"
-                            :class="item.assignee === undefined ? 'opacity-50' : ''"
+                            class="relative z-10 shrink-0"
                           />
-                        </USelectMenu>
-                        <UAvatar
-                          v-else
-                          v-bind="cardFace(item)"
-                          size="xs"
-                          class="relative z-10 shrink-0"
-                        />
-                      </UTooltip>
+                        </UTooltip>
+                      </span>
                     </div>
                   </div>
                 </article>

@@ -14,6 +14,8 @@ export interface Item {
   epic?: { ref: string; title: string }
   // The day it is due, as 2026-12-31 (D228).
   dueDate?: string
+  // How big it is, in points (D236).
+  estimate?: number
   // Its page outside souzu, as the Jira issue or the GitHub issue it came from.
   url?: string
 }
@@ -192,7 +194,7 @@ export const boardLink = (id: string): string => {
 }
 
 const OWNED =
-  /^\/api\/(flow|tracker|board|backlog|items|import\/jira|tasks|people|epics|roadmap|sprints|completed|archived|statistics)(?=[/?]|$)/
+  /^\/api\/(flow|tracker|planning|board|backlog|items|import\/jira|tasks|people|epics|roadmap|sprints|completed|archived|statistics)(?=[/?]|$)/
 const onBoard = (path: string): string =>
   path.replace(
     OWNED,

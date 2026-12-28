@@ -118,6 +118,9 @@
 | BI13 | （已完成，D232）描述以外的文字欄位可以改；本機的看板可以開 Acceptance criteria | 在卡片上改 AC，Jira 上跟著變；本機開了之後卡片多一欄 |
 | BI14 | （已完成，D230、D233）指派、標題、到期日寫回 GitHub 與 GitLab，Jira 的 epic 可以在 souzu 建，畫面元件統一 | 在卡片上換負責人，issue 上跟著換 |
 | BI15 | （已完成，D234）沒有 sprint 在跑時看板顯示下一個，開始是今天到那週五；Backlog 與 History 的卡點得開 | 結束 sprint，看板換成下一個的卡；按 Start sprint，日期是今天到星期五 |
+| BI16 | （已完成，D235）統計頁照 sprint 看：排了、後來加、做完、沒做完，每張帶過幾次 | 開始 sprint 後加一張卡、做完一張，結束後統計頁三個數字都對 |
+| BI17 | （已完成，D236）估點：量尺可以選，Jira 用看板的估點欄位 | 在 Backlog 選 M，統計加 3 點；接 Jira 時 issue 上的 Story points 跟著變 |
+| BI18 | （已完成，D237）Planning 頁；齒輪選單重新分組；驗收條件排在描述上面 | 在 Planning 改 sprint 長度，再存一次 Tracker，sprint 設定還在 |
 
 S13 做完、進 S14 之前，作者自己把整個產品測過一輪並調整。調整照 S7e 的方式插成切片，全部定了才進 S14（D97）。所有對外發佈的事只放在 S14，前面的切片做到本機裝得起來為止。
 

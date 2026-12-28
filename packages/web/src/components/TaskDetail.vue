@@ -68,9 +68,6 @@ async function attach(file: File): Promise<Attachment | undefined> {
     return undefined
   }
 }
-const body = computed(() =>
-  detail.value ? renderMarkdown(detail.value.task.body, detail.value.task.ref) : '',
-)
 // Newest first on screen. The API keeps them oldest first, the order agents read them in.
 // What people and agents said; the lines buttons and moves leave go to the activity.
 const comments = computed(() =>
@@ -400,10 +397,8 @@ async function addComment(): Promise<void> {
                 }}
               </span>
             </p>
-            <!-- eslint-disable-next-line vue/no-v-html -- markdown-it with html disabled -->
-            <div v-if="detail.task.body" class="markdown" v-html="body" />
-            <p v-else class="text-sm text-muted">No description.</p>
             <TextSections
+              :body="detail.task.body"
               :sections="detail.task.sections"
               :owner="detail.task.ref"
               :editable="mayChange && !agentWorking"
@@ -416,16 +411,6 @@ async function addComment(): Promise<void> {
             <UFormField label="Title" required>
               <UInput v-model="draftTitle" required class="w-full" />
             </UFormField>
-            <div class="flex flex-col gap-1">
-              <span class="text-sm font-medium">Body</span>
-              <MarkdownEditor
-                v-model="draftBody"
-                label="Body"
-                :owner="taskRef"
-                :attach="attach"
-                size="large"
-              />
-            </div>
             <div v-for="t in draftTexts" :key="t.id" class="flex flex-col gap-1">
               <span class="text-sm font-medium">{{ t.name }}</span>
               <MarkdownEditor
@@ -434,6 +419,16 @@ async function addComment(): Promise<void> {
                 :owner="taskRef"
                 :attach="attach"
                 size="medium"
+              />
+            </div>
+            <div class="flex flex-col gap-1">
+              <span class="text-sm font-medium">Description</span>
+              <MarkdownEditor
+                v-model="draftBody"
+                label="Description"
+                :owner="taskRef"
+                :attach="attach"
+                size="large"
               />
             </div>
             <div class="flex items-center justify-end gap-2">

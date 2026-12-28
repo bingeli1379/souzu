@@ -29,9 +29,11 @@ import CommentCard from './CommentCard.vue'
 import ImageLightbox from './ImageLightbox.vue'
 import DayPicker from './DayPicker.vue'
 import DueBadge from './DueBadge.vue'
+import EstimatePicker from './EstimatePicker.vue'
 import MarkdownEditor from './MarkdownEditor.vue'
 import StaleBadge from './StaleBadge.vue'
 import TextSections from './TextSections.vue'
+import { estimates } from '../estimates'
 import { mayChange } from '../viewer'
 import TaskDetail from './TaskDetail.vue'
 
@@ -246,6 +248,11 @@ async function assign(to: string): Promise<void> {
     toast.add({ title: messageOf(e), color: 'error' })
   }
 }
+function estimated(now: Item): void {
+  const current = detail.value
+  if (current?.item.ref === now.ref) current.item = now
+  emit('updated', now)
+}
 async function setDue(day: string): Promise<void> {
   const current = detail.value
   if (!current || day === (current.item.dueDate ?? '')) return
@@ -292,7 +299,6 @@ const more = computed(() => [
   },
 ])
 
-const body = computed(() => (item.value ? renderMarkdown(item.value.body, item.value.ref) : ''))
 // Newest first on screen. The API keeps them oldest first, the order agents read them in.
 // What people and agents said; the records of what happened are under Activity.
 const comments = computed(() =>
@@ -867,10 +873,8 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                 </UDropdownMenu>
               </span>
             </div>
-            <!-- eslint-disable-next-line vue/no-v-html -- markdown-it with html disabled -->
-            <div v-if="item.body" class="markdown" v-html="body" />
-            <p v-else class="text-sm text-muted">No description.</p>
             <TextSections
+              :body="item.body"
               :sections="item.sections"
               :owner="item.ref"
               :editable="mayChange && detail !== undefined"
@@ -883,18 +887,6 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
             <UFormField label="Title" required>
               <UInput v-model="draftTitle" required class="w-full" />
             </UFormField>
-            <div class="flex flex-col gap-1">
-              <span class="text-sm font-medium">Body</span>
-              <MarkdownEditor
-                ref="bodyEditor"
-                v-model="draftBody"
-                label="Body"
-                :owner="itemRef"
-                :attach="attach"
-                :size="draftTexts.length > 0 ? 'large' : 'page'"
-                numbered
-              />
-            </div>
             <div v-for="t in draftTexts" :key="t.id" class="flex flex-col gap-1">
               <span class="text-sm font-medium">{{ t.name }}</span>
               <MarkdownEditor
@@ -903,6 +895,18 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                 :owner="itemRef"
                 :attach="attach"
                 size="medium"
+              />
+            </div>
+            <div class="flex flex-col gap-1">
+              <span class="text-sm font-medium">Description</span>
+              <MarkdownEditor
+                ref="bodyEditor"
+                v-model="draftBody"
+                label="Description"
+                :owner="itemRef"
+                :attach="attach"
+                :size="draftTexts.length > 0 ? 'large' : 'page'"
+                numbered
               />
             </div>
             <div class="flex justify-end gap-2">
@@ -985,6 +989,17 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                       :ui="{ base: 'font-medium', trailingIcon: 'size-3', content: 'min-w-48' }"
                       @update:model-value="(v) => assign(String(v))"
                     />
+                  </dd>
+                </div>
+                <div
+                  v-if="estimates.length > 0"
+                  class="flex min-h-7 items-center justify-between gap-3"
+                >
+                  <dt class="text-muted">Estimate</dt>
+                  <dd class="min-w-0" :class="mayChange ? '-me-2' : ''">
+                    <EstimatePicker :item="item" @updated="estimated">
+                      <template #none><span class="text-dimmed">None</span></template>
+                    </EstimatePicker>
                   </dd>
                 </div>
                 <div class="flex min-h-7 items-center justify-between gap-3">

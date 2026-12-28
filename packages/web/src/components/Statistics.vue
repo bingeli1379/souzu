@@ -2,9 +2,11 @@
 import type { Statistics } from '@souzu/core'
 import { computed, onMounted, ref } from 'vue'
 import { call, messageOf, type Item } from '../api'
+import SprintStatistics from './SprintStatistics.vue'
+import StuckCards from './StuckCards.vue'
 
 // How the board is doing (D231): what is stuck, how fast cards go through, and how often an
-// agent gets one through in a single run. The whole board's, never one person's.
+// agent gets one through in a single run; by the sprint on a board that runs them (D235). The whole board's, never one person's.
 const props = defineProps<{
   // The board's stations by id, to show their names.
   names: Record<string, string>
@@ -36,24 +38,14 @@ const tiles = computed(() => {
   const s = stats.value
   if (s === undefined) return []
   return [
-    {
-      label: 'Under way',
-      value: String(s.underWay.items),
-      note: `${s.underWay.withAgent} with an agent`,
-    },
-    {
-      label: 'Waiting for a person',
-      value: String(s.underWay.waiting),
-      note: 'of those under way',
-    },
     { label: 'Done this week', value: String(thisWeek.value), note: `${lastWeek.value} last week` },
     {
-      label: 'Usual time to done',
+      label: 'Typical time to done',
       value: s.toDone.days === undefined ? '–' : `${daysText(s.toDone.days)} d`,
       note:
         s.toDone.days === undefined
           ? 'nothing finished yet'
-          : `working days, over ${plural(s.toDone.items, 'card')}`,
+          : `working days, ${plural(s.toDone.items, 'card')}`,
     },
   ]
 })
@@ -63,14 +55,20 @@ const stays = computed(() => stats.value?.stays.filter((s) => s.days !== undefin
 const slowest = computed(() => Math.max(0, ...stays.value.map((s) => s.days ?? 0)))
 const percent = (part: number, whole: number): number =>
   whole === 0 ? 0 : Math.round((part / whole) * 100)
-// Weeks from before the times were kept look emptier than they were.
+// Weeks, or sprints, from before the times were kept look emptier than they were.
 const partial = computed(() => {
   const s = stats.value
   if (s === undefined) return ''
-  if (s.since === undefined) return 'Nothing has moved yet, so these start out empty.'
-  const first = s.weeks[0]?.week
-  return first !== undefined && new Date(s.since) > new Date(`${first}T00:00:00`)
-    ? `Times are kept since ${new Date(s.since).toLocaleDateString()}, so what came before may be missing.`
+  if (s.since === undefined) return 'Nothing has moved yet.'
+  const week = s.weeks[0]?.week
+  const first =
+    s.sprints === undefined
+      ? week === undefined
+        ? undefined
+        : `${week}T00:00:00`
+      : s.sprints[0]?.startDate
+  return first !== undefined && new Date(s.since) > new Date(first)
+    ? `Recording since ${new Date(s.since).toLocaleDateString()}. Earlier work may be missing.`
     : ''
 })
 
@@ -108,7 +106,20 @@ async function showWeek(day: string): Promise<void> {
         {{ partial }}
       </p>
 
-      <dl class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <template v-if="stats.sprints !== undefined">
+        <p v-if="stats.sprints.length === 0" class="px-1 text-sm text-dimmed">
+          Start a sprint to see how it goes.
+        </p>
+        <SprintStatistics
+          v-else
+          :sprints="stats.sprints"
+          :names="props.names"
+          :colour="props.colour"
+          @open="(ref) => emit('open', ref)"
+        />
+      </template>
+
+      <dl v-if="stats.sprints === undefined" class="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div
           v-for="tile in tiles"
           :key="tile.label"
@@ -121,50 +132,29 @@ async function showWeek(day: string): Promise<void> {
       </dl>
 
       <section
+        v-if="stats.sprints === undefined"
         aria-labelledby="stuck-heading"
         class="flex flex-col gap-2 rounded-xl border border-default bg-default p-4"
       >
-        <h3 id="stuck-heading" class="font-semibold">Longest in one status</h3>
-        <p v-if="stats.stuck.length === 0" class="text-sm text-dimmed">
-          No card has sat anywhere for a working day.
-        </p>
-        <ul v-else class="flex flex-col divide-y divide-default">
-          <li v-for="card in stats.stuck" :key="card.ref">
-            <UButton
-              color="neutral"
-              variant="ghost"
-              block
-              class="justify-start gap-3 text-start font-normal"
-              @click="emit('open', card.ref)"
-            >
-              <span class="w-16 shrink-0 truncate font-mono text-xs text-dimmed">{{
-                card.ref
-              }}</span>
-              <span class="min-w-0 flex-1 truncate">{{ card.title }}</span>
-              <span
-                :class="[
-                  'hidden shrink-0 rounded px-1.5 text-xs sm:inline',
-                  props.colour(card.status),
-                ]"
-                >{{ nameOf(card.status) }}</span
-              >
-              <span class="w-20 shrink-0 text-end font-medium tabular-nums">
-                {{ plural(card.days, 'day') }}
-              </span>
-            </UButton>
-          </li>
-        </ul>
+        <h3 id="stuck-heading" class="font-semibold">Stuck the longest</h3>
+        <p v-if="stats.stuck.length === 0" class="text-sm text-dimmed">Nothing is stuck.</p>
+        <StuckCards
+          v-else
+          :cards="stats.stuck"
+          :names="props.names"
+          :colour="props.colour"
+          @open="(ref) => emit('open', ref)"
+        />
       </section>
 
       <div class="grid gap-4 lg:grid-cols-2">
         <section
+          v-if="stats.sprints === undefined"
           aria-labelledby="weeks-heading"
           class="flex min-w-0 flex-col gap-2 rounded-xl border border-default bg-default p-4"
         >
           <h3 id="weeks-heading" class="font-semibold">Done per week</h3>
-          <p class="text-sm text-muted">
-            By the Monday it starts on. Pick a week to see its cards.
-          </p>
+          <p class="text-sm text-muted">Weeks start on Monday. Click one to see its cards.</p>
           <ul class="grid grid-cols-8 border-b border-default">
             <li v-for="(w, i) in stats.weeks" :key="w.week">
               <!-- A bar of the chart, not a button to look at: the whole slot is what is clicked. -->
@@ -216,10 +206,20 @@ async function showWeek(day: string): Promise<void> {
           class="flex min-w-0 flex-col gap-2 rounded-xl border border-default bg-default p-4"
         >
           <h3 id="stays-heading" class="font-semibold">Time in each status</h3>
-          <p class="text-sm text-muted">
-            Half the cards left within this many working days. The slowest stands out.
+          <p class="text-sm text-muted">Typical working days. The slowest is darker.</p>
+          <!-- A week's board has it as a tile of its own above. -->
+          <p
+            v-if="stats.sprints !== undefined && stats.toDone.days !== undefined"
+            class="flex flex-wrap items-baseline gap-x-2 border-b border-default pb-3"
+          >
+            <span class="text-3xl font-semibold text-highlighted"
+              >{{ daysText(stats.toDone.days) }} d</span
+            >
+            <span class="text-sm text-muted"
+              >from start to done, {{ plural(stats.toDone.items, 'card') }}</span
+            >
           </p>
-          <p v-if="stays.length === 0" class="text-sm text-dimmed">No card has moved on yet.</p>
+          <p v-if="stays.length === 0" class="text-sm text-dimmed">Nothing has moved yet.</p>
           <ul v-else class="flex flex-col gap-3 pt-1">
             <li v-for="s in stays" :key="s.status">
               <UTooltip :text="`Over ${plural(s.stays, 'stay')}`" :delay-duration="100">
@@ -242,39 +242,40 @@ async function showWeek(day: string): Promise<void> {
             </li>
           </ul>
         </section>
+        <section
+          aria-labelledby="agents-heading"
+          :class="[
+            'flex min-w-0 flex-col gap-2 rounded-xl border border-default bg-default p-4',
+            stats.sprints === undefined ? 'lg:col-span-2' : '',
+          ]"
+        >
+          <h3 id="agents-heading" class="font-semibold">Done on the first try</h3>
+          <p class="text-sm text-muted">Cards an agent finished in one run, by rule.</p>
+          <p v-if="stats.rules.length === 0" class="text-sm text-dimmed">
+            No agent has finished a run in
+            {{ stats.sprints === undefined ? 'the last 8 weeks' : 'these sprints' }}.
+          </p>
+          <ul v-else class="flex flex-col gap-3 pt-1">
+            <li
+              v-for="r in stats.rules"
+              :key="r.rule"
+              class="grid grid-cols-[7.5rem_1fr_3rem] items-center gap-3 text-sm sm:grid-cols-[7.5rem_1fr_3rem_7rem]"
+            >
+              <span class="truncate">{{ r.rule }}</span>
+              <UProgress
+                :model-value="percent(r.firstTime, r.cards)"
+                :aria-label="`${r.rule}: ${r.firstTime} of ${plural(r.cards, 'card')} in one run`"
+              />
+              <span class="text-end font-medium tabular-nums">
+                {{ percent(r.firstTime, r.cards) }}%
+              </span>
+              <span class="hidden text-end text-muted tabular-nums sm:inline">
+                {{ r.firstTime }} of {{ plural(r.cards, 'card') }}
+              </span>
+            </li>
+          </ul>
+        </section>
       </div>
-
-      <section
-        aria-labelledby="agents-heading"
-        class="flex flex-col gap-2 rounded-xl border border-default bg-default p-4"
-      >
-        <h3 id="agents-heading" class="font-semibold">Agents, right the first time</h3>
-        <p class="text-sm text-muted">
-          Cards each rule got through in one run: no failure, no question, not sent back to it.
-        </p>
-        <p v-if="stats.rules.length === 0" class="text-sm text-dimmed">
-          No agent has finished a run in the last {{ stats.weeks.length }} weeks.
-        </p>
-        <ul v-else class="flex flex-col gap-3 pt-1">
-          <li
-            v-for="r in stats.rules"
-            :key="r.rule"
-            class="grid grid-cols-[7.5rem_1fr_3rem] items-center gap-3 text-sm sm:grid-cols-[7.5rem_1fr_3rem_7rem]"
-          >
-            <span class="truncate">{{ r.rule }}</span>
-            <UProgress
-              :model-value="percent(r.firstTime, r.cards)"
-              :aria-label="`${r.rule}: ${r.firstTime} of ${plural(r.cards, 'card')} in one run`"
-            />
-            <span class="text-end font-medium tabular-nums">
-              {{ percent(r.firstTime, r.cards) }}%
-            </span>
-            <span class="hidden text-end text-muted tabular-nums sm:inline">
-              {{ r.firstTime }} of {{ plural(r.cards, 'card') }}
-            </span>
-          </li>
-        </ul>
-      </section>
     </template>
   </div>
 </template>

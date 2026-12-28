@@ -49,7 +49,7 @@ test('a new item shows up in To Do and is still there after a reload', async ({
   const dialog = page.getByRole('dialog', { name: 'New item' })
   await dialog.getByLabel('Title').fill(title)
   // The same editor as in the item detail, so formatting is markdown from the start.
-  const editor = dialog.getByLabel('Body')
+  const editor = dialog.getByRole('textbox', { name: 'Description' })
   // Anywhere in the box, not only its first line, puts the cursor in the editor.
   await editor.click({ position: { x: 20, y: 140 } })
   await expect(editor).toBeFocused()
@@ -641,7 +641,7 @@ test('open an item, edit it in markdown with an image, comment, and find it all 
   ).toBeVisible()
 
   await dialog.getByRole('button', { name: 'Edit' }).click()
-  const editor = dialog.getByLabel('Body')
+  const editor = dialog.getByRole('textbox', { name: 'Description' })
   // A toolbar button hands focus back to the editor a frame later; wait before typing on.
   const bold = async (): Promise<void> => {
     // The body's toolbar, above the comment box's own.
@@ -1462,13 +1462,9 @@ test('a card gets acceptance criteria of its own once the board has them on', as
   request,
 }) => {
   test.skip(test.info().project.name !== 'sqlite', 'a tracker with text fields has its own')
-  const saved = (await (await request.get('/api/boards/main/tracker')).json()) as {
-    version?: number
-    sprintWeeks?: number
-  }
   await page.goto('/')
   await page.getByRole('button', { name: 'Settings' }).click()
-  await page.getByRole('menuitem', { name: 'Tracker' }).click()
+  await page.getByRole('menuitem', { name: 'Planning' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('switch', { name: 'Acceptance criteria' }).click()
   await dialog.getByRole('button', { name: 'Save' }).click()
@@ -1483,22 +1479,19 @@ test('a card gets acceptance criteria of its own once the board has them on', as
   await dialog.getByRole('button', { name: 'Save' }).click()
   const criteria = dialog.getByRole('region', { name: 'Acceptance criteria' })
   await expect(criteria).toContainText('Loads in a second')
+  // Above the description, so what is agreed on is read first (D237).
+  const above = await criteria.boundingBox()
+  const below = await dialog.getByRole('region', { name: 'Description' }).boundingBox()
+  expect(above?.y).toBeLessThan(below?.y ?? 0)
   await page.reload()
   await card.getByRole('button', { name: title, exact: true }).click()
   await expect(criteria).toContainText('Loads in a second')
   // Off again, as the other tests have it.
-  const now = (await (await request.get('/api/boards/main/tracker')).json()) as {
+  const { version } = (await (await request.get('/api/boards/main/planning')).json()) as {
     version: number
-    plugin: string
-    options: object
   }
-  const off = await request.put('/api/boards/main/tracker', {
-    data: {
-      version: now.version,
-      plugin: now.plugin,
-      options: now.options,
-      ...(saved.sprintWeeks === undefined ? {} : { sprintWeeks: saved.sprintWeeks }),
-    },
+  const off = await request.put('/api/boards/main/planning', {
+    data: { version, acceptanceCriteria: false },
   })
   expect(off.ok(), await off.text()).toBe(true)
 })
@@ -1695,9 +1688,9 @@ test("an image pasted or dropped into an item's or a task's editor is attached a
 
   // Dropped into the body while editing, the same.
   await dialog.getByRole('button', { name: 'Edit' }).click()
-  await putImage(dialog.getByLabel('Body'), 'drop', 'dropped.png')
+  await putImage(dialog.getByRole('textbox', { name: 'Description' }), 'drop', 'dropped.png')
   await expect(attachments.getByRole('link', { name: 'dropped.png' })).toBeVisible()
-  await expect(dialog.getByLabel('Body').locator('img')).toHaveCount(1)
+  await expect(dialog.getByRole('textbox', { name: 'Description' }).locator('img')).toHaveCount(1)
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog.getByRole('button', { name: 'Edit' })).toBeVisible()
   await loaded(dialog.locator('.markdown img').first())
@@ -1721,9 +1714,9 @@ test("an image pasted or dropped into an item's or a task's editor is attached a
   await expect(taskFull).toBeHidden()
   await expect(task).toBeVisible()
   await task.getByRole('button', { name: 'Edit' }).click()
-  await task.getByLabel('Body').click()
-  await putImage(task.getByLabel('Body'), 'paste', 'task-body.png')
-  await expect(task.getByLabel('Body').locator('img')).toHaveCount(1)
+  await task.getByRole('textbox', { name: 'Description' }).click()
+  await putImage(task.getByRole('textbox', { name: 'Description' }), 'paste', 'task-body.png')
+  await expect(task.getByRole('textbox', { name: 'Description' }).locator('img')).toHaveCount(1)
   await task.getByRole('button', { name: 'Save' }).click()
   await expect(task.getByRole('button', { name: 'Edit' })).toBeVisible()
   await loaded(task.locator('.markdown img').first())
@@ -1745,7 +1738,7 @@ test('an image keeps its proportions and can be dragged to a size that is saved'
   await card.click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Edit' }).click()
-  const body = dialog.getByLabel('Body')
+  const body = dialog.getByRole('textbox', { name: 'Description' })
   await body.click()
   await body.evaluate((el) => {
     const canvas = document.createElement('canvas')

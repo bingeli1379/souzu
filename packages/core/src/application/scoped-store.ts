@@ -114,7 +114,20 @@ export function scopedStore(store: StorePort, board: string): StorePort {
         .map((a) => ({ ...a, ref: out(a.ref) })),
     setArchived: (refs: readonly Ref[], at: string | undefined) =>
       store.setArchived(refs.map(into), at),
-    setItemSprint: (refs: readonly Ref[], sprint: string | undefined) =>
-      store.setItemSprint(refs.map(into), sprint === undefined ? undefined : into(sprint)),
+    setItemSprint: (refs: readonly Ref[], sprint: string | undefined, at: string) =>
+      store.setItemSprint(refs.map(into), sprint === undefined ? undefined : into(sprint), at),
+    everySprintMove: async () =>
+      Object.fromEntries(
+        Object.entries(await store.everySprintMove())
+          .filter(([r]) => mine(r))
+          .map(([r, moves]) => [out(r), moves.map((m) => ({ ...m, sprints: m.sprints.map(out) }))]),
+      ),
+    forgetItemSprint: (ref: Ref) => store.forgetItemSprint(into(ref)),
+    itemEstimates: async (refs: readonly Ref[]) =>
+      Object.fromEntries(
+        Object.entries(await store.itemEstimates(refs.map(into))).map(([r, e]) => [out(r), e]),
+      ),
+    setItemEstimate: (ref: Ref, points: number | undefined) =>
+      store.setItemEstimate(into(ref), points),
   } satisfies Partial<StorePort>)
 }

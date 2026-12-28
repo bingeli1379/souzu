@@ -22,7 +22,7 @@ Agents work only on the cards on the board. Move a card an agent is working on i
 
 ## Turning sprints on or off for a database or issue tracker
 
-Open **Tracker** from the gear menu, pick one to four weeks under **Sprints**, and press **Save**. The weeks are the length a sprint is offered when it starts.
+Open **Planning** from the gear menu, pick one to four weeks under **Sprints**, and press **Save**. The weeks are the length a sprint is offered when it starts.
 
 Switching keeps the cards on the board:
 
@@ -41,7 +41,7 @@ The board holds only the cards of the sprint under way. With no sprint under way
 
 Admins and maintainers can, on the Backlog page:
 
-- Create a sprint with **New sprint**. The name comes filled in with the next number, such as Sprint 4, or "project key Sprint N" on Jira; change it if you like. The dates come filled in, from the working day after the last sprint to a Friday, as many weeks as the Tracker page says, so you can lay out the next few sprints at once. Clear them to pick the dates when it starts.
+- Create a sprint with **New sprint**. The name comes filled in with the next number, such as Sprint 4, or "project key Sprint N" on Jira; change it if you like. The dates come filled in, from the working day after the last sprint to a Friday, as many weeks as the Planning page says, so you can lay out the next few sprints at once. Clear them to pick the dates when it starts.
 - Change a sprint's name, goal and dates with **Edit**. To run the sprint under way longer, change its end date here.
 - Start a sprint with **Start**, or with **Start sprint** above the board. The dialog offers today as the first day and the Friday of its last week as the last, whatever was planned. If that Friday is a holiday on the [roadmap](/guide/daily/roadmap), it ends on the working day before. A sprint started on a Friday or a weekend counts from the week after. To change the days, click them and pick the first, then the last, on the calendar. Only one sprint can be under way at a time.
 

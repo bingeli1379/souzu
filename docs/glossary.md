@@ -38,7 +38,9 @@
 | backlog | 不在看板上的 item：看板不列、engine 不碰，status 不變。跑 sprint 時是不在進行中 sprint 裡的；本地的版子不跑 sprint 時是不在看板上的（D201、D202）。 |
 | History 頁 | 回顧做完的工作：關掉的 sprint 一段一段，沒有 sprint 的版子是完成那站的卡，可以搜尋與封存（D203）。 |
 | 封存 | 把 item 從看板、backlog 與 History 拿掉、engine 不碰，之後可以還原。Jira 的版子同時在 Jira 封存；souzu 在 store 記封存了哪些（D203）。 |
-| sprint 週期 | 本地的版子在 Tracker 頁設的 sprint 長度，以週為單位，是開始 sprint 時預設的長度。空著是不跑 sprint、只有 backlog（D201、D202）。 |
+| sprint 週期 | 本地的版子在 Planning 頁設的 sprint 長度，以週為單位，是開始 sprint 時預設的長度。空著是不跑 sprint、只有 backlog（D201、D202）。 |
+| 估點 | 一張卡有多大，存成點數。`estimates` 是版子的量尺，決定選單有哪些、每個點數叫什麼，例如 M 是 3（D236）。 |
+| planned／added | 一張卡怎麼進到 sprint：開始那一刻就在裡面，或開始之後才加進來（D235）。 |
 | blocked | item 的 status，預設流程裡 `failure` 角色那站，系統發現卡住了。跟 hold 不同，hold 是人叫 AI 別碰。 |
 | split-review | item 的 status，預設流程裡拆完 task 之後等人檢查的關卡。 |
 | gate | 規則之間需要人放行的點。目前只有 split-review，可在流程設定裡略過。 |

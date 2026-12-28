@@ -1,6 +1,7 @@
 import type { Attachment } from '../../domain/attachment'
 import type { Comment, CommentAuthor, CommentKind } from '../../domain/comment'
 import type { Sprint, SprintGroup, SprintPatch } from '../../domain/sprint'
+import type { SprintMove } from '../../domain/sprint-report'
 import type { Transition } from '../../domain/transition'
 import type {
   Dependency,
@@ -195,6 +196,12 @@ export interface TrackerPort {
   // The day an item is due, or none. Left out by a tracker without due dates, whose items get
   // them in the store (D228). Leaves the version alone.
   setDueDate?(ref: Ref, day: string | undefined): Promise<WorkUnit>
+  // How big an item is, in points, or undefined for not estimated. Left out by a tracker without
+  // estimates, whose items get them in the store (D236). Leaves the version alone.
+  setEstimate?(ref: Ref, points: number | undefined): Promise<WorkUnit>
+  // Whether the board takes estimates now, for a tracker where that is a setting of the board, as
+  // in Jira. Left out when it always does.
+  estimates?(): Promise<boolean>
   // Left out, with people, by a tracker with no assignees, which core then gives souzu's
   // accounts (withLocalAssignees, D218). undefined unassigns. Does not
   // touch the version. Throws NotFound when ref is not an item.
@@ -275,4 +282,8 @@ export interface TrackerPort {
   // Every item a sprint held, closed or not, in rank order. Jira counts an item carried over
   // from it as held too. Throws NotFound for an unknown sprint.
   sprintItems?(id: string): Promise<WorkUnit[]>
+  // When each item that was in any of these sprints went in and out of sprints, oldest first
+  // (D235), the ones since taken out or carried on included. since: when the first of them
+  // started, for a tracker that has to look for those.
+  sprintMoves?(ids: readonly string[], since: string): Promise<Record<Ref, SprintMove[]>>
 }

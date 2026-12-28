@@ -258,4 +258,22 @@ export const STORE_MIGRATIONS: readonly string[] = [
     ref  TEXT PRIMARY KEY,
     body TEXT NOT NULL
   );`,
+  // D235: when a sprint was started, and the moves of items between sprints, no sprint being the
+  // backlog. What an open sprint already held counts as having always been there.
+  `ALTER TABLE sprint ADD COLUMN started_at TEXT;
+  CREATE TABLE sprint_move (
+    seq    INTEGER PRIMARY KEY AUTOINCREMENT,
+    ref    TEXT NOT NULL,
+    sprint TEXT,
+    at     TEXT NOT NULL
+  );
+  CREATE INDEX sprint_move_by_ref ON sprint_move(ref);
+  INSERT INTO sprint_move (ref, sprint, at)
+    SELECT i.ref, i.sprint, '1970-01-01T00:00:00.000Z' FROM sprint_item i
+    JOIN sprint s ON s.id = i.sprint WHERE s.state <> 'closed';`,
+  // D236: how big an item is, on a tracker without estimates; no row is not estimated.
+  `CREATE TABLE item_estimate (
+    ref    TEXT PRIMARY KEY,
+    points REAL NOT NULL
+  );`,
 ]

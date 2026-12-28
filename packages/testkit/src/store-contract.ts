@@ -394,6 +394,7 @@ export function describeStoreContract(
         state: 'closed',
         startDate: '2026-12-10T08:00:00.000Z',
         endDate: '2026-12-24T08:00:00.000Z',
+        startedAt: '2026-12-10T09:30:00.000Z',
         completedAt: '2026-12-24T09:00:00.000Z',
       })
       expect(await store.sprints()).toEqual([
@@ -404,6 +405,7 @@ export function describeStoreContract(
           state: 'closed',
           startDate: '2026-12-10T08:00:00.000Z',
           endDate: '2026-12-24T08:00:00.000Z',
+          startedAt: '2026-12-10T09:30:00.000Z',
           completedAt: '2026-12-24T09:00:00.000Z',
         },
         {
@@ -418,21 +420,55 @@ export function describeStoreContract(
     })
 
     it('an item is in the sprint last set, comes back only when in one, and leaves with undefined (D201)', async () => {
+      const MOVED = [
+        '2026-12-21T08:00:00.000Z',
+        '2026-12-22T08:00:00.000Z',
+        '2026-12-23T08:00:00.000Z',
+      ] as const
       await store.saveSprint({ id: 'a/1', name: 'Sprint 1', goal: '', state: 'active' })
       await store.saveSprint({ id: 'a/2', name: 'Sprint 2', goal: '', state: 'future' })
       expect(await store.itemSprints([])).toEqual({})
-      await store.setItemSprint(['a/TSK-1', 'a/TSK-2'], 'a/1')
-      await store.setItemSprint(['a/TSK-2', 'a/TSK-3'], 'a/2')
+      await store.setItemSprint(['a/TSK-1', 'a/TSK-2'], 'a/1', MOVED[0])
+      await store.setItemSprint(['a/TSK-2', 'a/TSK-3'], 'a/2', MOVED[1])
       expect(await store.itemSprints(['a/TSK-1', 'a/TSK-2', 'a/TSK-3', 'a/TSK-4'])).toEqual({
         'a/TSK-1': 'a/1',
         'a/TSK-2': 'a/2',
         'a/TSK-3': 'a/2',
       })
-      await store.setItemSprint(['a/TSK-2', 'a/TSK-4'], undefined)
-      await store.setItemSprint([], 'a/1')
+      await store.setItemSprint(['a/TSK-2', 'a/TSK-4'], undefined, MOVED[2])
+      await store.setItemSprint([], 'a/1', MOVED[2])
       expect(await store.itemSprints(['a/TSK-1', 'a/TSK-2', 'a/TSK-4'])).toEqual({
         'a/TSK-1': 'a/1',
       })
+      // Where it already was is no move, nor is leaving a sprint it was never in (D235).
+      await store.setItemSprint(['a/TSK-1'], 'a/1', MOVED[2])
+      expect(await store.everySprintMove()).toEqual({
+        'a/TSK-1': [{ at: MOVED[0], sprints: ['a/1'] }],
+        'a/TSK-2': [
+          { at: MOVED[0], sprints: ['a/1'] },
+          { at: MOVED[1], sprints: ['a/2'] },
+          { at: MOVED[2], sprints: [] },
+        ],
+        'a/TSK-3': [{ at: MOVED[1], sprints: ['a/2'] }],
+      })
+      await store.forgetItemSprint('a/TSK-1')
+      await store.forgetItemSprint('a/TSK-2')
+      expect(await store.itemSprints(['a/TSK-1', 'a/TSK-3'])).toEqual({ 'a/TSK-3': 'a/2' })
+      expect(Object.keys(await store.everySprintMove())).toEqual(['a/TSK-3'])
+    })
+
+    it('an item is as big as it was last estimated, until it is not (D236)', async () => {
+      expect(await store.itemEstimates([])).toEqual({})
+      await store.setItemEstimate('a/TSK-1', 3)
+      await store.setItemEstimate('a/TSK-1', 0.5)
+      await store.setItemEstimate('a/TSK-2', 0)
+      expect(await store.itemEstimates(['a/TSK-1', 'a/TSK-2', 'a/TSK-9'])).toEqual({
+        'a/TSK-1': 0.5,
+        'a/TSK-2': 0,
+      })
+      await store.setItemEstimate('a/TSK-1', undefined)
+      await store.setItemEstimate('a/TSK-9', undefined)
+      expect(await store.itemEstimates(['a/TSK-1', 'a/TSK-2'])).toEqual({ 'a/TSK-2': 0 })
     })
 
     it('epics keep their first order, an item is under the epic last set, and deleting an epic empties it (D207)', async () => {

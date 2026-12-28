@@ -56,7 +56,7 @@ Engine 暫停時，最上面會有一條提示。怎麼暫停跟恢復，看[暫
 
 ## 卡片詳情
 
-點一張卡就會開啟詳情。最上面是 ref 跟目前的 status。Epic、assignee 跟到期日在右邊，手機上會排在描述下面。卡片放在 Jira 上，或是從 GitHub、GitLab 的 issue 拉進來的，ref 旁邊會多一個箭頭圖示，點了會另開分頁打開原本那張。下面是標題、內文，還有這幾個按鈕：
+點一張卡就會開啟詳情。最上面是 ref 跟目前的 status。Epic、assignee、估點跟到期日在右邊，手機上會排在描述下面。卡片放在 Jira 上，或是從 GitHub、GitLab 的 issue 拉進來的，ref 旁邊會多一個箭頭圖示，點了會另開分頁打開原本那張。下面是標題、內文，還有這幾個按鈕：
 
 | 按鈕                   | 功能                                                                                                                            |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
@@ -71,12 +71,27 @@ Engine 暫停時，最上面會有一條提示。怎麼暫停跟恢復，看[暫
 
 點詳情裡 **Due** 旁邊的日期，在月曆上選一天。再點一次就能改掉或清掉。接 Jira 跟 GitLab 的版子，這就是 issue 自己的到期日，兩邊看到的是同一天。其他版子由 Souzu 自己存。
 
+### 估點
+
+在卡片右欄的 **Estimate** 選這張卡有多大，或是在 Backlog 頁直接點那一列的估點。看板上的卡會顯示它，Backlog 每一段的旁邊也會加總。
+
+估法在齒輪選單的 **Planning** 頁，用 **Estimates** 選：
+
+- **1, 2, 3, 5, 8, 13**，預設是這個。
+- **XS, S, M, L, XL**，依序算 1、2、3、5、8 點。
+- **A scale of your own**：自己填，像 `1, 2, 4` 或 `S=1, M=3, L=8`。
+- **No estimates**：不顯示估點。
+
+Souzu 存的都是點數，之後換一種估法，舊的卡不用重估。
+
+接 Jira 時，用的是 Jira 看板自己的估點欄位，例如 Story points，在哪一邊改都一樣。Jira 看板沒打開估點，或估的是時數，Souzu 就不顯示。其他 tracker 的估點由 Souzu 存，不會寫到 GitHub 或 GitLab 的 issue 上。
+
 ### 驗收條件
 
-卡片除了描述，還可以有自己的一段文字，像 **Acceptance criteria**。它顯示在描述下面，跟其他內容一樣按 **Edit** 修改，AI 也會讀到。還沒寫的時候會有一個 **Add** 按鈕。
+卡片除了描述，還可以有自己的一段文字，像 **Acceptance criteria**。它顯示在描述上面，自己一個框，跟其他內容一樣按 **Edit** 修改，AI 也會讀到。還沒寫的時候會有一個 **Add** 按鈕。
 
 - 接 Jira 時，這是 issue 上的 Paragraph 欄位，在 Tracker 頁的 **More text fields to read** 選要哪幾個。你寫的內容會存回 Jira。
-- 其他 tracker 在 Tracker 頁打開 **Acceptance criteria**，內容由 Souzu 存。關掉之後只是不顯示，寫過的不會刪掉。
+- 其他 tracker 在 Planning 頁打開 **Acceptance criteria**，內容由 Souzu 存。關掉之後只是不顯示，寫過的不會刪掉。
 
 ### Epic
 
@@ -132,22 +147,24 @@ Agent 想用一個不在自動放行名單上的工具時，卡片會多一個 *
 
 Header 的齒輪按鈕裡放的是整台 engine 的設定，只會列出你有權限開的項目。
 
-| 分組   | 頁面                                     | 誰能開            | 用途                                                                           |
-| ------ | ---------------------------------------- | ----------------- | ------------------------------------------------------------------------------ |
-| Work   | **Workflow**                             | admin、maintainer | 這個版子的 status、規則跟 prompt，見[自訂流程](/zh/guide/advanced/custom-flow) |
-| Work   | **Agents**                               | admin             | 規則用的 agent，還有它們怎麼登入                                               |
-| Work   | **Assistant**                            | admin             | 看板[助理](/zh/guide/ai/assistant)用哪個 agent、prompt 寫什麼                  |
-| Work   | **Repositories**                         | admin             | Agent 要處理的 git repository，跟連它們用的 SSH key                            |
-| Data   | **Tracker**                              | admin             | 這個版子的卡片放在哪，見 Trackers 底下的各篇                                   |
-| Data   | **Store**                                | admin             | Engine 自己的資料放在哪，見 [Store](/zh/guide/advanced/stores)                 |
-| Engine | **Boards**                               | admin             | 新增版子，決定誰看得到                                                         |
-| Engine | **General**                              | admin             | Poll 的間隔跟執行的上限                                                        |
-| People | **Accounts**                             | admin             | 帳號跟權限，只有開了登入才有                                                   |
-| System | **Export settings**、**Import settings** | admin             | 在不同的 instance 之間搬設定                                                   |
+| 分組   | 頁面                                     | 誰能開            | 用途                                                                                 |
+| ------ | ---------------------------------------- | ----------------- | ------------------------------------------------------------------------------------ |
+| Work   | **Workflow**                             | admin、maintainer | 這個版子的 status、規則跟 prompt，見[自訂流程](/zh/guide/advanced/custom-flow)       |
+| Work   | **Planning**                             | admin             | Sprint 多長、怎麼估點，還有卡片要不要有驗收條件那一欄                                |
+| Work   | **Repositories**                         | admin             | Agent 要處理的 git repository，跟連它們用的 SSH key                                  |
+| AI     | **Agents**                               | admin             | 規則用的 agent，還有它們怎麼登入                                                     |
+| AI     | **Assistant**                            | admin             | 看板[助理](/zh/guide/ai/assistant)用哪個 agent、prompt 寫什麼                        |
+| Data   | **Tracker**                              | admin             | 這個版子的卡片放在哪，見 Trackers 底下的各篇                                         |
+| Data   | **Store**                                | admin             | Engine 自己的資料放在哪，見 [Store](/zh/guide/advanced/stores)                       |
+| Data   | **Import from Jira**                     | admin、maintainer | 把 Jira 匯出的卡片搬進來，見 [Jira](/zh/guide/trackers/jira)。接 Jira 的版子沒有這項 |
+| Engine | **Boards**                               | admin             | 新增版子，決定誰看得到                                                               |
+| Engine | **General**                              | admin             | Poll 的間隔跟執行的上限                                                              |
+| People | **Accounts**                             | admin             | 帳號跟權限，只有開了登入才有                                                         |
+| System | **Export settings**、**Import settings** | admin             | 在不同的 instance 之間搬設定                                                         |
 
 沒開登入的話，每個人都算 admin，全部看得到。`member` 完全看不到齒輪。
 
-設定是一頁一頁各自儲存的。Workflow 改了，engine 從下一輪 poll 開始用。General 跟 Tracker 存了就立刻生效。Agent 改了，下一次執行才用新的。已經在跑的執行，維持它開始時的設定。
+設定是一頁一頁各自儲存的。Workflow 改了，engine 從下一輪 poll 開始用。General、Planning 跟 Tracker 存了就立刻生效。Agent 改了，下一次執行才用新的。已經在跑的執行，維持它開始時的設定。
 
 ### General
 

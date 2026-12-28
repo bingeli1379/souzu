@@ -7,6 +7,7 @@ import {
   strandedUnits,
   type Account,
   type Board,
+  type EstimateScale,
   type OptionsForm,
   type StorePort,
 } from '@souzu/core'
@@ -34,6 +35,7 @@ import type { Secrets } from './secrets'
 import {
   parseSprintWeeks,
   parseAcceptanceCriteria,
+  parseEstimates,
   readTrackerSettings,
   type TrackerSettings,
 } from './tracker-settings'
@@ -71,7 +73,12 @@ export interface SettingsExport {
   roadmaps?: Record<string, { name: string; roadmap: unknown }>
   trackers?: Record<
     string,
-    { name: string; sprintWeeks?: number; acceptanceCriteria?: true } & PluginSettings
+    {
+      name: string
+      sprintWeeks?: number
+      acceptanceCriteria?: true
+      estimates?: EstimateScale
+    } & PluginSettings
   >
 }
 
@@ -176,6 +183,7 @@ async function exportAll(deps: ExportDeps): Promise<SettingsExport> {
       options: blanked(tracker.options, form),
       ...(tracker.sprintWeeks === undefined ? {} : { sprintWeeks: tracker.sprintWeeks }),
       ...(tracker.acceptanceCriteria === true ? { acceptanceCriteria: true as const } : {}),
+      ...(tracker.estimates === undefined ? {} : { estimates: tracker.estimates }),
     }
   }
   const exported: NonNullable<SettingsExport['agents']> = {}
@@ -680,9 +688,11 @@ export async function applyImport(
       if (missing !== undefined) fail(`${b.name} tracker: ${missing}`)
       let sprintWeeks: number | undefined
       let acceptanceCriteria: true | undefined
+      let estimates: EstimateScale | undefined
       try {
         sprintWeeks = parseSprintWeeks(inFile.sprintWeeks)
         acceptanceCriteria = parseAcceptanceCriteria(inFile.acceptanceCriteria)
+        estimates = parseEstimates(inFile.estimates)
       } catch (e) {
         fail(`${b.name} tracker: ${e instanceof Error ? e.message : String(e)}`)
       }
@@ -691,6 +701,7 @@ export async function applyImport(
         options,
         ...(sprintWeeks === undefined ? {} : { sprintWeeks }),
         ...(acceptanceCriteria === undefined ? {} : { acceptanceCriteria }),
+        ...(estimates === undefined ? {} : { estimates }),
       })
     } else if (before !== undefined) trackers.set(b.id, before)
   }
@@ -836,6 +847,7 @@ export async function applyImport(
           options: await sealOptions('tracker', tracker),
           ...(tracker.sprintWeeks === undefined ? {} : { sprintWeeks: tracker.sprintWeeks }),
           ...(tracker.acceptanceCriteria === true ? { acceptanceCriteria: true as const } : {}),
+          ...(tracker.estimates === undefined ? {} : { estimates: tracker.estimates }),
         },
         by,
       )

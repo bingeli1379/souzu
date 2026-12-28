@@ -38,7 +38,10 @@ export interface SettingsDeps {
     // The General page's save, with what follows it on the boards.
     save(actor: Account, expected: number | undefined, raw: unknown): Promise<number | undefined>
   }
-  trackerSettings: Pick<LiveTracker, 'view' | 'plugins' | 'form' | 'save' | 'choices'>
+  trackerSettings: Pick<
+    LiveTracker,
+    'view' | 'plugins' | 'form' | 'save' | 'planning' | 'savePlanning' | 'choices'
+  >
   // What the Workflow page lists against the tracker: statuses it lacks, moves it refuses.
   checkFlow: (actor: Account) => Promise<unknown>
   // Every saved version of this board's flow, newest first, with what each changed.
@@ -61,6 +64,7 @@ export const SETTINGS_READS: readonly string[] = [
   'list_choices',
   'get_general',
   'get_tracker',
+  'get_planning',
   'get_store',
   'get_agents',
   'get_repos',
@@ -74,6 +78,7 @@ export const SETTINGS_WRITES: ReadonlySet<string> = new Set([
   'update_flow',
   'update_general',
   'update_tracker',
+  'update_planning',
   'update_store',
   'update_agents',
   'update_repos',
@@ -232,8 +237,7 @@ export function registerSettingsTools(
     'get_tracker',
     {
       description:
-        "This board's tracker: its plugin, options, the fields of its form, sprintWeeks, " +
-        'acceptanceCriteria, ' +
+        "This board's tracker: its plugin, options, the fields of its form, " +
         `version, and the tracker plugins there are. ${SECRETS_NOTE} Only an admin.`,
       inputSchema: {},
     },
@@ -255,34 +259,72 @@ export function registerSettingsTools(
       inputSchema: {
         plugin: z.string(),
         options,
-        sprintWeeks: z.number().optional().describe("The length of souzu's own sprints"),
-        acceptanceCriteria: z
-          .boolean()
-          .optional()
-          .describe(
-            'Items get acceptance criteria apart from the body, where get_tracker says ' +
-              'localCriteria; on Jira pick its field in options.paragraphFields instead. Left ' +
-              'out is off, and what was written stays kept',
-          ),
         version,
       },
     },
-    async ({ plugin, options: given, sprintWeeks, acceptanceCriteria, version: expected }) => {
+    async ({ plugin, options: given, version: expected }) => {
       assertEditsInstance(actor)
       refuseSecrets((await trackerSettings.form(plugin)).fields, given, '', 'Tracker')
       return json({
-        version: await trackerSettings.save(
-          actor,
-          expected,
-          plugin,
-          given,
-          sprintWeeks,
-          acceptanceCriteria,
-        ),
+        version: await trackerSettings.save(actor, expected, plugin, given),
         unmatched: flow.unmatched,
         paused: await store.isPaused(),
       })
     },
+  )
+
+  server.registerTool(
+    'get_planning',
+    {
+      description:
+        'How this board plans its items: sprintWeeks, how long a sprint is offered to run, left ' +
+        'out when it runs none; estimates, the scale items are estimated on; acceptanceCriteria; ' +
+        "and version. localSprints and localCriteria say whether those two are souzu's to set: " +
+        'Jira runs its own sprints, and its text fields are picked in update_tracker’s ' +
+        'options.paragraphFields. takesEstimates is false when the Jira board has estimation ' +
+        'off. Only an admin.',
+      inputSchema: {},
+    },
+    async () => {
+      assertEditsInstance(actor)
+      return json(await trackerSettings.planning())
+    },
+  )
+  server.registerTool(
+    'update_planning',
+    {
+      description:
+        'Change how this board plans its items. Only what is given changes. The cards stay ' +
+        'where they are when sprints go on or off. Only an admin. Returns the version saved.',
+      inputSchema: {
+        sprintWeeks: z
+          .number()
+          .nullable()
+          .optional()
+          .describe("The length of souzu's own sprints, 1 to 8; null runs none, a backlog only"),
+        acceptanceCriteria: z
+          .boolean()
+          .optional()
+          .describe(
+            'Items get acceptance criteria apart from the body. Turned off, what was written ' +
+              'stays kept',
+          ),
+        estimates: z
+          .union([
+            z.enum(['points', 'sizes', 'off']),
+            z.array(z.object({ label: z.string(), points: z.number() })),
+          ])
+          .optional()
+          .describe(
+            'points is 1, 2, 3, 5, 8, 13, the default; sizes is XS=1, S=2, M=3, L=5, XL=8; a ' +
+              'list is a scale of your own; off hides them. Points are what is kept, and what ' +
+              'Jira gets, so changing the scale loses nothing',
+          ),
+        version,
+      },
+    },
+    async ({ version: expected, ...changes }) =>
+      json({ version: await trackerSettings.savePlanning(actor, expected, changes) }),
   )
 
   server.registerTool(

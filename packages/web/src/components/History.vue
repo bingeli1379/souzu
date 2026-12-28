@@ -204,16 +204,16 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
             <li
               v-for="item in items"
               :key="item.ref"
-              class="relative flex items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm"
+              class="relative flex items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm max-sm:flex-wrap"
             >
-              <span class="font-mono text-xs text-dimmed">{{ item.ref }}</span>
+              <span class="font-mono text-xs whitespace-nowrap text-dimmed">{{ item.ref }}</span>
               <UBadge
                 v-if="item.epic"
                 :label="item.epic.title"
                 color="neutral"
                 variant="outline"
                 size="sm"
-                :class="['max-w-48', epicColour(item.epic.ref)]"
+                :class="['max-w-48 max-sm:order-1', epicColour(item.epic.ref)]"
               />
               <RowTitle :title="item.title" @open="emit('open', item)" />
               <UButton
@@ -223,7 +223,7 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
                 color="neutral"
                 variant="ghost"
                 size="xs"
-                class="relative z-10"
+                class="relative z-10 max-sm:order-1 max-sm:ms-auto"
                 @click="archive([item.ref])"
               />
             </li>
@@ -253,16 +253,16 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
           <li
             v-for="item in doneItems"
             :key="item.ref"
-            class="relative flex items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm"
+            class="relative flex items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm max-sm:flex-wrap"
           >
-            <span class="font-mono text-xs text-dimmed">{{ item.ref }}</span>
+            <span class="font-mono text-xs whitespace-nowrap text-dimmed">{{ item.ref }}</span>
             <UBadge
               v-if="item.epic"
               :label="item.epic.title"
               color="neutral"
               variant="outline"
               size="sm"
-              :class="['max-w-48', epicColour(item.epic.ref)]"
+              :class="['max-w-48 max-sm:order-1', epicColour(item.epic.ref)]"
             />
             <RowTitle :title="item.title" @open="emit('open', item)" />
             <UButton
@@ -272,7 +272,7 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
               color="neutral"
               variant="ghost"
               size="xs"
-              class="relative z-10"
+              class="relative z-10 max-sm:order-1 max-sm:ms-auto"
               @click="archive([item.ref])"
             />
           </li>
@@ -309,14 +309,14 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
             :key="item.ref"
             class="flex items-center gap-2 rounded-lg bg-default/60 px-3 py-2 text-sm text-muted"
           >
-            <span class="font-mono text-xs text-dimmed">{{ item.ref }}</span>
+            <span class="font-mono text-xs whitespace-nowrap text-dimmed">{{ item.ref }}</span>
             <UBadge
               v-if="item.epic"
               :label="item.epic.title"
               color="neutral"
               variant="outline"
               size="sm"
-              :class="['max-w-48', epicColour(item.epic.ref)]"
+              :class="['max-w-48 max-sm:order-1', epicColour(item.epic.ref)]"
             />
             <span class="min-w-0 flex-1 truncate">{{ item.title }}</span>
             <span class="hidden text-xs text-dimmed sm:inline">archived {{ day(at) }}</span>

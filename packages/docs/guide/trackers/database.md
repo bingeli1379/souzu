@@ -54,11 +54,11 @@ If you switch the [store](/guide/advanced/stores) to one of these four, the boar
 
 ## Acceptance criteria
 
-Turn on **Acceptance criteria** on the Tracker page and every card gets a field for them under its description. The AI reads it too. See [Acceptance criteria](/guide/daily/board#acceptance-criteria).
+Turn on **Acceptance criteria** on the Planning page and every card gets a field for them above its description. The AI reads it too. See [Acceptance criteria](/guide/daily/board#acceptance-criteria).
 
 ## Sprints
 
-Each of these trackers always has a backlog: the board holds the cards you put on it, and the rest wait in the backlog. To run sprints, pick one to four weeks under **Sprints** on the Tracker page, and the board holds only the sprint under way. See [Sprints and Backlog](/guide/daily/sprints).
+Each of these trackers always has a backlog: the board holds the cards you put on it, and the rest wait in the backlog. To run sprints, pick one to four weeks under **Sprints** on the Planning page, and the board holds only the sprint under way. See [Sprints and Backlog](/guide/daily/sprints).
 
 ## Epics
 

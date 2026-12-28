@@ -1,12 +1,20 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { Forbidden, InvalidInput, MAIN_BOARD, type Account, type Board } from '@souzu/core'
 import { createSqliteStore, migrate, openDatabase, STORE_MIGRATIONS } from '@souzu/sqlite'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
+import type { LiveAgents } from './agent-settings'
+import { createApp } from './app'
+import { createApprovals } from './approvals'
 import { loadFlow } from './flow'
 import { createLiveInstance, pollDefaultFor } from './instance'
+import { createRunTokens } from './run-tokens'
 import { loadSecrets } from './secrets'
+import type { StoreSettings } from './store-settings'
+import { oneBoard } from './testing/one-board'
 import { createLiveTracker, DEFAULT_TRACKER, readTrackerSettings } from './tracker-settings'
 
 const actor = (access: Account['access']): Account => ({
@@ -292,41 +300,116 @@ describe('the tracker settings (D105, D106)', () => {
 describe('acceptance criteria on the Tracker page (D232)', () => {
   it('a local board has them once turned on, and keeps what was written while off', async () => {
     const { live } = await setup()
-    expect(await live.view()).toMatchObject({ localCriteria: true })
+    expect(await live.planning()).toMatchObject({ localCriteria: true })
     const { ref } = await live.port.createItem({ title: 'Login page', body: '', status: 'to-do' })
     expect((await live.port.get(ref)).sections).toBeUndefined()
-    const on = await live.save(admin, undefined, '@souzu/sqlite', {}, undefined, true)
-    expect(await live.view()).toMatchObject({ acceptanceCriteria: true })
+    const on = await live.savePlanning(admin, undefined, { acceptanceCriteria: true })
+    expect(await live.planning()).toMatchObject({ acceptanceCriteria: true })
     const { version, sections } = await live.port.get(ref)
     const id = sections?.[0]?.id ?? ''
     await live.port.updateItem(ref, version, { sections: { [id]: '- fast' } })
-    const off = await live.save(admin, on, '@souzu/sqlite', {}, undefined, false)
+    const off = await live.savePlanning(admin, on, { acceptanceCriteria: false })
     expect((await live.port.get(ref)).sections).toBeUndefined()
-    await live.save(admin, off, '@souzu/sqlite', {}, undefined, true)
+    await live.savePlanning(admin, off, { acceptanceCriteria: true })
     expect((await live.port.get(ref)).sections?.[0]?.body).toBe('- fast')
     await expect(
-      live.save(admin, off + 1, '@souzu/sqlite', {}, undefined, 'yes'),
+      live.savePlanning(admin, off + 1, { acceptanceCriteria: 'yes' }),
     ).rejects.toBeInstanceOf(InvalidInput)
+  })
+})
+
+describe('planning through the user MCP (D57, D237)', () => {
+  it('saves what is given, reads it back, and refuses what makes no sense', async () => {
+    const { store, live, flow } = await setup()
+    const app = createApp({
+      clock: { now: () => new Date() },
+      boards: oneBoard({ tracker: live.port, store, flow, trackerSettings: live }),
+      store,
+      instance: createLiveInstance({ pollSeconds: 5 }),
+      storeSettings: {} as StoreSettings,
+      agentSettings: { blocked: () => new Set<string>() } as unknown as LiveAgents,
+      approvals: createApprovals({ now: () => new Date() }, async () => {}),
+      tokens: createRunTokens(),
+    })
+    const client = new Client({ name: 'test', version: '0' })
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL('http://localhost/mcp'), {
+        fetch: (url, init) => Promise.resolve(app.request(String(url), init)),
+      }),
+    )
+    const call = async (name: string, args: Record<string, unknown> = {}) => {
+      const res = await client.callTool({ name, arguments: args })
+      const said = (res.content as { text: string }[])[0]?.text ?? ''
+      if (res.isError) throw new Error(said)
+      return JSON.parse(said) as { version: number }
+    }
+    const first = await call('update_planning', { sprintWeeks: 2, estimates: 'sizes' })
+    const second = await call('update_planning', {
+      version: first.version,
+      acceptanceCriteria: true,
+    })
+    expect(await call('get_planning')).toEqual({
+      version: second.version,
+      sprintWeeks: 2,
+      estimates: 'sizes',
+      acceptanceCriteria: true,
+      localSprints: true,
+      localCriteria: true,
+      takesEstimates: true,
+    })
+    const { version } = second
+    await expect(call('update_planning', { version, sprintWeeks: 9 })).rejects.toThrow('1 to 8')
+    await expect(
+      call('update_planning', { version, estimates: [{ label: 'S', points: -1 }] }),
+    ).rejects.toThrow('S needs its points')
+    await call('update_planning', { version, sprintWeeks: null })
+    expect(await call('get_planning')).not.toHaveProperty('sprintWeeks')
+    // The tracker saved from there keeps the rest.
+    await call('update_tracker', { version: version + 1, plugin: '@souzu/sqlite', options: {} })
+    expect(await call('get_planning')).toMatchObject({ estimates: 'sizes' })
+  })
+})
+
+describe('estimates on the Planning page (D236)', () => {
+  it('keeps the points whatever the scale, one typed too', async () => {
+    const { live } = await setup()
+    const { ref } = await live.port.createItem({ title: 'Login page', body: '', status: 'to-do' })
+    await live.port.setEstimate?.(ref, 3)
+    const save = (expected: number | undefined, estimates: unknown) =>
+      live.savePlanning(admin, expected, { estimates })
+    const sizes = await save(undefined, 'sizes')
+    expect(await live.planning()).toMatchObject({ estimates: 'sizes', takesEstimates: true })
+    const own = await save(sizes, 'L=8, S=1')
+    expect(live.current().estimates).toEqual([
+      { label: 'S', points: 1 },
+      { label: 'L', points: 8 },
+    ])
+    expect((await live.port.get(ref)).estimate).toBe(3)
+    await expect(save(own, 'S, M')).rejects.toThrow('S needs its points')
+    await save(own, 'points')
+    expect(await live.planning()).not.toHaveProperty('estimates')
   })
 })
 
 describe('sprints of souzu’s own on the Tracker page (D201)', () => {
   it('a local board has a backlog from the start, and keeps its cards when sprints go on and off', async () => {
     const { store, live } = await setup()
-    expect(await live.view()).toMatchObject({ localSprints: true })
+    expect(await live.planning()).toMatchObject({ localSprints: true })
     expect((await live.port.sprints?.())?.map((s) => s.board)).toEqual([true])
     const made = await live.port.createItem({ title: 'Login page', body: '', status: 'to-do' })
-    const version = await live.save(admin, undefined, '@souzu/sqlite', {}, 2)
-    expect(await live.view()).toMatchObject({ sprintWeeks: 2 })
+    let version = await live.savePlanning(admin, undefined, { sprintWeeks: 2 })
+    expect(await live.planning()).toMatchObject({ sprintWeeks: 2 })
     expect((await store.sprints()).map((s) => [s.name, s.state])).toEqual([
       ['Board', 'closed'],
       ['Sprint 1', 'active'],
     ])
     expect((await live.port.list('item', ['to-do'])).map((i) => i.ref)).toEqual([made.ref])
-    // Saving the same again starts nothing new.
-    await live.save(admin, version, '@souzu/sqlite', {}, 2)
+    // Neither the tracker saved again nor the same length starts anything new (D237).
+    version = await live.save(admin, version, '@souzu/sqlite', {})
+    expect(await live.planning()).toMatchObject({ sprintWeeks: 2 })
+    await live.savePlanning(admin, version, { sprintWeeks: 2 })
     expect(await store.sprints()).toHaveLength(2)
-    await live.save(admin, version + 1, '@souzu/sqlite', {}, undefined)
+    await live.savePlanning(admin, version + 1, { sprintWeeks: null })
     expect((await live.port.sprints?.())?.map((s) => s.board)).toEqual([true])
     expect((await live.port.list('item', ['to-do'])).map((i) => i.ref)).toEqual([made.ref])
   })
@@ -343,21 +426,21 @@ describe('sprints of souzu’s own on the Tracker page (D201)', () => {
 
   it('refuses a length out of 1 to 8 weeks, and sprints on a tracker that runs its own', async () => {
     const { dir, live } = await setup()
-    await expect(live.save(admin, undefined, '@souzu/sqlite', {}, 0)).rejects.toBeInstanceOf(
+    await expect(live.savePlanning(admin, undefined, { sprintWeeks: 0 })).rejects.toBeInstanceOf(
       InvalidInput,
     )
-    await expect(live.save(admin, undefined, '@souzu/sqlite', {}, 1.5)).rejects.toBeInstanceOf(
+    await expect(live.savePlanning(admin, undefined, { sprintWeeks: 1.5 })).rejects.toBeInstanceOf(
       InvalidInput,
     )
     writeFileSync(
       join(dir, 'sprinting.mjs'),
       "export default { name: 'sprinting', apiVersion: 1, tracker: () => ({ list: async () => [], sprints: async () => [] }) }\n",
     )
-    await expect(live.save(admin, undefined, './sprinting.mjs', {}, 2)).rejects.toThrow(
+    const at = await live.save(admin, undefined, './sprinting.mjs', {})
+    await expect(live.savePlanning(admin, at, { sprintWeeks: 2 })).rejects.toThrow(
       'runs its own sprints',
     )
-    await live.save(admin, undefined, './sprinting.mjs', {})
-    expect(await live.view()).toMatchObject({ localSprints: false })
+    expect(await live.planning()).toMatchObject({ localSprints: false })
   })
 })
 
@@ -403,7 +486,7 @@ describe('epics of souzu’s own (D207)', () => {
 describe('what a closed sprint held (D219, D221)', () => {
   it('still counts under its epic, and every move of it is kept', async () => {
     const { live, store } = await setup()
-    await live.save(admin, undefined, '@souzu/sqlite', {}, 2)
+    await live.savePlanning(admin, undefined, { sprintWeeks: 2 })
     const epic = await live.port.createEpic!('Billing')
     const made = await live.port.createItem({ title: 'Invoice', body: '', status: 'to-do' })
     await live.port.setEpic!(made.ref, epic.ref)
@@ -480,7 +563,7 @@ export default {
     const { dir, live } = await setup()
     writeFileSync(join(dir, 'issues.mjs'), ISSUES)
     await live.save(admin, undefined, './issues.mjs', {})
-    expect(await live.view()).toMatchObject({ localSprints: true })
+    expect(await live.planning()).toMatchObject({ localSprints: true })
     open([1])
     await live.sync()
     const all = ['to-do', 'done']
@@ -500,8 +583,10 @@ export default {
   it('runs sprints when the Tracker page turns them on', async () => {
     const { dir, live } = await setup()
     writeFileSync(join(dir, 'issues.mjs'), ISSUES)
-    await live.save(admin, undefined, './issues.mjs', {}, 2)
-    expect(await live.view()).toMatchObject({ sprintWeeks: 2 })
+    await live.savePlanning(admin, await live.save(admin, undefined, './issues.mjs', {}), {
+      sprintWeeks: 2,
+    })
+    expect(await live.planning()).toMatchObject({ sprintWeeks: 2 })
   })
 })
 

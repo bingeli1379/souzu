@@ -1391,7 +1391,7 @@ function dropOutcome(rule: RuleDraft, name: string): void {
       </div>
     </template>
     <template #footer>
-      <div class="flex w-full items-center gap-2">
+      <div class="flex w-full flex-wrap items-center gap-2">
         <UButton
           v-if="view === 'form'"
           label="History"

@@ -15,6 +15,8 @@ export interface Sprint {
   // passes, a person does.
   startDate?: string
   endDate?: string
+  // The moment it was started, on a local tracker: startDate is only the day (D235).
+  startedAt?: string
   completedAt?: string
   // The board itself on a local board without sprints: what the board shows, against the
   // backlog that holds the rest (D201). Never started, completed or shown as a sprint.

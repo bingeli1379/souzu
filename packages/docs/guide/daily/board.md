@@ -56,7 +56,7 @@ If the board's cards come from GitHub or GitLab issues, moving a card to the fin
 
 ## Card detail
 
-Click a card to open its detail. The header shows the ref and the current status. The epic, the assignee and the due date are on the right, or under the description on a phone. When the card lives on Jira, or came in from a GitHub or GitLab issue, an arrow icon next to the ref opens the original in a new tab. Below it are the title, the body, and these buttons:
+Click a card to open its detail. The header shows the ref and the current status. The epic, the assignee, the estimate and the due date are on the right, or under the description on a phone. When the card lives on Jira, or came in from a GitHub or GitLab issue, an arrow icon next to the ref opens the original in a new tab. Below it are the title, the body, and these buttons:
 
 | Button                 | What it does                                                                                                                                                                             |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -71,12 +71,27 @@ Deleting asks you to confirm, and it removes the card with its tasks, comments a
 
 Click the day next to **Due** in the detail and pick one on the calendar. Click it again to change or clear it. On Jira and GitLab it is the issue's own due date, so both sides show the same day. On other boards Souzu keeps it.
 
+### Estimates
+
+Pick how big a card is under **Estimate** in its right column, or click the estimate in its row on the Backlog page. The card shows it on the board, and each section of the backlog adds its points up.
+
+Choose the scale under **Estimates** on the **Planning** page in the gear menu:
+
+- **1, 2, 3, 5, 8, 13**, the default.
+- **XS, S, M, L, XL**, worth 1, 2, 3, 5 and 8 points.
+- **A scale of your own**, such as `1, 2, 4` or `S=1, M=3, L=8`.
+- **No estimates**, which hides them.
+
+Souzu always keeps points, so you can switch scales later without estimating anything again.
+
+On Jira, it's the field your Jira board estimates in, such as Story points, and you can change it on either side. When estimation is off for that Jira board, or counts hours, Souzu shows no estimates. On other trackers Souzu keeps them, and doesn't write them to GitHub or GitLab issues.
+
 ### Acceptance criteria
 
-A card can have texts of its own beside the description, such as **Acceptance criteria**. They show under the description, you change them with **Edit** like the rest, and the AI reads them too. An empty one shows an **Add** button.
+A card can have texts of its own beside the description, such as **Acceptance criteria**. They show in a frame above the description, you change them with **Edit** like the rest, and the AI reads them too. An empty one shows an **Add** button.
 
 - On Jira they are the issue's paragraph fields. Pick them in **More text fields to read** on the Tracker page. What you write goes to Jira.
-- On every other tracker, turn on **Acceptance criteria** on the Tracker page. Souzu keeps them. Turning it off hides them without deleting what was written.
+- On every other tracker, turn on **Acceptance criteria** on the Planning page. Souzu keeps them. Turning it off hides them without deleting what was written.
 
 ### Epics
 
@@ -132,22 +147,24 @@ When an agent wants to use a tool it isn't allowed to use on its own, the card g
 
 The gear button in the header holds what belongs to the whole engine. You only see the entries you may use.
 
-| Group  | Page                                     | Who can open it   | What it's for                                                                                    |
-| ------ | ---------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------ |
-| Work   | **Workflow**                             | admin, maintainer | Statuses, rules and prompts of this board. See [Customize the Flow](/guide/advanced/custom-flow) |
-| Work   | **Agents**                               | admin             | The agents rules run on, and how each signs in                                                   |
-| Work   | **Assistant**                            | admin             | Which agent holds the board's [assistant](/guide/ai/assistant), and its prompt                   |
-| Work   | **Repositories**                         | admin             | Git repositories agents work in, and the SSH keys for them                                       |
-| Data   | **Tracker**                              | admin             | Where this board's cards live. See the pages under Trackers                                      |
-| Data   | **Store**                                | admin             | Where the engine keeps its own data. See [Store](/guide/advanced/stores)                         |
-| Engine | **Boards**                               | admin             | Add boards and choose who sees each                                                              |
-| Engine | **General**                              | admin             | How often the engine polls, and the limits on runs                                               |
-| People | **Accounts**                             | admin             | Accounts and their access level. Only when sign-in is on                                         |
-| System | **Export settings**, **Import settings** | admin             | Move settings between instances                                                                  |
+| Group  | Page                                     | Who can open it   | What it's for                                                                                             |
+| ------ | ---------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------- |
+| Work   | **Workflow**                             | admin, maintainer | Statuses, rules and prompts of this board. See [Customize the Flow](/guide/advanced/custom-flow)          |
+| Work   | **Planning**                             | admin             | How long sprints run, how cards are estimated, and whether cards have acceptance criteria                 |
+| Work   | **Repositories**                         | admin             | Git repositories agents work in, and the SSH keys for them                                                |
+| AI     | **Agents**                               | admin             | The agents rules run on, and how each signs in                                                            |
+| AI     | **Assistant**                            | admin             | Which agent holds the board's [assistant](/guide/ai/assistant), and its prompt                            |
+| Data   | **Tracker**                              | admin             | Where this board's cards live. See the pages under Trackers                                               |
+| Data   | **Store**                                | admin             | Where the engine keeps its own data. See [Store](/guide/advanced/stores)                                  |
+| Data   | **Import from Jira**                     | admin, maintainer | Bring in cards exported from Jira. See [Jira](/guide/trackers/jira). Not there on a board that is on Jira |
+| Engine | **Boards**                               | admin             | Add boards and choose who sees each                                                                       |
+| Engine | **General**                              | admin             | How often the engine polls, and the limits on runs                                                        |
+| People | **Accounts**                             | admin             | Accounts and their access level. Only when sign-in is on                                                  |
+| System | **Export settings**, **Import settings** | admin             | Move settings between instances                                                                           |
 
 If sign-in is off, everyone counts as an admin and sees all of it. A `member` doesn't see the gear at all.
 
-Settings are saved per page. The engine uses a changed Workflow from its next poll, and a changed General or Tracker page straight away. A change to an agent applies from the next run. A run already going keeps what it started with.
+Settings are saved per page. The engine uses a changed Workflow from its next poll, and a changed General, Planning or Tracker page straight away. A change to an agent applies from the next run. A run already going keeps what it started with.
 
 ### General
 

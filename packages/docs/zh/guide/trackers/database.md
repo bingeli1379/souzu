@@ -54,11 +54,11 @@ MongoDB 要是 replica set，單一節點就夠。
 
 ## 驗收條件
 
-在 Tracker 頁打開 **Acceptance criteria**，每張卡的描述下面就會多一欄專門寫驗收條件，AI 也會讀到。見[驗收條件](/zh/guide/daily/board#驗收條件)。
+在 Planning 頁打開 **Acceptance criteria**，每張卡的描述上面就會多一欄專門寫驗收條件，AI 也會讀到。見[驗收條件](/zh/guide/daily/board#驗收條件)。
 
 ## Sprint
 
-這幾種 tracker 一定有 backlog，看板只放你放上去的卡，其他的收在 backlog。想跑 sprint 的話，在 Tracker 頁的 **Sprints** 選一到四週，看板就改成只放進行中的 sprint。怎麼用看 [Sprint 與 backlog](/zh/guide/daily/sprints)。
+這幾種 tracker 一定有 backlog，看板只放你放上去的卡，其他的收在 backlog。想跑 sprint 的話，在 Planning 頁的 **Sprints** 選一到四週，看板就改成只放進行中的 sprint。怎麼用看 [Sprint 與 backlog](/zh/guide/daily/sprints)。
 
 ## Epic
 

@@ -288,6 +288,7 @@ export async function importJira(
       const epic = issue.parent === undefined ? undefined : epicOf.get(issue.parent)
       if (epic !== undefined) await tracker.setEpic?.(ref, epic)
       if (issue.dueDate !== undefined) await tracker.setDueDate?.(ref, issue.dueDate)
+      if (issue.estimate !== undefined) await tracker.setEstimate?.(ref, issue.estimate)
       for (const label of issue.labels) await tracker.addLabel(ref, label)
       if (issue.assignee !== undefined) {
         const who = issue.assignee.toLowerCase()

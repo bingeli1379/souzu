@@ -92,6 +92,7 @@ interface Sprint {
   state: 'future' | 'active' | 'closed'
   startDate?: string                    // both set before it can start
   endDate?: string                      // a plan only: nothing closes the sprint when it passes
+  startedAt?: string                    // the moment it was started, on a local tracker (D235)
   completedAt?: string
 }
 ```
@@ -215,7 +216,7 @@ MySQL 的 store 也是同一個形狀（`packages/mysql/src/store-migrations.ts`
 
 SQL Server 的 store 也是同一個形狀（`packages/mssql/src/store-migrations.ts`），不變量 1 跟 postgres 一樣用 filtered unique index。差別：每個文字欄位都標 `Latin1_General_100_BIN2`，理由跟 MySQL 一樣是預設的 collation 不分大小寫；`external_id` 的 unique 也要用 filtered index（`WHERE external_id IS NOT NULL`），因為 SQL Server 的 unique constraint 只放一個 NULL 過去；dbo 帳號不吃 default schema，所以每一句都寫明 schema（D146）。
 
-MongoDB 的 store 也是同一組欄位，collection 是 `runs`、`engine_state`、`accounts`、`sessions`、`api_tokens`、`unit_status`、`settings`、`source_links`、`sprints`、`sprint_items`、`archived_items`、`epics`、`epic_items`、`roadmap_phases`、`roadmap_epics`，沒設的欄位存成 null，compare-and-set 的條件寫 null 才對得上。不變量 1 用 partial unique index（`state: 'running'`）；`seq` 從 `counters` 拿；字串比對本來就分大小寫。沒有 migration，開的時候把要的 index 建好，已經有就不動。一定要 replica set（單節點也行），因為刪帳號連 session 是 transaction；連到單機的 mongod 時開 store 就失敗，訊息講怎麼開（D146）。
+MongoDB 的 store 也是同一組欄位，collection 是 `runs`、`engine_state`、`accounts`、`sessions`、`api_tokens`、`unit_status`、`settings`、`source_links`、`sprints`、`sprint_items`、`archived_items`、`sprint_moves`、`item_estimates`、`epics`、`epic_items`、`roadmap_phases`、`roadmap_epics`，沒設的欄位存成 null，compare-and-set 的條件寫 null 才對得上。不變量 1 用 partial unique index（`state: 'running'`）；`seq` 從 `counters` 拿；字串比對本來就分大小寫。沒有 migration，開的時候把要的 index 建好，已經有就不動。一定要 replica set（單節點也行），因為刪帳號連 session 是 transaction；連到單機的 mongod 時開 store 就失敗，訊息講怎麼開（D146）。
 
 ```sql
 CREATE TABLE run (
@@ -315,6 +316,7 @@ CREATE TABLE sprint (
   state        TEXT NOT NULL,                   -- future | active | closed
   start_date   TEXT,                            -- both set before it can start
   end_date     TEXT,
+  started_at   TEXT,                            -- the moment it was started (D235); start_date is only the day
   completed_at TEXT
 );
 
@@ -361,6 +363,21 @@ CREATE TABLE item_due (
 CREATE TABLE item_criteria (
   ref  TEXT PRIMARY KEY,                        -- carries the <board id>/ prefix (D155)
   body TEXT NOT NULL                            -- markdown
+);
+
+-- D235: every time an item went in or out of a sprint, in the order written. No sprint is the
+-- backlog. Written in one transaction with sprint_item.
+CREATE TABLE sprint_move (
+  seq    INTEGER PRIMARY KEY AUTOINCREMENT,
+  ref    TEXT NOT NULL,                         -- carries the <board id>/ prefix (D155)
+  sprint TEXT,
+  at     TEXT NOT NULL
+);
+
+-- D236: how big an item is, on a tracker without estimates. No row is not estimated.
+CREATE TABLE item_estimate (
+  ref    TEXT PRIMARY KEY,                      -- carries the <board id>/ prefix (D155)
+  points REAL NOT NULL
 );
 
 -- D219: an item entering a status (the station's logical name), in the order written. The last

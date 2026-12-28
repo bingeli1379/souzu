@@ -7,6 +7,7 @@ import {
   type Clock,
   type Run,
   type SettingsVersion,
+  movesByRef,
   type Sprint,
   type StorePort,
 } from '@souzu/core'
@@ -290,7 +291,7 @@ export function createMssqlStore(
     async sprints() {
       return (
         await rows(
-          `SELECT id, name, goal, state, start_date, end_date, completed_at FROM ${s}.sprint
+          `SELECT id, name, goal, state, start_date, end_date, started_at, completed_at FROM ${s}.sprint
            ORDER BY seq`,
         )
       ).map((r): Sprint => ({
@@ -300,6 +301,7 @@ export function createMssqlStore(
         state: String(r['state']) as Sprint['state'],
         ...optional('startDate', r['start_date']),
         ...optional('endDate', r['end_date']),
+        ...optional('startedAt', r['started_at']),
         ...optional('completedAt', r['completed_at']),
       }))
     },
@@ -307,9 +309,10 @@ export function createMssqlStore(
       await rows(
         `MERGE ${s}.sprint WITH (HOLDLOCK) AS t USING (SELECT @id AS id) AS n ON t.id = n.id
          WHEN MATCHED THEN UPDATE SET name = @name, goal = @goal, state = @state,
-           start_date = @start, end_date = @end, completed_at = @completed
-         WHEN NOT MATCHED THEN INSERT (id, name, goal, state, start_date, end_date, completed_at)
-           VALUES (@id, @name, @goal, @state, @start, @end, @completed);`,
+           start_date = @start, end_date = @end, started_at = @started, completed_at = @completed
+         WHEN NOT MATCHED THEN INSERT
+           (id, name, goal, state, start_date, end_date, started_at, completed_at)
+           VALUES (@id, @name, @goal, @state, @start, @end, @started, @completed);`,
         {
           id: sprint.id,
           name: sprint.name,
@@ -317,6 +320,7 @@ export function createMssqlStore(
           state: sprint.state,
           start: sprint.startDate ?? null,
           end: sprint.endDate ?? null,
+          started: sprint.startedAt ?? null,
           completed: sprint.completedAt ?? null,
         },
       )
@@ -408,6 +412,26 @@ export function createMssqlStore(
            WHEN MATCHED THEN UPDATE SET due_date = @day
            WHEN NOT MATCHED THEN INSERT (ref, due_date) VALUES (n.ref, @day);`,
           { ref, day },
+        )
+    },
+    async itemEstimates(refs) {
+      if (refs.length === 0) return {}
+      const found = await rows(
+        `SELECT ref, points FROM ${s}.item_estimate WHERE ref IN (SELECT value FROM OPENJSON(@refs))`,
+        { refs: JSON.stringify(refs) },
+      )
+      return Object.fromEntries(found.map((r) => [String(r['ref']), Number(r['points'])]))
+    },
+    async setItemEstimate(ref, points) {
+      if (points === undefined)
+        await rows(`DELETE FROM ${s}.item_estimate WHERE ref = @ref`, { ref })
+      else
+        await rows(
+          `MERGE ${s}.item_estimate WITH (HOLDLOCK) AS t
+           USING (SELECT @ref AS ref) AS n ON t.ref = n.ref
+           WHEN MATCHED THEN UPDATE SET points = CAST(@points AS float)
+           WHEN NOT MATCHED THEN INSERT (ref, points) VALUES (n.ref, CAST(@points AS float));`,
+          { ref, points: String(points) },
         )
     },
     async itemCriteria(refs) {
@@ -530,21 +554,43 @@ export function createMssqlStore(
           { refs: JSON.stringify(refs), at },
         )
     },
-    async setItemSprint(refs, sprint) {
+    async everySprintMove() {
+      return movesByRef(await rows(`SELECT ref, sprint, at FROM ${s}.sprint_move ORDER BY seq`))
+    },
+    async forgetItemSprint(ref) {
+      await transaction(pool, async (t) => {
+        await run(t, `DELETE FROM ${s}.sprint_item WHERE ref = @ref`, { ref })
+        await run(t, `DELETE FROM ${s}.sprint_move WHERE ref = @ref`, { ref })
+      })
+    },
+    async setItemSprint(refs, sprint, at) {
       if (refs.length === 0) return
-      if (sprint === undefined)
-        await rows(
-          `DELETE FROM ${s}.sprint_item WHERE ref IN (SELECT value FROM OPENJSON(@refs))`,
-          { refs: JSON.stringify(refs) },
+      const given = { refs: JSON.stringify(refs), sprint: sprint ?? null }
+      await transaction(pool, async (t) => {
+        await run(
+          t,
+          `INSERT INTO ${s}.sprint_move (ref, sprint, at)
+           SELECT m.value, @sprint, @at FROM OPENJSON(@refs) AS m
+           LEFT JOIN ${s}.sprint_item AS i WITH (UPDLOCK, HOLDLOCK) ON i.ref = m.value
+           WHERE ISNULL(i.sprint, '') <> ISNULL(@sprint, '')`,
+          { ...given, at },
         )
-      else
-        await rows(
-          `MERGE ${s}.sprint_item WITH (HOLDLOCK) AS t
-           USING (SELECT value AS ref FROM OPENJSON(@refs)) AS n ON t.ref = n.ref
-           WHEN MATCHED THEN UPDATE SET sprint = @sprint
-           WHEN NOT MATCHED THEN INSERT (ref, sprint) VALUES (n.ref, @sprint);`,
-          { refs: JSON.stringify(refs), sprint },
-        )
+        if (sprint === undefined)
+          await run(
+            t,
+            `DELETE FROM ${s}.sprint_item WHERE ref IN (SELECT value FROM OPENJSON(@refs))`,
+            { refs: given.refs },
+          )
+        else
+          await run(
+            t,
+            `MERGE ${s}.sprint_item WITH (HOLDLOCK) AS t
+             USING (SELECT value AS ref FROM OPENJSON(@refs)) AS n ON t.ref = n.ref
+             WHEN MATCHED THEN UPDATE SET sprint = @sprint
+             WHEN NOT MATCHED THEN INSERT (ref, sprint) VALUES (n.ref, @sprint);`,
+            given,
+          )
+      })
     },
     async setUnitStatus(ref, expected, next) {
       if (expected === undefined && next === undefined)

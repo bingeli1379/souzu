@@ -61,6 +61,8 @@ export interface WorkUnit {
   lacks?: string[]
   // Items only: the day it is due, as 2026-12-31 (D228).
   dueDate?: string
+  // Items only: how big it is, in points (D236).
+  estimate?: number
   // The tracker's id for the person it is assigned to, and their name. Unset when nobody is,
   // or the tracker has no assignees. On a local tracker, a souzu account (D218).
   assignee?: string

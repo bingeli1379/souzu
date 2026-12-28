@@ -24,7 +24,7 @@ Open **Tracker** from the gear menu (you need to be an admin) and set **Kind** t
 | **Sub-task type for new tasks** | The sub-task type Souzu uses when it creates a task. Any sub-task under a card counts as one of its tasks, whatever its type                                                                           |
 | **Link type that means blocks** | The link type that means "blocks". Task ordering depends on it. If Jira has `Blocks`, it's the only one listed                                                                                         |
 | **Only items assigned to**      | Optional. Pick a person and the AI only takes cards assigned to them. Left empty, it takes everyone's                                                                                                  |
-| **More text fields to read**    | Optional. Paragraph fields to read too. They show under the description and go to the AI along with it. Editing them on the card writes them back to Jira, which needs the field on the issue's screen |
+| **More text fields to read**    | Optional. Paragraph fields to read too. They show above the description and go to the AI along with it. Editing them on the card writes them back to Jira, which needs the field on the issue's screen |
 
 You don't copy ids out of Jira. Once **Jira URL**, **Email**, **API token** and **Project key** are filled and you leave a field, Souzu looks things up in Jira and the dropdowns below list names. Required dropdowns are filled in for you after the lookup, so change them if the pick is wrong. **Issue types for items** starts with every type selected. Types one level above a normal issue, like Epic, aren't listed.
 
@@ -155,7 +155,7 @@ If you would rather keep the cards in Souzu than connect Jira, bring them over w
 3. Look over what Souzu guessed: what each issue type becomes (a card, an epic, a task of a card, or left out), and which status each Jira status goes to. Custom fields can go under the description. If the board has **Acceptance criteria** turned on, those go into that field instead.
 4. Pick the board or the backlog, and press **Import**.
 
-Cards keep their Jira refs, like `CDPP-12`. Titles, descriptions, epics, sub-tasks, labels, due dates and comments come along. A card is assigned when exactly one person on the board has the same name. Attachments, sprints and priorities don't come along.
+Cards keep their Jira refs, like `CDPP-12`. Titles, descriptions, epics, sub-tasks, labels, due dates, story points and comments come along. A card is assigned when exactly one person on the board has the same name. Attachments, sprints and priorities don't come along.
 
 You can import the same file again: cards already on the board are left alone. After the import the two sides are separate, so a change in one doesn't show in the other.
 

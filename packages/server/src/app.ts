@@ -63,6 +63,10 @@ import {
   moveItem,
   plansWork,
   setDueDate,
+  setEstimate,
+  estimateSteps,
+  takesEstimates,
+  readSprintStatistics,
   importJira,
   planJiraImport,
   type JiraImportChoices,
@@ -703,22 +707,33 @@ export function createApp({
       version?: unknown
       plugin?: unknown
       options?: unknown
-      sprintWeeks?: unknown
-      acceptanceCriteria?: unknown
     }>()
     const version = typeof body.version === 'number' ? body.version : undefined
     return c.json({
-      version: await trackerSettings.save(
-        c.var.actor,
-        version,
-        body.plugin,
-        body.options,
-        body.sprintWeeks,
-        body.acceptanceCriteria,
-      ),
+      version: await trackerSettings.save(c.var.actor, version, body.plugin, body.options),
       // What the match by name left (D224), and whether agents wait for a look at it.
       unmatched: flow.unmatched,
       paused: await store.isPaused(),
+    })
+  })
+  // The Planning page (D237): sprints, estimates and acceptance criteria, for an admin only.
+  app.get('/api/boards/:board/planning', async (c) => {
+    assertEditsInstance(c.var.actor)
+    return c.json(await trackerSettings.planning())
+  })
+  app.put('/api/boards/:board/planning', async (c) => {
+    const { version, sprintWeeks, acceptanceCriteria, estimates } = await c.req.json<{
+      version?: unknown
+      sprintWeeks?: unknown
+      acceptanceCriteria?: unknown
+      estimates?: unknown
+    }>()
+    return c.json({
+      version: await trackerSettings.savePlanning(
+        c.var.actor,
+        typeof version === 'number' ? version : undefined,
+        { sprintWeeks, acceptanceCriteria, estimates },
+      ),
     })
   })
   // The Store page (D131): which store the engine runs on, for an admin only. Saving brings the
@@ -942,6 +957,9 @@ export function createApp({
       }),
     )
   })
+  // What an item on this board can be estimated at; none when it does not estimate (D236).
+  const steps = async () =>
+    (await takesEstimates(tracker)) ? estimateSteps(trackerSettings.current().estimates) : []
   app.get('/api/boards/:board/board', async (c) => {
     const { workflow, rules, holdLabel } = flow.current()
     const board = await listBoard(
@@ -961,6 +979,7 @@ export function createApp({
       ...board,
       // Its items came from a source: a move to done asks what to leave on the issue (D158).
       sourced: trackerSettings.sourced(),
+      estimates: await steps(),
       unmatched: flow.unmatched,
       // Whether cards can come in from a Jira export (D229).
       imports: tracker.takesRefs === true,
@@ -1048,7 +1067,7 @@ export function createApp({
     )
   })
   // Sprints and the backlog (D201): the Backlog page, and the board's Complete.
-  // weeks: how long the start offers a sprint to run, the Tracker page's on a local board.
+  // weeks: how long the start offers a sprint to run, the Planning page's on a local board.
   app.get('/api/boards/:board/sprints', async (c) =>
     c.json({
       ...(await listSprints(tracker, flow.current().workflow)),
@@ -1114,6 +1133,17 @@ export function createApp({
     const { workflow, rules } = flow.current()
     return c.json(await readStatistics({ tracker, store }, workflow, rules, clock.now()))
   })
+  // One sprint of them, card by card (D235).
+  app.get('/api/boards/:board/statistics/sprints/:sprint', async (c) =>
+    c.json(
+      await readSprintStatistics(
+        { tracker, store },
+        flow.current().workflow,
+        c.req.param('sprint'),
+        clock.now(),
+      ),
+    ),
+  )
   app.get('/api/boards/:board/statistics/done/:week', async (c) =>
     c.json(
       await doneInWeek(
@@ -1220,6 +1250,14 @@ export function createApp({
     if (dueDate !== null && typeof dueDate !== 'string')
       throw new InvalidInput('dueDate must be a day or null')
     return c.json(await setDueDate(tracker, c.req.param('ref'), dueDate ?? undefined))
+  })
+  app.put('/api/boards/:board/items/:ref/estimate', async (c) => {
+    const { estimate } = await c.req.json<{ estimate?: unknown }>()
+    if (estimate !== null && typeof estimate !== 'number' && typeof estimate !== 'string')
+      throw new InvalidInput('estimate must be a number, a name on the scale, or null')
+    return c.json(
+      await setEstimate(tracker, await steps(), c.req.param('ref'), estimate ?? undefined),
+    )
   })
   // Empty when the tracker has no epics, as people is with no assignees (D184), each with its
   // tag and category on the roadmap, for narrowing the board by them (D220). makes: the

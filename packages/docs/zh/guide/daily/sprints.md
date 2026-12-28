@@ -22,7 +22,7 @@ Agent 只會做看板上的卡。把正在做的卡搬到 backlog，它會從看
 
 ## 開或關 sprint（資料庫、GitHub、GitLab）
 
-打開齒輪選單的 **Tracker**，**Sprints** 選一到四週，按 **Save**。週數是開始 sprint 時預設的長度。
+打開齒輪選單的 **Planning**，**Sprints** 選一到四週，按 **Save**。週數是開始 sprint 時預設的長度。
 
 切換的時候，看板上的卡會留在看板上：
 
@@ -41,7 +41,7 @@ Backlog 裡的卡兩種情況都留在 backlog。
 
 Admin 跟 maintainer 在 Backlog 頁可以：
 
-- 按 **New sprint** 建 sprint。名稱會先填好下一個編號，像 Sprint 4，Jira 的版子是「project 代號 Sprint N」，想換就直接改。日期會先幫你填好，從上一個 sprint 結束後的下一個工作天，到某個星期五，長度照 Tracker 頁的週數，所以可以一次排好接下來幾個 sprint。日期也可以清掉，留到開始時再選。
+- 按 **New sprint** 建 sprint。名稱會先填好下一個編號，像 Sprint 4，Jira 的版子是「project 代號 Sprint N」，想換就直接改。日期會先幫你填好，從上一個 sprint 結束後的下一個工作天，到某個星期五，長度照 Planning 頁的週數，所以可以一次排好接下來幾個 sprint。日期也可以清掉，留到開始時再選。
 - 按 **Edit** 改名稱、目標跟日期。進行中的 sprint 想延長，就在這裡改結束日。
 - 按 **Start** 開始，或是按看板上方的 **Start sprint**。不管原本排哪幾天，跳出來的視窗都會先填今天到最後一週的星期五。那個星期五如果是 [Roadmap](/zh/guide/daily/roadmap) 上設定的假日，就提前到前一個工作天。在星期五或週末開始的話，從下一週算起。要改就點日期，在月曆上先點第一天、再點最後一天。一次只能有一個 sprint 在進行。
 

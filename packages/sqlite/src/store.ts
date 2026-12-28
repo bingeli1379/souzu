@@ -8,6 +8,7 @@ import {
   type Clock,
   type Run,
   type SettingsVersion,
+  movesByRef,
   type Sprint,
   type StorePort,
   type UnitStation,
@@ -43,6 +44,7 @@ function toSprint(row: Row): Sprint {
     state: String(row['state']) as Sprint['state'],
     ...optional('startDate', row['start_date']),
     ...optional('endDate', row['end_date']),
+    ...optional('startedAt', row['started_at']),
     ...optional('completedAt', row['completed_at']),
   }
 }
@@ -266,18 +268,18 @@ export function createSqliteStore(db: DatabaseSync, clock: Clock): StorePort {
     async sprints() {
       return db
         .prepare(
-          'SELECT id, name, goal, state, start_date, end_date, completed_at FROM sprint ORDER BY seq',
+          'SELECT id, name, goal, state, start_date, end_date, started_at, completed_at FROM sprint ORDER BY seq',
         )
         .all()
         .map(toSprint)
     },
     async saveSprint(s) {
       db.prepare(
-        `INSERT INTO sprint (id, name, goal, state, start_date, end_date, completed_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO sprint (id, name, goal, state, start_date, end_date, started_at, completed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET name = excluded.name, goal = excluded.goal,
          state = excluded.state, start_date = excluded.start_date, end_date = excluded.end_date,
-         completed_at = excluded.completed_at`,
+         started_at = excluded.started_at, completed_at = excluded.completed_at`,
       ).run(
         s.id,
         s.name,
@@ -285,6 +287,7 @@ export function createSqliteStore(db: DatabaseSync, clock: Clock): StorePort {
         s.state,
         s.startDate ?? null,
         s.endDate ?? null,
+        s.startedAt ?? null,
         s.completedAt ?? null,
       )
     },
@@ -379,6 +382,23 @@ export function createSqliteStore(db: DatabaseSync, clock: Clock): StorePort {
           `INSERT INTO item_due (ref, due_date) VALUES (?, ?)
            ON CONFLICT(ref) DO UPDATE SET due_date = excluded.due_date`,
         ).run(ref, day)
+    },
+    async itemEstimates(refs) {
+      if (refs.length === 0) return {}
+      const rows = db
+        .prepare(
+          `SELECT ref, points FROM item_estimate WHERE ref IN (${refs.map(() => '?').join()})`,
+        )
+        .all(...refs)
+      return Object.fromEntries(rows.map((r) => [String(r['ref']), Number(r['points'])]))
+    },
+    async setItemEstimate(ref, points) {
+      if (points === undefined) db.prepare('DELETE FROM item_estimate WHERE ref = ?').run(ref)
+      else
+        db.prepare(
+          `INSERT INTO item_estimate (ref, points) VALUES (?, ?)
+           ON CONFLICT(ref) DO UPDATE SET points = excluded.points`,
+        ).run(ref, points)
     },
     async itemCriteria(refs) {
       if (refs.length === 0) return {}
@@ -502,7 +522,25 @@ export function createSqliteStore(db: DatabaseSync, clock: Clock): StorePort {
         throw e
       }
     },
-    async setItemSprint(refs, sprint) {
+    async everySprintMove() {
+      return movesByRef(db.prepare('SELECT ref, sprint, at FROM sprint_move ORDER BY seq').all())
+    },
+    async forgetItemSprint(ref) {
+      db.exec('BEGIN')
+      try {
+        db.prepare('DELETE FROM sprint_item WHERE ref = ?').run(ref)
+        db.prepare('DELETE FROM sprint_move WHERE ref = ?').run(ref)
+        db.exec('COMMIT')
+      } catch (e) {
+        db.exec('ROLLBACK')
+        throw e
+      }
+    },
+    async setItemSprint(refs, sprint, at) {
+      const move = db.prepare(
+        `INSERT INTO sprint_move (ref, sprint, at) SELECT ?1, ?2, ?3
+         WHERE (SELECT sprint FROM sprint_item WHERE ref = ?1) IS NOT ?2`,
+      )
       const put =
         sprint === undefined
           ? db.prepare('DELETE FROM sprint_item WHERE ref = ?')
@@ -512,9 +550,11 @@ export function createSqliteStore(db: DatabaseSync, clock: Clock): StorePort {
             )
       db.exec('BEGIN')
       try {
-        for (const ref of refs)
+        for (const ref of refs) {
+          move.run(ref, sprint ?? null, at)
           if (sprint === undefined) put.run(ref)
           else put.run(ref, sprint)
+        }
         db.exec('COMMIT')
       } catch (e) {
         db.exec('ROLLBACK')

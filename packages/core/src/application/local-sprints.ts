@@ -103,12 +103,13 @@ export function withLocalSprints(
     async createItem(...args: Parameters<TrackerPort['createItem']>) {
       const unit = await tracker.createItem(...args)
       const shown = await current()
-      if (shown !== undefined) await store.setItemSprint([unit.ref], shown.id)
+      if (shown !== undefined)
+        await store.setItemSprint([unit.ref], shown.id, clock.now().toISOString())
       return unit
     },
     async deleteItem(ref: Ref) {
       await tracker.deleteItem(ref)
-      await store.setItemSprint([ref], undefined)
+      await store.forgetItemSprint(ref)
     },
     sprints: open,
     async plan(done: string | undefined): Promise<SprintGroup[]> {
@@ -152,7 +153,7 @@ export function withLocalSprints(
         throw new InvalidInput(`${running.name} is under way: complete it first`)
       if (sprint.startDate === undefined || sprint.endDate === undefined)
         throw new InvalidInput(`${sprint.name} needs a start and an end`)
-      const started: Sprint = { ...sprint, state: 'active' }
+      const started: Sprint = { ...sprint, state: 'active', startedAt: clock.now().toISOString() }
       await store.saveSprint(started)
       return started
     },
@@ -176,7 +177,14 @@ export function withLocalSprints(
     async moveToSprint(refs: readonly Ref[], sprint: string | undefined) {
       if (sprint !== undefined && !(await open()).some((s) => s.id === sprint))
         throw new NotFound(`there is no sprint ${sprint} to plan in`)
-      await store.setItemSprint(refs, sprint)
+      await store.setItemSprint(refs, sprint, clock.now().toISOString())
+    },
+    async sprintMoves(ids: readonly string[]) {
+      return Object.fromEntries(
+        Object.entries(await store.everySprintMove()).filter(([, moves]) =>
+          moves.some((m) => m.sprints.some((s) => ids.includes(s))),
+        ),
+      )
     },
   } satisfies Partial<TrackerPort>)
 }
@@ -196,6 +204,7 @@ export async function settleLocalSprints(
   weeks: number | undefined,
 ): Promise<void> {
   const { tracker, store, clock } = deps
+  const at = clock.now().toISOString()
   const all = await store.sprints()
   const board = all.find(isBoard)
   const numbered = all.filter((s) => !isBoard(s))
@@ -210,7 +219,7 @@ export async function settleLocalSprints(
       (i) => i.ref,
     )
     await store.saveSprint({ id: BOARD_SPRINT, name: 'Board', goal: '', state: 'active' })
-    if (refs.length > 0) await store.setItemSprint(refs, BOARD_SPRINT)
+    if (refs.length > 0) await store.setItemSprint(refs, BOARD_SPRINT, at)
     return
   }
 
@@ -232,8 +241,9 @@ export async function settleLocalSprints(
       ...(planned ?? { id: String(n), name: `Sprint ${n}`, goal: '' }),
       ...sprintDates(days.start, days.end),
       state: 'active',
+      startedAt: at,
     }
     await store.saveSprint(target)
   }
-  if (carried.length > 0) await store.setItemSprint(carried, target.id)
+  if (carried.length > 0) await store.setItemSprint(carried, target.id, at)
 }

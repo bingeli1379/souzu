@@ -24,7 +24,7 @@ Souzu 寫的留言開頭會多一行「souzu · agent」之類的標記，看得
 | **Sub-task type for new tasks** | Souzu 建 task 時用的 sub-task type。item 底下不管什麼 type 的 sub-task，Souzu 都當成它的 task                                      |
 | **Link type that means blocks** | 表示「擋住」的 link type，task 之間的先後順序靠它。Jira 有 `Blocks` 的話，清單裡就只有它                                           |
 | **Only items assigned to**      | 選填。選了人，AI 只接指派給他的卡，空著就是大家的卡                                                                                |
-| **More text fields to read**    | 選填。要一起讀的 Paragraph 欄位，會顯示在描述下面，也會跟描述一起交給 AI。在卡片上改了會存回 Jira，所以 issue 的畫面上要有這個欄位 |
+| **More text fields to read**    | 選填。要一起讀的 Paragraph 欄位，會顯示在描述上面，也會跟描述一起交給 AI。在卡片上改了會存回 Jira，所以 issue 的畫面上要有這個欄位 |
 
 你不用自己去 Jira 抄 id。**Jira URL**、**Email**、**API token** 跟 **Project key** 填好、游標離開欄位後，Souzu 會自動去 Jira 查，下面幾個選單就會列出名字。必填的選單查完會先幫你選好，不對再改。**Issue types for items** 預設全選，Epic 這種比一般 issue 高一層的 type 不會列出來。
 
@@ -155,7 +155,7 @@ markdown 表達不了的，像 @提到某人、表格、panel、表情符號、�
 3. 看一下 Souzu 猜得對不對：每種 issue type 要變成卡片、epic、卡片底下的 task，還是不要；每個 Jira status 要放到哪一欄。自訂欄位可以勾起來接在描述下面。版子有打開 **Acceptance criteria** 的話，驗收條件會放進那一欄。
 4. 選要放到看板還是 backlog，按 **Import**。
 
-卡號會照 Jira 的，像 `CDPP-12`。標題、描述、epic、sub-task、label、到期日跟留言都會一起過來。版子上剛好有一個同名的人，就會指派給他。附件、sprint 跟優先順序不會過來。
+卡號會照 Jira 的，像 `CDPP-12`。標題、描述、epic、sub-task、label、到期日、Story points 跟留言都會一起過來。版子上剛好有一個同名的人，就會指派給他。附件、sprint 跟優先順序不會過來。
 
 同一份檔案可以再匯一次，已經在版子上的卡不會動。匯完之後兩邊就各走各的，一邊改了，另一邊不會跟著變。
 

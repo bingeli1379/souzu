@@ -2884,3 +2884,60 @@
   - Backlog 與 History 的列點了開卡片，整列都能點（`RowTitle.vue`）。封存的卡不開，要先還原。
 - 推翻：D201 沒有 sprint 在跑就顯示空的看板；D202 開始時預設 sprint 自己排的日期。
 - 重新檢視：有團隊的 sprint 不在星期五結束時。
+
+## D235 統計照 sprint 看：排了什麼、後來加什麼、做完什麼
+
+- 背景：2026-12-28 作者看了 D231 的統計頁，覺得該用 sprint 分析，不是用週。照週看只知道做完幾張，看不出排得下多少、是不是一直有人插隊。
+- 決定：
+  - 跑 sprint 的版子，統計頁上面是一個 sprint（預設進行中的），下面是最近 8 個 sprint 的走勢。不跑 sprint 的版子照舊用週。`readStatistics` 有 `sprints` 就是前者，單一 sprint 是 `readSprintStatistics`，算法在 `domain/sprint-report.ts`。
+  - 一張卡怎麼來：開始那一刻在裡面是 planned，之後進來是 added。怎麼結束：結束時還在裡面的分 done 與 unfinished，結束前拿掉的是 removed；開始後才進來、又拿掉的不算。
+  - 結束 sprint 會先把沒做完的搬走再關（D201），所以結束前一分鐘內離開的算 unfinished，不算 removed。
+  - 「拖最久的」在單一 sprint 直接列卡，只算 sprint 進行中的時間。中位數留在跨 sprint 那層，一個 sprint 十幾張，一張就能帶歪。
+  - 圖上 added 疊在 planned 上面。done 兩種都算，只跟 planned 比的話，剩卡的 sprint 會看起來剛好做完。
+  - 拿掉 Under way 與 Waiting for a person，看板上本來就看得到。
+  - 帶過來的卡標「5th sprint」不標「Carried over 4×」，後來加的叫 Added mid-sprint（作者 2026-12-28 看不懂原本的字）。滑過去看得到前幾個沒做完、哪一天加的。
+- 怎麼知道卡進出過哪些 sprint：
+  - 本地的 tracker：原本只存卡現在在哪個 sprint，帶走就查不到。store 多 `sprint_move`，跟 `sprint_item` 在同一個交易寫；`sprint` 多 `started_at`，因為 `start_date` 只到天。升級時沒關掉的 sprint 裡的卡當作一直都在；升級前關掉的 sprint 沒有紀錄，不列。
+  - Jira：讀 Sprint 欄位的 changelog，以前關掉的也算得出來。開始的時刻 API 不給，所以開始那天之內進來的都算 planned。直接建在 sprint 裡的 issue 沒有 changelog，從建立的時間算。
+  - Jira 的 `sprint in (…)` 找不到關掉之前就離開的 issue，souzu 帶走的全是這種。所以連第一個 sprint 開始之後改過的 issue 一起讀 changelog 再挑（2026-12-28 在 SPT 上實測到）。
+- 做沒做完看結束那一刻的 status 紀錄（D219）。沒有紀錄的卡，現在在完成那站就算在最後待的那個 sprint。
+- 點數用卡片現在的估點，不記開始時是幾點。
+- 沒做：燃盡圖，一週的 sprint 只有五個點；每個人的數字（D231）。
+- 代價：Jira 上打開統計頁，要讀那段時間改過的每張 issue 的 changelog，一次請求 1000 張。
+- 推翻：D231 的 Under way 與 Waiting for a person。
+- 重新檢視：Jira 上一段時間改過的 issue 多到開頁很慢時；有人中途改估點、要跟開始時比的時候。
+
+## D236 卡片可以估點，存的是點數，怎麼叫由版子決定
+
+- 背景：2026-12-28 作者要估點，看板、卡片、統計都看得到，Jira 要串接；並且要兼容不同的估法（1 2 3 5 8、尺寸）。
+- 決定：
+  - `WorkUnit` 多 `estimate`，一律是點數（0 到 1000，可以有小數）。版子的 `estimates` 設定只決定選單有哪些、每個點數叫什麼：`points`（1、2、3、5、8、13，預設）、`sizes`（XS=1、S=2、M=3、L=5、XL=8）、自己填的一串、`off`。對不到名字的點數就顯示數字。
+  - 存點數不存名字：加總與 Jira 都要數字，換量尺也不用重估。
+  - 設定在 Planning 頁（D237）。算法在 `domain/estimate.ts`。
+  - TrackerPort 多選填的 `setEstimate` 與 `estimates`（這個版子現在給不給估）。沒有的 tracker 由 core 包 `withLocalEstimates`，存 store 的 `item_estimate`，跟到期日同一招（D228）。
+  - Jira：用看板設定裡 `estimation` 的那個欄位，每個看板可能不同。用 `PUT /rest/agile/1.0/issue/{key}/estimation?boardId=` 寫，欄位不在畫面上也寫得進去。看板沒開估點、或估的是時數，就不顯示。看板設定跟讀欄位那次共用，開站時不多打一支。
+  - 匯入 Jira 的 CSV（D229）時，`Story points` 或 `Story point estimate` 欄帶成估點，不當成一般的自訂欄位。
+  - 畫面：看板的卡片右下角一顆圓的數字，在負責人旁邊，不放 icon，跟方框的日期、停留天數分得開；詳情頁右欄可以選，Backlog 每一列也可以直接選（還沒估的是虛線空圓圈），每段旁邊有點數總和。使用者 MCP 是 `set_estimate`，點數或名字都收。
+- 沒做：GitLab issue 的 weight，要付費方案才有；GitHub 的 issue 沒有這種欄位。兩者的估點都存 souzu。task 不估。
+- 真的 Jira 上實測（2026-12-28）：SPT（看板開了估點）寫入、小數、清空都對；KAN（沒開）回沒有。
+- 重新檢視：有團隊用 GitLab 付費方案時；要照估點篩選或排序時。
+
+## D237 sprint、估點、驗收條件搬到 Planning 頁，驗收條件放在描述上面
+
+- 背景：2026-12-28 作者試用時指出，sprint 這些不該在 Tracker 頁，Import from Jira 與 Assistant 不該跟 Workflow 同一組，卡片上的驗收條件看不出跟描述是兩段。
+- 決定：
+  - 多一頁 Planning（`GET`／`PUT /api/boards/<id>/planning`，使用者 MCP 是 `get_planning`、`update_planning`），放 `sprintWeeks`、`estimates`、`acceptanceCriteria`。Tracker 頁只管卡片存在哪。
+  - 兩頁照舊存在同一份 `tracker` 設定，因為開 tracker 時兩邊都要。存 Tracker 頁不動 planning；換到別的 plugin 時只留 `estimates`，新的 tracker 可能自己有 sprint 與文字欄位。`savePlanning` 只改有給的。
+  - 齒輪選單：Work 是 Workflow、Planning、Repositories；多一組 AI 放 Agents、Assistant；Import from Jira 移到 Data。
+  - 卡片上可以改的文字欄位（本機的驗收條件、Jira 的 `paragraphFields`）排在描述上面，自己一個框，描述有自己的標題；編輯時順序一樣。只能看的（issue 的內文與留言）留在描述下面。task 的詳情也一樣。編輯器的 Body 改叫 Description，跟看的時候一致。
+- 推翻：D201、D232、D236 把這些放在 Tracker 頁；D153、D232 排在描述下面。
+- 重新檢視：Planning 頁的設定多到要分段時。
+
+## D238 改到畫面就要連手機一起驗
+
+- 背景：2026-12-28 作者提醒 RWD 每次都要確認。當下掃一遍就抓到：手機上 Backlog 的卡掛了長的 epic 時，標題整個被擠掉，估點超出那一列。原本檢查「有沒有超出視窗」抓不到，因為那一塊自己變成可以左右捲。
+- 決定：
+  - 規則寫在 CLAUDE.md。多一條 E2E（`phone.spec.ts`）在 360 寬開每一頁與常用的對話框：沒有東西超出視窗，除了 `.scrollbar-always`（看板的欄、Roadmap）沒有東西可以左右捲。
+  - Backlog 與 History 的列在手機上分兩行：卡號與標題一行，epic、status、估點與按鈕一行。
+  - 看板卡片的標籤放不下時換行，不拆卡號。
+- 重新檢視：要支援比 360 更窄的螢幕時。

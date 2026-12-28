@@ -44,7 +44,7 @@
 - 測試分三層（D55），寫能擋住功能壞掉的，不為了覆蓋率寫：單元測 domain 與 use case，整合測 plugin 契約（`testkit`）與 server（`app.request`、plugin 載入），E2E 每個切片一條主路徑。`pnpm test` 跑前兩層，`pnpm e2e` 要先 `pnpm build`，會自己起 server 與 web（8788/5180，Jira 是 8789/5181）。
 - `pnpm check` 包含 `.vue` template 的型別檢查（D53）。`pnpm install` 會裝 pre-commit hook，對 staged 檔案跑 `vp check --fix`。
 - 發版（release）不開分支，直接在 `main` 上 commit `chore: release vX.Y.Z`。其他改動還是照平常先開分支。
-- 功能做完、自己驗過（`pnpm check`、`pnpm test`、碰到這次改動的 E2E），「開發之後」的文件與 `souzu.config.jsonc` 也改好之後，不用等作者開口就起本機給他試：`pnpm dev` 讀的就是根目錄那份 config，格式沒跟上會起不來。起之前先確認 8787 與 5173 沒有程式在聽，有的話問作者，那可能是他自己在用的 engine，不要關掉它，也不要把它當成剛起的本機。沒人在聽就在背景跑根目錄的 `pnpm dev`，確認兩個 port 都回應了，把看板網址給作者，然後停下來等他，這時還不 commit。作者要改的就改，改完本機會自己熱更新，告訴他重新整理就好。
+- 功能做完、自己驗過（`pnpm check`、`pnpm test`、碰到這次改動的 E2E，改到畫面的還有手機寬度，D238），「開發之後」的文件與 `souzu.config.jsonc` 也改好之後，不用等作者開口就起本機給他試：`pnpm dev` 讀的就是根目錄那份 config，格式沒跟上會起不來。起之前先確認 8787 與 5173 沒有程式在聽，有的話問作者，那可能是他自己在用的 engine，不要關掉它，也不要把它當成剛起的本機。沒人在聽就在背景跑根目錄的 `pnpm dev`，確認兩個 port 都回應了，把看板網址給作者，然後停下來等他，這時還不 commit。作者要改的就改，改完本機會自己熱更新，告訴他重新整理就好。
 - 作者試完說沒問題，就關掉本機、確認 port 都放掉了，再跑一次 `pnpm check` 與 `pnpm test`；試用期間改過的地方，加跑碰到那些改動的 E2E。都過了，就用 commit skill commit 在目前的分支上。合回 `main` 與發版等作者自己說。
 
 ## 開發之後
@@ -134,6 +134,12 @@
 - 同一種操作用同一個元件，長相與行為都一樣。先找 `packages/web/src/components` 裡有沒有，再用 Nuxt UI 的，不用瀏覽器原生的 `<button>`、`<input type="date">`、`<select>`、`title` 提示。選日期一律 `DayPicker`。
 - 同一種意思的按鈕，顏色、樣式、大小、icon 都一致。新的一頁先照著現有的頁排，不自創一套間距與標題。
 - 要用原生元素時（例如整張卡片可點、圖表的一根長條），在旁邊寫一行原因。
+
+### 手機也要能用（D238）
+
+- 改到畫面就要連手機一起看，每次都要，不等作者提。至少看 360 與 768 兩個寬度，截圖自己看過；資料用長的標題、長的 epic 名、標籤全開，短的資料看不出擠。
+- 手機上只有看板的欄與 Roadmap 可以左右捲（`.scrollbar-always`），其他東西放不下就換行或收短。標題不能被旁邊的標籤擠到看不見。
+- `packages/web/e2e/phone.spec.ts` 會開每一頁與對話框檢查有沒有超出畫面。新的頁、新的對話框要加進去。它只抓得到超出，擠不擠、好不好按還是要看截圖。
 
 ### 共用（D215）
 

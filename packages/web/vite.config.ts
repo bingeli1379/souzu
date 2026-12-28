@@ -18,6 +18,7 @@ export default defineConfig({
           icons: [
             'i-lucide-chart-column',
             'i-lucide-info',
+            'i-lucide-list-checks',
             'i-lucide-arrow-down',
             'i-lucide-arrow-left',
             'i-lucide-arrow-right-left',

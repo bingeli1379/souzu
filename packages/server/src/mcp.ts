@@ -28,6 +28,10 @@ import {
   listBoard,
   moveItem,
   setDueDate,
+  setEstimate,
+  estimateSteps,
+  takesEstimates,
+  readSprintStatistics,
   importJira,
   planJiraImport,
   rankItem,
@@ -224,6 +228,9 @@ export function createMcpServer({
           : {}),
       }),
   )
+  // What an item on this board can be estimated at (D236).
+  const steps = async () =>
+    (await takesEstimates(tracker)) ? estimateSteps(closings.current().estimates) : []
   server.registerTool(
     'list_board',
     {
@@ -245,6 +252,8 @@ export function createMcpServer({
         'On a board with sprints, `sprints` is the one under way, whose items are listed. While ' +
         'none is, `upcoming` is the next one planned and its items are listed instead, without ' +
         '`tasks`: no agent works on them until start_sprint. ' +
+        '`estimates` is the scale items are estimated on, each step with its name and points; an ' +
+        'item’s `estimate` is in points. It is empty when the board does not estimate. ' +
         "With `assignee` set, the engine takes only that person's items; it does not narrow " +
         'what is listed. Everyone’s items are listed unless `people` or `unassigned` is given: ' +
         "then only those people's (ids as `assignee` holds them) and, with `unassigned`, the " +
@@ -284,22 +293,21 @@ export function createMcpServer({
         ...(categories === undefined ? {} : { categories }),
         ...(tags === undefined ? {} : { tags }),
       }
-      return json(
-        await listBoard(
-          tracker,
-          store,
-          workflow,
-          statuses.mapped('task'),
-          rules,
-          holdLabel,
-          clock.now(),
-          {
-            ...(people === undefined ? {} : { people }),
-            ...(unassigned === undefined ? {} : { unassigned }),
-            match: (item) => passesFilter(item, cards, places),
-          },
-        ),
+      const board = await listBoard(
+        tracker,
+        store,
+        workflow,
+        statuses.mapped('task'),
+        rules,
+        holdLabel,
+        clock.now(),
+        {
+          ...(people === undefined ? {} : { people }),
+          ...(unassigned === undefined ? {} : { unassigned }),
+          match: (item) => passesFilter(item, cards, places),
+        },
       )
+      return json({ ...board, estimates: await steps() })
     },
   )
   server.registerTool(
@@ -399,19 +407,33 @@ export function createMcpServer({
     'get_statistics',
     {
       description:
-        "The board's numbers over the last 8 weeks, for how work flows and where it is stuck. " +
-        'underWay: items past the first status and not done, how many an agent works on, and ' +
-        'how many wait for a person. stuck: the five longest in one status, in working days. ' +
-        'weeks: the refs done in each week, named by its Monday, this week last. stays: per ' +
-        'status but the first and done, the median working days before a card left it (days, left out with none) and ' +
-        'over how many stays. toDone: the median working days from leaving the first status to ' +
-        'done. rules: per rule, the cards it finished with and how many of them it got through ' +
-        'in one Run, with no failure, no question and not sent back. since: when the first move ' +
-        'was kept; what came before it is missing. Weekends and the holidays of the roadmap are ' +
-        'no working days.',
-      inputSchema: {},
+        "The board's numbers, for how work flows and where it is stuck. On a board that runs " +
+        'sprints, sprints is the last 8 started, oldest first and the one under way last: ' +
+        'planned is what was in it when it started, added what came in later, removed what was ' +
+        'taken out before its end, done and unfinished how the rest ended, or stand now, each as ' +
+        'items and points; unestimated is how many cards have no points. One that closed before ' +
+        'souzu kept what is in a sprint is not there. Name one with sprint for its cards: how ' +
+        'each came and ended, carried (how many of the sprints before left it unfinished), and ' +
+        'stuck, their five longest stays in one status while it ran. ' +
+        'The rest covers those sprints, or the last 8 weeks on a board without any. stuck: the ' +
+        'five longest in one status now, in working days. weeks: the refs done in each week, ' +
+        'named by its Monday, this week last. stays: per status but the first and done, the ' +
+        'median working days before a card left it (days, left out with none) and over how many ' +
+        'stays. toDone: the median working days from leaving the first status to done. rules: ' +
+        'per rule, the cards it finished with and how many of them it got through in one Run, ' +
+        'with no failure, no question and not sent back. since: when the first move was kept; ' +
+        'what came before it is missing. Weekends and the holidays of the roadmap are no ' +
+        'working days.',
+      inputSchema: {
+        sprint: z.string().optional().describe('A sprint id from sprints, for its cards'),
+      },
     },
-    async () => json(await readStatistics({ tracker, store }, workflow, rules, clock.now())),
+    async ({ sprint }) =>
+      json(
+        sprint === undefined
+          ? await readStatistics({ tracker, store }, workflow, rules, clock.now())
+          : await readSprintStatistics({ tracker, store }, workflow, sprint, clock.now()),
+      ),
   )
   server.registerTool(
     'enable_backlog',
@@ -601,6 +623,24 @@ export function createMcpServer({
       },
     },
     async ({ ref, due }) => json(await setDueDate(tracker, ref, due)),
+  )
+  server.registerTool(
+    'set_estimate',
+    {
+      description:
+        "Set how big an item is, or leave estimate out to take it off. It is the item's " +
+        'estimate in list_board, list_sprints and get_item, always in points; list_board gives ' +
+        "the board's scale as estimates, each step with its name and points, and none when the " +
+        'board does not estimate. On Jira it is the field its board estimates in. Returns the item.',
+      inputSchema: {
+        ref: z.string().describe('The item ref, e.g. TSK-12'),
+        estimate: z
+          .union([z.number(), z.string()])
+          .optional()
+          .describe('Points, e.g. 3, or a name on the scale, e.g. M'),
+      },
+    },
+    async ({ ref, estimate }) => json(await setEstimate(tracker, await steps(), ref, estimate)),
   )
   server.registerTool(
     'correct_status_times',

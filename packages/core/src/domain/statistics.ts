@@ -56,7 +56,7 @@ export interface FlowTimes {
   since?: string
 }
 
-// What the kept statuses say of the last weeks. dated: whether the first entry of an item can be
+// What the kept statuses say of the last weeks, or sprints (D235). dated: whether the first entry of an item can be
 // trusted when it is all there is. A local tracker cannot say when a card found in done got
 // there, so its time is when souzu first looked, which would put every old card in one week.
 export function flowTimes(
@@ -65,9 +65,11 @@ export function flowTimes(
   holidays: readonly Holiday[],
   now: Date,
   dated: boolean,
+  // Counts the times from here on; left out, from the first of the weeks.
+  countFrom?: Date,
 ): FlowTimes {
   const starts = weekStarts(now)
-  const from = starts[0] as Date
+  const from = countFrom ?? (starts[0] as Date)
   const { done, entry } = workflow.roles
   const weeks = starts.map((d) => ({ week: dayOf(d), refs: [] as Ref[] }))
   const spent = new Map<string, number[]>()
@@ -87,9 +89,9 @@ export function flowTimes(
     if (last === undefined || last.status !== done) continue
     if (changes.length === 1 && !dated) continue
     const finished = new Date(last.at)
-    const week = starts.findLastIndex((d) => d <= finished)
-    if (week === -1 || finished > now) continue
-    weeks[week]?.refs.push(ref)
+    if (finished > now) continue
+    weeks[starts.findLastIndex((d) => d <= finished)]?.refs.push(ref)
+    if (finished < from) continue
     // Seen first further on: when the work began is not known.
     const began = changes[1]
     if (changes[0]?.status === entry && began !== undefined)

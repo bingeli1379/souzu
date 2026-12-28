@@ -55,6 +55,18 @@ describe('a Jira export (D229)', () => {
     )
   })
 
+  it('takes the story points as the estimate, under either name, not as text (D236)', () => {
+    const { issues } = readJiraExport(
+      'Summary,Issue key,Issue id,Issue Type,Status,Custom field (Story Points),自訂欄位 (Story point estimate)\n' +
+        'a,K-1,1,Story,To Do,3.0,\nb,K-2,2,Story,To Do,,0.5\nc,K-3,3,Story,To Do,,\n',
+    )
+    expect(issues.map((i) => [i.estimate, i.fields])).toEqual([
+      [3, {}],
+      [0.5, {}],
+      [undefined, {}],
+    ])
+  })
+
   it('reads the English names, and says what a file that is no export lacks', () => {
     const { issues } = readJiraExport(
       'Summary,Issue key,Issue id,Issue Type,Status,Due date,Parent\n' +

@@ -7,6 +7,7 @@ import {
   type Clock,
   type Run,
   type SettingsVersion,
+  movesByRef,
   type Sprint,
   type StorePort,
 } from '@souzu/core'
@@ -251,7 +252,7 @@ export function createPostgresStore(pool: pg.Pool, clock: Clock): StorePort {
     async sprints() {
       return (
         await rows(
-          'SELECT id, name, goal, state, start_date, end_date, completed_at FROM sprint ORDER BY seq',
+          'SELECT id, name, goal, state, start_date, end_date, started_at, completed_at FROM sprint ORDER BY seq',
           [],
         )
       ).map((r): Sprint => ({
@@ -261,16 +262,17 @@ export function createPostgresStore(pool: pg.Pool, clock: Clock): StorePort {
         state: String(r['state']) as Sprint['state'],
         ...optional('startDate', r['start_date']),
         ...optional('endDate', r['end_date']),
+        ...optional('startedAt', r['started_at']),
         ...optional('completedAt', r['completed_at']),
       }))
     },
     async saveSprint(s) {
       await rows(
-        `INSERT INTO sprint (id, name, goal, state, start_date, end_date, completed_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+        `INSERT INTO sprint (id, name, goal, state, start_date, end_date, started_at, completed_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          ON CONFLICT (id) DO UPDATE SET name = excluded.name, goal = excluded.goal,
          state = excluded.state, start_date = excluded.start_date, end_date = excluded.end_date,
-         completed_at = excluded.completed_at`,
+         started_at = excluded.started_at, completed_at = excluded.completed_at`,
         [
           s.id,
           s.name,
@@ -278,6 +280,7 @@ export function createPostgresStore(pool: pg.Pool, clock: Clock): StorePort {
           s.state,
           s.startDate ?? null,
           s.endDate ?? null,
+          s.startedAt ?? null,
           s.completedAt ?? null,
         ],
       )
@@ -352,6 +355,22 @@ export function createPostgresStore(pool: pg.Pool, clock: Clock): StorePort {
           `INSERT INTO item_due (ref, due_date) VALUES ($1, $2)
            ON CONFLICT (ref) DO UPDATE SET due_date = excluded.due_date`,
           [ref, day],
+        )
+    },
+    async itemEstimates(refs) {
+      if (refs.length === 0) return {}
+      const found = await rows('SELECT ref, points FROM item_estimate WHERE ref = ANY($1)', [
+        [...refs],
+      ])
+      return Object.fromEntries(found.map((r) => [String(r['ref']), Number(r['points'])]))
+    },
+    async setItemEstimate(ref, points) {
+      if (points === undefined) await rows('DELETE FROM item_estimate WHERE ref = $1', [ref])
+      else
+        await rows(
+          `INSERT INTO item_estimate (ref, points) VALUES ($1, $2)
+           ON CONFLICT (ref) DO UPDATE SET points = excluded.points`,
+          [ref, points],
         )
     },
     async itemCriteria(refs) {
@@ -460,15 +479,34 @@ export function createPostgresStore(pool: pg.Pool, clock: Clock): StorePort {
           [[...refs], at],
         )
     },
-    async setItemSprint(refs, sprint) {
+    async everySprintMove() {
+      return movesByRef(await rows('SELECT ref, sprint, at FROM sprint_move ORDER BY seq', []))
+    },
+    async forgetItemSprint(ref) {
+      await rows(
+        `WITH gone AS (DELETE FROM sprint_item WHERE ref = $1)
+         DELETE FROM sprint_move WHERE ref = $1`,
+        [ref],
+      )
+    },
+    // One statement each, so the move and its record are written together or not at all.
+    async setItemSprint(refs, sprint, at) {
       if (refs.length === 0) return
+      const moved = `INSERT INTO sprint_move (ref, sprint, at)
+         SELECT m.ref, $2::text, $3 FROM unnest($1::text[]) AS m(ref)
+         LEFT JOIN sprint_item i ON i.ref = m.ref WHERE i.sprint IS DISTINCT FROM $2::text`
       if (sprint === undefined)
-        await rows('DELETE FROM sprint_item WHERE ref = ANY($1)', [[...refs]])
+        await rows(`WITH moved AS (${moved}) DELETE FROM sprint_item WHERE ref = ANY($1)`, [
+          [...refs],
+          null,
+          at,
+        ])
       else
         await rows(
-          `INSERT INTO sprint_item (ref, sprint) SELECT unnest($1::text[]), $2
+          `WITH moved AS (${moved})
+           INSERT INTO sprint_item (ref, sprint) SELECT unnest($1::text[]), $2::text
            ON CONFLICT (ref) DO UPDATE SET sprint = excluded.sprint`,
-          [[...refs], sprint],
+          [[...refs], sprint, at],
         )
     },
     // Each case is one statement, so two engines setting the same ref cannot both win.

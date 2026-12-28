@@ -187,6 +187,11 @@ interface StorePort {
   // D228: the day each item is due, on a tracker without due dates.
   itemDueDates(refs: readonly Ref[]): Promise<Record<Ref, string>>
   setItemDueDate(ref: Ref, day: string | undefined): Promise<void>
+  // D236: points, on a tracker without estimates of its own.
+  itemEstimates(refs: readonly Ref[]): Promise<Record<Ref, number>>
+  setItemEstimate(ref: Ref, points: number | undefined): Promise<void>
+  // D235: every move of an item between sprints; setItemSprint writes them.
+  everySprintMove(): Promise<Record<Ref, SprintMove[]>>
   // D232: acceptance criteria, on a tracker without text fields of its own.
   itemCriteria(refs: readonly Ref[]): Promise<Record<Ref, string>>
   setItemCriteria(ref: Ref, text: string | undefined): Promise<void>

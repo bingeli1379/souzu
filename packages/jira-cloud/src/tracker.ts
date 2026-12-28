@@ -17,7 +17,9 @@ import {
   type Kind,
   type Origin,
   type PluginContext,
+  type Ref,
   type Sprint,
+  type SprintMove,
   type SprintGroup,
   type SprintPatch,
   type StatusPush,
@@ -187,10 +189,15 @@ export function createJiraTracker(
 ): TrackerPort {
   const paragraphs = options.paragraphFields ?? []
   const readFields = [...FIELDS, ...paragraphs]
-  const getIssue = (key: string, rendered = false): Promise<Issue> =>
+  // What an issue is read with: those, and the field its board estimates in.
+  const askedFields = async (): Promise<string[]> => {
+    const estimate = await estimateField()
+    return estimate === undefined ? readFields : [...readFields, estimate]
+  }
+  const getIssue = async (key: string, rendered = false): Promise<Issue> =>
     jira(
       'GET',
-      `/issue/${key}?fields=${readFields.join(',')}&properties=${PROPERTY}${rendered ? '&expand=renderedFields' : ''}`,
+      `/issue/${key}?fields=${(await askedFields()).join(',')}&properties=${PROPERTY}${rendered ? '&expand=renderedFields' : ''}`,
     )
 
   // A field's name changes rarely and only shows in Jira's field list, read once per tracker:
@@ -320,11 +327,12 @@ export function createJiraTracker(
 
   async function search(jql: string): Promise<Issue[]> {
     const issues: Issue[] = []
+    const fields = await askedFields()
     let nextPageToken: string | undefined
     do {
       const page = await jira<{ issues: Issue[]; nextPageToken?: string }>('POST', '/search/jql', {
         jql,
-        fields: readFields,
+        fields,
         properties: [PROPERTY],
         maxResults: 100,
         ...(nextPageToken === undefined ? {} : { nextPageToken }),
@@ -343,7 +351,7 @@ export function createJiraTracker(
     for (let i = 0; i < keys.length; i += 100) {
       const page = await jira<{ issues: Issue[] }>('POST', '/issue/bulkfetch', {
         issueIdsOrKeys: keys.slice(i, i + 100),
-        fields: readFields,
+        fields: await askedFields(),
         properties: [PROPERTY],
       })
       issues.push(...page.issues)
@@ -372,6 +380,9 @@ export function createJiraTracker(
     const status = ctx.statuses.fromTracker(kind, key)
     const sections = await sectionsOf(issue, imagesOf)
     const lacks = kind === 'item' ? await lacksOf(issue.fields.issuetype.id) : []
+    const estimateIn = kind === 'item' ? await estimateField() : undefined
+    const estimate =
+      estimateIn === undefined ? undefined : (issue as WithParagraphs).fields[estimateIn]
     return {
       ref: issue.key,
       kind,
@@ -396,6 +407,7 @@ export function createJiraTracker(
       ...(kind === 'item' && typeof issue.fields.duedate === 'string'
         ? { dueDate: issue.fields.duedate }
         : {}),
+      ...(typeof estimate === 'number' ? { estimate } : {}),
       labels: issue.fields.labels,
       ...(issue.fields.assignee
         ? {
@@ -580,6 +592,38 @@ export function createJiraTracker(
       )
     })
   }
+  // Columns and estimation, read once for both: a start asks for the columns, and the items
+  // listed right after need the field they are estimated in (D236).
+  interface BoardConfiguration {
+    columnConfig: { columns: Layout['boards'][number]['columns'] }
+    estimation?: { type?: string; field?: { fieldId?: string } } | null
+  }
+  const configurations = new Map<number, { readAt: number; read: Promise<BoardConfiguration> }>()
+  function boardConfiguration(board: number, maxAge: number): Promise<BoardConfiguration> {
+    const now = ctx.clock.now().getTime()
+    const kept = configurations.get(board)
+    if (kept !== undefined && now - kept.readAt < maxAge) return kept.read
+    const read = jira<BoardConfiguration>('GET', `/rest/agile/1.0/board/${board}/configuration`)
+    configurations.set(board, { readAt: now, read })
+    read.catch(() => {
+      if (configurations.get(board)?.read === read) configurations.delete(board)
+    })
+    return read
+  }
+  // The number field the project's first board estimates in, as each board picks its own: none
+  // where estimation is off, or counts issues or hours. An estimate is not worth failing a read
+  // over, so a board that does not answer has none.
+  async function estimateField(): Promise<string | undefined> {
+    try {
+      const board = (await projectBoards())[0]?.id
+      if (board === undefined) return undefined
+      const { estimation } = await boardConfiguration(board, 60_000)
+      const id = estimation?.type === 'field' ? estimation.field?.fieldId : undefined
+      return id?.startsWith('customfield_') === true ? id : undefined
+    } catch {
+      return undefined
+    }
+  }
   let layoutRead: { readAt: number; layout: Promise<Layout> } | undefined
   function layout(): Promise<Layout> {
     const now = ctx.clock.now().getTime()
@@ -589,12 +633,7 @@ export function createJiraTracker(
       const boards = await Promise.all(
         values.map(async (board) => ({
           name: board.name,
-          columns: (
-            await jira<{ columnConfig: { columns: Layout['boards'][number]['columns'] } }>(
-              'GET',
-              `/rest/agile/1.0/board/${board.id}/configuration`,
-            )
-          ).columnConfig.columns,
+          columns: (await boardConfiguration(board.id, 10_000)).columnConfig.columns,
         })),
       )
       return { types, boards }
@@ -1030,6 +1069,79 @@ export function createJiraTracker(
           throw new NotFound(`there is no sprint ${id}`)
         throw e
       }
+    },
+
+    // From the history of the Sprint field, which also names the closed sprints an issue was in.
+    // An issue made straight into a sprint has no entry for it: it was there since it was made.
+    // A search by sprint misses the ones that left it before it closed, which is every one souzu
+    // carries over, so whatever changed since the first sprint is looked through. A day earlier:
+    // JQL takes the date in the time zone of the token's owner.
+    async sprintMoves(ids, since) {
+      const sprints = ids.map(Number).filter((n) => Number.isInteger(n))
+      const field = (await fields()).find(
+        (f) => f.schema?.custom === 'com.pyxis.greenhopper.jira:gh-sprint',
+      )?.id
+      if (sprints.length === 0 || field === undefined) return {}
+      const from = new Date(Date.parse(since) - 86_400_000).toISOString().slice(0, 10)
+      type Held = { id: string; key: string; fields: Record<string, unknown> & { created: string } }
+      const issues: Held[] = []
+      let nextPageToken: string | undefined
+      do {
+        const page = await jira<{ issues: Held[]; nextPageToken?: string }>('POST', '/search/jql', {
+          jql: `project = "${options.project}" AND ${typeIn('item')} AND (sprint in (${sprints.join(', ')}) OR updated >= "${from}")`,
+          fields: ['created', field],
+          maxResults: 100,
+          ...(nextPageToken === undefined ? {} : { nextPageToken }),
+        })
+        issues.push(...page.issues)
+        nextPageToken = page.nextPageToken
+      } while (nextPageToken !== undefined)
+      type Change = { created: number; items: { from?: string | null; to?: string | null }[] }
+      const changes = new Map<string, Change[]>()
+      for (let i = 0; i < issues.length; i += 1000) {
+        let pageToken: string | undefined
+        do {
+          const page = await jira<{
+            issueChangeLogs: { issueId: string; changeHistories: Change[] }[]
+            nextPageToken?: string
+          }>('POST', '/changelog/bulkfetch', {
+            issueIdsOrKeys: issues.slice(i, i + 1000).map((x) => x.key),
+            fieldIds: [field],
+            maxResults: 1000,
+            ...(pageToken === undefined ? {} : { nextPageToken: pageToken }),
+          })
+          for (const log of page.issueChangeLogs)
+            changes.set(String(log.issueId), [
+              ...(changes.get(String(log.issueId)) ?? []),
+              ...log.changeHistories,
+            ])
+          pageToken = page.nextPageToken
+        } while (pageToken !== undefined)
+      }
+      // "35, 36": every sprint the field held.
+      const listed = (held: string | null | undefined): string[] =>
+        (held ?? '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter((s) => s !== '')
+      return Object.fromEntries(
+        issues.flatMap((issue): [Ref, SprintMove[]][] => {
+          const own = (changes.get(String(issue.id)) ?? [])
+            .flatMap((c) => c.items.map((item) => ({ at: c.created, ...item })))
+            .sort((a, b) => a.at - b.at)
+          const now = (issue.fields[field] ?? []) as { id: number }[]
+          const first = own[0] === undefined ? now.map((s) => String(s.id)) : listed(own[0].from)
+          const moves = [
+            ...(first.length === 0
+              ? []
+              : [{ at: new Date(issue.fields.created).toISOString(), sprints: first }]),
+            ...own.map((c) => ({ at: new Date(c.at).toISOString(), sprints: listed(c.to) })),
+          ]
+          return moves.some((m) => m.sprints.some((s) => ids.includes(s)))
+            ? [[issue.key, moves]]
+            : []
+        }),
+      )
     },
 
     // In one search however many the epics; one Jira does not know finds nothing. Refs go into
@@ -1618,6 +1730,20 @@ export function createJiraTracker(
           `Jira did not take the date: ${await offScreen(['duedate'], e.message)} has to be on the screen of ${ref}'s issue type`,
         )
       }
+      return toWorkUnit(await getIssue(ref))
+    },
+
+    async estimates() {
+      return (await estimateField()) !== undefined
+    },
+    // Through the board, which writes its own field even when that is on no screen (D236).
+    async setEstimate(ref, points) {
+      await getItem(ref)
+      const board = (await projectBoards())[0]?.id
+      if (board === undefined) throw new InvalidInput(`project ${options.project} has no board`)
+      await jira('PUT', `/rest/agile/1.0/issue/${ref}/estimation?boardId=${board}`, {
+        value: points === undefined ? null : String(points),
+      })
       return toWorkUnit(await getIssue(ref))
     },
 

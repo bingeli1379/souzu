@@ -11,6 +11,8 @@ import {
   withStatusHistory,
   withLocalEpics,
   MAIN_BOARD,
+  withLocalEstimates,
+  type SprintDetail,
   type Statistics,
   type StatusChange,
   type StatusMapping,
@@ -777,6 +779,7 @@ describe("MCP for the user's AI client", () => {
       'move_item',
       'import_jira',
       'set_due_date',
+      'set_estimate',
       'correct_status_times',
       'rank_item',
       'answer_item',
@@ -827,6 +830,8 @@ describe("MCP for the user's AI client", () => {
       'update_general',
       'get_tracker',
       'update_tracker',
+      'get_planning',
+      'update_planning',
       'get_store',
       'update_store',
       'get_agents',
@@ -1192,7 +1197,7 @@ describe("MCP for the user's AI client", () => {
     const finished = await start('Finished')
     await call('move_item', { ref: finished, from: 'ready-to-split', to: 'done' })
     const stats = await call<Statistics>('get_statistics')
-    expect(stats.underWay).toEqual({ items: 1, withAgent: 0, waiting: 0 })
+    expect(stats.sprints).toBeUndefined()
     expect(stats.stuck).toMatchObject([{ ref: stuck, title: 'Stuck', status: 'ready-to-split' }])
     // Ten days hold at least one weekend, and at most two.
     expect(stats.stuck[0]?.days).toBeGreaterThanOrEqual(6)
@@ -1204,6 +1209,85 @@ describe("MCP for the user's AI client", () => {
     const done = await app.request(`/api/boards/main/statistics/done/${week}`)
     expect(((await done.json()) as WorkUnit[]).map((i) => i.title)).toEqual(['Finished'])
     expect((await app.request('/api/boards/main/statistics/done/2020-01-06')).status).toBe(400)
+  })
+
+  it('says what became of each sprint, in cards and points (D57, D235, D236)', async () => {
+    let now = new Date('2026-12-21T02:00:00.000Z')
+    const clock = { now: () => now }
+    const app = appWith(undefined, AGENTS, (t, store) =>
+      withStatusHistory(
+        withLocalSprints(withLocalEstimates(t, store), store, clock, true, () => [
+          'refining',
+          'ready-to-split',
+          'done',
+        ]),
+        store,
+        clock,
+      ),
+    )
+    const client = await connect(app)
+    const call = async <T>(name: string, args: Record<string, unknown> = {}): Promise<T> => {
+      const res = await client.callTool({ name, arguments: args })
+      if (res.isError) throw new Error(text(res))
+      return JSON.parse(text(res)) as T
+    }
+    const make = async (title: string, estimate?: number | string): Promise<string> => {
+      const { ref } = await call<WorkUnit>('create_item', { title })
+      if (estimate !== undefined) await call('set_estimate', { ref, estimate })
+      return ref
+    }
+    const done = (ref: string) => call('move_item', { ref, from: 'refining', to: 'done' })
+    const first = await call<{ id: string }>('create_sprint')
+    const shipped = await make('Shipped', 5)
+    const late = await make('Late', '3')
+    await call('move_to_sprint', { refs: [shipped, late], sprint: first.id })
+    await call('start_sprint', { id: first.id })
+    now = new Date('2026-12-23T02:00:00.000Z')
+    const urgent = await make('Urgent')
+    await done(shipped)
+    await done(urgent)
+    now = new Date('2026-12-25T02:00:00.000Z')
+    await call('complete_sprint', { id: first.id, to: 'new' })
+    const second = (await call<{ sprints: { id: string }[] }>('list_sprints')).sprints[0]
+    now = new Date('2026-12-28T02:00:00.000Z')
+    await call('start_sprint', { id: second?.id })
+    now = new Date('2026-12-29T02:00:00.000Z')
+
+    const { sprints } = await call<Statistics>('get_statistics')
+    expect(sprints).toMatchObject([
+      {
+        name: 'Sprint 1',
+        state: 'closed',
+        planned: { items: 2, points: 8 },
+        added: { items: 1, points: 0 },
+        done: { items: 2, points: 5 },
+        unfinished: { items: 1, points: 3 },
+        unestimated: 1,
+      },
+      { state: 'active', planned: { items: 1, points: 3 }, done: { items: 0 } },
+    ])
+    const before = await call<SprintDetail>('get_statistics', { sprint: first.id })
+    expect(before.cards.map((c) => [c.title, c.addedAt])).toEqual([
+      ['Shipped', undefined],
+      ['Late', undefined],
+      ['Urgent', '2026-12-23T02:00:00.000Z'],
+    ])
+    const detail = await call<SprintDetail>('get_statistics', { sprint: second?.id })
+    expect(detail.cards).toEqual([
+      {
+        ref: late,
+        title: 'Late',
+        status: 'refining',
+        estimate: 3,
+        came: 'planned',
+        outcome: 'unfinished',
+        carried: 1,
+      },
+    ])
+    await expect(call('get_statistics', { sprint: '99' })).rejects.toThrow('no statistics')
+    await expect(call('set_estimate', { ref: late, estimate: 'huge' })).rejects.toThrow('1, 2, 3')
+    expect(await call<WorkUnit>('set_estimate', { ref: late })).not.toHaveProperty('estimate')
+    expect((await call<{ estimates: unknown[] }>('list_board')).estimates).toHaveLength(6)
   })
 
   it('narrows by words, epic, category and tag, and counts what is done (D57, D220, D221)', async () => {

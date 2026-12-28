@@ -4,9 +4,11 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { call, messageOf, sendJson, type Item } from '../api'
 import { dayOf, sprintDates, type Sprint } from '../sprint'
 import { epicColour } from '../palette'
+import EstimatePicker from './EstimatePicker.vue'
 import RowTitle from './RowTitle.vue'
 import SprintDates from './SprintDates.vue'
 import StartSprint from './StartSprint.vue'
+import { estimates } from '../estimates'
 import { mayChange } from '../viewer'
 
 // The sprints not closed and the backlog (D201): plan what the next sprint holds, start one,
@@ -293,6 +295,17 @@ const sections = computed(() =>
     { key: '', sprint: undefined, all: backlog.value },
   ].map((s) => ({ ...s, items: s.all.filter(matches) })),
 )
+// The points of a section, once anything in it is estimated: what a sprint is planned by (D236).
+const pointsOf = (items: readonly Item[]): string => {
+  if (estimates.value.length === 0 || items.every((i) => i.estimate === undefined)) return ''
+  const sum = Math.round(items.reduce((n, i) => n + (i.estimate ?? 0), 0) * 100) / 100
+  return `, ${sum} ${sum === 1 ? 'point' : 'points'}`
+}
+// The board shows the item too, so it hears of the change.
+function estimated(item: Item): void {
+  follow(item.ref, item)
+  emit('changed')
+}
 const searching = computed(() => query.value.trim() !== '')
 </script>
 
@@ -364,7 +377,7 @@ const searching = computed(() => query.value.trim() !== '')
             {{
               searching ? `${section.items.length} of ${section.all.length}` : section.items.length
             }}
-            {{ section.all.length === 1 ? 'item' : 'items' }}
+            {{ section.all.length === 1 ? 'item' : 'items' }}{{ pointsOf(section.items) }}
           </span>
           <span v-if="section.sprint && !section.sprint.board && plans" class="ms-auto flex gap-1">
             <UButton
@@ -399,7 +412,7 @@ const searching = computed(() => query.value.trim() !== '')
             v-for="item in section.items"
             :key="item.ref"
             :draggable="mayChange"
-            class="relative flex cursor-grab items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm select-none active:cursor-grabbing"
+            class="relative flex cursor-grab items-center gap-2 max-sm:flex-wrap rounded-lg bg-default px-3 py-2 text-sm select-none active:cursor-grabbing"
             @dragstart="startDrag($event, item.ref, section.sprint?.id)"
             @dragover.prevent="rowOver($event, item.ref)"
             @dragend="
@@ -417,37 +430,43 @@ const searching = computed(() => query.value.trim() !== '')
               class="pointer-events-none absolute inset-x-1 h-0.5 rounded-full bg-primary"
               :class="overRow.place === 'before' ? '-top-[3px]' : '-bottom-[3px]'"
             />
-            <span class="font-mono text-xs text-dimmed">{{ item.ref }}</span>
+            <span class="font-mono text-xs whitespace-nowrap text-dimmed">{{ item.ref }}</span>
             <UBadge
               v-if="item.epic"
               :label="item.epic.title"
               color="neutral"
               variant="outline"
               size="sm"
-              :class="['max-w-48', epicColour(item.epic.ref)]"
+              :class="['max-w-48 max-sm:order-1', epicColour(item.epic.ref)]"
             />
             <RowTitle :title="item.title" @open="emit('open', item)" />
-            <UBadge
-              :label="props.names[item.status] ?? item.status"
-              color="neutral"
-              variant="soft"
-              size="sm"
-              :class="props.colour(item.status)"
-            />
-            <UDropdownMenu
-              v-if="mayChange"
-              :items="placesFor(item.ref, section.sprint?.id)"
-              :content="{ align: 'end' }"
-            >
-              <UButton
-                icon="i-lucide-arrow-right-left"
-                :aria-label="`Move ${item.ref}`"
+            <span class="flex shrink-0 items-center gap-2 max-sm:order-1 max-sm:ms-auto">
+              <UBadge
+                :label="props.names[item.status] ?? item.status"
                 color="neutral"
-                variant="ghost"
-                size="xs"
-                class="relative z-10"
+                variant="soft"
+                size="sm"
+                :class="props.colour(item.status)"
               />
-            </UDropdownMenu>
+              <EstimatePicker v-if="estimates.length > 0" :item="item" @updated="estimated">
+                <!-- The same circle, still empty. -->
+                <span class="size-5 rounded-full border border-dashed border-accented" />
+              </EstimatePicker>
+              <UDropdownMenu
+                v-if="mayChange"
+                :items="placesFor(item.ref, section.sprint?.id)"
+                :content="{ align: 'end' }"
+              >
+                <UButton
+                  icon="i-lucide-arrow-right-left"
+                  :aria-label="`Move ${item.ref}`"
+                  color="neutral"
+                  variant="ghost"
+                  size="xs"
+                  class="relative z-10"
+                />
+              </UDropdownMenu>
+            </span>
           </li>
           <li v-if="section.items.length === 0" class="px-3 py-2 text-sm text-dimmed">
             {{

@@ -113,7 +113,7 @@ export const JIRA_FORM: OptionsForm = {
       type: 'select',
       multiple: true,
       description:
-        'Such as Acceptance criteria. Shown under the description, edited with it, and handed to agents.',
+        'Such as Acceptance criteria. Shown above the description, edited with it, and handed to agents.',
     },
   ],
   choices: lookUp,

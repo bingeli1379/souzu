@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { addBoard, removeBoard } from './own-board'
 
 const day = (offset: number): string => {
   const d = new Date()
@@ -18,7 +19,7 @@ const moveTo = async (page: Page, region: string, title: string, place: string) 
 
 // Back from the Backlog page to the board, a page each.
 // The page picked from the View menu in the header: Board, Backlog or History.
-const show = async (page: Page, name: 'Board' | 'Backlog' | 'History') => {
+const show = async (page: Page, name: 'Board' | 'Backlog' | 'History' | 'Statistics') => {
   await page.getByRole('button', { name: 'View' }).click()
   await page.getByRole('menuitemcheckbox', { name }).click()
 }
@@ -35,20 +36,7 @@ test('a local board keeps a backlog, turns to sprints keeping its cards, and sta
 }) => {
   test.skip(test.info().project.name !== 'sqlite', 'the backlog and sprints of souzu’s own')
   test.setTimeout(90_000)
-  const before = (await (await request.get('/api/boards')).json()) as {
-    version?: number
-    boards: { id: string; name: string }[]
-  }
-  // A new board gets its id from its name; one a removed board had is never given again.
-  const name = `Sprints ${Date.now()}`
-  const added = await request.put('/api/boards', {
-    data: { version: before.version, boards: [...before.boards, { name }] },
-  })
-  expect(added.ok()).toBe(true)
-  const after = (await (await request.get('/api/boards')).json()) as {
-    boards: { id: string; name: string }[]
-  }
-  const board = after.boards.find((b) => b.name === name)?.id ?? ''
+  const board = await addBoard(request, 'Sprints')
   // A sprint's first and last day as saved, on this machine's calendar.
   const daysOf = async (sprint: string): Promise<string[]> => {
     const { sprints } = (await (await request.get(`/api/boards/${board}/sprints`)).json()) as {
@@ -138,12 +126,12 @@ test('a local board keeps a backlog, turns to sprints keeping its cards, and sta
 
     // Turned to sprints: Sprint 1 holds what the board did.
     await page.getByRole('button', { name: 'Settings' }).click()
-    await page.getByRole('menuitem', { name: 'Tracker' }).click()
-    const tracker = page.getByRole('dialog', { name: 'Tracker' })
-    await tracker.getByRole('combobox', { name: 'Sprints' }).click()
+    await page.getByRole('menuitem', { name: 'Planning' }).click()
+    const planning = page.getByRole('dialog', { name: 'Planning' })
+    await planning.getByRole('combobox', { name: 'Sprints' }).click()
     await page.getByRole('option', { name: '1 week' }).click()
-    await tracker.getByRole('button', { name: 'Save' }).click()
-    await expect(tracker).toBeHidden()
+    await planning.getByRole('button', { name: 'Save' }).click()
+    await expect(planning).toBeHidden()
     await expect(page.getByText('Sprint 1', { exact: true })).toBeVisible()
     await expect(toDo.getByRole('article', { name: 'Login page' })).toBeVisible()
     await expect(toDo.getByRole('article', { name: 'Reports' })).toHaveCount(0)
@@ -242,11 +230,11 @@ test('a local board keeps a backlog, turns to sprints keeping its cards, and sta
     // be started any more, and History lists what is in done.
     await show(page, 'Backlog')
     await page.getByRole('button', { name: 'Settings' }).click()
-    await page.getByRole('menuitem', { name: 'Tracker' }).click()
-    await tracker.getByRole('combobox', { name: 'Sprints' }).click()
+    await page.getByRole('menuitem', { name: 'Planning' }).click()
+    await planning.getByRole('combobox', { name: 'Sprints' }).click()
     await page.getByRole('option', { name: 'No sprints, a backlog only' }).click()
-    await tracker.getByRole('button', { name: 'Save' }).click()
-    await expect(tracker).toBeHidden()
+    await planning.getByRole('button', { name: 'Save' }).click()
+    await expect(planning).toBeHidden()
     await expect(plan.getByRole('region', { name: 'Sprint 3' })).toHaveCount(0)
     await expect(plan.getByRole('button', { name: 'Start' })).toHaveCount(0)
     await expect(plan.getByRole('region', { name: 'Board' })).toBeVisible()
@@ -264,10 +252,93 @@ test('a local board keeps a backlog, turns to sprints keeping its cards, and sta
     await history.getByRole('button', { name: 'Archived' }).click()
     await expect(shelf.getByText('Stale idea')).toBeVisible()
   } finally {
-    const latest = (await (await request.get('/api/boards')).json()) as { version?: number }
-    await request.put('/api/boards', {
-      data: { version: latest.version, boards: before.boards },
+    await removeBoard(request, board)
+  }
+})
+
+// D235, D236: cards estimated in the backlog, by a scale of sizes, add up in the statistics of
+// the sprint they were planned in, beside the one that came in after it started.
+test('cards are estimated in sizes, and the statistics say what became of the sprint', async ({
+  page,
+  request,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'the sprints and estimates of souzu’s own')
+  const board = await addBoard(request, 'Estimates')
+  const at = `/api/boards/${board}`
+  const post = async <T>(path: string, data: unknown): Promise<T> => {
+    const res = await request.post(at + path, { data })
+    expect(res.ok()).toBe(true)
+    return (await res.json()) as T
+  }
+  try {
+    const { version } = (await (await request.get(`${at}/planning`)).json()) as { version?: number }
+    const saved = await request.put(`${at}/planning`, {
+      data: { version, sprintWeeks: 1 },
     })
+    expect(saved.ok()).toBe(true)
+    // Turning sprints on starts Sprint 1 empty: Sprint 2 is the one planned here.
+    const one = (
+      (await (await request.get(`${at}/sprints`)).json()) as { sprints: { id: string }[] }
+    ).sprints[0]
+    const two = await post<{ id: string }>('/sprints', {})
+    const refs: string[] = []
+    for (const title of ['Login page', 'Reports'])
+      refs.push((await post<{ ref: string }>('/items', { title, backlog: true })).ref)
+    await post('/sprints/move', { refs, sprint: two.id })
+    await post(`/sprints/${one?.id}/complete`, { to: 'backlog' })
+
+    await page.goto(`/?board=${board}&view=backlog`)
+    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('menuitem', { name: 'Planning' }).click()
+    const planning = page.getByRole('dialog', { name: 'Planning' })
+    await planning.getByRole('combobox', { name: 'Estimates' }).click()
+    await page.getByRole('option', { name: 'XS, S, M, L, XL' }).click()
+    await planning.getByRole('button', { name: 'Save' }).click()
+    await expect(planning).toBeHidden()
+
+    // From its row, then from the card itself: 3 and 5 points.
+    const plan = page.getByRole('main').getByRole('region', { name: 'Sprint 2' })
+    await plan.getByRole('button', { name: `Estimate of ${refs[0]}` }).click()
+    await page.getByRole('menuitemcheckbox', { name: /^M/ }).click()
+    await expect(plan.getByText('2 items, 3 points')).toBeVisible()
+    await plan.getByRole('button', { name: 'Reports', exact: true }).click()
+    const detail = page.getByRole('dialog')
+    await detail.getByRole('button', { name: `Estimate of ${refs[1]}` }).click()
+    await page.getByRole('menuitemcheckbox', { name: /^L/ }).click()
+    await expect(
+      detail
+        .getByRole('button', { name: `Estimate of ${refs[1]}` })
+        .getByText('L', { exact: true }),
+    ).toBeVisible()
+    await detail.getByRole('button', { name: 'Close' }).click()
+    await expect(plan.getByText('2 items, 8 points')).toBeVisible()
+
+    await post(`/sprints/${two.id}/start`, {})
+    await post('/items', { title: 'Urgent fix' })
+    await post(`/items/${refs[0]}/transition`, { from: 'to-do', to: 'done' })
+    await show(page, 'Board')
+    await expect(page.getByRole('article', { name: 'Reports' }).getByText('L')).toBeVisible()
+
+    await show(page, 'Statistics')
+    const cards = page.getByRole('region', { name: 'Cards', exact: true })
+    await expect(cards.getByRole('list', { name: 'Done' })).toContainText('Login page')
+    const open = cards.getByRole('list', { name: 'Still open' })
+    await expect(open).toContainText('Reports')
+    await expect(open.getByRole('listitem').filter({ hasText: 'Urgent fix' })).toContainText(
+      'Added mid-sprint',
+    )
+    const chart = page.getByRole('region', { name: 'Planned and done' })
+    await expect(
+      chart.getByRole('button', { name: 'Sprint 2: 2 planned, 1 added mid-sprint, 1 card done' }),
+    ).toBeVisible()
+    await chart.getByRole('tab', { name: 'Points' }).click()
+    await expect(
+      chart.getByRole('button', { name: 'Sprint 2: 8 planned, 0 added mid-sprint, 3 points done' }),
+    ).toBeVisible()
+    await cards.getByRole('button', { name: /Reports/ }).click()
+    await expect(detail.getByRole('heading', { name: 'Reports' })).toBeVisible()
+  } finally {
+    await removeBoard(request, board)
   }
 })
 

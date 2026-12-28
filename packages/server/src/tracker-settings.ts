@@ -21,6 +21,10 @@ import {
   withLocalAssignees,
   withLocalDueDates,
   withLocalCriteria,
+  withLocalEstimates,
+  readScale,
+  takesEstimates,
+  type EstimateScale,
   withStatusHistory,
   withArchive,
   settleLocalSprints,
@@ -57,17 +61,24 @@ import {
 } from './options-form'
 import type { Secrets } from './secrets'
 
-// Which tracker the engine runs on, kept in the store and edited by an admin on the Tracker
-// page (D105). Options hold their secrets in the clear here; only the store sees them sealed.
-export interface TrackerSettings {
-  plugin: string
-  options: Record<string, unknown>
+// How the board plans its items, whichever tracker holds them: the Planning page (D237).
+export interface Planning {
   // How many weeks a sprint runs on a tracker without sprints of its own; left out, the board
   // runs none (D201).
   sprintWeeks?: number
   // Whether items have acceptance criteria apart from the body, on a tracker without text
   // fields of its own (D232). Turned off, what was written stays kept.
   acceptanceCriteria?: true
+  // How items are estimated (D236); left out is 1, 2, 3, 5, 8, 13.
+  estimates?: EstimateScale
+}
+
+// Which tracker the engine runs on, kept in the store and edited by an admin on the Tracker
+// page (D105), with the planning beside it, as a tracker is opened with both. Options hold their
+// secrets in the clear here; only the store sees them sealed.
+export interface TrackerSettings extends Planning {
+  plugin: string
+  options: Record<string, unknown>
 }
 
 // What a saved sprintWeeks may be.
@@ -85,6 +96,13 @@ export function parseAcceptanceCriteria(value: unknown): true | undefined {
   return true
 }
 
+// What saved estimates may be; the default is left out.
+export function parseEstimates(value: unknown): EstimateScale | undefined {
+  const read = readScale(value)
+  if (typeof read === 'string') throw new InvalidInput(`estimates: ${read}`)
+  return read.scale
+}
+
 // Until an admin picks one (D1).
 export const DEFAULT_TRACKER: TrackerSettings = { plugin: '@souzu/sqlite', options: {} }
 
@@ -96,13 +114,19 @@ export interface TrackerView {
   secretsSet: string[]
   fields: OptionField[]
   lookup: boolean
-  sprintWeeks?: number
-  // Whether the board can run sprints of souzu's own: not on a tracker with its own, nor on
-  // one a source fills (D201).
+}
+
+// What the Planning page shows.
+export interface PlanningView extends Planning {
+  // The tracker's own: both are saved in one document.
+  version?: number
+  // Whether the board can run sprints of souzu's own: not on a tracker with its own (D201).
   localSprints: boolean
-  acceptanceCriteria?: true
-  // Whether souzu can keep them itself: not on a tracker with text fields of its own (D232).
+  // Whether souzu can keep acceptance criteria itself: not on a tracker with text fields of its
+  // own (D232).
   localCriteria: boolean
+  // Whether the tracker's board takes estimates now, as Jira's may not (D236).
+  takesEstimates: boolean
 }
 
 export interface LiveTracker {
@@ -133,8 +157,13 @@ export interface LiveTracker {
     expected: number | undefined,
     plugin: unknown,
     options: unknown,
-    sprintWeeks?: unknown,
-    acceptanceCriteria?: unknown,
+  ): Promise<number>
+  planning(): Promise<PlanningView>
+  // Changes only what is given; null puts one back to its default.
+  savePlanning(
+    actor: Account,
+    expected: number | undefined,
+    changes: { [K in keyof Planning]?: unknown },
   ): Promise<number>
 }
 
@@ -177,6 +206,7 @@ export async function readTrackerSettings(
       options: mapSecrets(value.options, secretKeys(form, value.options), (v) => secrets.open(v)),
       ...(value.sprintWeeks === undefined ? {} : { sprintWeeks: value.sprintWeeks }),
       ...(value.acceptanceCriteria === true ? { acceptanceCriteria: true as const } : {}),
+      ...(value.estimates === undefined ? {} : { estimates: value.estimates }),
     },
     version: latest.version,
   }
@@ -235,7 +265,8 @@ export async function createLiveTracker(
     const localCriteria = opened.tracker.keepsSections !== true
     if (!localCriteria && settings.acceptanceCriteria === true)
       throw new InvalidInput('this tracker has text fields of its own: pick them in its options')
-    const peopled = settings.acceptanceCriteria === true ? withLocalCriteria(dated, store) : dated
+    const worded = settings.acceptanceCriteria === true ? withLocalCriteria(dated, store) : dated
+    const peopled = worded.setEstimate === undefined ? withLocalEstimates(worded, store) : worded
     // A tracker without epics of its own gets souzu's, as it gets sprints; on a board fed by
     // issues that nest, each is an issue there too (D207).
     const own =
@@ -344,6 +375,113 @@ export async function createLiveTracker(
       secretKeys(form, options),
       plugin === settings.plugin ? settings.options : undefined,
     )
+  // What of the planning is set.
+  const planned = ({ sprintWeeks, acceptanceCriteria, estimates }: Planning): Planning => ({
+    ...(sprintWeeks === undefined ? {} : { sprintWeeks }),
+    ...(acceptanceCriteria === undefined ? {} : { acceptanceCriteria }),
+    ...(estimates === undefined ? {} : { estimates }),
+  })
+  // Checks what is asked for, opens the tracker on it, saves it and puts the board on it.
+  const apply = async (
+    actor: Account,
+    expected: number | undefined,
+    next: TrackerSettings,
+    form: OptionsForm | undefined,
+  ): Promise<number> => {
+    const secret = secretKeys(form, next.options, settings.options)
+    const missing = checkRequired(next.options, form)
+    if (missing !== undefined) throw new InvalidInput(missing)
+    // Only the secrets changed: the same tracker with a new token, nothing to move off it.
+    // A field that only narrows whose items are taken moves nothing either, but it picks
+    // another heartbeat to keep (D133).
+    const narrowing = (form?.fields ?? []).filter((f) => f.narrows === true).map((f) => f.key)
+    const scoping = (form?.fields ?? []).filter((f) => f.scopes === true).map((f) => f.key)
+    const differs = (ignored: string[]) =>
+      next.plugin !== settings.plugin ||
+      !sameOptions(withoutSecrets(next.options, ignored), withoutSecrets(settings.options, ignored))
+    const moves = differs([...secret, ...narrowing, ...scoping])
+    const rescoped = !moves && differs([...secret, ...narrowing])
+    const retargets = differs(secret)
+    // A looked-up value only means something in the place it was looked up in: one kept
+    // from another Jira project saves fine and then finds nothing.
+    if (retargets && form?.choices !== undefined) {
+      let looked: Record<string, OptionChoice[]>
+      try {
+        looked = await form.choices(next.options)
+      } catch (e) {
+        throw new InvalidInput(e instanceof Error ? e.message : String(e))
+      }
+      for (const f of form.fields) {
+        const at = getPath(next.options, f.key)
+        const list = looked[f.key]
+        if (list === undefined) continue
+        for (const value of Array.isArray(at) ? at : [at]) {
+          if (typeof value !== 'string' || value === '') continue
+          if (!list.some((c) => c.value === value))
+            throw new InvalidInput(`${f.label}: ${value} is not one to pick here, look it up again`)
+        }
+      }
+    }
+    // A status the tracker lacks holds nothing, and Jira refuses to search for one.
+    const ids = flow
+      .current()
+      .workflow.statuses.map((s) => s.id)
+      .filter((id) => !flow.unmatched.includes(id))
+    if (moves) {
+      if ((await store.liveRuns()).length > 0)
+        throw new InvalidInput('agents are running: stop them before changing the tracker')
+      const left = await (unplanned ?? port).list('item', ids)
+      const refs = left.map((i) => i.ref).join(', ')
+      if (left.length > 0)
+        throw new InvalidInput(
+          next.plugin === settings.plugin
+            ? `the board still has items, and these settings change only on an empty board: ${refs}`
+            : `empty the board before switching trackers; its items do not move over: ${refs}`,
+        )
+    }
+    let built: Awaited<ReturnType<typeof build>>
+    try {
+      built = await build(next)
+    } catch (e) {
+      throw new InvalidInput(e instanceof Error ? e.message : String(e))
+    }
+    if (rescoped) {
+      const [before, after] = await Promise.all([
+        port.list('item', ids),
+        built.tracker.list('item', ids),
+      ])
+      const stay = new Set(after.map((i) => i.ref))
+      const gone = before.filter((i) => !stay.has(i.ref)).map((i) => i.ref)
+      if (gone.length > 0)
+        throw new InvalidInput(
+          `these items would leave the board, so finish or move them first: ${gone.join(', ')}`,
+        )
+    }
+    if (retargets) {
+      const other = await deps.otherEngine(built.tracker)
+      if (other !== undefined) throw new InvalidInput(other)
+    }
+    const saved = await saveInstance(store, 'tracker', actor, expected, {
+      plugin: next.plugin,
+      options: mapSecrets(next.options, secret, (v) => secrets.seal(v)),
+      ...planned(next),
+    })
+    const before = target
+    target = built.tracker
+    source = built.source
+    localSprints = built.localSprints
+    localCriteria = built.localCriteria
+    unplanned = built.unplanned
+    whole = built.whole
+    settings = next
+    await settle(built, next)
+    version = saved.version
+    if (retargets) await clearHeartbeat(before, deps.engineId).catch(() => {})
+    if (moves) deps.switched?.()
+    flow.unmatched = await unmatchedStatuses(port, flow.current().statuses)
+    if (retargets) await matchByName(actor)
+    return saved.version
+  }
   return {
     port,
     current: () => settings,
@@ -357,10 +495,18 @@ export async function createLiveTracker(
         secretsSet: secret.filter((k) => getPath(settings.options, k) !== undefined),
         fields: form?.fields ?? [],
         lookup: form?.choices !== undefined,
-        ...(settings.sprintWeeks === undefined ? {} : { sprintWeeks: settings.sprintWeeks }),
+      }
+    },
+    async planning() {
+      const { sprintWeeks, acceptanceCriteria, estimates } = settings
+      return {
+        ...(version === undefined ? {} : { version }),
+        ...(sprintWeeks === undefined ? {} : { sprintWeeks }),
+        ...(acceptanceCriteria === true ? { acceptanceCriteria } : {}),
+        ...(estimates === undefined ? {} : { estimates }),
         localSprints,
-        ...(settings.acceptanceCriteria === true ? { acceptanceCriteria: true as const } : {}),
         localCriteria,
+        takesEstimates: await takesEstimates(port),
       }
     },
     plugins: () => offeredPlugins('tracker', ctx.configDir),
@@ -395,120 +541,53 @@ export async function createLiveTracker(
         throw new InvalidInput(e instanceof Error ? e.message : String(e))
       }
     },
-    async save(actor, expected, rawPlugin, rawOptions, rawWeeks, rawCriteria) {
+    async save(actor, expected, rawPlugin, rawOptions) {
       assertEditsInstance(actor)
       if (typeof rawPlugin !== 'string' || rawPlugin === '')
         throw new InvalidInput('plugin must be a package name or a folder')
       if (rawOptions !== undefined && !isObject(rawOptions))
         throw new InvalidInput('options must be an object')
       const form = await formOf(rawPlugin)
-      const weeks = parseSprintWeeks(rawWeeks)
-      const criteria = parseAcceptanceCriteria(rawCriteria)
-      const next: TrackerSettings = {
-        plugin: rawPlugin,
-        options: filled(rawPlugin, rawOptions ?? {}, form),
-        ...(weeks === undefined ? {} : { sprintWeeks: weeks }),
-        ...(criteria === undefined ? {} : { acceptanceCriteria: criteria }),
-      }
-      const secret = secretKeys(form, next.options, settings.options)
-      const missing = checkRequired(next.options, form)
-      if (missing !== undefined) throw new InvalidInput(missing)
-      // Only the secrets changed: the same tracker with a new token, nothing to move off it.
-      // A field that only narrows whose items are taken moves nothing either, but it picks
-      // another heartbeat to keep (D133).
-      const narrowing = (form?.fields ?? []).filter((f) => f.narrows === true).map((f) => f.key)
-      const scoping = (form?.fields ?? []).filter((f) => f.scopes === true).map((f) => f.key)
-      const differs = (ignored: string[]) =>
-        next.plugin !== settings.plugin ||
-        !sameOptions(
-          withoutSecrets(next.options, ignored),
-          withoutSecrets(settings.options, ignored),
-        )
-      const moves = differs([...secret, ...narrowing, ...scoping])
-      const rescoped = !moves && differs([...secret, ...narrowing])
-      const retargets = differs(secret)
-      // A looked-up value only means something in the place it was looked up in: one kept
-      // from another Jira project saves fine and then finds nothing.
-      if (retargets && form?.choices !== undefined) {
-        let looked: Record<string, OptionChoice[]>
-        try {
-          looked = await form.choices(next.options)
-        } catch (e) {
-          throw new InvalidInput(e instanceof Error ? e.message : String(e))
-        }
-        for (const f of form.fields) {
-          const at = getPath(next.options, f.key)
-          const list = looked[f.key]
-          if (list === undefined) continue
-          for (const value of Array.isArray(at) ? at : [at]) {
-            if (typeof value !== 'string' || value === '') continue
-            if (!list.some((c) => c.value === value))
-              throw new InvalidInput(
-                `${f.label}: ${value} is not one to pick here, look it up again`,
-              )
-          }
-        }
-      }
-      // A status the tracker lacks holds nothing, and Jira refuses to search for one.
-      const ids = flow
-        .current()
-        .workflow.statuses.map((s) => s.id)
-        .filter((id) => !flow.unmatched.includes(id))
-      if (moves) {
-        if ((await store.liveRuns()).length > 0)
-          throw new InvalidInput('agents are running: stop them before changing the tracker')
-        const left = await (unplanned ?? port).list('item', ids)
-        const refs = left.map((i) => i.ref).join(', ')
-        if (left.length > 0)
-          throw new InvalidInput(
-            next.plugin === settings.plugin
-              ? `the board still has items, and these settings change only on an empty board: ${refs}`
-              : `empty the board before switching trackers; its items do not move over: ${refs}`,
-          )
-      }
-      let built: Awaited<ReturnType<typeof build>>
-      try {
-        built = await build(next)
-      } catch (e) {
-        throw new InvalidInput(e instanceof Error ? e.message : String(e))
-      }
-      if (rescoped) {
-        const [before, after] = await Promise.all([
-          port.list('item', ids),
-          built.tracker.list('item', ids),
-        ])
-        const stay = new Set(after.map((i) => i.ref))
-        const gone = before.filter((i) => !stay.has(i.ref)).map((i) => i.ref)
-        if (gone.length > 0)
-          throw new InvalidInput(
-            `these items would leave the board, so finish or move them first: ${gone.join(', ')}`,
-          )
-      }
-      if (retargets) {
-        const other = await deps.otherEngine(built.tracker)
-        if (other !== undefined) throw new InvalidInput(other)
-      }
-      const saved = await saveInstance(store, 'tracker', actor, expected, {
-        plugin: next.plugin,
-        options: mapSecrets(next.options, secret, (v) => secrets.seal(v)),
-        ...(weeks === undefined ? {} : { sprintWeeks: weeks }),
-        ...(criteria === undefined ? {} : { acceptanceCriteria: criteria }),
-      })
-      const before = target
-      target = built.tracker
-      source = built.source
-      localSprints = built.localSprints
-      localCriteria = built.localCriteria
-      unplanned = built.unplanned
-      whole = built.whole
-      settings = next
-      await settle(built, next)
-      version = saved.version
-      if (retargets) await clearHeartbeat(before, deps.engineId).catch(() => {})
-      if (moves) deps.switched?.()
-      flow.unmatched = await unmatchedStatuses(port, flow.current().statuses)
-      if (retargets) await matchByName(actor)
-      return saved.version
+      return apply(
+        actor,
+        expected,
+        {
+          plugin: rawPlugin,
+          options: filled(rawPlugin, rawOptions ?? {}, form),
+          // Another tracker may have sprints and text fields of its own.
+          ...planned(
+            rawPlugin === settings.plugin
+              ? settings
+              : settings.estimates === undefined
+                ? {}
+                : { estimates: settings.estimates },
+          ),
+        },
+        form,
+      )
+    },
+    async savePlanning(actor, expected, changes) {
+      assertEditsInstance(actor)
+      const read = <K extends keyof Planning>(
+        key: K,
+        parse: (value: unknown) => Planning[K] | undefined,
+      ): Planning[K] | undefined =>
+        changes[key] === undefined ? settings[key] : parse(changes[key])
+      const sprintWeeks = read('sprintWeeks', parseSprintWeeks)
+      const acceptanceCriteria = read('acceptanceCriteria', parseAcceptanceCriteria)
+      const estimates = read('estimates', parseEstimates)
+      return apply(
+        actor,
+        expected,
+        {
+          plugin: settings.plugin,
+          options: settings.options,
+          ...(sprintWeeks === undefined ? {} : { sprintWeeks }),
+          ...(acceptanceCriteria === undefined ? {} : { acceptanceCriteria }),
+          ...(estimates === undefined ? {} : { estimates }),
+        },
+        await formOf(settings.plugin),
+      )
     },
   }
 }
