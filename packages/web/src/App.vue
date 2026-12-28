@@ -1413,11 +1413,9 @@ onMounted(start)
                   :aria-label="item.title"
                   :style="{ viewTransitionName: flightName(item.ref) }"
                   :draggable="!pending.includes(item.ref)"
-                  class="card-frame rounded-[calc(var(--radius-xl)+1.5px)] p-[1.5px] transition-colors duration-150"
+                  class="card-frame relative rounded-[calc(var(--radius-xl)+1.5px)] p-[1.5px] transition-colors duration-150"
                   :class="{
                     'opacity-60': pending.includes(item.ref),
-                    'drop-before': slot?.ref === item.ref && slot.side === 'before',
-                    'drop-after': slot?.ref === item.ref && slot.side === 'after',
                     'agent-ring': running.includes(item.ref),
                     'agent-ring-stopping': stopping.includes(item.ref),
                     'agent-failed': failed[item.ref] && !running.includes(item.ref),
@@ -1426,6 +1424,13 @@ onMounted(start)
                   @dragover="slotAt($event, item)"
                   @dragend="((dragging = undefined), (over = undefined), (slot = undefined))"
                 >
+                  <!-- Where it lands, in the middle of the gap: below one card is above the next. -->
+                  <span
+                    v-if="slot?.ref === item.ref"
+                    aria-hidden="true"
+                    class="pointer-events-none absolute inset-x-1 h-0.5 rounded-full bg-primary"
+                    :class="slot.side === 'before' ? '-top-[5px]' : '-bottom-[5px]'"
+                  />
                   <div
                     class="relative rounded-xl bg-default p-3 shadow-[0_1px_2px_rgb(22_26_46/0.06)]"
                   >

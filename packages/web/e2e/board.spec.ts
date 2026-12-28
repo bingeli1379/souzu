@@ -354,6 +354,29 @@ test('a card moved to a column goes to its bottom, and a drag inside one reorder
     expect(await order()).toEqual([y, x, z])
   }).toPass({ timeout: 20_000 })
 
+  // The gap between y and x shows one line in one place, whichever of the two is pointed at.
+  const card = async (name: string) =>
+    (await refining.getByRole('article', { name }).boundingBox())!
+  const [above, below, held] = [await card(y), await card(x), await card(z)]
+  const line = refining.locator('article > span[aria-hidden]')
+  const middle = async (): Promise<number> => {
+    await expect(line).toHaveCount(1)
+    const box = (await line.boundingBox())!
+    return box.y + box.height / 2
+  }
+  const gap = (above.y + above.height + below.y) / 2
+  await page.mouse.move(held.x + 40, held.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(above.x + 40, above.y + above.height - 8, { steps: 5 })
+  await expect.poll(middle).toBeCloseTo(gap, 0)
+  await page.mouse.move(below.x + 40, below.y + 8, { steps: 5 })
+  await expect.poll(middle).toBeCloseTo(gap, 0)
+  // Let go where it was picked up: nothing moves.
+  await page.mouse.move(held.x + 40, held.y + 20, { steps: 5 })
+  await expect(line).toHaveCount(0)
+  await page.mouse.up()
+  expect(await order()).toEqual([y, x, z])
+
   // z dropped on the top half of y goes just before it.
   await refining
     .getByRole('article', { name: z })
