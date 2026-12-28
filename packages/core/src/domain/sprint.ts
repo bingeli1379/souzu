@@ -1,3 +1,5 @@
+import type { Holiday } from './roadmap'
+import { dayOf, isWorking } from './status-history'
 import type { WorkUnit } from './work-unit'
 
 export type SprintState = 'future' | 'active' | 'closed'
@@ -50,4 +52,56 @@ export function inPlanOrder<S extends Sprint>(sprints: readonly S[]): S[] {
         a.i - b.i,
     )
     .map(({ s }) => s)
+}
+
+// The sprint the board shows while none is under way: the next one planned, for people to look
+// over (D234). Undefined while one is, and on a board that is its own sprint.
+export const upcoming = <S extends Sprint>(sprints: readonly S[]): S | undefined =>
+  sprints.some((s) => s.board === true || s.state === 'active')
+    ? undefined
+    : inPlanOrder(sprints.filter((s) => s.state === 'future'))[0]
+
+const FRIDAY = 5
+const onDay = (day: string, add = 0): Date => {
+  const [y = 0, m = 1, d = 1] = day.split('-').map(Number)
+  return new Date(y, m - 1, d + add)
+}
+
+export interface SprintDays {
+  // YYYY-MM-DD, both included.
+  start: string
+  end: string
+}
+
+// A sprint begun on a day ends on the Friday of its last week, or on the working day before when
+// that is a holiday (D234). One begun on a Friday or a weekend counts from the week after, or it
+// would be over at once.
+export function sprintDays(start: string, weeks: number, holidays: readonly Holiday[]): SprintDays {
+  const weekday = onDay(start).getDay() || 7
+  const toFriday = FRIDAY - weekday + (weekday >= FRIDAY ? 7 : 0)
+  let ahead = toFriday + (weeks - 1) * 7
+  while (ahead > 0 && !isWorking(onDay(start, ahead), holidays)) ahead--
+  return { start, end: dayOf(onDay(start, ahead)) }
+}
+
+// The one after a sprint that ends on a day: from the next working day.
+export function sprintDaysAfter(
+  last: string,
+  weeks: number,
+  holidays: readonly Holiday[],
+): SprintDays {
+  let ahead = 1
+  while (!isWorking(onDay(last, ahead), holidays) && ahead < 60) ahead++
+  return sprintDays(dayOf(onDay(last, ahead)), weeks, holidays)
+}
+
+// The days picked, as times: the start at the beginning of its day, the end at its close. A day
+// left blank is left out, so the sprint keeps what it had.
+export function sprintDates(start: string, end: string): { startDate?: string; endDate?: string } {
+  const close = onDay(end === '' ? start : end)
+  close.setHours(23, 59, 59)
+  return {
+    ...(start === '' ? {} : { startDate: onDay(start).toISOString() }),
+    ...(end === '' ? {} : { endDate: close.toISOString() }),
+  }
 }

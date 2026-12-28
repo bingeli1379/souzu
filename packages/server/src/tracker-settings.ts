@@ -20,6 +20,7 @@ import {
   withLocalEpics,
   withLocalAssignees,
   withLocalDueDates,
+  withLocalCriteria,
   withStatusHistory,
   withArchive,
   settleLocalSprints,
@@ -64,6 +65,9 @@ export interface TrackerSettings {
   // How many weeks a sprint runs on a tracker without sprints of its own; left out, the board
   // runs none (D201).
   sprintWeeks?: number
+  // Whether items have acceptance criteria apart from the body, on a tracker without text
+  // fields of its own (D232). Turned off, what was written stays kept.
+  acceptanceCriteria?: true
 }
 
 // What a saved sprintWeeks may be.
@@ -72,6 +76,13 @@ export function parseSprintWeeks(value: unknown): number | undefined {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 8)
     throw new InvalidInput('a sprint runs 1 to 8 weeks')
   return value
+}
+
+// What a saved acceptanceCriteria may be; off is left out.
+export function parseAcceptanceCriteria(value: unknown): true | undefined {
+  if (value === undefined || value === null || value === false) return undefined
+  if (value !== true) throw new InvalidInput('acceptanceCriteria is true or false')
+  return true
 }
 
 // Until an admin picks one (D1).
@@ -89,6 +100,9 @@ export interface TrackerView {
   // Whether the board can run sprints of souzu's own: not on a tracker with its own, nor on
   // one a source fills (D201).
   localSprints: boolean
+  acceptanceCriteria?: true
+  // Whether souzu can keep them itself: not on a tracker with text fields of its own (D232).
+  localCriteria: boolean
 }
 
 export interface LiveTracker {
@@ -120,6 +134,7 @@ export interface LiveTracker {
     plugin: unknown,
     options: unknown,
     sprintWeeks?: unknown,
+    acceptanceCriteria?: unknown,
   ): Promise<number>
 }
 
@@ -161,6 +176,7 @@ export async function readTrackerSettings(
       plugin: value.plugin,
       options: mapSecrets(value.options, secretKeys(form, value.options), (v) => secrets.open(v)),
       ...(value.sprintWeeks === undefined ? {} : { sprintWeeks: value.sprintWeeks }),
+      ...(value.acceptanceCriteria === true ? { acceptanceCriteria: true as const } : {}),
     },
     version: latest.version,
   }
@@ -193,6 +209,7 @@ export async function createLiveTracker(
     tracker: TrackerPort
     source?: SourcePort
     localSprints: boolean
+    localCriteria: boolean
     // The tracker under the backlog, which lists every item (D201).
     unplanned?: TrackerPort
     // The board's tracker without the backlog cut, for a source to match its issues against
@@ -206,13 +223,19 @@ export async function createLiveTracker(
       storePlugin: deps.storePlugin,
     })
     // A tracker without assignees of its own hands items to souzu's accounts (D218). A source's
-    // items are assigned over there, and only read here (D158).
+    // items are its people's (D158, D233).
     const assigned =
       opened.source === undefined && opened.tracker.assign === undefined
         ? withLocalAssignees(opened.tracker, store, deps.board)
         : opened.tracker
-    const peopled =
-      assigned.setDueDate === undefined ? withLocalDueDates(assigned, store) : assigned
+    const dated =
+      assigned.setDueDate === undefined
+        ? withLocalDueDates(assigned, store, opened.source)
+        : assigned
+    const localCriteria = opened.tracker.keepsSections !== true
+    if (!localCriteria && settings.acceptanceCriteria === true)
+      throw new InvalidInput('this tracker has text fields of its own: pick them in its options')
+    const peopled = settings.acceptanceCriteria === true ? withLocalCriteria(dated, store) : dated
     // A tracker without epics of its own gets souzu's, as it gets sprints; on a board fed by
     // issues that nest, each is an issue there too (D207).
     const own =
@@ -244,6 +267,7 @@ export async function createLiveTracker(
     return {
       ...opened,
       localSprints,
+      localCriteria,
       ...(localSprints ? { unplanned: own } : {}),
       tracker: layered(inner),
       whole: layered(own),
@@ -294,6 +318,7 @@ export async function createLiveTracker(
   let target = first.tracker
   let source = first.source
   let localSprints = first.localSprints
+  let localCriteria = first.localCriteria
   // Every item, the backlog's too, for what a switch would leave behind.
   let unplanned = first.unplanned
   let whole = first.whole
@@ -334,6 +359,8 @@ export async function createLiveTracker(
         lookup: form?.choices !== undefined,
         ...(settings.sprintWeeks === undefined ? {} : { sprintWeeks: settings.sprintWeeks }),
         localSprints,
+        ...(settings.acceptanceCriteria === true ? { acceptanceCriteria: true as const } : {}),
+        localCriteria,
       }
     },
     plugins: () => offeredPlugins('tracker', ctx.configDir),
@@ -368,7 +395,7 @@ export async function createLiveTracker(
         throw new InvalidInput(e instanceof Error ? e.message : String(e))
       }
     },
-    async save(actor, expected, rawPlugin, rawOptions, rawWeeks) {
+    async save(actor, expected, rawPlugin, rawOptions, rawWeeks, rawCriteria) {
       assertEditsInstance(actor)
       if (typeof rawPlugin !== 'string' || rawPlugin === '')
         throw new InvalidInput('plugin must be a package name or a folder')
@@ -376,10 +403,12 @@ export async function createLiveTracker(
         throw new InvalidInput('options must be an object')
       const form = await formOf(rawPlugin)
       const weeks = parseSprintWeeks(rawWeeks)
+      const criteria = parseAcceptanceCriteria(rawCriteria)
       const next: TrackerSettings = {
         plugin: rawPlugin,
         options: filled(rawPlugin, rawOptions ?? {}, form),
         ...(weeks === undefined ? {} : { sprintWeeks: weeks }),
+        ...(criteria === undefined ? {} : { acceptanceCriteria: criteria }),
       }
       const secret = secretKeys(form, next.options, settings.options)
       const missing = checkRequired(next.options, form)
@@ -463,11 +492,13 @@ export async function createLiveTracker(
         plugin: next.plugin,
         options: mapSecrets(next.options, secret, (v) => secrets.seal(v)),
         ...(weeks === undefined ? {} : { sprintWeeks: weeks }),
+        ...(criteria === undefined ? {} : { acceptanceCriteria: criteria }),
       })
       const before = target
       target = built.tracker
       source = built.source
       localSprints = built.localSprints
+      localCriteria = built.localCriteria
       unplanned = built.unplanned
       whole = built.whole
       settings = next

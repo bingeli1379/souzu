@@ -7,9 +7,12 @@ import {
   withLocalSprints,
   withLocalAssignees,
   withLocalDueDates,
+  withLocalCriteria,
   withStatusHistory,
   withLocalEpics,
   MAIN_BOARD,
+  type Statistics,
+  type StatusChange,
   type StatusMapping,
   type StorePort,
   type TrackerPort,
@@ -233,7 +236,16 @@ describe('sprints and the backlog (D201)', () => {
         )
       ).status,
     ).toBe(200)
-    expect(await titles(app)).toEqual([])
+    // Not under way yet, but up next: the board shows it (D234).
+    const before = (await (await app.request('/api/boards/main/board')).json()) as {
+      sprints: unknown[]
+      upcoming?: { id: string }
+    }
+    expect(before).toMatchObject({ sprints: [], upcoming: { id: sprint.id } })
+    expect(await titles(app)).toEqual(['Login page'])
+    const days = await app.request('/api/boards/main/sprints/days?from=2026-12-28')
+    expect(await days.json()).toEqual({ start: '2026-12-28', end: '2027-01-08' })
+    expect((await app.request('/api/boards/main/sprints/days')).status).toBe(400)
     await app.request(
       `/api/boards/main/sprints/${sprint.id}/start`,
       json({ startDate: '2026-12-24T00:00:00Z', endDate: '2027-01-07T00:00:00Z' }),
@@ -755,6 +767,7 @@ describe("MCP for the user's AI client", () => {
       'archive_items',
       'restore_items',
       'list_archived',
+      'get_statistics',
       'enable_backlog',
       'create_sprint',
       'update_sprint',
@@ -1022,6 +1035,49 @@ describe("MCP for the user's AI client", () => {
     expect(await due()).toBeUndefined()
   })
 
+  it("writes an item's acceptance criteria by the id of their section (D57, D232)", async () => {
+    const app = appWith(undefined, AGENTS, withLocalCriteria)
+    const client = await connect(app)
+    const call = (name: string, args: Record<string, unknown>) =>
+      client.callTool({ name, arguments: args })
+    const { ref } = JSON.parse(text(await call('create_item', { title: 'Ship', body: '' }))) as {
+      ref: string
+    }
+    const read = async () =>
+      (JSON.parse(text(await call('get_item', { ref }))) as { item: WorkUnit }).item
+    const before = await read()
+    const id = before.sections?.[0]?.id ?? ''
+    await call('update_item', { ref, version: before.version, sections: { [id]: '- on time' } })
+    const after = await read()
+    expect(after.sections).toEqual([{ id, name: 'Acceptance criteria', body: '- on time' }])
+    const bad = await call('update_item', { ref, version: after.version, sections: { nope: 'x' } })
+    expect(bad.isError).toBe(true)
+    expect(text(bad)).toContain('has no text field nope')
+    const patch = (sections: unknown) =>
+      app.request(`/api/boards/main/items/${ref}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ expectedVersion: after.version, sections }),
+      })
+    expect((await patch(['x'])).status).toBe(400)
+    expect((await patch({ [id]: '' })).status).toBe(200)
+    expect((await read()).sections?.[0]?.body).toBe('')
+  })
+
+  it('puts the acceptance criteria of a Jira export in their own field where there is one (D232)', async () => {
+    const client = await connect(appWith(undefined, AGENTS, withLocalCriteria))
+    const csv = [
+      'Summary,Issue key,Issue Type,Status,Status Category,Description,Custom field (Acceptance Criteria),Custom field (Notes)',
+      'Invoice,CDPP-2,Story,To Do,To Do,Send it,* on time,by mail',
+    ].join('\n')
+    const fields = ['Acceptance Criteria', 'Notes']
+    await client.callTool({ name: 'import_jira', arguments: { csv, fields, apply: true } })
+    const { item } = JSON.parse(
+      text(await client.callTool({ name: 'get_item', arguments: { ref: 'CDPP-2' } })),
+    ) as { item: WorkUnit }
+    expect(item.body).toBe('Send it\n\n## Notes\n\nby mail')
+    expect(item.sections?.[0]?.body).toBe('- on time')
+  })
+
   it('brings a Jira export in after a look at the plan, and leaves alone what is here (D57, D229)', async () => {
     const client = await connect(appWith(undefined, AGENTS, withLocalDueDates))
     const call = async <T>(name: string, args: Record<string, unknown>): Promise<T> =>
@@ -1113,6 +1169,41 @@ describe("MCP for the user's AI client", () => {
     expect(again.isError).toBe(true)
     expect(text(again)).toContain('read it again')
     expect(await history()).toEqual(corrected)
+  })
+
+  it('counts what is under way, what is stuck and what got done (D57, D231)', async () => {
+    const clock = { now: () => new Date() }
+    const app = appWith(undefined, AGENTS, (t, store) => withStatusHistory(t, store, clock))
+    const client = await connect(app)
+    const call = async <T>(name: string, args: Record<string, unknown> = {}): Promise<T> =>
+      JSON.parse(text(await client.callTool({ name, arguments: args }))) as T
+    const tenDaysAgo = new Date(Date.now() - 10 * 86_400_000).toISOString()
+    const start = async (title: string): Promise<string> => {
+      const { ref } = await call<{ ref: string }>('create_item', { title, body: '' })
+      await call('move_item', { ref, from: 'refining', to: 'ready-to-split' })
+      const { statusHistory } = await call<{ statusHistory: StatusChange[] }>('get_item', { ref })
+      await call('correct_status_times', {
+        ref,
+        edits: statusHistory.map((h) => ({ status: h.status, was: h.at, at: tenDaysAgo })),
+      })
+      return ref
+    }
+    const stuck = await start('Stuck')
+    const finished = await start('Finished')
+    await call('move_item', { ref: finished, from: 'ready-to-split', to: 'done' })
+    const stats = await call<Statistics>('get_statistics')
+    expect(stats.underWay).toEqual({ items: 1, withAgent: 0, waiting: 0 })
+    expect(stats.stuck).toMatchObject([{ ref: stuck, title: 'Stuck', status: 'ready-to-split' }])
+    // Ten days hold at least one weekend, and at most two.
+    expect(stats.stuck[0]?.days).toBeGreaterThanOrEqual(6)
+    expect(stats.stuck[0]?.days).toBeLessThanOrEqual(8)
+    expect(stats.weeks.at(-1)?.refs).toEqual([finished])
+    expect(stats.stays.map((s) => [s.status, s.stays])).toEqual([['ready-to-split', 1]])
+    expect(stats.toDone.items).toBe(1)
+    const week = stats.weeks.at(-1)?.week
+    const done = await app.request(`/api/boards/main/statistics/done/${week}`)
+    expect(((await done.json()) as WorkUnit[]).map((i) => i.title)).toEqual(['Finished'])
+    expect((await app.request('/api/boards/main/statistics/done/2020-01-06')).status).toBe(400)
   })
 
   it('narrows by words, epic, category and tag, and counts what is done (D57, D220, D221)', async () => {

@@ -1361,6 +1361,39 @@ test('a card too long in its column says so, and its detail how long it was in e
   await expect(page.getByRole('tooltip')).toContainText('In Refining for 4 working days')
 })
 
+// D231: the board's numbers, down to the cards behind them.
+test('the statistics count a finished card, and the week it was done in opens it', async ({
+  page,
+  request,
+}) => {
+  const title = `Counted ${Date.now()}`
+  const ref = await createThroughApi(request, title)
+  for (const [from, to] of [
+    ['to-do', 'refining'],
+    ['refining', 'done'],
+  ]) {
+    const moved = await request.post(`/api/boards/main/items/${ref}/transition`, {
+      data: { from, to },
+    })
+    expect(moved.ok()).toBe(true)
+  }
+  await page.goto('/')
+  await page.getByRole('button', { name: 'View' }).click()
+  await page.getByRole('menuitemcheckbox', { name: 'Statistics' }).click()
+  await expect(page.getByRole('heading', { name: 'Statistics' })).toBeVisible()
+  const weeks = page.getByRole('region', { name: 'Done per week' })
+  await weeks.getByRole('button', { name: /done$/ }).last().click()
+  await weeks.getByRole('button', { name: new RegExp(title) }).click()
+  await expect(page.getByRole('dialog').getByText(title).first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(
+    page.getByRole('region', { name: 'Time in each status' }).getByText('Refining'),
+  ).toBeVisible()
+  // The page is in the address, so it opens straight from it.
+  await page.reload()
+  await expect(weeks).toBeVisible()
+})
+
 // D222: a slip is taken back with the keyboard, and leaves nothing behind.
 test('Undo puts a dragged card back where it was, and Redo sends it again', async ({
   page,
@@ -1421,6 +1454,53 @@ test('when an item entered a status can be corrected in its detail', async ({ pa
   await page.locator('[data-reka-calendar-cell-trigger]:not([data-outside-view])').first().click()
   await times.getByRole('button', { name: 'Save' }).click()
   await expect(times.getByRole('listitem')).toHaveText(/\d+d/)
+})
+
+// D232: a board that keeps acceptance criteria apart from the description, turned on for it.
+test('a card gets acceptance criteria of its own once the board has them on', async ({
+  page,
+  request,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'a tracker with text fields has its own')
+  const saved = (await (await request.get('/api/boards/main/tracker')).json()) as {
+    version?: number
+    sprintWeeks?: number
+  }
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('menuitem', { name: 'Tracker' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('switch', { name: 'Acceptance criteria' }).click()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toHaveCount(0)
+  const title = `Agreed ${Date.now()}`
+  await createThroughApi(request, title)
+  const card = page.getByRole('article', { name: title })
+  await reloadUntilVisible(page, card)
+  await card.getByRole('button', { name: title, exact: true }).click()
+  await dialog.getByRole('button', { name: 'Add acceptance criteria' }).click()
+  await dialog.getByRole('textbox', { name: 'Acceptance criteria' }).fill('Loads in a second')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  const criteria = dialog.getByRole('region', { name: 'Acceptance criteria' })
+  await expect(criteria).toContainText('Loads in a second')
+  await page.reload()
+  await card.getByRole('button', { name: title, exact: true }).click()
+  await expect(criteria).toContainText('Loads in a second')
+  // Off again, as the other tests have it.
+  const now = (await (await request.get('/api/boards/main/tracker')).json()) as {
+    version: number
+    plugin: string
+    options: object
+  }
+  const off = await request.put('/api/boards/main/tracker', {
+    data: {
+      version: now.version,
+      plugin: now.plugin,
+      options: now.options,
+      ...(saved.sprintWeeks === undefined ? {} : { sprintWeeks: saved.sprintWeeks }),
+    },
+  })
+  expect(off.ok(), await off.text()).toBe(true)
 })
 
 // D228: a day it is due on the card, red once past.

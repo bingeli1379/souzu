@@ -7,11 +7,6 @@ import { attachmentUrl, type Attachment } from './api'
 // Shared by every UEditor, and module constants on purpose: a new object on each render
 // makes UEditor rebuild the editor.
 export const MARKDOWN_OPTIONS = { markedOptions: { gfm: true, breaks: true } }
-export const EDITOR_PROPS = { attributes: { 'aria-label': 'Body' } }
-// Named by the visible label above it, which changes with what the comment is for.
-export const ITEM_COMMENT_PROPS = { attributes: { 'aria-labelledby': 'item-comment-label' } }
-export const TASK_COMMENT_PROPS = { attributes: { 'aria-labelledby': 'task-comment-label' } }
-export const NEW_TASK_PROPS = { attributes: { 'aria-labelledby': 'new-task-details' } }
 // Text buttons rather than icons: icons would be fetched from the Iconify API at runtime,
 // which an offline company network cannot reach.
 export const EDITOR_TOOLBAR: EditorToolbarItem[][] = [
@@ -228,4 +223,27 @@ export function toStoredMarkdown(markdown: string): string {
         .join('`')
     })
     .join('\n')
+}
+
+export interface SectionDraft {
+  id: string
+  name: string
+  text: string
+}
+
+// The texts beside the body a person can edit, as drafts, and those that changed, by id (D232).
+export const draftSections = (
+  sections: readonly { id?: string; name: string; body: string }[] = [],
+): SectionDraft[] =>
+  sections.flatMap((s) => (s.id === undefined ? [] : [{ id: s.id, name: s.name, text: s.body }]))
+
+export function changedSections(
+  drafts: readonly SectionDraft[],
+  sections: readonly { id?: string; body: string }[] = [],
+): Record<string, string> | undefined {
+  // An untouched text is not sent: rewriting it could only lose formatting.
+  const changed = drafts
+    .map((d) => [d.id, toStoredMarkdown(d.text)] as const)
+    .filter(([id, text]) => text !== (sections.find((s) => s.id === id)?.body ?? ''))
+  return changed.length === 0 ? undefined : Object.fromEntries(changed)
 }

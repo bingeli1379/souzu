@@ -21,17 +21,7 @@ import {
   type ItemDetail,
   type Run,
 } from '../api'
-import {
-  AttachmentImage,
-  EDITOR_PROPS,
-  NEW_TASK_PROPS,
-  EDITOR_TOOLBAR,
-  Embed,
-  MARKDOWN_OPTIONS,
-  ITEM_COMMENT_PROPS,
-  toStoredMarkdown,
-  withImageUpload,
-} from '../editor'
+import { changedSections, draftSections, toStoredMarkdown, type SectionDraft } from '../editor'
 import { clickedImage, renderMarkdown } from '../markdown'
 import { TASK_COLOR } from '../task-status'
 import ActivityLine from './ActivityLine.vue'
@@ -39,7 +29,9 @@ import CommentCard from './CommentCard.vue'
 import ImageLightbox from './ImageLightbox.vue'
 import DayPicker from './DayPicker.vue'
 import DueBadge from './DueBadge.vue'
+import MarkdownEditor from './MarkdownEditor.vue'
 import StaleBadge from './StaleBadge.vue'
+import TextSections from './TextSections.vue'
 import { mayChange } from '../viewer'
 import TaskDetail from './TaskDetail.vue'
 
@@ -61,8 +53,8 @@ const props = defineProps<{
   people: Person[]
   // Working days it has sat where it is, once that is as long as its station allows (D219).
   staleDays?: number | undefined
-  // In the station where items are finished: past its due day is then no longer late.
-  done: boolean
+  // Where items are finished: past its due day one is then no longer late.
+  doneStatus?: string | undefined
 }>()
 const emit = defineEmits<{
   updated: [item: Item]
@@ -86,6 +78,7 @@ const error = ref('')
 const editing = ref(false)
 const draftTitle = ref('')
 const draftBody = ref('')
+const draftTexts = ref<SectionDraft[]>([])
 const saving = ref(false)
 const commentDraft = ref('')
 // The comment whose delete waits for a second click.
@@ -133,27 +126,8 @@ function showImage(e: MouseEvent): void {
   if (image) preview.value = image
 }
 
-// Passed to UEditor once: a new object on each render makes it rebuild the editor and
-// register its plugins twice ("Adding different instances of a keyed plugin").
-const extensions = [Embed, AttachmentImage.configure({ itemRef: props.itemRef })]
-// On the editable element itself, not the wrapper: padding and height on the wrapper are
-// blank space a click does not reach the editor through.
-const editorUi = {
-  content:
-    'markdown numbered h-auto [&_.ProseMirror]:min-h-[60vh] [&_.ProseMirror]:px-3 [&_.ProseMirror]:py-2',
-}
-// What a person types is what the comment shows: a plain box saved as markdown turned a typed
-// ">=22" into a quote.
-const commentExtensions = [Embed, AttachmentImage.configure({ itemRef: props.itemRef })]
-// The task does not exist yet, so an image has nothing to be attached to.
-const newTaskExtensions = [Embed]
-const bodyProps = withImageUpload(EDITOR_PROPS, attach)
-const commentProps = withImageUpload(ITEM_COMMENT_PROPS, attach)
-const commentUi = {
-  content: 'markdown h-auto [&_.ProseMirror]:min-h-24 [&_.ProseMirror]:px-3 [&_.ProseMirror]:py-2',
-}
-
 const item = computed(() => detail.value?.item ?? props.initial)
+const done = computed(() => item.value !== undefined && item.value.status === props.doneStatus)
 // A select item cannot carry an empty value, so unassigned has one of its own.
 const UNASSIGNED = '-'
 const assignable = computed(() => [
@@ -319,12 +293,6 @@ const more = computed(() => [
 ])
 
 const body = computed(() => (item.value ? renderMarkdown(item.value.body, item.value.ref) : ''))
-const sections = computed(() =>
-  (item.value?.sections ?? []).map((s) => ({
-    name: s.name,
-    html: renderMarkdown(s.body, props.itemRef),
-  })),
-)
 // Newest first on screen. The API keeps them oldest first, the order agents read them in.
 // What people and agents said; the records of what happened are under Activity.
 const comments = computed(() =>
@@ -415,18 +383,21 @@ function startEdit(): void {
   if (!item.value) return
   draftTitle.value = item.value.title
   draftBody.value = item.value.body
+  draftTexts.value = draftSections(item.value.sections)
   editing.value = true
 }
 
 async function save(): Promise<void> {
   const current = detail.value
   if (!current) return
-  const changes: { title?: string; body?: string } = {}
+  const changes: { title?: string; body?: string; sections?: Record<string, string> } = {}
   if (draftTitle.value !== current.item.title) changes.title = draftTitle.value
   // An untouched body is not sent: rewriting it could only lose formatting.
   const body = toStoredMarkdown(draftBody.value)
   if (body !== current.item.body) changes.body = body
-  if (changes.title === undefined && changes.body === undefined) {
+  const texts = changedSections(draftTexts.value, current.item.sections)
+  if (texts !== undefined) changes.sections = texts
+  if (Object.keys(changes).length === 0) {
     editing.value = false
     return
   }
@@ -597,11 +568,7 @@ async function upload(event: Event): Promise<void> {
 }
 
 function insert(attachment: Attachment): void {
-  bodyEditor.value?.editor
-    ?.chain()
-    .focus()
-    .setImage({ src: `attachment:${attachment.id}`, alt: attachment.filename })
-    .run()
+  bodyEditor.value?.insertImage(attachment)
 }
 
 // Stop and hold leave the status alone; reading again shows the Run winding down.
@@ -903,16 +870,12 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
             <!-- eslint-disable-next-line vue/no-v-html -- markdown-it with html disabled -->
             <div v-if="item.body" class="markdown" v-html="body" />
             <p v-else class="text-sm text-muted">No description.</p>
-            <section
-              v-for="s in sections"
-              :key="s.name"
-              class="flex flex-col gap-1"
-              :aria-label="s.name"
-            >
-              <h3 class="text-sm font-semibold text-highlighted">{{ s.name }}</h3>
-              <!-- eslint-disable-next-line vue/no-v-html -- markdown-it with html disabled -->
-              <div class="markdown" v-html="s.html" />
-            </section>
+            <TextSections
+              :sections="item.sections"
+              :owner="item.ref"
+              :editable="mayChange && detail !== undefined"
+              @edit="startEdit"
+            />
           </section>
 
           <!-- Not a <form>: the editor toolbar buttons would submit it. -->
@@ -922,28 +885,28 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
             </UFormField>
             <div class="flex flex-col gap-1">
               <span class="text-sm font-medium">Body</span>
-              <UEditor
+              <MarkdownEditor
                 ref="bodyEditor"
-                v-slot="{ editor }"
                 v-model="draftBody"
-                content-type="markdown"
-                :markdown="MARKDOWN_OPTIONS"
-                :image="false"
-                :mention="false"
-                :extensions="extensions"
-                :editor-props="bodyProps"
-                class="rounded-md border border-default"
-                :ui="editorUi"
-              >
-                <UEditorToolbar
-                  :editor="editor"
-                  :items="EDITOR_TOOLBAR"
-                  class="flex-wrap border-b border-default px-2 py-1"
-                />
-              </UEditor>
+                label="Body"
+                :owner="itemRef"
+                :attach="attach"
+                :size="draftTexts.length > 0 ? 'large' : 'page'"
+                numbered
+              />
+            </div>
+            <div v-for="t in draftTexts" :key="t.id" class="flex flex-col gap-1">
+              <span class="text-sm font-medium">{{ t.name }}</span>
+              <MarkdownEditor
+                v-model="t.text"
+                :label="t.name"
+                :owner="itemRef"
+                :attach="attach"
+                size="medium"
+              />
             </div>
             <div class="flex justify-end gap-2">
-              <UButton label="Cancel" color="neutral" variant="outline" @click="editing = false" />
+              <UButton label="Cancel" color="neutral" variant="ghost" @click="editing = false" />
               <UButton label="Save" :loading="saving" @click="save" />
             </div>
           </div>
@@ -1103,30 +1066,17 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                   </div>
                   <div class="flex flex-col gap-1">
                     <span id="new-task-details" class="text-sm font-medium">Details</span>
-                    <UEditor
-                      v-slot="{ editor }"
+                    <MarkdownEditor
                       v-model="taskDraft.body"
-                      content-type="markdown"
-                      :markdown="MARKDOWN_OPTIONS"
-                      :image="false"
-                      :mention="false"
-                      :extensions="newTaskExtensions"
-                      :editor-props="NEW_TASK_PROPS"
-                      class="rounded-md border border-default"
-                      :ui="commentUi"
-                    >
-                      <UEditorToolbar
-                        :editor="editor"
-                        :items="EDITOR_TOOLBAR"
-                        class="flex-wrap border-b border-default px-2 py-1"
-                      />
-                    </UEditor>
+                      labelledby="new-task-details"
+                      size="small"
+                    />
                   </div>
                   <div class="flex justify-end gap-2">
                     <UButton
                       label="Cancel"
                       color="neutral"
-                      variant="outline"
+                      variant="ghost"
                       @click="taskDraft = undefined"
                     />
                     <UButton
@@ -1187,24 +1137,13 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                       >its run goes on from {{ statusName(answerTo) }}</span
                     >
                   </div>
-                  <UEditor
-                    v-slot="{ editor }"
+                  <MarkdownEditor
                     v-model="commentDraft"
-                    content-type="markdown"
-                    :markdown="MARKDOWN_OPTIONS"
-                    :image="false"
-                    :mention="false"
-                    :extensions="commentExtensions"
-                    :editor-props="commentProps"
-                    class="rounded-md border border-default"
-                    :ui="commentUi"
-                  >
-                    <UEditorToolbar
-                      :editor="editor"
-                      :items="EDITOR_TOOLBAR"
-                      class="flex-wrap border-b border-default px-2 py-1"
-                    />
-                  </UEditor>
+                    labelledby="item-comment-label"
+                    :owner="itemRef"
+                    :attach="attach"
+                    size="small"
+                  />
                   <span class="flex gap-2 self-end">
                     <UButton
                       label="Comment"
@@ -1386,9 +1325,9 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                 >
                   <p class="min-w-0 break-words">
                     <code class="font-mono">{{ a.agent }}</code> asks to use
-                    <code class="font-mono break-words" :title="a.tool">{{
-                      toolOf(a.tool).name
-                    }}</code>
+                    <UTooltip :text="a.tool" :delay-duration="100">
+                      <code class="font-mono break-words">{{ toolOf(a.tool).name }}</code>
+                    </UTooltip>
                     <template v-if="toolOf(a.tool).server !== undefined">
                       from the MCP server
                       <code class="font-mono break-words">{{ toolOf(a.tool).server }}</code>

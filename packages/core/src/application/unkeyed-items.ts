@@ -41,6 +41,17 @@ export function withUnkeyedItems(
             return [...units, ...loose.map(place)]
           },
         }),
+    ...(tracker.sprintItems === undefined
+      ? {}
+      : {
+          sprintItems: async (id: string) => ((await tracker.sprintItems?.(id)) ?? []).map(place),
+        }),
+    ...(tracker.plan === undefined
+      ? {}
+      : {
+          plan: async (done: string | undefined) =>
+            ((await tracker.plan?.(done)) ?? []).map((g) => ({ ...g, items: g.items.map(place) })),
+        }),
     get: placing((ref: string) => tracker.get(ref)),
     transition: async (ref: string, expectedFrom: string, to: string) => {
       if (expectedFrom === station()) {

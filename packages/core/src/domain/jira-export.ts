@@ -79,8 +79,10 @@ export function parseCsv(text: string): string[][] {
       else if (source[i + 1] === '"') cell += source[++i]
       else quoted = false
     } else if (c === '"' && cell === '') quoted = true
-    else if (c === ',') row.push(cell) && (cell = '')
-    else if (c === '\n' || c === '\r') {
+    else if (c === ',') {
+      row.push(cell)
+      cell = ''
+    } else if (c === '\n' || c === '\r') {
       if (c === '\r' && source[i + 1] === '\n') i++
       rows.push([...row, cell])
       row = []

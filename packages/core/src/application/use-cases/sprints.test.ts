@@ -33,6 +33,8 @@ const person = (access: Account['access']): Account => ({
 const maintainer = person('maintainer')
 const DATES = { startDate: '2026-12-24T00:00:00Z', endDate: '2027-01-07T00:00:00Z' }
 const member = person('member')
+// A Thursday.
+const CLOCK = { now: () => new Date(2026, 11, 24, 16) }
 const workflow: Workflow = {
   statuses: [
     { id: 'to-do', name: 'To Do', colour: 'red', outcomes: [] },
@@ -87,11 +89,11 @@ function board(units: WorkUnit[], live: Run[] = [], sprinting = true) {
       return Promise.resolve(made)
     },
   })
-  const clock = { now: () => new Date('2026-12-24T08:00:00Z') }
+  const clock = CLOCK
   const tracker = withLocalSprints(raw, store, clock, sprinting, () => ['to-do', 'done'])
   const settle = (weeks: number | undefined) =>
     settleLocalSprints({ tracker: raw, store, clock }, ['to-do', 'done'], 'done', weeks)
-  return { tracker, store, cancelled, settle, ...kept }
+  return { tracker, store, clock, cancelled, settle, ...kept }
 }
 
 describe('sprints (D201)', () => {
@@ -99,7 +101,9 @@ describe('sprints (D201)', () => {
     const { tracker, store } = board([unit('X-1', 'to-do')])
     await expect(createSprint(tracker, member, {})).rejects.toBeInstanceOf(Forbidden)
     const s = await createSprint(tracker, maintainer, {})
-    await expect(startSprint(tracker, member, s.id)).rejects.toBeInstanceOf(Forbidden)
+    await expect(
+      startSprint({ tracker, store, clock: CLOCK }, member, s.id, 2),
+    ).rejects.toBeInstanceOf(Forbidden)
     await moveToSprint({ tracker, store }, ['X-1'], s.id)
     await expect(
       completeSprint({ tracker, store }, workflow, member, s.id, { to: 'backlog' }),
@@ -115,7 +119,7 @@ describe('sprints (D201)', () => {
     const a = await createSprint(tracker, maintainer, {})
     const b = await createSprint(tracker, maintainer, {})
     await moveToSprint({ tracker, store }, ['X-1', 'X-2', 'X-3'], a.id)
-    await startSprint(tracker, maintainer, a.id, DATES)
+    await startSprint({ tracker, store, clock: CLOCK }, maintainer, a.id, 2, DATES)
     live.push(run('r2', 'X-2'), run('r9', 'X-9'))
     expect(
       await completeSprint({ tracker, store }, workflow, maintainer, a.id, {
@@ -132,14 +136,14 @@ describe('sprints (D201)', () => {
     const one = board([unit('X-1', 'to-do')])
     const a = await createSprint(one.tracker, maintainer, {})
     await moveToSprint(one, ['X-1'], a.id)
-    await startSprint(one.tracker, maintainer, a.id, DATES)
+    await startSprint(one, maintainer, a.id, 2, DATES)
     await completeSprint(one, workflow, maintainer, a.id, { to: 'backlog' })
     expect(one.placed.has('X-1')).toBe(false)
 
     const two = board([unit('X-1', 'to-do')])
     const b = await createSprint(two.tracker, maintainer, {})
     await moveToSprint(two, ['X-1'], b.id)
-    await startSprint(two.tracker, maintainer, b.id, DATES)
+    await startSprint(two, maintainer, b.id, 2, DATES)
     await completeSprint(two, workflow, maintainer, b.id, { to: 'new' })
     expect(two.placed.get('X-1')).toBe('2')
     expect(two.sprints.map((s) => [s.id, s.state])).toEqual([
@@ -154,7 +158,7 @@ describe('sprints (D201)', () => {
     await expect(
       completeSprint({ tracker, store }, workflow, maintainer, a.id, { to: 'backlog' }),
     ).rejects.toBeInstanceOf(InvalidInput)
-    await startSprint(tracker, maintainer, a.id, DATES)
+    await startSprint({ tracker, store, clock: CLOCK }, maintainer, a.id, 2, DATES)
     await expect(
       completeSprint({ tracker, store }, workflow, maintainer, a.id, {
         to: 'sprint',
@@ -166,7 +170,7 @@ describe('sprints (D201)', () => {
   it('stops the agent of an item sent to the backlog, not of one moved into the sprint under way', async () => {
     const { tracker, store, cancelled } = board([unit('X-1', 'to-do')], [run('r1', 'X-1')])
     const a = await createSprint(tracker, maintainer, {})
-    await startSprint(tracker, maintainer, a.id, DATES)
+    await startSprint({ tracker, store, clock: CLOCK }, maintainer, a.id, 2, DATES)
     expect(await moveToSprint({ tracker, store }, ['X-1'], a.id)).toEqual({ stopped: [] })
     expect(await moveToSprint({ tracker, store }, ['X-1'], undefined)).toEqual({
       stopped: ['X-1'],
@@ -199,9 +203,11 @@ describe('sprints (D201)', () => {
   })
 
   it('a start writes the dates it is given first', async () => {
-    const { tracker } = board([])
+    const { tracker, store } = board([])
     const a = await createSprint(tracker, maintainer, {})
-    expect(await startSprint(tracker, maintainer, a.id, DATES)).toMatchObject({
+    expect(
+      await startSprint({ tracker, store, clock: CLOCK }, maintainer, a.id, 2, DATES),
+    ).toMatchObject({
       state: 'active',
       startDate: '2026-12-24T00:00:00.000Z',
       endDate: '2027-01-07T00:00:00.000Z',
@@ -209,9 +215,9 @@ describe('sprints (D201)', () => {
   })
 
   it('makes an item into the backlog when asked, and refuses on a board without sprints', async () => {
-    const { tracker, placed } = board([])
+    const { tracker, store, placed } = board([])
     const a = await createSprint(tracker, maintainer, {})
-    await startSprint(tracker, maintainer, a.id, DATES)
+    await startSprint({ tracker, store, clock: CLOCK }, maintainer, a.id, 2, DATES)
     const made = await createItem(tracker, 'to-do', { title: 'later', body: '', backlog: true })
     expect(placed.has(made.ref)).toBe(false)
     await expect(
@@ -234,7 +240,7 @@ describe('sprints (D201)', () => {
     for (const refs of [['X-1', 'X-2'], ['X-3']]) {
       const s = await createSprint(tracker, maintainer, {})
       await moveToSprint({ tracker, store }, refs, s.id)
-      await startSprint(tracker, maintainer, s.id, DATES)
+      await startSprint({ tracker, store, clock: CLOCK }, maintainer, s.id, 2, DATES)
       await completeSprint({ tracker, store }, workflow, maintainer, s.id, { to: 'backlog' })
       now += 86_400_000
     }
@@ -254,12 +260,12 @@ describe('sprints (D201)', () => {
   })
 
   it('lists the sprint under way first, then those to come by when they start, the undated last', async () => {
-    const { tracker } = board([])
+    const { tracker, store } = board([])
     const late = await createSprint(tracker, maintainer, { startDate: '2027-02-01T00:00:00Z' })
     const undated = await createSprint(tracker, maintainer, {})
     const soon = await createSprint(tracker, maintainer, { startDate: '2027-01-10T00:00:00Z' })
     const now = await createSprint(tracker, maintainer, {})
-    await startSprint(tracker, maintainer, now.id, DATES)
+    await startSprint({ tracker, store, clock: CLOCK }, maintainer, now.id, 2, DATES)
     expect((await listSprints(tracker, workflow)).nextName).toBe('Sprint 5')
     expect((await listSprints(tracker, workflow)).sprints.map((s) => s.id)).toEqual([
       now.id,
@@ -267,6 +273,42 @@ describe('sprints (D201)', () => {
       late.id,
       undated.id,
     ])
+  })
+})
+
+describe('the next sprint while none is under way (D234)', () => {
+  it('is on the board with its cards and takes new ones, while the engine sees nothing', async () => {
+    const b = board([unit('X-1', 'to-do'), unit('X-2', 'to-do')])
+    const { tracker, store } = b
+    const read = () => listBoard(tracker, store, workflow, [], [], 'hold', CLOCK.now())
+    expect((await read()).upcoming).toBeUndefined()
+    const next = await createSprint(tracker, maintainer, {})
+    await moveToSprint({ tracker, store }, ['X-1'], next.id)
+    const made = await createItem(tracker, 'to-do', { title: 'New', body: '' })
+    const shown = await read()
+    expect(shown).toMatchObject({ planning: 'sprints', sprints: [], upcoming: { id: next.id } })
+    expect(shown.columns[0]?.items.map((i) => i.ref)).toEqual(['X-1', made.ref])
+    expect(await tracker.list('item', ['to-do'])).toEqual([])
+    await startSprint(b, maintainer, next.id, 1)
+    const under = await read()
+    expect(under.upcoming).toBeUndefined()
+    expect(under.columns[0]?.items.map((i) => i.ref)).toEqual(['X-1', made.ref])
+  })
+
+  it('starts today and ends that Friday whatever was planned, unless told other days', async () => {
+    const b = board([])
+    const planned = await createSprint(b.tracker, maintainer, DATES)
+    expect(await startSprint(b, maintainer, planned.id, 1)).toMatchObject({
+      startDate: new Date(2026, 11, 24).toISOString(),
+      endDate: new Date(2026, 11, 25, 23, 59, 59).toISOString(),
+    })
+    const other = board([])
+    const s = await createSprint(other.tracker, maintainer, {})
+    const from = new Date(2026, 11, 28).toISOString()
+    expect(await startSprint(other, maintainer, s.id, 1, { startDate: from })).toMatchObject({
+      startDate: from,
+      endDate: new Date(2027, 0, 1, 23, 59, 59).toISOString(),
+    })
   })
 })
 

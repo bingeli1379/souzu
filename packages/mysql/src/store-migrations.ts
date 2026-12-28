@@ -184,4 +184,11 @@ export const STORE_MIGRATIONS: readonly (readonly string[])[] = [
       due_date VARCHAR(10) NOT NULL
     ) ${TABLE}`,
   ],
+  // D232: an item's acceptance criteria, on a tracker without text fields; no row is none.
+  [
+    `CREATE TABLE item_criteria (
+      ref  VARCHAR(255) PRIMARY KEY,
+      body MEDIUMTEXT NOT NULL
+    ) ${TABLE}`,
+  ],
 ]

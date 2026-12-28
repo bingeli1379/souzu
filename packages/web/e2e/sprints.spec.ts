@@ -105,6 +105,22 @@ test('a local board keeps a backlog, turns to sprints keeping its cards, and sta
     await page.reload()
     await expect.poll(order).toEqual(['Reports', 'Docs'])
 
+    // A row opens its card, off the board as it is, and what is changed there shows on it.
+    const detail = page.getByRole('dialog')
+    for (const [from, to] of [
+      ['Docs', 'Docs page'],
+      ['Docs page', 'Docs'],
+    ] as const) {
+      await backlog.getByRole('button', { name: from, exact: true }).click()
+      await detail.getByRole('button', { name: 'Edit', exact: true }).click()
+      await detail.getByRole('textbox', { name: 'Title' }).fill(to)
+      await detail.getByRole('button', { name: 'Save' }).click()
+      await expect(detail.getByRole('heading', { name: to, exact: true })).toBeVisible()
+      await detail.getByRole('button', { name: 'Close' }).click()
+      await expect(detail).toHaveCount(0)
+      await expect(backlog.getByRole('button', { name: to, exact: true })).toBeVisible()
+    }
+
     // A search keeps what matches by title or ref, in any case, and clearing it brings all back.
     await plan.getByLabel('Search the backlog').fill('rep')
     await expect.poll(order).toEqual(['Reports'])
@@ -138,35 +154,47 @@ test('a local board keeps a backlog, turns to sprints keeping its cards, and sta
     await plan.getByRole('button', { name: 'New sprint' }).click()
     const fresh = page.getByRole('dialog', { name: 'New sprint' })
     await expect(fresh.getByLabel('Name')).toHaveValue('Sprint 2')
-    await expect(fresh.getByRole('button', { name: 'Sprint days' })).toContainText('7 days')
+    // From the working day after Sprint 1's end to a Friday (D234).
+    const [, ends] = await daysOf('Sprint 1')
+    const offered = (await (
+      await request.get(`/api/boards/${board}/sprints/days?after=${ends}`)
+    ).json()) as { start: string; end: string }
+    expect(new Date(`${offered.end}T00:00`).getDay()).toBe(5)
     await fresh.getByRole('button', { name: 'Save' }).click()
     const next = plan.getByRole('region', { name: 'Sprint 2' })
     await expect(next).toBeVisible()
-    expect(await daysOf('Sprint 2')).toEqual([day(8), day(14)])
+    expect(await daysOf('Sprint 2')).toEqual([offered.start, offered.end])
     await moveTo(page, 'Backlog', 'Reports', 'Sprint 2')
     await expect(next.getByText('Reports')).toBeVisible()
     await closeBacklog(page)
 
-    // Completing carries what is not done to Sprint 2; with none under way the board is empty.
+    // Completing carries what is not done to Sprint 2; with none under way the board
+    // shows it, for people to look over before it starts (D234).
     await page.getByRole('button', { name: 'Complete sprint' }).click()
     const complete = page.getByRole('dialog', { name: 'Complete Sprint 1' })
     await expect(complete.getByRole('combobox')).toHaveText('Sprint 2')
     await complete.getByRole('button', { name: 'Complete sprint' }).click()
-    await expect(page.getByText('No sprint is under way')).toBeVisible()
+    await expect(page.getByText('Not started')).toBeVisible()
+    await expect(toDo.getByRole('article', { name: 'Login page' })).toBeVisible()
+    await expect(toDo.getByRole('article', { name: 'Reports' })).toBeVisible()
 
     // Started two days late after a holiday, and run two weeks though sprints here run one:
     // the first day, then the last, on the calendar.
-    await page.getByRole('button', { name: 'Open the backlog' }).click()
-    await next.getByRole('button', { name: 'Start' }).click()
+    await page.getByRole('button', { name: 'Start sprint' }).click()
     const starting = page.getByRole('dialog', { name: 'Start Sprint 2' })
+    const fromToday = (await (
+      await request.get(`/api/boards/${board}/sprints/days?from=${day(0)}`)
+    ).json()) as { end: string }
+    expect(new Date(`${fromToday.end}T00:00`).getDay()).toBe(5)
     await starting.getByRole('button', { name: 'Sprint days' }).click()
     const cell = (d: string) => page.locator(`[data-value="${d}"]:not([data-outside-view])`)
     await cell(day(10)).click()
     await cell(day(23)).click()
     await expect(starting.getByRole('button', { name: 'Sprint days' })).toContainText('14 days')
-    await starting.getByRole('heading', { name: 'Start Sprint 2' }).click()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog', { name: 'Sprint days' })).toHaveCount(0)
     await starting.getByRole('button', { name: 'Start sprint' }).click()
-    await closeBacklog(page)
+    await expect(page.getByText('Not started')).toHaveCount(0)
     await expect(page.getByText('Sprint 2', { exact: true })).toBeVisible()
     await expect(toDo.getByRole('article', { name: 'Login page' })).toBeVisible()
     await expect(toDo.getByRole('article', { name: 'Reports' })).toBeVisible()
@@ -194,6 +222,12 @@ test('a local board keeps a backlog, turns to sprints keeping its cards, and sta
     await done2.getByRole('button', { name: 'Sprint 2' }).click()
     await expect(done2.getByText('Login page')).toBeVisible()
     await expect(history.getByRole('region', { name: 'Sprint 1' })).toBeVisible()
+    // A finished card opens too.
+    await done2.getByRole('button', { name: 'Login page', exact: true }).click()
+    await expect(
+      page.getByRole('dialog').getByRole('heading', { name: 'Login page' }),
+    ).toBeVisible()
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
     await done2.getByRole('button', { name: `Archive ${login}` }).click()
     await expect(done2.getByText('Login page')).toHaveCount(0)
     const shelf = history.getByRole('region', { name: 'Archived' })
@@ -223,7 +257,6 @@ test('a local board keeps a backlog, turns to sprints keeping its cards, and sta
     await request.post(`/api/boards/${board}/items`, { data: { title: 'Stale idea', body: '' } })
     await show(page, 'Board')
     await toDo.getByRole('button', { name: 'Stale idea', exact: true }).click()
-    const detail = page.getByRole('dialog')
     await detail.getByRole('button', { name: 'More actions' }).click()
     await page.getByRole('menuitem', { name: 'Archive' }).click()
     await expect(toDo.getByRole('article', { name: 'Stale idea' })).toHaveCount(0)

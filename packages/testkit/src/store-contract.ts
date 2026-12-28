@@ -213,6 +213,22 @@ export function describeStoreContract(
       expect((await store.latestRunsEndedIn('blocked_manual')).map((r) => r.id)).toEqual([a1.id])
     })
 
+    it('runsSince answers every Run started from then on, newest first (D231)', async () => {
+      const early = await store.createRun(newRun('T-1'))
+      await store.finishRun(early.id, 'succeeded')
+      now += 1000
+      const late = await store.createRun(newRun('T-1'))
+      now += 1000
+      const last = await store.createRun(newRun('T-2'))
+      expect((await store.runsSince(early.startedAt)).map((r) => r.id)).toEqual([
+        last.id,
+        late.id,
+        early.id,
+      ])
+      expect((await store.runsSince(late.startedAt)).map((r) => r.id)).toEqual([last.id, late.id])
+      expect(await store.runsSince(at(now + 1000))).toEqual([])
+    })
+
     it('the pause starts on and can be set and cleared any number of times (D114)', async () => {
       expect(await store.isPaused()).toBe(true)
       await store.setPaused(false)
@@ -470,6 +486,17 @@ export function describeStoreContract(
       expect(await store.itemDueDates(['a/TSK-1'])).toEqual({})
     })
 
+    it('keeps the acceptance criteria written last, until cleared (D232)', async () => {
+      expect(await store.itemCriteria([])).toEqual({})
+      const long = `- 驗收 ${'x'.repeat(70_000)}\n`
+      await store.setItemCriteria('a/TSK-1', 'first')
+      await store.setItemCriteria('a/TSK-1', long)
+      expect(await store.itemCriteria(['a/TSK-1', 'b/TSK-1'])).toEqual({ 'a/TSK-1': long })
+      await store.setItemCriteria('a/TSK-1', undefined)
+      await store.setItemCriteria('a/TSK-9', undefined)
+      expect(await store.itemCriteria(['a/TSK-1'])).toEqual({})
+    })
+
     it("keeps each item's statuses in the order written, until cleared (D219)", async () => {
       const at = '2026-12-28T04:00:00.000Z'
       expect(await store.statusHistory([])).toEqual({})
@@ -486,6 +513,8 @@ export function describeStoreContract(
         ],
         'b/TSK-1': [{ status: 'done', at }],
       })
+      expect(Object.keys(await store.everyStatusHistory()).sort()).toEqual(['a/TSK-1', 'b/TSK-1'])
+      expect((await store.everyStatusHistory())['a/TSK-1']).toHaveLength(3)
       const later = '2026-12-24T08:00:00.000Z'
       await store.setStatusHistory('a/TSK-1', [
         { status: 'to-do', at },

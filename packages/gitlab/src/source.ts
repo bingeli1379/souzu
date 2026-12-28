@@ -20,6 +20,7 @@ interface RawIssue {
   description: string | null
   state: string
   assignees?: { username: string }[]
+  due_date?: string | null
 }
 
 interface RawNote {
@@ -38,6 +39,7 @@ const toIssue = (r: RawIssue): SourceIssue => ({
   body: r.description ?? '',
   closed: r.state === 'closed',
   assignees: (r.assignees ?? []).map((a) => a.username),
+  ...(r.due_date == null ? {} : { dueDate: r.due_date }),
 })
 
 const projectPath = (project: string) => `/projects/${encodeURIComponent(project)}`
@@ -106,6 +108,23 @@ export function createGitLabSource(http: RestClient, options: GitLabOptions): So
     },
     async reopen(key) {
       await call('PUT', pathOf(key), { state_event: 'reopen' })
+    },
+    async retitle(key, title) {
+      await call('PUT', pathOf(key), { title })
+    },
+    // GitLab takes ids, while everything else names people by username. A free plan keeps only
+    // the first.
+    async assign(key, assignees) {
+      const ids: number[] = []
+      for (const username of assignees) {
+        const found = await call('GET', `/users?username=${encodeURIComponent(username)}`)
+        ids.push(...(found.body as { id: number }[]).map((u) => u.id))
+      }
+      const issue = await call('PUT', pathOf(key), { assignee_ids: ids.length === 0 ? [0] : ids })
+      return toIssue(issue.body as RawIssue).assignees
+    },
+    async setDueDate(key, day) {
+      await call('PUT', pathOf(key), { due_date: day ?? '' })
     },
   }
 }

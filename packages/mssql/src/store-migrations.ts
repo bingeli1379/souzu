@@ -173,4 +173,10 @@ export const STORE_MIGRATIONS: readonly ((s: string) => string)[] = [
       ref      ${KEY} PRIMARY KEY,
       due_date ${KEY} NOT NULL
     );`,
+  // D232: an item's acceptance criteria, on a tracker without text fields; no row is none.
+  (s) => `
+    CREATE TABLE ${s}.item_criteria (
+      ref  ${KEY} PRIMARY KEY,
+      body nvarchar(max) NOT NULL
+    );`,
 ]

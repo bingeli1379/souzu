@@ -3,7 +3,13 @@ import type { Sprint } from '../domain/sprint'
 
 type SprintMethods = Pick<
   StorePort,
-  'sprints' | 'saveSprint' | 'itemSprints' | 'setItemSprint' | 'archivedItems' | 'setArchived'
+  | 'latestSettings'
+  | 'sprints'
+  | 'saveSprint'
+  | 'itemSprints'
+  | 'setItemSprint'
+  | 'archivedItems'
+  | 'setArchived'
 >
 
 // The store's sprint half in memory (D201), with what it holds open to the test.
@@ -17,6 +23,8 @@ export function sprintStore(): {
   const placed = new Map<string, string>()
   const archived = new Map<string, string>()
   const methods: SprintMethods = {
+    // No roadmap, so no holidays.
+    latestSettings: () => Promise.resolve(undefined),
     sprints: () => Promise.resolve(sprints.map((s) => ({ ...s }))),
     saveSprint: (s) => {
       const at = sprints.findIndex((x) => x.id === s.id)

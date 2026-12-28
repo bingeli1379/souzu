@@ -1,6 +1,7 @@
 import type { SourceLink } from '../../domain/source-link'
 import type { WorkUnit } from '../../domain/work-unit'
 import type { Roles } from '../../domain/workflow'
+import { EditConflict } from '../edit-conflict'
 import { nextEpicRef } from '../local-epics'
 import type { SourceIssue, SourcePort } from '../ports/source'
 import type { KeptEpic, StorePort } from '../ports/store'
@@ -80,7 +81,42 @@ export async function syncSource(
       if (!(e instanceof StatusConflict)) throw e
     })
   }
+  await followIssues(deps, open, links, items)
   if (nesting) await followParents(deps, open, links, items, epics)
+}
+
+// A card is called what its issue is, and due when it is where issues have a day (D233). A
+// change made here was written there first, so a list still showing the old one is behind, which
+// the issue read again tells.
+async function followIssues(
+  deps: SyncSourceDeps,
+  open: readonly SourceIssue[],
+  links: readonly SourceLink[],
+  items: ReadonlyMap<string, WorkUnit>,
+): Promise<void> {
+  const { tracker, store, source } = deps
+  const byIssue = new Map(links.map((l) => [l.issue, l.ref]))
+  const listed = open.flatMap((issue) => {
+    const item = items.get(byIssue.get(issue.key) ?? '')
+    return item === undefined ? [] : [{ issue, item }]
+  })
+  const dated = source.setDueDate !== undefined
+  const due = dated ? await store.itemDueDates(listed.map((l) => l.item.ref)) : {}
+  for (const { issue, item } of listed) {
+    const renamed = source.retitle !== undefined && issue.title !== item.title
+    if (!renamed && !(dated && issue.dueDate !== due[item.ref])) continue
+    const found = await source.get(issue.key)
+    if (found === undefined) continue
+    const { title, dueDate } = found.issue
+    if (dated && dueDate !== due[item.ref]) await store.setItemDueDate(item.ref, dueDate)
+    if (!renamed) continue
+    // Moved or edited since it was listed, or renamed here meanwhile: read afresh.
+    const now = await tracker.get(item.ref)
+    if (now.title === title) continue
+    await tracker.updateItem(item.ref, now.version, { title }).catch((e: unknown) => {
+      if (!(e instanceof EditConflict)) throw e
+    })
+  }
 }
 
 // An issue others sit under is an epic, not an item (D207). One souzu keeps follows its title

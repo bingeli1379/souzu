@@ -123,6 +123,8 @@ export interface StorePort {
   liveRuns(): Promise<Run[]>
   // Newest first.
   runsFor(target: Ref): Promise<Run[]>
+  // Every Run started at or after this time, newest first (D231).
+  runsSince(at: string): Promise<Run[]>
   // The global pause (stop-and-recovery.md). Survives a restart; a new store starts paused,
   // so nothing runs until someone turns the engine on (D114).
   isPaused(): Promise<boolean>
@@ -192,10 +194,16 @@ export interface StorePort {
   // The day each item is due (D228); undefined takes it off. Only refs that have one come back.
   itemDueDates(refs: readonly Ref[]): Promise<Record<Ref, string>>
   setItemDueDate(ref: Ref, day: string | undefined): Promise<void>
+  // Acceptance criteria on a tracker without text fields of its own (D232), only of the items
+  // that have any. undefined clears them.
+  itemCriteria(refs: readonly Ref[]): Promise<Record<Ref, string>>
+  setItemCriteria(ref: Ref, text: string | undefined): Promise<void>
 
   // The statuses each item has entered (D219), in the order written. Only refs that have any
   // come back.
   statusHistory(refs: readonly Ref[]): Promise<Record<Ref, StatusChange[]>>
+  // Every item's, for counting over the whole board (D231).
+  everyStatusHistory(): Promise<Record<Ref, StatusChange[]>>
   addStatusChange(ref: Ref, change: StatusChange): Promise<void>
   // Replaces all the item has, in this order; empty forgets it. All or nothing.
   setStatusHistory(ref: Ref, changes: readonly StatusChange[]): Promise<void>

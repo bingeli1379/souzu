@@ -6,6 +6,7 @@ import {
   archiveItems,
   restoreItems,
   listArchived,
+  readStatistics,
   createSprint,
   enableBacklog,
   updateSprint,
@@ -87,8 +88,9 @@ export interface McpDeps {
   store: StorePort
   // Read once: a server lives for one request.
   flow: LiveFlow
-  // What a move to done leaves on the issue of a sourced board (D158).
-  closings: Pick<LiveTracker, 'sourced' | 'chooseClosing'>
+  // What a move to done leaves on the issue of a sourced board (D158), and how long a sprint
+  // runs.
+  closings: Pick<LiveTracker, 'sourced' | 'chooseClosing' | 'current'>
   approvals: Approvals
   actor: Account
   // The board this address serves, and every board the person sees, for list_boards (D155).
@@ -117,6 +119,7 @@ const READS = new Set([
   'list_sprints',
   'list_completed',
   'list_archived',
+  'get_statistics',
   'get_item',
   'list_people',
   'list_epics',
@@ -143,6 +146,14 @@ const confirms = (name: string, input: unknown): boolean =>
   // Moving the categories rewrites a label or component on every epic of the tracker.
   (name === 'update_roadmap_settings' &&
     (input as { categoriesIn?: unknown }).categoriesIn !== undefined)
+
+const SECTIONS = z
+  .record(z.string(), z.string())
+  .optional()
+  .describe(
+    'Markdown by section id, for the sections get_item or get_task gives with an id, e.g. its ' +
+      'acceptance criteria; empty text clears one. A section without an id is only read',
+  )
 
 // The user's own AI client (Claude Code, Codex) acting as the user: the same use cases as
 // the board, so whatever a person can do on the board this can do too (D57).
@@ -231,6 +242,9 @@ export function createMcpServer({
         'many; and `holdLabel`: an item with it ' +
         'among its labels is on hold, and no agent starts on it; and `paused`: while true the ' +
         'engine starts no agent on any item. ' +
+        'On a board with sprints, `sprints` is the one under way, whose items are listed. While ' +
+        'none is, `upcoming` is the next one planned and its items are listed instead, without ' +
+        '`tasks`: no agent works on them until start_sprint. ' +
         "With `assignee` set, the engine takes only that person's items; it does not narrow " +
         'what is listed. Everyone’s items are listed unless `people` or `unassigned` is given: ' +
         "then only those people's (ids as `assignee` holds them) and, with `unassigned`, the " +
@@ -292,8 +306,8 @@ export function createMcpServer({
     'create_item',
     {
       description:
-        `Create an item. It starts in the ${entry} status, in the sprint under way on a board ` +
-        'with sprints, or in the backlog with backlog true. Returns the created item.',
+        `Create an item. It starts in the ${entry} status, in the sprint the board shows on ` +
+        'one with sprints, or in the backlog with backlog true. Returns the created item.',
       inputSchema: {
         title: z.string().describe('One line; must not be blank'),
         body: z.string().optional().describe('Plain text, may span lines'),
@@ -382,6 +396,24 @@ export function createMcpServer({
     async () => json(await listArchived(tracker)),
   )
   server.registerTool(
+    'get_statistics',
+    {
+      description:
+        "The board's numbers over the last 8 weeks, for how work flows and where it is stuck. " +
+        'underWay: items past the first status and not done, how many an agent works on, and ' +
+        'how many wait for a person. stuck: the five longest in one status, in working days. ' +
+        'weeks: the refs done in each week, named by its Monday, this week last. stays: per ' +
+        'status but the first and done, the median working days before a card left it (days, left out with none) and ' +
+        'over how many stays. toDone: the median working days from leaving the first status to ' +
+        'done. rules: per rule, the cards it finished with and how many of them it got through ' +
+        'in one Run, with no failure, no question and not sent back. since: when the first move ' +
+        'was kept; what came before it is missing. Weekends and the holidays of the roadmap are ' +
+        'no working days.',
+      inputSchema: {},
+    },
+    async () => json(await readStatistics({ tracker, store }, workflow, rules, clock.now())),
+  )
+  server.registerTool(
     'enable_backlog',
     {
       description:
@@ -418,9 +450,10 @@ export function createMcpServer({
     'start_sprint',
     {
       description:
-        'Start a sprint: the board then shows its items and the engine works on them. It needs ' +
-        'a start and an end date, given here or set before, and no other sprint under way. ' +
-        'Only an admin or a maintainer.',
+        'Start a sprint: the engine then works on its items. It runs from today to the Friday ' +
+        'of its last week, or the working day before when that is a holiday, whatever was ' +
+        'planned, unless startDate or endDate says otherwise. No other sprint may be under ' +
+        'way. Only an admin or a maintainer.',
       inputSchema: {
         id: z.string().describe('The sprint id from list_sprints'),
         startDate: sprintFields.startDate,
@@ -428,7 +461,15 @@ export function createMcpServer({
       },
     },
     async ({ id, startDate, endDate }) =>
-      json(await startSprint(tracker, actor, id, { startDate, endDate })),
+      json(
+        await startSprint(
+          { tracker, store, clock },
+          actor,
+          id,
+          closings.current().sprintWeeks ?? 2,
+          { startDate, endDate },
+        ),
+      ),
   )
   server.registerTool(
     'complete_sprint',
@@ -553,7 +594,7 @@ export function createMcpServer({
       description:
         "Set the day an item is due, or leave due out to take it off. It is the item's dueDate " +
         'in list_board and get_item; the board marks one past its day red until it is done. On ' +
-        'Jira it is the Due date of the issue. Returns the item.',
+        'Jira and GitLab it is the due date of the issue. Returns the item.',
       inputSchema: {
         ref: z.string().describe('The item ref, e.g. TSK-12'),
         due: z.string().optional().describe('The day, as 2026-12-31'),
@@ -715,23 +756,26 @@ export function createMcpServer({
     'update_item',
     {
       description:
-        "Change an item's title and/or body. Pass the version from get_item; if someone " +
+        "Change an item's title, body and/or sections. Pass the version from get_item; if someone " +
         'changed the item since, the call fails and returns it as it is now, so merge and retry ' +
-        'instead of overwriting their change. Returns the updated item.',
+        'instead of overwriting their change. A new title goes on its GitHub or GitLab issue ' +
+        'too, where it came from one. Returns the updated item.',
       inputSchema: {
         ref: z.string(),
         version: z.string().describe('The version get_item returned'),
         title: z.string().optional(),
         body: z.string().optional().describe('Markdown; a single newline is a line break'),
+        sections: SECTIONS,
       },
     },
-    async ({ ref, version, title, body }) =>
+    async ({ ref, version, title, body, sections }) =>
       json(
         await updateItem(tracker, {
           ref,
           expectedVersion: version,
           ...(title === undefined ? {} : { title }),
           ...(body === undefined ? {} : { body }),
+          ...(sections === undefined ? {} : { sections }),
         }),
       ),
   )
@@ -751,8 +795,8 @@ export function createMcpServer({
       description:
         'Assign an item to someone from list_people, or leave assignee out to unassign it. ' +
         'On a board souzu keeps itself it only says whose the item is: agents work on it either ' +
-        'way. Fails on a board fed by GitHub or GitLab issues, which are assigned over there. ' +
-        'Returns the item.',
+        'way. On one fed by GitHub or GitLab issues it is written on the issue: when several ' +
+        "people have it, the item's assignee makes way and the others stay. Returns the item.",
       inputSchema: {
         ref: z.string().describe('The item ref'),
         assignee: z.string().optional().describe('An id from list_people'),
@@ -796,8 +840,8 @@ export function createMcpServer({
     'create_epic',
     {
       description:
-        'Create an epic items can go under. Only on a board whose tracker has no epics of its ' +
-        'own (a Jira epic is made in Jira), and only an admin or a maintainer. Returns the epic.',
+        'Create an epic items can go under; on Jira it is made there. Only an admin or a ' +
+        'maintainer. Returns the epic.',
       inputSchema: { title: z.string().describe("The epic's name") },
     },
     async ({ title }) => json(await createEpic(tracker, actor, title)),
@@ -806,7 +850,7 @@ export function createMcpServer({
     'update_epic',
     {
       description:
-        'Change an epic: rename one made with create_epic, or set its roadmap tag, category or ' +
+        'Change an epic: rename it, on Jira there too, or set its roadmap tag, category or ' +
         'place among the epics of its category. Fields left out stay; null takes a tag or a ' +
         'category off. Only an admin or a maintainer. Returns the epic as the roadmap has it.',
       inputSchema: {
@@ -967,7 +1011,7 @@ export function createMcpServer({
     'delete_epic',
     {
       description:
-        'Delete an epic made with create_epic; its items are left under no epic. Only an admin ' +
+        'Delete an epic, on Jira there too; its items are left under no epic. Only an admin ' +
         'or a maintainer.',
       inputSchema: { ref: z.string().describe('A ref from list_epics') },
     },
@@ -1031,9 +1075,10 @@ export function createMcpServer({
         version: z.string().describe('The version get_task returned'),
         title: z.string().optional(),
         body: z.string().optional().describe('Markdown'),
+        sections: SECTIONS,
       },
     },
-    async ({ ref, version, title, body }) =>
+    async ({ ref, version, title, body, sections }) =>
       json(
         await updateTask(
           { tracker, store },
@@ -1042,6 +1087,7 @@ export function createMcpServer({
             expectedVersion: version,
             ...(title === undefined ? {} : { title }),
             ...(body === undefined ? {} : { body }),
+            ...(sections === undefined ? {} : { sections }),
           },
         ),
       ),

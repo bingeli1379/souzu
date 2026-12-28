@@ -4,13 +4,13 @@ defineProps<{ of: string; done: number; total: number }>()
 </script>
 
 <template>
-  <span
-    v-if="total > 0"
-    role="img"
-    :aria-label="`${done} of ${total} items done in ${of}`"
-    :title="`${done} of ${total} items done`"
-    class="shrink-0 text-xs tabular-nums"
-    :class="done === total ? 'font-medium text-success' : 'text-muted'"
-    >{{ done }}/{{ total }}</span
-  >
+  <UTooltip v-if="total > 0" :text="`${done} of ${total} items done`" :delay-duration="100">
+    <span
+      role="img"
+      :aria-label="`${done} of ${total} items done in ${of}`"
+      class="shrink-0 text-xs tabular-nums"
+      :class="done === total ? 'font-medium text-success' : 'text-muted'"
+      >{{ done }}/{{ total }}</span
+    >
+  </UTooltip>
 </template>

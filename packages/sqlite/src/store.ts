@@ -165,6 +165,12 @@ export function createSqliteStore(db: DatabaseSync, clock: Clock): StorePort {
     async runsFor(target) {
       return db.prepare(`SELECT * FROM run WHERE target = ? ${NEWEST_FIRST}`).all(target).map(toRun)
     },
+    async runsSince(at) {
+      return db
+        .prepare(`SELECT * FROM run WHERE started_at >= ? ${NEWEST_FIRST}`)
+        .all(at)
+        .map(toRun)
+    },
     async latestRunsEndedIn(outcome) {
       return db
         .prepare(
@@ -374,6 +380,21 @@ export function createSqliteStore(db: DatabaseSync, clock: Clock): StorePort {
            ON CONFLICT(ref) DO UPDATE SET due_date = excluded.due_date`,
         ).run(ref, day)
     },
+    async itemCriteria(refs) {
+      if (refs.length === 0) return {}
+      const rows = db
+        .prepare(`SELECT ref, body FROM item_criteria WHERE ref IN (${refs.map(() => '?').join()})`)
+        .all(...refs)
+      return Object.fromEntries(rows.map((r) => [String(r['ref']), String(r['body'])]))
+    },
+    async setItemCriteria(ref, text) {
+      if (text === undefined) db.prepare('DELETE FROM item_criteria WHERE ref = ?').run(ref)
+      else
+        db.prepare(
+          `INSERT INTO item_criteria (ref, body) VALUES (?, ?)
+           ON CONFLICT(ref) DO UPDATE SET body = excluded.body`,
+        ).run(ref, text)
+    },
     async statusHistory(refs) {
       if (refs.length === 0) return {}
       return historyOf(
@@ -383,6 +404,9 @@ export function createSqliteStore(db: DatabaseSync, clock: Clock): StorePort {
           )
           .all(...refs),
       )
+    },
+    async everyStatusHistory() {
+      return historyOf(db.prepare('SELECT ref, status, at FROM status_change ORDER BY seq').all())
     },
     async addStatusChange(ref, change) {
       db.prepare('INSERT INTO status_change (ref, status, at) VALUES (?, ?, ?)').run(

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { dayAfter, dayOf, lastDay, sprintDates, timeLeft } from './sprint'
+import { dayOf, sprintDates, timeLeft } from './sprint'
 
 describe('sprint dates on the page (D201)', () => {
   it('a day picked starts at its beginning and ends at its close, and reads back as the same day', () => {
@@ -23,11 +23,5 @@ describe('sprint dates on the page (D201)', () => {
     // Past its close by less than a day, it still ended the day before.
     expect(left(at(9, 23))).toEqual({ text: 'Ended yesterday', over: true })
     expect(left(at(7, 12))).toEqual({ text: 'Ended 3 days ago', over: true })
-  })
-
-  it('a sprint of whole weeks ends the day before the weekday it started on, across months', () => {
-    expect(lastDay('2026-12-28', 1)).toBe('2027-01-03')
-    expect(lastDay('2026-12-28', 2)).toBe('2027-01-10')
-    expect(dayAfter('2026-12-31')).toBe('2027-01-01')
   })
 })

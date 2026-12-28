@@ -109,6 +109,10 @@ export function createGitHubSource(http: RestClient, options: GitHubOptions): So
     async reopen(key) {
       await call('PATCH', pathOf(key), { state: 'open' })
     },
+    async assign(key, assignees) {
+      const issue = (await call('PATCH', pathOf(key), { assignees })).body as RawIssue
+      return toIssue(issue).assignees
+    },
     // Epics are issues with sub-issues (D207), which every GitHub plan has.
     async createIssue(title) {
       return toIssue(

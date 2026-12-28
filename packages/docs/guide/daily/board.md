@@ -69,11 +69,18 @@ Deleting asks you to confirm, and it removes the card with its tasks, comments a
 
 ### Due date
 
-Click the day next to **Due** in the detail and pick one on the calendar. Click it again to change or clear it. On a Jira board it is the issue's **Due date**, so both sides show the same day. On other boards Souzu keeps it.
+Click the day next to **Due** in the detail and pick one on the calendar. Click it again to change or clear it. On Jira and GitLab it is the issue's own due date, so both sides show the same day. On other boards Souzu keeps it.
+
+### Acceptance criteria
+
+A card can have texts of its own beside the description, such as **Acceptance criteria**. They show under the description, you change them with **Edit** like the rest, and the AI reads them too. An empty one shows an **Add** button.
+
+- On Jira they are the issue's paragraph fields. Pick them in **More text fields to read** on the Tracker page. What you write goes to Jira.
+- On every other tracker, turn on **Acceptance criteria** on the Tracker page. Souzu keeps them. Turning it off hides them without deleting what was written.
 
 ### Epics
 
-Click the epic in the detail to put the card under another one, or under none. Jira keeps its own epics, so you make them in Jira. On every other tracker Souzu keeps them: an admin or a maintainer types a new name in the picker and picks **Create "…"**, and the card goes under the new epic. Renaming or deleting one goes through the [user MCP](/reference/user-mcp-tools) for now. Deleting leaves its cards under no epic.
+Click the epic in the detail to put the card under another one, or under none. An admin or a maintainer types a new name in the picker and picks **Create "…"**, and the card goes under the new epic. Rename or delete one on the [roadmap](/guide/daily/roadmap); deleting leaves its cards under no epic. On a Jira board the epics are Jira's, so all of this happens in Jira too. On every other tracker Souzu keeps them.
 
 On GitHub each epic is also an issue, and a card that came from an issue becomes its sub-issue. See [GitHub Issues](/guide/trackers/github#epics).
 

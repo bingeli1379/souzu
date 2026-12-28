@@ -43,12 +43,15 @@ import ItemDetail from './components/ItemDetail.vue'
 import Settings from './components/Settings.vue'
 import Backlog from './components/Backlog.vue'
 import History from './components/History.vue'
+import MarkdownEditor from './components/MarkdownEditor.vue'
 import Roadmap from './components/Roadmap.vue'
+import StartSprint from './components/StartSprint.vue'
+import Statistics from './components/Statistics.vue'
 import CompleteSprint from './components/CompleteSprint.vue'
 import { timeLeft, type Sprint } from './sprint'
 import SignIn from './components/SignIn.vue'
 import SouzuMark from './components/SouzuMark.vue'
-import { EDITOR_PROPS, EDITOR_TOOLBAR, MARKDOWN_OPTIONS, toStoredMarkdown } from './editor'
+import { toStoredMarkdown } from './editor'
 import { epicColour, stationColour } from './palette'
 import { avatarOf, UNASSIGNED_AVATAR, type Person } from './person'
 import { copyCode } from './markdown'
@@ -329,15 +332,13 @@ const target = computed(() =>
   dragging.value && over.value !== dragging.value.status ? over.value : undefined,
 )
 const toast = useToast()
-// A constant, not a literal in the template: a new object each render rebuilds the editor.
-// Height and padding go on the editable element, so all of the box takes a click.
-const newItemEditorUi = {
-  content:
-    'markdown numbered h-auto [&_.ProseMirror]:min-h-40 [&_.ProseMirror]:px-3 [&_.ProseMirror]:py-2',
-}
 const detailOpen = ref(false)
 const detailRef = ref('')
 const boardEl = useTemplateRef('boardEl')
+// The page with a list of its own, when one is open: what the detail changes shows there too.
+const backlogPage = useTemplateRef('backlogPage')
+const historyPage = useTemplateRef('historyPage')
+const lists = () => [backlogPage.value, historyPage.value].filter((p) => p !== null)
 
 const allItems = computed(() => columns.value.flatMap((c) => c.items))
 // Narrows the cards drawn and nothing else (D220): moves, notifications and the detail still
@@ -374,7 +375,7 @@ function remember(item: Item | null, ref: string, before: Item | undefined): voi
   recent.set(ref, { item, before: stateOf(before), at: Date.now() })
 }
 
-function openDetail(item: Item): void {
+function openDetail(item: Pick<Item, 'ref'>): void {
   detailRef.value = item.ref
   detailOpen.value = true
 }
@@ -500,6 +501,9 @@ const cleared = ref(0)
 // On a board with sprints, the ones under way: what the columns hold (D201). Unset on a board
 // without sprints.
 const sprints = ref<Sprint[]>()
+// While none is, the next one planned, whose items the columns hold instead (D234).
+const upcoming = ref<Sprint>()
+const startOpen = ref(false)
 // Whether the board keeps items off it to plan: sprints, or a backlog alone.
 const planning = ref<'sprints' | 'backlog'>()
 // Neither sprints nor a backlog, on a tracker an admin can turn its own backlog on in (D214).
@@ -519,17 +523,18 @@ async function turnOnBacklog(): Promise<void> {
     turningOn.value = false
   }
 }
-// The Backlog, History or Roadmap page in place of the board, named in the address as ?view=
-// (D201, D203, D208).
-type View = 'board' | 'backlog' | 'history' | 'roadmap'
+// The Backlog, History, Roadmap or Statistics page in place of the board, named in the address
+// as ?view= (D201, D203, D208, D231).
+type View = 'board' | 'backlog' | 'history' | 'roadmap' | 'statistics'
 const VIEWS = {
   board: { label: 'Board', icon: 'i-lucide-kanban' },
   backlog: { label: 'Backlog', icon: 'i-lucide-list-todo' },
   history: { label: 'History', icon: 'i-lucide-history' },
   roadmap: { label: 'Roadmap', icon: 'i-lucide-gantt-chart' },
+  statistics: { label: 'Statistics', icon: 'i-lucide-chart-column' },
 } as const
 const view = ref<View>(
-  ((v) => (v === 'backlog' || v === 'history' || v === 'roadmap' ? v : 'board'))(
+  ((v) => (v !== null && Object.hasOwn(VIEWS, v) ? (v as View) : 'board'))(
     new URLSearchParams(globalThis.location?.search ?? '').get('view'),
   ),
 )
@@ -541,18 +546,16 @@ function showView(next: View): void {
   history.replaceState(history.state, '', url)
 }
 const onBacklog = computed(() => view.value === 'backlog' && planning.value !== undefined)
-const onHistory = computed(() => view.value === 'history')
-const onRoadmap = computed(() => view.value === 'roadmap')
 // The page shown now, and the others to switch to.
 const shownView = computed<View>(() =>
-  onBacklog.value ? 'backlog' : onHistory.value ? 'history' : onRoadmap.value ? 'roadmap' : 'board',
+  view.value === 'backlog' && !onBacklog.value ? 'board' : view.value,
 )
 // The roadmap is where tags and categories change.
 watch(shownView, (now) => {
   if (now === 'board') void loadPlaces()
 })
 const viewItems = computed(() => [
-  (['board', 'backlog', 'history', 'roadmap'] as const)
+  (['board', 'backlog', 'history', 'roadmap', 'statistics'] as const)
     .filter((v) => v !== 'backlog' || planning.value !== undefined)
     .map((v) => ({
       label: VIEWS[v].label,
@@ -645,6 +648,7 @@ async function load(): Promise<void> {
       assignee?: string
       planning?: 'sprints' | 'backlog'
       sprints?: Sprint[]
+      upcoming?: Sprint
       backlogOff?: boolean
     }>(url)
     // A read for a pick since changed is older than the one now on its way.
@@ -680,6 +684,7 @@ async function load(): Promise<void> {
     planning.value = board.planning
     backlogOff.value = board.backlogOff === true
     sprints.value = board.sprints
+    upcoming.value = board.upcoming
     blockedAgents.value = board.blockedAgents
     unmatched.value = board.unmatched
     imports.value = board.imports
@@ -868,7 +873,7 @@ async function move(item: Item, to: string, chosen?: string): Promise<boolean> {
       }
     }
   }
-  // Opened from the roadmap off the board, e.g. in the backlog: moved where it is, not put on
+  // Opened from another page and off the board, e.g. in the backlog: moved where it is, not put on
   // the board, which the next read would only take off again.
   if (!allItems.value.some((i) => i.ref === item.ref)) {
     try {
@@ -985,8 +990,9 @@ function edgeScroll(e: DragEvent): void {
 }
 
 function updated(item: Item): void {
+  for (const page of lists()) page.follow(item.ref, item)
   const before = allItems.value.find((i) => i.ref === item.ref)
-  // Edited from the roadmap off the board: it stays off it.
+  // Edited from another page while off the board: it stays off it.
   if (before !== undefined) {
     remember(item, item.ref, before)
     place(item)
@@ -995,6 +1001,7 @@ function updated(item: Item): void {
 }
 
 function deleted(ref: string): void {
+  for (const page of lists()) page.follow(ref, undefined)
   remember(
     null,
     ref,
@@ -1239,23 +1246,7 @@ onMounted(start)
                   </form>
                   <div class="flex flex-col gap-1">
                     <span class="text-sm font-medium">Body</span>
-                    <UEditor
-                      v-slot="{ editor }"
-                      v-model="body"
-                      content-type="markdown"
-                      :markdown="MARKDOWN_OPTIONS"
-                      :image="false"
-                      :mention="false"
-                      :editor-props="EDITOR_PROPS"
-                      class="rounded-md border border-default"
-                      :ui="newItemEditorUi"
-                    >
-                      <UEditorToolbar
-                        :editor="editor"
-                        :items="EDITOR_TOOLBAR"
-                        class="flex-wrap border-b border-default px-2 py-1"
-                      />
-                    </UEditor>
+                    <MarkdownEditor v-model="body" label="Body" size="medium" numbered />
                   </div>
                   <UButton
                     label="Create"
@@ -1418,10 +1409,10 @@ onMounted(start)
           />
 
           <UAlert
-            v-if="shownView === 'board' && sprints !== undefined && sprints.length === 0"
+            v-if="shownView === 'board' && sprints?.length === 0 && !upcoming"
             color="neutral"
             variant="subtle"
-            title="No sprint is under way, so the board is empty and agents wait."
+            title="No sprint is under way or planned, so the board is empty and agents wait."
             :actions="
               onBacklog ? [] : [{ label: 'Open the backlog', onClick: () => showView('backlog') }]
             "
@@ -1466,15 +1457,52 @@ onMounted(start)
               @click="askToComplete(sprint)"
             />
           </div>
-          <History v-if="onHistory && boardKnown" :key="backlogRound" @changed="load" />
+          <!-- The next one, whose cards the columns hold while none is under way (D234): dashed, as
+               it is a plan still, with what makes it real at the end. -->
+          <div
+            v-if="shownView === 'board' && upcoming"
+            class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-dashed border-primary/40 px-4 py-2.5"
+          >
+            <UIcon name="i-lucide-flag" class="size-4 shrink-0 text-primary" />
+            <span class="text-[15px] font-semibold text-primary">{{ upcoming.name }}</span>
+            <UBadge label="Not started" color="neutral" variant="subtle" />
+            <span class="text-sm text-muted">Up next. Agents wait until it starts.</span>
+            <UButton
+              v-if="editsFlow"
+              label="Start sprint"
+              size="sm"
+              class="ms-auto"
+              @click="startOpen = true"
+            />
+          </div>
+          <StartSprint
+            v-if="startOpen && upcoming"
+            v-model:open="startOpen"
+            :sprint="upcoming"
+            @started="load"
+          />
+          <History
+            v-if="shownView === 'history' && boardKnown"
+            ref="historyPage"
+            :key="backlogRound"
+            @changed="load"
+            @open="openDetail"
+          />
           <Roadmap
-            v-if="onRoadmap && boardKnown"
+            v-if="shownView === 'roadmap' && boardKnown"
             :names="stationNames"
             :colour="statusColour"
             @open="openDetail"
           />
+          <Statistics
+            v-if="shownView === 'statistics' && boardKnown"
+            :names="stationNames"
+            :colour="statusColour"
+            @open="(ref) => openDetail({ ref })"
+          />
           <Backlog
             v-if="onBacklog"
+            ref="backlogPage"
             :key="backlogRound"
             :plans="editsFlow"
             :names="stationNames"
@@ -1482,6 +1510,7 @@ onMounted(start)
             @changed="load"
             :asking="asking"
             @complete="askToComplete"
+            @open="openDetail"
           />
           <p
             v-if="!loaded && !error && shownView === 'board'"
@@ -1777,12 +1806,17 @@ onMounted(start)
         :is-admin="isAdmin"
         :people="people"
         :stale-days="stale[detailRef]"
-        :done="detailItem?.status === doneStatus"
+        :done-status="doneStatus"
         @answered="load"
         @updated="updated"
         @assigned="assignedInDetail"
         @retimed="load"
-        @move="(to, item) => undoable(item.ref, () => move(detailItem ?? item, to))"
+        @move="
+          async (to, item) => {
+            await undoable(item.ref, () => move(detailItem ?? item, to))
+            for (const page of lists()) void page.load()
+          }
+        "
         @deleted="deleted"
         @archived="
           (ref) => {

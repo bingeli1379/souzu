@@ -9,6 +9,8 @@ interface Remote {
   state(n: number): Promise<'open' | 'closed'>
   comments(n: number): Promise<string[]>
   close(n: number): Promise<void>
+  // What it is called, whom it is assigned to by name, and its due day where issues have one.
+  read(n: number): Promise<{ title: string; assignees: string[]; due?: string | null }>
   // The title of the issue it is a sub-issue of; undefined where issues do not nest (D207).
   parent(n: number): Promise<string | undefined>
 }
@@ -44,6 +46,10 @@ function github(): Remote {
     comments: async (n) =>
       (await send<{ body: string }[]>('GET', `${at}/${n}/comments`)).map((c) => c.body),
     close: async (n) => void (await send('PATCH', `${at}/${n}`, { state: 'closed' })),
+    async read(n) {
+      const i = await send<{ title: string; assignees: { login: string }[] }>('GET', `${at}/${n}`)
+      return { title: i.title, assignees: i.assignees.map((a) => a.login) }
+    },
     async parent(n) {
       const { parent_issue_url: up } = await send<{ parent_issue_url?: string | null }>(
         'GET',
@@ -87,6 +93,14 @@ function gitlab(): Remote {
         .filter((c) => !c.system)
         .map((c) => c.body),
     close: async (n) => void (await send('PUT', `${at}/${n}`, { state_event: 'close' })),
+    async read(n) {
+      const i = await send<{
+        title: string
+        assignees: { name: string }[]
+        due_date: string | null
+      }>('GET', `${at}/${n}`)
+      return { title: i.title, assignees: i.assignees.map((a) => a.name), due: i.due_date }
+    },
     parent: async () => undefined,
   }
 }
@@ -192,6 +206,32 @@ test('every open issue comes in, and the board shows whose each is (D158)', asyn
   await page.keyboard.press('Escape')
   await expect(toDo.getByRole('article', { name: mine })).toBeVisible()
   await expect(toDo.getByRole('article', { name: nobodys })).toHaveCount(0)
+})
+
+test('what is changed on a card shows on its issue, and its title follows the issue (D233)', async ({
+  page,
+}) => {
+  test.setTimeout(120_000)
+  const issues = remote()
+  const stamp = Date.now()
+  const number = await issues.open(`e2e before ${stamp}`, 'a')
+  const me = await issues.me()
+  await bringOn(page, `e2e before ${stamp}`)
+  await page.getByRole('button', { name: `e2e before ${stamp}`, exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Assignee' }).click()
+  await page.getByRole('option', { name: me }).click()
+  await expect.poll(async () => (await issues.read(number)).assignees).toEqual([me])
+  if (test.info().project.name === 'gitlab') {
+    await dialog.getByRole('button', { name: /^Due date/ }).click()
+    await page.getByRole('gridcell').getByRole('button', { name: / 15,/ }).first().click()
+    await expect.poll(async () => (await issues.read(number)).due).toMatch(/-15$/)
+  }
+  await dialog.getByRole('button', { name: 'Edit', exact: true }).click()
+  await dialog.getByRole('textbox', { name: 'Title' }).fill(`e2e after ${stamp}`)
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog.getByRole('heading', { name: `e2e after ${stamp}` })).toBeVisible()
+  expect((await issues.read(number)).title).toBe(`e2e after ${stamp}`)
 })
 
 test('an issue closed over there moves its card to Done', async ({ page }) => {

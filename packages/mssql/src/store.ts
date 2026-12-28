@@ -172,6 +172,11 @@ export function createMssqlStore(
         await rows(`SELECT * FROM ${s}.run WHERE target = @target ${NEWEST_FIRST}`, { target })
       ).map(toRun)
     },
+    async runsSince(at) {
+      return (
+        await rows(`SELECT * FROM ${s}.run WHERE started_at >= @at ${NEWEST_FIRST}`, { at })
+      ).map(toRun)
+    },
     async latestRunsEndedIn(outcome) {
       return (
         await rows(
@@ -405,6 +410,25 @@ export function createMssqlStore(
           { ref, day },
         )
     },
+    async itemCriteria(refs) {
+      if (refs.length === 0) return {}
+      const found = await rows(
+        `SELECT ref, body FROM ${s}.item_criteria WHERE ref IN (SELECT value FROM OPENJSON(@refs))`,
+        { refs: JSON.stringify(refs) },
+      )
+      return Object.fromEntries(found.map((r) => [String(r['ref']), String(r['body'])]))
+    },
+    async setItemCriteria(ref, text) {
+      if (text === undefined) await rows(`DELETE FROM ${s}.item_criteria WHERE ref = @ref`, { ref })
+      else
+        await rows(
+          `MERGE ${s}.item_criteria WITH (HOLDLOCK) AS t
+           USING (SELECT @ref AS ref) AS n ON t.ref = n.ref
+           WHEN MATCHED THEN UPDATE SET body = @text
+           WHEN NOT MATCHED THEN INSERT (ref, body) VALUES (n.ref, @text);`,
+          { ref, text },
+        )
+    },
     async statusHistory(refs) {
       if (refs.length === 0) return {}
       return historyOf(
@@ -414,6 +438,9 @@ export function createMssqlStore(
           { refs: JSON.stringify(refs) },
         ),
       )
+    },
+    async everyStatusHistory() {
+      return historyOf(await rows(`SELECT ref, status, at FROM ${s}.status_change ORDER BY seq`))
     },
     async addStatusChange(ref, change) {
       await rows(`INSERT INTO ${s}.status_change (ref, status, at) VALUES (@ref, @status, @at)`, {

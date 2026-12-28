@@ -1086,13 +1086,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                     @blur="keepName"
                   />
                 </form>
-                <span
-                  v-else
-                  class="min-w-0 flex-1 truncate text-sm"
-                  :title="`${epic.ref} ${epic.title}`"
-                >
-                  {{ epic.title }}
-                </span>
+                <UTooltip v-else :text="`${epic.ref} ${epic.title}`" :delay-duration="100">
+                  <span class="min-w-0 flex-1 truncate text-sm">{{ epic.title }}</span>
+                </UTooltip>
                 <DoneCount :of="epic.title" v-bind="doneIn([epic])" />
                 <UDropdownMenu
                   v-if="edits && (map?.settings.tags.length ?? 0) > 0"
@@ -1173,6 +1169,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                     No type
                   </button>
                 </UDropdownMenu>
+                <!-- The browser's own tooltip on purpose: it stays away while a bar is dragged. -->
                 <span
                   v-for="p in epic.phases"
                   :key="p.id"

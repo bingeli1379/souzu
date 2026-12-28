@@ -12,7 +12,7 @@ How to split the cards between the board and the backlog: the board holds what y
 
 Pick **Backlog** in the **View** menu in the header to switch to it, and **Board** to go back. The address carries `?view=backlog`, so a reload stays on it. The backlog is at the bottom; above it is what shows on the board: a **Board** section on a board without sprints, or a section for each sprint that is not complete: the one under way on top, then the rest by start day, the undated last.
 
-- Each row shows the card's ref, its title, its epic if it has one, and its status.
+- Each row shows the card's ref, its title, its epic if it has one, and its status. Click a row to open the card.
 - The search field at the top finds cards by title or ref, leaving in each section only the ones that match.
 - Drag a card to another section, or use the button at the end of its row to pick where it goes. Drag cards up and down to order them: dropped on the top half of another card, it goes just before it.
 - Type a title in the field at the bottom to add a card straight into the backlog. These cards stay off the board.
@@ -41,25 +41,25 @@ The board holds only the cards of the sprint under way. With no sprint under way
 
 Admins and maintainers can, on the Backlog page:
 
-- Create a sprint with **New sprint**. The name comes filled in with the next number, such as Sprint 4, or "project key Sprint N" on Jira; change it if you like. The dates come filled in, right after the last sprint and as long as the default weeks, so you can lay out the next few sprints at once. Clear them to pick the dates when it starts.
+- Create a sprint with **New sprint**. The name comes filled in with the next number, such as Sprint 4, or "project key Sprint N" on Jira; change it if you like. The dates come filled in, from the working day after the last sprint to a Friday, as many weeks as the Tracker page says, so you can lay out the next few sprints at once. Clear them to pick the dates when it starts.
 - Change a sprint's name, goal and dates with **Edit**. To run the sprint under way longer, change its end date here.
-- Start a sprint with **Start**. The dialog comes with the days filled in: the sprint's own if it has them, or from today as long as the weeks on the Tracker page. To change them, click the days and pick the first day, then the last, on the calendar. Only one sprint can be under way at a time.
+- Start a sprint with **Start**, or with **Start sprint** above the board. The dialog offers today as the first day and the Friday of its last week as the last, whatever was planned. If that Friday is a holiday on the [roadmap](/guide/daily/roadmap), it ends on the working day before. A sprint started on a Friday or a weekend counts from the week after. To change the days, click them and pick the first, then the last, on the calendar. Only one sprint can be under way at a time.
 
-So after a holiday, pick the day you are back as the first day. To run two one-week sprints as one, pick the day two weeks later as the last.
+To run two one-week sprints as one, pick the Friday two weeks out as the last day.
 
 ## Completing a sprint
 
 Admins and maintainers press **Complete sprint** on the sprint's strip above the board, or in the sprint's section on the Backlog page.
 
-Cards in the done station end with the sprint. For the others you pick where they go: the next sprint that has not started, a new sprint, or the backlog. When none is planned yet, a new one is picked for you, shown as **Sprint 4 (new)**. It is made when you complete, and you start it from the Backlog page. Agents working on those cards stop, and the dialog lists which cards they are first. A completed sprint can't be opened again.
+Cards in the done station end with the sprint. For the others you pick where they go: the next sprint that has not started, a new sprint, or the backlog. When none is planned yet, a new one is picked for you, shown as **Sprint 4 (new)**. It is made when you complete, and you start it when you are ready. Agents working on those cards stop, and the dialog lists which cards they are first. A completed sprint can't be opened again.
 
-After that the board is empty until the next sprint starts.
+After that the board shows the next sprint planned, marked **Not started**, so you can look its cards over. Agents wait until you press **Start sprint**. Cards don't show how many of their tasks are done until then. With no sprint planned, the board is empty.
 
 ## History and archiving
 
 Pick **History** in the **View** menu to look back at done work. Every board has it.
 
-- With sprints: the closed sprints, the last completed first. Click a sprint's name to list the cards it finished.
+- With sprints: the closed sprints, the last completed first. Click a sprint's name to list the cards it finished, and a card to open it.
 - Without sprints: every card in the done station, the ones cleared off the board too.
 
 A card under an epic shows its epic next to its title.

@@ -113,12 +113,24 @@ interface Issue {
     issuelinks?: { type: { id: string }; inwardIssue?: { key: string } }[]
     assignee?: { accountId: string; displayName: string } | null
   }
-  renderedFields?: { description?: string | null }
+  renderedFields?: Record<string, string | null | undefined>
   properties?: Record<string, unknown>
 }
 
 // The paragraph fields picked on the tracker page (D153), read off the issue by id.
 type WithParagraphs = Issue & { fields: Record<string, unknown> }
+
+interface EpicIssue {
+  key: string
+  fields: Record<string, unknown> & {
+    summary: string
+    duedate?: string | null
+    labels?: string[]
+    components?: { name: string }[]
+  }
+}
+// How long a search can go on missing a write; seconds, as seen (D54).
+const SEARCH_CATCHES_UP = 60_000
 
 interface JiraComment {
   id: string
@@ -131,10 +143,16 @@ interface JiraComment {
 
 // Jira's `updated` also moves when someone comments or attaches a file, which would make an
 // edit started before an upload look stale. The version is the content an edit overwrites.
-function versionOf(issue: Issue): string {
+function versionOf(issue: Issue, paragraphs: readonly string[]): string {
+  const { fields } = issue as WithParagraphs
   return createHash('sha256')
     .update(
-      JSON.stringify([issue.fields.summary, issue.fields.description, issue.fields.status.id]),
+      JSON.stringify([
+        fields.summary,
+        fields.description,
+        fields.status.id,
+        ...paragraphs.map((id) => fields[id] ?? null),
+      ]),
     )
     .digest('base64url')
     .slice(0, 16)
@@ -204,14 +222,22 @@ export function createJiraTracker(
         f.schema?.custom?.endsWith(':datepicker') === true,
     )?.id
 
-  async function sectionsOf(issue: Issue): Promise<{ name: string; body: string }[]> {
-    if (paragraphs.length === 0) return []
+  // The paragraph fields picked, an empty one too, for a person to fill in (D232). A field Jira
+  // leaves off the answer is not one the issue's type has.
+  async function sectionsOf(
+    issue: Issue,
+    imagesOf: (field: string, doc: AdfDoc | null) => Promise<MediaMap>,
+  ): Promise<{ id: string; name: string; body: string }[]> {
+    const { fields } = issue as WithParagraphs
+    const held = paragraphs.filter((id) => fields[id] !== undefined)
+    if (held.length === 0) return []
     const names = await namesOfFields()
-    return paragraphs.flatMap((id) => {
-      const doc = (issue as WithParagraphs).fields[id] as AdfDoc | null | undefined
-      const body = adfToMarkdown(doc)
-      return body === '' ? [] : [{ name: names.get(id) ?? id, body }]
-    })
+    return Promise.all(
+      held.map(async (id) => {
+        const doc = fields[id] as AdfDoc | null
+        return { id, name: names.get(id) ?? id, body: adfToMarkdown(doc, await imagesOf(id, doc)) }
+      }),
+    )
   }
 
   const kindOf = (issue: Issue): Kind | undefined =>
@@ -236,6 +262,27 @@ export function createJiraTracker(
       `/project/${options.project}`,
     )
     return (project.issueTypes ?? []).filter((t) => t.hierarchyLevel === 1).map((t) => t.id)
+  }
+
+  // Epics changed here a moment ago, and when.
+  const touched = new Map<string, number>()
+  const titled = (title: string): string => {
+    const name = title.trim()
+    if (name === '') throw new InvalidInput('an epic needs a title')
+    return name
+  }
+  async function assertEpic(ref: string): Promise<void> {
+    const types = await epicTypes()
+    const issue = await getIssue(ref).catch((e: unknown) => {
+      if (e instanceof JiraHttpError && e.status === 404) return undefined
+      throw e
+    })
+    if (
+      issue === undefined ||
+      issue.fields.project.key !== options.project ||
+      !types.includes(issue.fields.issuetype.id)
+    )
+      throw new NotFound(`${ref} is not an epic in ${options.project}`)
   }
 
   const projectComponents = (): Promise<{ id: string; name: string }[]> =>
@@ -308,20 +355,22 @@ export function createJiraTracker(
 
   async function toWorkUnit(issue: Issue): Promise<WorkUnit> {
     const description = issue.fields.description
-    // Rendering costs Jira a pass over the issue, so it is asked for only when there are images.
-    let mediaMap: MediaMap = new Map()
-    if (mediaIds(description).length > 0) {
-      const html =
-        issue.renderedFields?.description ??
-        (await getIssue(issue.key, true)).renderedFields?.description
-      mediaMap = mediaMapFrom(html, issue.fields.attachment, [description])
+    // Rendering costs Jira a pass over the issue, so it is asked for only when there are images,
+    // and once for all its fields.
+    let rendered = issue.renderedFields === undefined ? undefined : Promise.resolve(issue)
+    const imagesOf = async (field: string, doc: AdfDoc | null): Promise<MediaMap> => {
+      if (mediaIds(doc).length === 0) return new Map()
+      rendered ??= getIssue(issue.key, true)
+      const html = (await rendered).renderedFields?.[field]
+      return mediaMapFrom(html, issue.fields.attachment, [doc])
     }
+    const mediaMap = await imagesOf('description', description)
     const key = issue.fields.status.id
     const kind = kindOf(issue) ?? 'item'
     // A sub-task made in Jira by hand carries no property: a person's.
     const origin = (issue.properties?.[PROPERTY] as { origin?: Origin } | undefined)?.origin
     const status = ctx.statuses.fromTracker(kind, key)
-    const sections = await sectionsOf(issue)
+    const sections = await sectionsOf(issue, imagesOf)
     const lacks = kind === 'item' ? await lacksOf(issue.fields.issuetype.id) : []
     return {
       ref: issue.key,
@@ -355,7 +404,7 @@ export function createJiraTracker(
           }
         : {}),
       ...(kind === 'task' ? { origin: origin ?? 'human' } : {}),
-      version: versionOf(issue),
+      version: versionOf(issue, paragraphs),
       ...(issue.fields.updated === undefined ? {} : { updatedAt: issue.fields.updated }),
     }
   }
@@ -1038,13 +1087,30 @@ export function createJiraTracker(
     // Same re-read before writing as transition.
     async updateItem(ref, expectedVersion, patch) {
       const issue = await getUnit(ref)
-      if (versionOf(issue) !== expectedVersion) throw new EditConflict(await toWorkUnit(issue))
+      if (versionOf(issue, paragraphs) !== expectedVersion)
+        throw new EditConflict(await toWorkUnit(issue))
       const fields: Record<string, unknown> = {}
       if (patch.title !== undefined) fields['summary'] = patch.title
       if (patch.body !== undefined)
         fields['description'] =
           patch.body === '' ? null : await markdownToAdf(patch.body, mediaResolver(issue))
-      await jira('PUT', `/issue/${ref}`, { fields })
+      const sections = Object.entries(patch.sections ?? {})
+      for (const [id, text] of sections) {
+        if (!paragraphs.includes(id) || (issue as WithParagraphs).fields[id] === undefined)
+          throw new InvalidInput(`${ref} has no text field ${id}`)
+        fields[id] = text.trim() === '' ? null : await markdownToAdf(text, mediaResolver(issue))
+      }
+      try {
+        await jira('PUT', `/issue/${ref}`, { fields })
+      } catch (e) {
+        if (sections.length === 0 || !(e instanceof JiraHttpError) || e.status !== 400) throw e
+        const ids = sections.map(([id]) => id)
+        // Refused for something else, e.g. a title too long: Jira's own words say it best.
+        if (!ids.some((id) => e.message.includes(id))) throw e
+        throw new InvalidInput(
+          `Jira did not take the edit: ${await offScreen(ids, e.message)} has to be on the screen of ${ref}'s issue type`,
+        )
+      }
       return toWorkUnit(await getIssue(ref))
     },
 
@@ -1540,6 +1606,8 @@ export function createJiraTracker(
       }
     },
 
+    keepsSections: true,
+
     async setDueDate(ref, day) {
       await getItem(ref)
       try {
@@ -1588,52 +1656,94 @@ export function createJiraTracker(
     async epics() {
       const [types, start] = await Promise.all([epicTypes(), startField()])
       if (types.length === 0) return []
+      const asked = [
+        'summary',
+        'duedate',
+        'labels',
+        'components',
+        ...(start === undefined ? [] : [start]),
+      ]
+      const toEpic = (i: EpicIssue): Epic => {
+        const from = start === undefined ? undefined : i.fields[start]
+        return {
+          ref: i.key,
+          title: i.fields.summary,
+          plan: {
+            ...(start === undefined ? {} : { start: typeof from === 'string' ? from : null }),
+            ...(typeof i.fields.duedate === 'string' ? { end: i.fields.duedate } : {}),
+            labels: i.fields.labels ?? [],
+            components: (i.fields.components ?? []).map((c) => c.name),
+          },
+        }
+      }
       const epics: Epic[] = []
       let nextPageToken: string | undefined
       do {
-        const page = await jira<{
-          issues: {
-            key: string
-            fields: Record<string, unknown> & {
-              summary: string
-              duedate?: string | null
-              labels?: string[]
-              components?: { name: string }[]
-            }
-          }[]
-          nextPageToken?: string
-        }>('POST', '/search/jql', {
-          jql:
-            `project = "${options.project}" AND issuetype in (${types.join(', ')})` +
-            ' AND statusCategory != Done ORDER BY created DESC',
-          fields: [
-            'summary',
-            'duedate',
-            'labels',
-            'components',
-            ...(start === undefined ? [] : [start]),
-          ],
-          maxResults: 100,
-          ...(nextPageToken === undefined ? {} : { nextPageToken }),
-        })
-        epics.push(
-          ...page.issues.map((i) => {
-            const from = start === undefined ? undefined : i.fields[start]
-            return {
-              ref: i.key,
-              title: i.fields.summary,
-              plan: {
-                ...(start === undefined ? {} : { start: typeof from === 'string' ? from : null }),
-                ...(typeof i.fields.duedate === 'string' ? { end: i.fields.duedate } : {}),
-                labels: i.fields.labels ?? [],
-                components: (i.fields.components ?? []).map((c) => c.name),
-              },
-            }
-          }),
+        const page = await jira<{ issues: EpicIssue[]; nextPageToken?: string }>(
+          'POST',
+          '/search/jql',
+          {
+            jql:
+              `project = "${options.project}" AND issuetype in (${types.join(', ')})` +
+              ' AND statusCategory != Done ORDER BY created DESC',
+            fields: asked,
+            maxResults: 100,
+            ...(nextPageToken === undefined ? {} : { nextPageToken }),
+          },
         )
+        epics.push(...page.issues.map(toEpic))
         nextPageToken = page.nextPageToken
       } while (nextPageToken !== undefined)
+      // The search can miss a change of ours for a few seconds (D54): one just made, renamed or
+      // deleted is read off the issue itself.
+      const now = ctx.clock.now().getTime()
+      for (const [ref, at] of touched) {
+        if (now - at > SEARCH_CATCHES_UP) {
+          touched.delete(ref)
+          continue
+        }
+        const read = await jira<EpicIssue>('GET', `/issue/${ref}?fields=${asked.join(',')}`).catch(
+          (e: unknown) => {
+            if (e instanceof JiraHttpError && e.status === 404) return undefined
+            throw e
+          },
+        )
+        const place = epics.findIndex((e) => e.ref === ref)
+        if (read === undefined) {
+          if (place !== -1) epics.splice(place, 1)
+        } else if (place === -1) epics.unshift(toEpic(read))
+        else epics[place] = toEpic(read)
+      }
       return epics
+    },
+
+    // Epics are issues of the project's own epic type; one is made with its name alone, as in
+    // Jira's own timeline (D233).
+    async createEpic(title) {
+      const name = titled(title)
+      const type = (await epicTypes())[0]
+      if (type === undefined)
+        throw new InvalidInput(`${options.project} has no epic issue type to make one of`)
+      const { key } = await jira<{ key: string }>('POST', '/issue', {
+        fields: { project: { key: options.project }, issuetype: { id: type }, summary: name },
+      })
+      touched.set(key, ctx.clock.now().getTime())
+      return { ref: key, title: name }
+    },
+
+    async renameEpic(ref, title) {
+      const name = titled(title)
+      await assertEpic(ref)
+      await jira('PUT', `/issue/${ref}`, { fields: { summary: name } })
+      touched.set(ref, ctx.clock.now().getTime())
+      return { ref, title: name }
+    },
+
+    // Jira leaves what sat under it without a parent.
+    async deleteEpic(ref) {
+      await assertEpic(ref)
+      await jira('DELETE', `/issue/${ref}`)
+      touched.set(ref, ctx.clock.now().getTime())
     },
 
     // An epic's span and marks (R4). Labels and components go as add and remove, so those

@@ -158,7 +158,7 @@ sequenceDiagram
 每個人的操作都有一支 tool，跟頁面呼叫同一個 use case：
 
 - `list_roadmap`：category、epic、phase、tag、holiday，一次全部。
-- `create_epic`、`update_epic`（標題、tag、category、順序）、`delete_epic`（本地的才有，Jira 的 epic 照舊在 Jira 建）。
+- `create_epic`、`update_epic`（標題、tag、category、順序）、`delete_epic`（Jira 的版子直接改 Jira，D233）。
 - `add_phase`、`update_phase`、`delete_phase`。
 - `create_category`、`update_category`、`delete_category`。
 

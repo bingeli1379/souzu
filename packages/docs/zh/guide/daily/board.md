@@ -69,11 +69,18 @@ Engine 暫停時，最上面會有一條提示。怎麼暫停跟恢復，看[暫
 
 ### 到期日
 
-點詳情裡 **Due** 旁邊的日期，在月曆上選一天。再點一次就能改掉或清掉。接 Jira 的版子，這就是 Jira 上的 **Due date**，兩邊看到的是同一天。其他版子由 Souzu 自己存。
+點詳情裡 **Due** 旁邊的日期，在月曆上選一天。再點一次就能改掉或清掉。接 Jira 跟 GitLab 的版子，這就是 issue 自己的到期日，兩邊看到的是同一天。其他版子由 Souzu 自己存。
+
+### 驗收條件
+
+卡片除了描述，還可以有自己的一段文字，像 **Acceptance criteria**。它顯示在描述下面，跟其他內容一樣按 **Edit** 修改，AI 也會讀到。還沒寫的時候會有一個 **Add** 按鈕。
+
+- 接 Jira 時，這是 issue 上的 Paragraph 欄位，在 Tracker 頁的 **More text fields to read** 選要哪幾個。你寫的內容會存回 Jira。
+- 其他 tracker 在 Tracker 頁打開 **Acceptance criteria**，內容由 Souzu 存。關掉之後只是不顯示，寫過的不會刪掉。
 
 ### Epic
 
-點詳情裡的 epic，可以把卡片換到別的 epic，或是移出來。Jira 有自己的 epic，要在 Jira 上建。其他 tracker 的 epic 由 Souzu 自己存：admin 或 maintainer 在選單裡打一個新名字，點 **Create "…"**，就會建好 epic，並把這張卡放進去。改名跟刪除目前要透過[使用者 MCP](/zh/reference/user-mcp-tools)。刪掉 epic 之後，底下的卡片就不在任何 epic 裡。
+點詳情裡的 epic，可以把卡片換到別的 epic，或是移出來。admin 或 maintainer 在選單裡打一個新名字，點 **Create "…"**，就會建好 epic，並把這張卡放進去。改名跟刪除在 [Roadmap](/zh/guide/daily/roadmap) 上做，刪掉之後底下的卡片就不在任何 epic 裡。接 Jira 的版子用的是 Jira 的 epic，所以這些動作也會改到 Jira。其他 tracker 的 epic 由 Souzu 自己存。
 
 接 GitHub 時，每個 epic 也是一張 issue，從 issue 拉進來的卡會變成它的 sub-issue，見 [GitHub Issues](/zh/guide/trackers/github#epic)。
 

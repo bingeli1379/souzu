@@ -121,7 +121,7 @@ interface Sprint {
 | task 的 origin | 欄位 | issue property `souzu`（`{ origin }`），建 task 時一起寫。沒有 property 的 sub-task 是人在 Jira 上建的，當成 `human`（D65） |
 | Comment | `comment` 表 | comment |
 | labels | JSON 欄位 | labels |
-| assignee | store 的 `item_assignee` 表，值是 souzu 帳號的 `userId`，帶版子前綴（D218）。五種資料庫的 tracker 都一樣；`work_unit.assignee` 欄位沒在用 | assignee 的 `accountId` 與 `displayName`。改指派不動 version（D133） |
+| assignee | store 的 `item_assignee` 表，值是 souzu 帳號的 `userId`，帶版子前綴（D218）。五種資料庫的 tracker 都一樣；`work_unit.assignee` 欄位沒在用。接 source 的版子上自己建的卡，值是 source 那邊的人（D233） | assignee 的 `accountId` 與 `displayName`。改指派不動 version（D133） |
 | comment 的 author / kind | 欄位 | agent 與 engine 的 comment 帶 comment property `souzu`（`{ author, kind }`），內文第一行是看得見的「souzu · agent」之類的標記；人按按鈕留的 `system` 紀錄也帶 property，但沒有標記（D74）；登入的人寫的 comment 帶 property，`name` 是他的顯示名（D89）；沒有 property 的是人寫的 note（D61） |
 | body | markdown | ADF，adapter 負責 markdown 與 ADF 互轉（D61） |
 | sections | 沒有 | Tracker 頁勾的 Paragraph 欄位（`paragraphFields`，欄位 id），各自轉成 markdown，名字讀 Jira 的欄位清單。唯讀，不進 version（D153） |
@@ -355,6 +355,12 @@ CREATE TABLE item_assignee (
 CREATE TABLE item_due (
   ref      TEXT PRIMARY KEY,                    -- carries the <board id>/ prefix (D155)
   due_date TEXT NOT NULL                        -- YYYY-MM-DD
+);
+
+-- D232: an item's acceptance criteria, on a tracker without text fields. No row is none.
+CREATE TABLE item_criteria (
+  ref  TEXT PRIMARY KEY,                        -- carries the <board id>/ prefix (D155)
+  body TEXT NOT NULL                            -- markdown
 );
 
 -- D219: an item entering a status (the station's logical name), in the order written. The last

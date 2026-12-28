@@ -9,10 +9,16 @@ import {
   archiveItems,
   restoreItems,
   listArchived,
+  readStatistics,
+  doneInWeek,
   createSprint,
   enableBacklog,
   updateSprint,
   startSprint,
+  holidaysOf,
+  isDay,
+  sprintDays,
+  sprintDaysAfter,
   completeSprint,
   correctStatusTimes,
   type StatusTimeEdit,
@@ -236,6 +242,27 @@ function carryOver(body: { to?: unknown; sprint?: unknown }): CarryOver {
   if (body.to === 'sprint' && typeof body.sprint === 'string')
     return { to: 'sprint', sprint: body.sprint }
   throw new InvalidInput('to must be backlog, new, or sprint with the sprint id')
+}
+
+// An edit of an item or a task as its detail sends it.
+interface UnitEdit {
+  expectedVersion?: unknown
+  title?: unknown
+  body?: unknown
+  // Texts beside the body, by the id of their section (D232).
+  sections?: unknown
+}
+
+function sectionsOf(raw: unknown): { sections?: Record<string, string> } {
+  if (raw === undefined) return {}
+  if (
+    typeof raw !== 'object' ||
+    raw === null ||
+    Array.isArray(raw) ||
+    !Object.values(raw).every((v) => typeof v === 'string')
+  )
+    throw new InvalidInput('sections must be texts by section id')
+  return { sections: raw as Record<string, string> }
 }
 
 // An object that forwards every call to whatever get answers at the moment of the call.
@@ -677,6 +704,7 @@ export function createApp({
       plugin?: unknown
       options?: unknown
       sprintWeeks?: unknown
+      acceptanceCriteria?: unknown
     }>()
     const version = typeof body.version === 'number' ? body.version : undefined
     return c.json({
@@ -686,6 +714,7 @@ export function createApp({
         body.plugin,
         body.options,
         body.sprintWeeks,
+        body.acceptanceCriteria,
       ),
       // What the match by name left (D224), and whether agents wait for a look at it.
       unmatched: flow.unmatched,
@@ -1026,6 +1055,15 @@ export function createApp({
       weeks: trackerSettings.current().sprintWeeks ?? 2,
     }),
   )
+  // The days a sprint is offered (D234): begun on `from`, or right after the last one's `after`.
+  app.get('/api/boards/:board/sprints/days', async (c) => {
+    const from = c.req.query('from')
+    const day = from ?? c.req.query('after') ?? ''
+    if (!isDay(day)) throw new InvalidInput('from or after is a day, as 2026-12-31')
+    const weeks = trackerSettings.current().sprintWeeks ?? 2
+    const holidays = await holidaysOf(store)
+    return c.json((from === undefined ? sprintDaysAfter : sprintDays)(day, weeks, holidays))
+  })
   // Turns the tracker's own backlog on for a board with neither sprints nor one (D214).
   app.post('/api/boards/:board/backlog/enable', async (c) => {
     await enableBacklog(tracker, c.var.actor)
@@ -1042,7 +1080,13 @@ export function createApp({
   app.post('/api/boards/:board/sprints/:id/start', async (c) => {
     const { startDate, endDate } = sprintPatch(await c.req.json().catch(() => ({})))
     return c.json(
-      await startSprint(tracker, c.var.actor, c.req.param('id'), { startDate, endDate }),
+      await startSprint(
+        { tracker, store, clock },
+        c.var.actor,
+        c.req.param('id'),
+        trackerSettings.current().sprintWeeks ?? 2,
+        { startDate, endDate },
+      ),
     )
   })
   app.post('/api/boards/:board/sprints/:id/complete', async (c) => {
@@ -1064,6 +1108,21 @@ export function createApp({
   )
   app.get('/api/boards/:board/completed/:sprint', async (c) =>
     c.json(await completedIn(tracker, flow.current().workflow, c.req.param('sprint'))),
+  )
+  // The board's numbers over the last weeks (D231).
+  app.get('/api/boards/:board/statistics', async (c) => {
+    const { workflow, rules } = flow.current()
+    return c.json(await readStatistics({ tracker, store }, workflow, rules, clock.now()))
+  })
+  app.get('/api/boards/:board/statistics/done/:week', async (c) =>
+    c.json(
+      await doneInWeek(
+        { tracker, store },
+        flow.current().workflow,
+        c.req.param('week'),
+        clock.now(),
+      ),
+    ),
   )
   // Archived items (D203): off every list until restored.
   app.get('/api/boards/:board/archived', async (c) => c.json(await listArchived(tracker)))
@@ -1136,7 +1195,7 @@ export function createApp({
     ),
   )
   app.patch('/api/boards/:board/items/:ref', async (c) => {
-    const body = await c.req.json<{ expectedVersion?: unknown; title?: unknown; body?: unknown }>()
+    const body = await c.req.json<UnitEdit>()
     if (typeof body.expectedVersion !== 'string')
       throw new InvalidInput('expectedVersion is required')
     return c.json(
@@ -1145,6 +1204,7 @@ export function createApp({
         expectedVersion: body.expectedVersion,
         ...(typeof body.title === 'string' ? { title: body.title } : {}),
         ...(typeof body.body === 'string' ? { body: body.body } : {}),
+        ...sectionsOf(body.sections),
       }),
     )
   })
@@ -1328,7 +1388,7 @@ export function createApp({
     )
   })
   app.patch('/api/boards/:board/tasks/:ref', async (c) => {
-    const body = await c.req.json<{ expectedVersion?: unknown; title?: unknown; body?: unknown }>()
+    const body = await c.req.json<UnitEdit>()
     if (typeof body.expectedVersion !== 'string')
       throw new InvalidInput('expectedVersion is required')
     return c.json(
@@ -1339,6 +1399,7 @@ export function createApp({
           expectedVersion: body.expectedVersion,
           ...(typeof body.title === 'string' ? { title: body.title } : {}),
           ...(typeof body.body === 'string' ? { body: body.body } : {}),
+          ...sectionsOf(body.sections),
         },
       ),
     )

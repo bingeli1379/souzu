@@ -13,12 +13,11 @@ import {
   type Run,
   type SettingsVersion,
   type Sprint,
-  type StatusChange,
   type StorePort,
   type Verdict,
 } from '@souzu/core'
 // Fields left unset are stored as null, so a filter on null matches them exactly.
-import { later, optional } from '@souzu/store-rows'
+import { historyOf, later, optional } from '@souzu/store-rows'
 import type { Document } from 'mongodb'
 import { randomUUID } from 'node:crypto'
 import { isDuplicate, next, transaction, type ByString, type Mongo } from './database'
@@ -130,6 +129,7 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
   const epicItems = db.collection<ByString>('epic_items')
   const assigneeDocs = db.collection<ByString>('item_assignees')
   const dueDocs = db.collection<ByString>('item_due_dates')
+  const criteriaDocs = db.collection<ByString>('item_criteria')
   const changeDocs = db.collection<Document>('status_changes')
   const phaseDocs = db.collection<ByString>('roadmap_phases')
   const placementDocs = db.collection<ByString>('roadmap_epics')
@@ -271,6 +271,14 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
     },
     async runsFor(target) {
       return (await runs.find({ target }).sort(NEWEST_FIRST).toArray()).map(toRun)
+    },
+    async runsSince(at) {
+      return (
+        await runs
+          .find({ startedAt: { $gte: at } })
+          .sort(NEWEST_FIRST)
+          .toArray()
+      ).map(toRun)
     },
     async latestRunsEndedIn(outcome) {
       return (
@@ -448,19 +456,25 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
       if (day === undefined) await dueDocs.deleteOne({ _id: ref })
       else await dueDocs.updateOne({ _id: ref }, { $set: { day } }, { upsert: true })
     },
+    async itemCriteria(refs) {
+      if (refs.length === 0) return {}
+      const found = await criteriaDocs.find({ _id: { $in: [...refs] } }).toArray()
+      return Object.fromEntries(found.map((d) => [String(d['_id']), String(d['body'])]))
+    },
+    async setItemCriteria(ref, text) {
+      if (text === undefined) await criteriaDocs.deleteOne({ _id: ref })
+      else await criteriaDocs.updateOne({ _id: ref }, { $set: { body: text } }, { upsert: true })
+    },
     async statusHistory(refs) {
       if (refs.length === 0) return {}
       const found = await changeDocs
         .find({ ref: { $in: [...refs] } })
         .sort({ seq: 1 })
         .toArray()
-      const history: Record<string, StatusChange[]> = {}
-      for (const d of found)
-        (history[String(d['ref'])] ??= []).push({
-          status: String(d['status']),
-          at: String(d['at']),
-        })
-      return history
+      return historyOf(found)
+    },
+    async everyStatusHistory() {
+      return historyOf(await changeDocs.find({}).sort({ seq: 1 }).toArray())
     },
     async addStatusChange(ref, change) {
       await changeDocs.insertOne({ ref, ...change, seq: await next(db, 'status_change') })

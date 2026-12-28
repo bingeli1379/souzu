@@ -7,6 +7,8 @@ import { storeStub } from '../../testing/store-stub'
 import { trackerStub } from '../../testing/tracker-stub'
 import type { SourceIssue, SourcePort } from '../ports/source'
 import type { KeptEpic } from '../ports/store'
+import { EditConflict } from '../edit-conflict'
+import { withLocalDueDates } from '../local-due-dates'
 import { withSourcedItems } from '../sourced-items'
 import { StatusConflict } from '../status-conflict'
 import { syncSource } from './sync-source'
@@ -74,6 +76,14 @@ function world(setup: {
       return unit
     },
     list: async (_, wanted) => [...items.values()].filter((i) => wanted.includes(i.status)),
+    get: async (ref) => ({ ...(items.get(ref) as WorkUnit) }),
+    updateItem: async (ref, version, patch) => {
+      const unit = items.get(ref) as WorkUnit
+      if (unit.version !== version) throw new EditConflict(unit)
+      if (patch.title !== undefined) unit.title = patch.title
+      unit.version = `${Number(version) + 1}`
+      return { ...unit }
+    },
     transition: async (ref, from, to) => {
       const unit = items.get(ref)
       if (unit === undefined) throw new Error('no such item')
@@ -96,7 +106,17 @@ function world(setup: {
   })
   const epics: KeptEpic[] = [...(setup.epics ?? [])]
   const under = new Map<string, string>(setup.under ?? [])
+  const due = new Map<string, string>()
+  const own = new Map<string, string>()
+  const kept = (of: Map<string, string>) => async (refs: readonly string[]) =>
+    Object.fromEntries(refs.flatMap((r) => (of.has(r) ? [[r, of.get(r) ?? '']] : [])))
   const store = storeStub({
+    itemDueDates: kept(due),
+    setItemDueDate: async (ref, day) =>
+      void (day === undefined ? due.delete(ref) : due.set(ref, day)),
+    itemAssignees: kept(own),
+    setItemAssignee: async (ref, who) =>
+      void (who === undefined ? own.delete(ref) : own.set(ref, who)),
     sourceLinks: async () => [...links.values()],
     saveSourceLink: async (l) => void links.set(l.issue, l),
     runsFor: async (ref) => (setup.runs ?? []).filter((r) => r.item === ref),
@@ -135,7 +155,21 @@ function world(setup: {
   }
   const sync = () =>
     syncSource({ tracker, store, source, named: (s) => s.toUpperCase() }, roles, stations)
-  return { items, links, log, authors, said, sync, tracker, store, source, issues, epics, under }
+  return {
+    due,
+    items,
+    links,
+    log,
+    authors,
+    said,
+    sync,
+    tracker,
+    store,
+    source,
+    issues,
+    epics,
+    under,
+  }
 }
 
 const link = (n: number, ref: string, closed = false, more: Partial<SourceLink> = {}) => ({
@@ -498,5 +532,76 @@ describe('epics as issues others sit under (D207)', () => {
     const flat = world({ issues: [epicIssue(20)] })
     await flat.sync()
     expect(flat.items.size).toBe(1)
+  })
+})
+
+describe('a card and its issue saying the same (D233)', () => {
+  // The issues over there take changes, and the board is wired as the server does it.
+  const both = () => {
+    const w = world({
+      items: [
+        ['TSK-1', 'to-do'],
+        ['TSK-2', 'to-do'],
+      ],
+      links: [link(12, 'TSK-1', false, { assignees: ['amy', 'eli'] })],
+      issues: [issue(12, false, ['amy', 'eli'])],
+    })
+    const at = (key: string) => w.issues.get(key) as SourceIssue
+    const source: SourcePort = Object.assign(w.source, {
+      people: async () => ['eli', 'amy', 'bo'].map((id) => ({ id, name: id })),
+      retitle: async (key: string, title: string) => void (at(key).title = title),
+      assign: async (key: string, assignees: readonly string[]) => (at(key).assignees = assignees),
+      setDueDate: async (key: string, day: string | undefined) => {
+        const { dueDate: _, ...rest } = at(key)
+        w.issues.set(key, { ...rest, ...(day === undefined ? {} : { dueDate: day }) })
+      },
+    } satisfies Partial<SourcePort>)
+    const board = withLocalDueDates(withSourcedItems(w.tracker, source, w.store), w.store, source)
+    return { ...w, board, theirs: () => at(`${URL}12`) }
+  }
+
+  it('assigns on the issue, in place of the one shown, and here for a card without an issue', async () => {
+    const { board, theirs, links } = both()
+    const given = await board.assign?.('TSK-1', 'bo')
+    expect(theirs().assignees).toEqual(['bo', 'eli'])
+    expect(links.get(`${URL}12`)?.assignees).toEqual(['bo', 'eli'])
+    expect(given?.assignee).toBe('bo')
+    expect((await board.assign?.('TSK-1', undefined))?.assignee).toBe('eli')
+    expect((await board.assign?.('TSK-1', undefined))?.assignee).toBeUndefined()
+    expect(theirs().assignees).toEqual([])
+    expect((await board.assign?.('TSK-2', 'amy'))?.assignee).toBe('amy')
+    expect((await board.list('item', stations)).map((i) => i.assignee)).toEqual([undefined, 'amy'])
+    await expect(board.assign?.('TSK-1', 'zoe')).rejects.toThrow('zoe is not someone')
+  })
+
+  it('renames the issue with the card, and not on an edit refused as late', async () => {
+    const { board, theirs, sync, items } = both()
+    await expect(board.updateItem('TSK-1', '0', { title: 'Late' })).rejects.toBeInstanceOf(
+      EditConflict,
+    )
+    expect(theirs().title).toBe('Issue 12')
+    await board.updateItem('TSK-1', '1', { title: 'Ours' })
+    expect(theirs().title).toBe('Ours')
+    await sync()
+    expect(items.get('TSK-1')?.title).toBe('Ours')
+  })
+
+  it('follows a title and a due day changed over there, and a list that lags undoes nothing', async () => {
+    const { board, theirs, sync, items, due, source } = both()
+    await board.setDueDate?.('TSK-1', '2027-01-15')
+    expect(theirs().dueDate).toBe('2027-01-15')
+    const { list } = source
+    source.list = async () => [issue(12, false, ['amy', 'eli'])]
+    await sync()
+    expect(due.get('TSK-1')).toBe('2027-01-15')
+    source.list = list
+    Object.assign(theirs(), { title: 'Theirs', dueDate: '2027-02-01' })
+    await sync()
+    expect(items.get('TSK-1')?.title).toBe('Theirs')
+    expect(due.get('TSK-1')).toBe('2027-02-01')
+    await board.setDueDate?.('TSK-1', undefined)
+    expect(theirs().dueDate).toBeUndefined()
+    await sync()
+    expect(due.has('TSK-1')).toBe(false)
   })
 })

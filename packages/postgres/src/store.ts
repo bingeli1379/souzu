@@ -153,6 +153,11 @@ export function createPostgresStore(pool: pg.Pool, clock: Clock): StorePort {
         toRun,
       )
     },
+    async runsSince(at) {
+      return (await rows(`SELECT * FROM run WHERE started_at >= $1 ${NEWEST_FIRST}`, [at])).map(
+        toRun,
+      )
+    },
     async latestRunsEndedIn(outcome) {
       return (
         await rows(
@@ -349,6 +354,22 @@ export function createPostgresStore(pool: pg.Pool, clock: Clock): StorePort {
           [ref, day],
         )
     },
+    async itemCriteria(refs) {
+      if (refs.length === 0) return {}
+      const found = await rows('SELECT ref, body FROM item_criteria WHERE ref = ANY($1)', [
+        [...refs],
+      ])
+      return Object.fromEntries(found.map((r) => [String(r['ref']), String(r['body'])]))
+    },
+    async setItemCriteria(ref, text) {
+      if (text === undefined) await rows('DELETE FROM item_criteria WHERE ref = $1', [ref])
+      else
+        await rows(
+          `INSERT INTO item_criteria (ref, body) VALUES ($1, $2)
+           ON CONFLICT (ref) DO UPDATE SET body = excluded.body`,
+          [ref, text],
+        )
+    },
     async statusHistory(refs) {
       if (refs.length === 0) return {}
       return historyOf(
@@ -356,6 +377,9 @@ export function createPostgresStore(pool: pg.Pool, clock: Clock): StorePort {
           [...refs],
         ]),
       )
+    },
+    async everyStatusHistory() {
+      return historyOf(await rows('SELECT ref, status, at FROM status_change ORDER BY seq', []))
     },
     async addStatusChange(ref, change) {
       await rows('INSERT INTO status_change (ref, status, at) VALUES ($1, $2, $3)', [

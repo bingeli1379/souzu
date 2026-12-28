@@ -1,3 +1,5 @@
+export { sprintDates } from '@souzu/core'
+
 // A sprint as the API gives it (D201).
 export interface Sprint {
   id: string
@@ -18,31 +20,6 @@ export function dayOf(iso: string | undefined): string {
   if (iso === undefined) return ''
   const d = new Date(iso)
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
-
-// The last day of a sprint that starts on day and runs weeks: the day before the same weekday.
-export function lastDay(day: string, weeks: number): string {
-  const [y = 0, m = 1, d = 1] = day.split('-').map(Number)
-  return dayOf(new Date(y, m - 1, d + weeks * 7 - 1).toISOString())
-}
-
-// The day after day, where the next sprint starts.
-export function dayAfter(day: string): string {
-  const [y = 0, m = 1, d = 1] = day.split('-').map(Number)
-  return dayOf(new Date(y, m - 1, d + 1).toISOString())
-}
-
-// The days picked, as times: the start at the beginning of its day, the end at its close.
-// A day left blank is left out, so the sprint keeps what it had.
-export function sprintDates(start: string, end: string): { startDate?: string; endDate?: string } {
-  const at = (day: string, endOfDay: boolean) => {
-    const [y = 0, m = 1, d = 1] = day.split('-').map(Number)
-    return (endOfDay ? new Date(y, m - 1, d, 23, 59, 59) : new Date(y, m - 1, d)).toISOString()
-  }
-  return {
-    ...(start === '' ? {} : { startDate: at(start, false) }),
-    ...(end === '' ? {} : { endDate: at(end, true) }),
-  }
 }
 
 // How the time left reads on the board: days to go, the last one, or how long it ran over.

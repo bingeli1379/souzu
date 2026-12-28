@@ -1,6 +1,6 @@
 import { runningStatus, type Rule } from '../../domain/rule'
 import type { RoadmapSettings } from '../../domain/roadmap'
-import type { Sprint } from '../../domain/sprint'
+import { upcoming, type Sprint } from '../../domain/sprint'
 import { workingDaysSince } from '../../domain/status-history'
 import type { Roles, StationColour, Workflow } from '../../domain/workflow'
 import type { Ref, WorkUnit } from '../../domain/work-unit'
@@ -49,6 +49,9 @@ export interface BoardView {
   planning?: 'sprints' | 'backlog'
   // With sprints, the ones under way: what the columns hold. Empty while none is.
   sprints?: Sprint[]
+  // While none is, the next one planned, whose items the columns hold instead for people to look
+  // over (D234). The engine works on none of them until it starts.
+  upcoming?: Sprint
   // Neither, on a tracker that can turn its own backlog on (D214): an admin may.
   backlogOff?: true
 }
@@ -104,7 +107,7 @@ export async function listBoard(
   filter: BoardFilter = {},
 ): Promise<BoardView> {
   const { assignee } = tracker
-  const [all, tasks, sprints] = await Promise.all([
+  const [listed, tasks, sprints] = await Promise.all([
     tracker.list(
       'item',
       workflow.statuses.map((s) => s.id),
@@ -112,6 +115,8 @@ export async function listBoard(
     tracker.list('task', taskStatuses),
     tracker.sprints?.(),
   ])
+  const next = upcoming(sprints ?? [])
+  const all = next === undefined ? listed : ((await tracker.sprintItems?.(next.id)) ?? [])
   const { people, unassigned, match } = filter
   const byPerson = people !== undefined || unassigned !== undefined
   const items = all.filter(
@@ -196,5 +201,6 @@ export async function listBoard(
       : sprints.some((s) => s.board === true)
         ? { planning: 'backlog' as const }
         : { planning: 'sprints' as const, sprints: sprints.filter((s) => s.state === 'active') }),
+    ...(next === undefined ? {} : { upcoming: next }),
   }
 }

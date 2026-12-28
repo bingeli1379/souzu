@@ -5,11 +5,12 @@ import { call, messageOf, sendJson, type Item } from '../api'
 import { epicColour } from '../palette'
 import type { Sprint } from '../sprint'
 import { mayChange } from '../viewer'
+import RowTitle from './RowTitle.vue'
 
 // Done work to look back on (D203): the closed sprints, last first, each opened to its finished
 // items; on a board without sprints, every item in done. Anything here can be archived, which
 // takes it off every list until restored.
-const emit = defineEmits<{ changed: [] }>()
+const emit = defineEmits<{ changed: []; open: [item: Item] }>()
 
 type Completed = { sprints: (Sprint & { completedAt?: string })[] } | { items: Item[] }
 interface Archived {
@@ -45,6 +46,15 @@ async function load(): Promise<void> {
   }
 }
 onMounted(load)
+// As the Backlog page's.
+function follow(ref: string, item: Item | undefined): void {
+  const swap = (items: Item[]): Item[] =>
+    items.flatMap((i) => (i.ref !== ref ? [i] : item === undefined ? [] : [item]))
+  finished.value = Object.fromEntries(Object.entries(finished.value).map(([k, v]) => [k, swap(v)]))
+  if (completed.value !== undefined && 'items' in completed.value)
+    completed.value = { items: swap(completed.value.items) }
+}
+defineExpose({ load, follow })
 
 async function read(id: string): Promise<void> {
   finished.value = {
@@ -194,7 +204,7 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
             <li
               v-for="item in items"
               :key="item.ref"
-              class="flex items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm"
+              class="relative flex items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm"
             >
               <span class="font-mono text-xs text-dimmed">{{ item.ref }}</span>
               <UBadge
@@ -205,7 +215,7 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
                 size="sm"
                 :class="['max-w-48', epicColour(item.epic.ref)]"
               />
-              <span class="min-w-0 flex-1 truncate">{{ item.title }}</span>
+              <RowTitle :title="item.title" @open="emit('open', item)" />
               <UButton
                 v-if="mayChange"
                 icon="i-lucide-archive"
@@ -213,6 +223,7 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
                 color="neutral"
                 variant="ghost"
                 size="xs"
+                class="relative z-10"
                 @click="archive([item.ref])"
               />
             </li>
@@ -242,7 +253,7 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
           <li
             v-for="item in doneItems"
             :key="item.ref"
-            class="flex items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm"
+            class="relative flex items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm"
           >
             <span class="font-mono text-xs text-dimmed">{{ item.ref }}</span>
             <UBadge
@@ -253,7 +264,7 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
               size="sm"
               :class="['max-w-48', epicColour(item.epic.ref)]"
             />
-            <span class="min-w-0 flex-1 truncate">{{ item.title }}</span>
+            <RowTitle :title="item.title" @open="emit('open', item)" />
             <UButton
               v-if="mayChange"
               icon="i-lucide-archive"
@@ -261,6 +272,7 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
               color="neutral"
               variant="ghost"
               size="xs"
+              class="relative z-10"
               @click="archive([item.ref])"
             />
           </li>

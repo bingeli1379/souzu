@@ -61,7 +61,7 @@ function setup(units: WorkUnit[], source?: SourcePort, links: SourceLink[] = [])
   const raw = trackerStub({
     list: (kind: Kind) => Promise.resolve(units.filter((u) => u.kind === kind)),
     get: (ref) => Promise.resolve(find(ref)),
-    updateItem: (ref, _v, patch) => Promise.resolve({ ...find(ref), ...patch }),
+    updateItem: (ref, _v, { title = find(ref).title }) => Promise.resolve({ ...find(ref), title }),
     deleteItem: (ref) => {
       units.splice(units.indexOf(find(ref)), 1)
       return Promise.resolve()

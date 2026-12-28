@@ -289,6 +289,27 @@ describe('the tracker settings (D105, D106)', () => {
   })
 })
 
+describe('acceptance criteria on the Tracker page (D232)', () => {
+  it('a local board has them once turned on, and keeps what was written while off', async () => {
+    const { live } = await setup()
+    expect(await live.view()).toMatchObject({ localCriteria: true })
+    const { ref } = await live.port.createItem({ title: 'Login page', body: '', status: 'to-do' })
+    expect((await live.port.get(ref)).sections).toBeUndefined()
+    const on = await live.save(admin, undefined, '@souzu/sqlite', {}, undefined, true)
+    expect(await live.view()).toMatchObject({ acceptanceCriteria: true })
+    const { version, sections } = await live.port.get(ref)
+    const id = sections?.[0]?.id ?? ''
+    await live.port.updateItem(ref, version, { sections: { [id]: '- fast' } })
+    const off = await live.save(admin, on, '@souzu/sqlite', {}, undefined, false)
+    expect((await live.port.get(ref)).sections).toBeUndefined()
+    await live.save(admin, off, '@souzu/sqlite', {}, undefined, true)
+    expect((await live.port.get(ref)).sections?.[0]?.body).toBe('- fast')
+    await expect(
+      live.save(admin, off + 1, '@souzu/sqlite', {}, undefined, 'yes'),
+    ).rejects.toBeInstanceOf(InvalidInput)
+  })
+})
+
 describe('sprints of souzu’s own on the Tracker page (D201)', () => {
   it('a local board has a backlog from the start, and keeps its cards when sprints go on and off', async () => {
     const { store, live } = await setup()

@@ -36,6 +36,8 @@ export interface NewTask {
 export interface ItemPatch {
   title?: string
   body?: string
+  // Editable sections of the unit by their id (D232); an empty one is cleared.
+  sections?: Record<string, string>
 }
 
 export interface NewComment {
@@ -142,7 +144,7 @@ export interface TrackerPort {
   // version alone. Throws NotFound when either is not an item.
   rank(ref: Ref, place: RankPlace): Promise<void>
   // Throws EditConflict when the unit is no longer at expectedVersion. Fields left out
-  // of the patch are not written at all.
+  // of the patch are not written at all. Throws InvalidInput for a section it does not have.
   updateItem(ref: Ref, expectedVersion: string, patch: ItemPatch): Promise<WorkUnit>
   // Removes the task with its dependencies either way, comments and attachments; a task that
   // waited for it no longer does. Its ref is never handed out again. Throws NotFound when ref
@@ -187,6 +189,9 @@ export interface TrackerPort {
   // Whose items the engine takes: an assignee id. Unset: everyone's (D133). Whose cards the
   // board shows is the viewer's own filter (D144).
   readonly assignee?: string
+  // Set by a tracker with text fields of its own beside the body, whichever a person picked to
+  // read (D153). Left out, core can keep the acceptance criteria instead (withLocalCriteria).
+  readonly keepsSections?: true
   // The day an item is due, or none. Left out by a tracker without due dates, whose items get
   // them in the store (D228). Leaves the version alone.
   setDueDate?(ref: Ref, day: string | undefined): Promise<WorkUnit>
@@ -205,8 +210,9 @@ export interface TrackerPort {
   // undefined takes the item out of its epic. Does not touch the version. Throws NotFound when
   // ref is not an item.
   setEpic?(ref: Ref, epic: Ref | undefined): Promise<WorkUnit>
-  // Epics souzu keeps itself (D207), left out by a tracker whose epics live over there, as
-  // Jira's. Throws InvalidInput on a blank title.
+  // Making epics, in the tracker where it has them, as Jira (D233), else in souzu (D207). Left
+  // out, with the two after it, by one whose epics can only be read. Throws InvalidInput on a
+  // blank title.
   createEpic?(title: string): Promise<Epic>
   // Throws NotFound for an unknown epic, InvalidInput on a blank title.
   renameEpic?(ref: Ref, title: string): Promise<Epic>

@@ -7,6 +7,7 @@ import type { Ref } from '../../domain/work-unit'
 import type { Workflow } from '../../domain/workflow'
 import { Forbidden } from '../forbidden'
 import { InvalidInput } from '../invalid-input'
+import { CRITERIA } from '../local-criteria'
 import { matchStatuses } from '../match-statuses'
 import { NotFound } from '../not-found'
 import type { StorePort } from '../ports/store'
@@ -15,13 +16,16 @@ import type { TrackerPort } from '../ports/tracker'
 // Bringing the cards of a Jira export over to a board that keeps its own (D229). The file does
 // not say which type is an epic or what a status means here, so a person looks over a guess.
 export type ImportAs = 'item' | 'epic' | 'task' | 'skip'
+// A field that holds acceptance criteria, by the names people give it.
+const IS_CRITERIA = /acceptance|\bAC\b|驗收/i
 const KINDS: readonly string[] = ['item', 'epic', 'task', 'skip'] satisfies ImportAs[]
 
 export interface JiraImportPlan {
   types: { name: string; count: number; as: ImportAs }[]
   // Which station each status of the file goes to.
   statuses: { name: string; count: number; to: string }[]
-  // Custom fields with text in them; those picked go under the description by their name.
+  // Custom fields with text in them; those picked go under the description by their name,
+  // or as the acceptance criteria where the board keeps them (D232).
   fields: { name: string; count: number; picked: boolean }[]
   // Refs already on this board: left alone.
   existing: Ref[]
@@ -151,7 +155,7 @@ export async function planJiraImport(
     ([name, count]) => ({
       name,
       count,
-      picked: /acceptance|\bAC\b|驗收/i.test(name),
+      picked: IS_CRITERIA.test(name),
     }),
   )
   return {
@@ -232,15 +236,25 @@ export async function importJira(
 
   const people = (await tracker.people?.()) ?? []
   const unknown = new Set<string>()
-  const bodyOf = (issue: ExportedIssue): string =>
+  // On a board that keeps acceptance criteria apart, theirs go there rather than under the
+  // description (D232). Only items have them.
+  const apart = (name: string): boolean => tracker.keepsSections === true && IS_CRITERIA.test(name)
+  const bodyOf = (issue: ExportedIssue, fields: readonly string[]): string =>
     [
       issue.body,
-      ...choices.fields.flatMap((name) => {
+      ...fields.flatMap((name) => {
         const value = issue.fields[name]
         return value === undefined ? [] : [`## ${name}\n\n${wikiToMarkdown(value)}`]
       }),
     ]
       .filter((part) => part !== '')
+      .join('\n\n')
+  const under = choices.fields.filter((name) => !apart(name))
+  const criteriaOf = (issue: ExportedIssue): string =>
+    choices.fields
+      .filter(apart)
+      .flatMap((name) => issue.fields[name] ?? [])
+      .map(wikiToMarkdown)
       .join('\n\n')
   const comment = async (issue: ExportedIssue): Promise<void> => {
     for (const c of issue.comments) {
@@ -261,10 +275,15 @@ export async function importJira(
       await tracker.createItem({
         ref,
         title: issue.title,
-        body: bodyOf(issue),
+        body: bodyOf(issue, under),
         status: stationOf(issue),
       })
       made.push(ref)
+      const criteria = criteriaOf(issue)
+      if (criteria !== '')
+        await tracker.updateItem(ref, (await tracker.get(ref)).version, {
+          sections: { [CRITERIA.id]: criteria },
+        })
       if (choices.to === 'backlog') await tracker.moveToSprint?.([ref], undefined)
       const epic = issue.parent === undefined ? undefined : epicOf.get(issue.parent)
       if (epic !== undefined) await tracker.setEpic?.(ref, epic)
@@ -292,7 +311,7 @@ export async function importJira(
       await tracker.createTask(issue.parent, {
         ref: issue.ref,
         title: issue.title,
-        body: bodyOf(issue),
+        body: bodyOf(issue, choices.fields),
         // One someone is on in Jira is theirs: to do would hand it to an agent.
         status:
           issue.group === 'done' || stationOf(issue) === flow.workflow.roles.done

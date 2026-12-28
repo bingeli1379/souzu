@@ -21,6 +21,9 @@ interface TrackerView {
   sprintWeeks?: number
   // Whether the board can run sprints of souzu's own (D201).
   localSprints: boolean
+  acceptanceCriteria?: true
+  // Whether souzu can keep acceptance criteria itself (D232).
+  localCriteria: boolean
 }
 
 const OTHER = '_other'
@@ -62,6 +65,7 @@ const looking = ref(false)
 let lookedUpWith = ''
 const saving = ref(false)
 const sprintWeeks = ref(NO_SPRINTS)
+const criteria = ref(false)
 const toast = useToast()
 
 const plugin = computed(() => (kind.value === OTHER ? otherPlugin.value.trim() : kind.value))
@@ -128,6 +132,7 @@ async function load(): Promise<void> {
     ])
     loaded.value = res
     sprintWeeks.value = res.sprintWeeks === undefined ? NO_SPRINTS : String(res.sprintWeeks)
+    criteria.value = res.acceptanceCriteria === true
     offered.value = plugins
     const builtIn = plugins.some((p) => p.package === res.plugin)
     kind.value = builtIn ? res.plugin : OTHER
@@ -216,6 +221,7 @@ async function save(): Promise<void> {
         ...(switched.value || sprintWeeks.value === NO_SPRINTS
           ? {}
           : { sprintWeeks: Number(sprintWeeks.value) }),
+        ...(!switched.value && criteria.value ? { acceptanceCriteria: true } : {}),
       }),
     )
     toast.add({
@@ -297,6 +303,12 @@ async function save(): Promise<void> {
         >
           <USelect v-model="sprintWeeks" :items="SPRINT_LENGTHS" class="w-full" />
         </UFormField>
+        <USwitch
+          v-if="loaded.localCriteria && !switched"
+          v-model="criteria"
+          label="Acceptance criteria"
+          description="Each item gets a field of its own for them, under the description. Agents read it too. Turned off, what was written is kept but not shown."
+        />
       </form>
     </template>
     <template #footer>

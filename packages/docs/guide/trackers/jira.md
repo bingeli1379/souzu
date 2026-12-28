@@ -14,17 +14,17 @@ Comments Souzu writes start with a marker line such as "souzu · agent", so you 
 
 Open **Tracker** from the gear menu (you need to be an admin) and set **Kind** to Jira.
 
-| Field                           | What to enter                                                                                                                          |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| **Jira URL**                    | Your Jira address, like `https://<site>.atlassian.net`                                                                                 |
-| **Email**                       | The email of the account the token belongs to                                                                                          |
-| **API token**                   | The API token you created. After saving it's never shown again, only marked as set. Press Replace to change it                         |
-| **Project key**                 | The project's key, like `KAN`                                                                                                          |
-| **Issue types for items**       | Which issue types count as a card. New cards are created as the first type in the list                                                 |
-| **Sub-task type for new tasks** | The sub-task type Souzu uses when it creates a task. Any sub-task under a card counts as one of its tasks, whatever its type           |
-| **Link type that means blocks** | The link type that means "blocks". Task ordering depends on it. If Jira has `Blocks`, it's the only one listed                         |
-| **Only items assigned to**      | Optional. Pick a person and the AI only takes cards assigned to them. Left empty, it takes everyone's                                  |
-| **More text fields to read**    | Optional. Paragraph fields to read too. They show under the description and go to the AI along with it. You can only edit them in Jira |
+| Field                           | What to enter                                                                                                                                                                                          |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Jira URL**                    | Your Jira address, like `https://<site>.atlassian.net`                                                                                                                                                 |
+| **Email**                       | The email of the account the token belongs to                                                                                                                                                          |
+| **API token**                   | The API token you created. After saving it's never shown again, only marked as set. Press Replace to change it                                                                                         |
+| **Project key**                 | The project's key, like `KAN`                                                                                                                                                                          |
+| **Issue types for items**       | Which issue types count as a card. New cards are created as the first type in the list                                                                                                                 |
+| **Sub-task type for new tasks** | The sub-task type Souzu uses when it creates a task. Any sub-task under a card counts as one of its tasks, whatever its type                                                                           |
+| **Link type that means blocks** | The link type that means "blocks". Task ordering depends on it. If Jira has `Blocks`, it's the only one listed                                                                                         |
+| **Only items assigned to**      | Optional. Pick a person and the AI only takes cards assigned to them. Left empty, it takes everyone's                                                                                                  |
+| **More text fields to read**    | Optional. Paragraph fields to read too. They show under the description and go to the AI along with it. Editing them on the card writes them back to Jira, which needs the field on the issue's screen |
 
 You don't copy ids out of Jira. Once **Jira URL**, **Email**, **API token** and **Project key** are filled and you leave a field, Souzu looks things up in Jira and the dropdowns below list names. Required dropdowns are filled in for you after the lookup, so change them if the pick is wrong. **Issue types for items** starts with every type selected. Types one level above a normal issue, like Epic, aren't listed.
 
@@ -152,7 +152,7 @@ If you would rather keep the cards in Souzu than connect Jira, bring them over w
 
 1. In Jira, list the issues you want and export them as CSV with all fields. An export with only the current fields works too, but has no descriptions or comments.
 2. In Souzu, open the gear menu, pick **Import from Jira**, and choose the file.
-3. Look over what Souzu guessed: what each issue type becomes (a card, an epic, a task of a card, or left out), and which status each Jira status goes to. Custom fields such as acceptance criteria can go under the description.
+3. Look over what Souzu guessed: what each issue type becomes (a card, an epic, a task of a card, or left out), and which status each Jira status goes to. Custom fields can go under the description. If the board has **Acceptance criteria** turned on, those go into that field instead.
 4. Pick the board or the backlog, and press **Import**.
 
 Cards keep their Jira refs, like `CDPP-12`. Titles, descriptions, epics, sub-tasks, labels, due dates and comments come along. A card is assigned when exactly one person on the board has the same name. Attachments, sprints and priorities don't come along.

@@ -16,6 +16,8 @@ export default defineConfig({
       icon: {
         clientBundle: {
           icons: [
+            'i-lucide-chart-column',
+            'i-lucide-info',
             'i-lucide-arrow-down',
             'i-lucide-arrow-left',
             'i-lucide-arrow-right-left',

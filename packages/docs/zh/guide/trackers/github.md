@@ -37,6 +37,15 @@ issue 在 GitHub 被關掉 ───────────▶ 卡片移到 Don
 
 所有 open issue 都會拉進來，但 AI 只做看板上、指派給你在 **Assignee** 選的那個人的卡。空著就是大家的 issue 都做。issue 的指派人每輪都會跟著更新。
 
+### 在卡片上改東西
+
+在卡片上改了下面這些，會馬上寫到 issue 上。在 GitHub 上改的，下一輪會回到卡片：
+
+- **Assignee**：issue 指派給好幾個人的時候，換掉的是卡片上顯示的那個人，其他人不變。
+- **標題**
+
+issue 的內文跟留言在卡片上只能看。你在卡片上留的言只存在 Souzu。GitHub 的 issue 沒有到期日，所以卡片的到期日由 Souzu 自己存。在看板上自己建的卡沒有 issue，改了什麼都只存在 Souzu。
+
 ### Epic
 
 epic 就是底下有 sub-issue 的 issue，GitHub 每種方案都有 sub-issue。

@@ -25,21 +25,21 @@ const colourName = (c: string) => (c[0]?.toUpperCase() ?? '') + c.slice(1)
     </UButton>
     <template #content="{ close }">
       <span role="radiogroup" aria-label="Colours" class="grid grid-cols-6 gap-2 p-2">
-        <button
-          v-for="c in props.colours"
-          :key="c"
-          type="button"
-          role="radio"
-          :aria-checked="colour === c"
-          :aria-label="colourName(c)"
-          :title="colourName(c)"
-          :class="[
-            'size-6 rounded-full',
-            solidColour(c),
-            colour === c ? 'ring-2 ring-offset-2 ring-(--ui-text-highlighted)' : '',
-          ]"
-          @click="((colour = c), close())"
-        />
+        <!-- A swatch is its colour and nothing else, so no button of Nuxt UI's. -->
+        <UTooltip v-for="c in props.colours" :key="c" :text="colourName(c)" :delay-duration="100">
+          <button
+            type="button"
+            role="radio"
+            :aria-checked="colour === c"
+            :aria-label="colourName(c)"
+            :class="[
+              'size-6 rounded-full',
+              solidColour(c),
+              colour === c ? 'ring-2 ring-offset-2 ring-(--ui-text-highlighted)' : '',
+            ]"
+            @click="((colour = c), close())"
+          />
+        </UTooltip>
       </span>
     </template>
   </UPopover>

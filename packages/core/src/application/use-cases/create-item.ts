@@ -1,3 +1,4 @@
+import { upcoming } from '../../domain/sprint'
 import type { WorkUnit } from '../../domain/work-unit'
 import { InvalidInput } from '../invalid-input'
 import type { TrackerPort } from '../ports/tracker'
@@ -22,5 +23,10 @@ export async function createItem(
   // Only humans create items, and every item starts at the entry station (state-machine.md).
   const item = await tracker.createItem({ title, body: input.body, status: entry })
   if (input.backlog === true) await tracker.moveToSprint?.([item.ref], undefined)
+  else {
+    // Into the sprint the board shows, the next one while none is under way (D234).
+    const next = upcoming((await tracker.sprints?.()) ?? [])
+    if (next !== undefined) await tracker.moveToSprint?.([item.ref], next.id)
+  }
   return item
 }

@@ -1,4 +1,10 @@
-import { createStatusMap, InvalidInput, NotFound, type TrackerPort } from '@souzu/core'
+import {
+  createStatusMap,
+  EditConflict,
+  InvalidInput,
+  NotFound,
+  type TrackerPort,
+} from '@souzu/core'
 import { describeTrackerContract } from '@souzu/testkit'
 import { existsSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vite-plus/test'
@@ -674,6 +680,7 @@ describe('jira-cloud after people changed things in Jira (D153)', () => {
   // project, and nothing else.
   const fake = (active: number[], sprintOf: number | null, paragraphFields?: string[]) => {
     const asked: string[] = []
+    const edited: Record<string, unknown> = {}
     const issue = (key: string, project: string) => ({
       key,
       fields: {
@@ -685,10 +692,20 @@ describe('jira-cloud after people changed things in Jira (D153)', () => {
         project: { key: project },
         customfield_1: adf('done when it ships'),
         customfield_2: null,
+        ...edited,
       },
     })
-    const jira = (async (method: string, path: string) => {
+    const jira = (async (method: string, path: string, body?: unknown) => {
       asked.push(`${method} ${path}`)
+      if (method === 'PUT' && path === '/issue/S-1') {
+        const { fields } = body as { fields: Record<string, unknown> }
+        if ('customfield_2' in fields)
+          throw new JiraHttpError(
+            `400 {"errors":{"customfield_2":"Field 'customfield_2' cannot be set. It is not on the appropriate screen, or unknown."}}`,
+            400,
+          )
+        return void Object.assign(edited, fields)
+      }
       if (path.startsWith('/rest/agile/1.0/board?')) return { values: [{ id: 7 }] }
       if (path.startsWith('/rest/agile/1.0/board/7/sprint'))
         return { values: active.map((id) => ({ id, name: `S${id}`, state: 'active' })) }
@@ -757,11 +774,14 @@ describe('jira-cloud after people changed things in Jira (D153)', () => {
     expect(unit.statusName).toBe('審核中')
   })
 
-  it('reads the paragraph fields picked under their names, leaving empty ones out', async () => {
+  it('reads the paragraph fields picked under their names, an empty one to fill in', async () => {
     const { tracker, asked } = fake([], null, ['customfield_1', 'customfield_2'])
     const unit = await tracker.get('S-1')
     expect(unit.body).toBe('body')
-    expect(unit.sections).toEqual([{ name: 'Acceptance criteria', body: 'done when it ships' }])
+    expect(unit.sections).toEqual([
+      { id: 'customfield_1', name: 'Acceptance criteria', body: 'done when it ships' },
+      { id: 'customfield_2', name: 'Notes', body: '' },
+    ])
     expect(asked.find((a) => a.startsWith('GET /issue/S-1?'))).toContain(
       'customfield_1,customfield_2',
     )
@@ -771,6 +791,29 @@ describe('jira-cloud after people changed things in Jira (D153)', () => {
     const plain = fake([], null)
     expect((await plain.tracker.get('S-1')).sections).toBeUndefined()
     expect(plain.asked).not.toContain('GET /field')
+  })
+
+  it('writes a paragraph field back, unless it changed meanwhile or is not one picked (D232)', async () => {
+    // The third is a field the issue's type does not have.
+    const { tracker, asked } = fake([], null, ['customfield_1', 'customfield_2', 'customfield_3'])
+    const before = await tracker.get('S-1')
+    expect(before.sections?.map((s) => s.id)).toEqual(['customfield_1', 'customfield_2'])
+    const edit = (version: string, sections: Record<string, string>) =>
+      tracker.updateItem('S-1', version, { sections })
+    const after = await edit(before.version, { customfield_1: '- **fast**' })
+    expect(after.body).toBe('body')
+    expect(after.sections?.[0]?.body).toBe('- **fast**')
+    await expect(edit(before.version, { customfield_1: 'late' })).rejects.toBeInstanceOf(
+      EditConflict,
+    )
+    await expect(edit(after.version, { customfield_3: 'x' })).rejects.toThrow(
+      'has no text field customfield_3',
+    )
+    await expect(edit(after.version, { customfield_2: 'x' })).rejects.toThrow(
+      "Notes has to be on the screen of S-1's issue type",
+    )
+    expect(asked.filter((a) => a.startsWith('PUT'))).toHaveLength(2)
+    expect((await edit(after.version, { customfield_1: '' })).sections?.[0]?.body).toBe('')
   })
 })
 
@@ -1052,6 +1095,84 @@ if (configured && env['SOUZU_TEST_JIRA'] === '1') {
     it.skip('needs JIRA_* settings in the repo-root .env', () => {})
   })
 }
+
+describe('jira-cloud making epics (D233)', () => {
+  const fake = (types = [{ id: '5', hierarchyLevel: 1 }]) => {
+    let now = 0
+    const epics = new Map<string, string>()
+    // What the search has caught up with; the issues themselves are never behind.
+    let searchable = new Map<string, string>()
+    const read = (key: string, summary: string, type = '5') => ({
+      key,
+      fields: { summary, issuetype: { id: type }, project: { key: 'S' } },
+    })
+    const jira = (async (method: string, path: string, body?: unknown) => {
+      if (path === '/project/S') return { issueTypes: types }
+      if (path === '/field') return []
+      if (path === '/search/jql')
+        return { issues: [...searchable].map(([key, summary]) => read(key, summary)) }
+      const { summary } = (body as { fields?: { summary: string } } | undefined)?.fields ?? {}
+      if (method === 'POST') {
+        const key = `S-${epics.size + 1}`
+        epics.set(key, summary ?? '')
+        return { key }
+      }
+      const key = /^\/issue\/([^?]+)/.exec(path)?.[1] ?? ''
+      if (key === 'S-90') return read(key, 'a story', '10')
+      if (!epics.has(key)) throw new JiraHttpError('gone', 404)
+      if (method === 'PUT') return void epics.set(key, summary ?? '')
+      if (method === 'DELETE') return void epics.delete(key)
+      return read(key, epics.get(key) ?? '')
+    }) as JiraRequest
+    const tracker = createJiraTracker(
+      {
+        clock: { now: () => new Date(now) },
+        configDir: '',
+        dataDir: '',
+        statuses: createStatusMap({ item: { todo: '1' }, task: { 'to-do': '2' } }),
+      },
+      parseOptions({
+        baseUrl: 'https://x.atlassian.net',
+        email: 'e',
+        apiToken: 't',
+        project: 'S',
+        issueTypes: { items: ['10'], task: '11' },
+        dependencyLinkType: '1',
+      }),
+      jira,
+      (() => Promise.reject(new Error('not used'))) as JiraFetch,
+    )
+    const listed = async () => (await tracker.epics?.())?.map((e) => [e.ref, e.title])
+    return {
+      tracker,
+      listed,
+      later: () => {
+        now += 61_000
+        searchable = new Map(epics)
+      },
+    }
+  }
+
+  it('makes, renames and deletes one, seen at once though the search lags', async () => {
+    const { tracker, listed, later } = fake()
+    expect(await tracker.createEpic?.(' Billing ')).toEqual({ ref: 'S-1', title: 'Billing' })
+    expect(await listed()).toEqual([['S-1', 'Billing']])
+    later()
+    expect(await listed()).toEqual([['S-1', 'Billing']])
+    await tracker.renameEpic?.('S-1', 'Money')
+    expect(await listed()).toEqual([['S-1', 'Money']])
+    await tracker.deleteEpic?.('S-1')
+    expect(await listed()).toEqual([])
+  })
+
+  it('refuses a blank name, an issue that is no epic, and a project without epics', async () => {
+    const { tracker } = fake()
+    await expect(tracker.createEpic?.(' ')).rejects.toThrow('an epic needs a title')
+    await expect(tracker.deleteEpic?.('S-90')).rejects.toBeInstanceOf(NotFound)
+    await expect(tracker.renameEpic?.('S-91', 'x')).rejects.toBeInstanceOf(NotFound)
+    await expect(fake([]).tracker.createEpic?.('x')).rejects.toThrow('has no epic issue type')
+  })
+})
 
 describe('jira-cloud with several issue types for items (D152)', () => {
   // Story (10) and Task (12) are items; Subtask (11) and Spike (13) are sub-task types.

@@ -151,5 +151,15 @@ export function withSharedStatuses(
       (await resolve((await tracker.itemsUnder?.(epics, wanted)) ?? [])).filter((u) =>
         wanted.includes(u.status),
       )
+  if (tracker.sprintItems !== undefined)
+    wrapped.sprintItems = async (id) => resolve((await tracker.sprintItems?.(id)) ?? [])
+  if (tracker.plan !== undefined)
+    wrapped.plan = async (done) =>
+      Promise.all(
+        ((await tracker.plan?.(done)) ?? []).map(async (g) => ({
+          ...g,
+          items: await resolve(g.items),
+        })),
+      )
   return Object.assign(Object.create(tracker) as TrackerPort, wrapped)
 }

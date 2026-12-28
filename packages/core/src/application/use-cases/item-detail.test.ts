@@ -96,7 +96,7 @@ describe('updateItem', () => {
     const tracker = trackerStub({
       updateItem: (_ref, _version, patch) => {
         patches.push(patch)
-        return Promise.resolve({ ...item, ...patch })
+        return Promise.resolve(item)
       },
     })
     return { tracker, patches }

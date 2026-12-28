@@ -24,6 +24,8 @@ export function scopedStore(store: StorePort, board: string): StorePort {
     getRun: async (id: string) => run(await store.getRun(id)),
     liveRuns: async () => (await store.liveRuns()).filter((r) => mine(r.target)).map(run),
     runsFor: async (target: Ref) => (await store.runsFor(into(target))).map(run),
+    runsSince: async (at: string) =>
+      (await store.runsSince(at)).filter((r) => mine(r.target)).map(run),
     latestRunsEndedIn: async (outcome: string) =>
       (await store.latestRunsEndedIn(outcome)).filter((r) => mine(r.target)).map(run),
     latestSettings: (d: SettingsDoc) => store.latestSettings(doc(d)),
@@ -73,10 +75,21 @@ export function scopedStore(store: StorePort, board: string): StorePort {
       Object.fromEntries(
         Object.entries(await store.itemDueDates(refs.map(into))).map(([r, d]) => [out(r), d]),
       ),
+    itemCriteria: async (refs: readonly Ref[]) =>
+      Object.fromEntries(
+        Object.entries(await store.itemCriteria(refs.map(into))).map(([r, t]) => [out(r), t]),
+      ),
+    setItemCriteria: (ref: Ref, text: string | undefined) => store.setItemCriteria(into(ref), text),
     setItemDueDate: (ref: Ref, day: string | undefined) => store.setItemDueDate(into(ref), day),
     statusHistory: async (refs: readonly Ref[]) =>
       Object.fromEntries(
         Object.entries(await store.statusHistory(refs.map(into))).map(([r, h]) => [out(r), h]),
+      ),
+    everyStatusHistory: async () =>
+      Object.fromEntries(
+        Object.entries(await store.everyStatusHistory())
+          .filter(([r]) => mine(r))
+          .map(([r, h]) => [out(r), h]),
       ),
     addStatusChange: (ref: Ref, change: StatusChange) => store.addStatusChange(into(ref), change),
     setStatusHistory: (ref: Ref, changes: readonly StatusChange[]) =>

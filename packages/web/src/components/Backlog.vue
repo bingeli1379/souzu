@@ -2,9 +2,11 @@
 import { mentions } from '@souzu/core'
 import { computed, onMounted, ref, watch } from 'vue'
 import { call, messageOf, sendJson, type Item } from '../api'
-import { dayAfter, dayOf, lastDay, sprintDates, type Sprint } from '../sprint'
+import { dayOf, sprintDates, type Sprint } from '../sprint'
 import { epicColour } from '../palette'
+import RowTitle from './RowTitle.vue'
 import SprintDates from './SprintDates.vue'
+import StartSprint from './StartSprint.vue'
 import { mayChange } from '../viewer'
 
 // The sprints not closed and the backlog (D201): plan what the next sprint holds, start one,
@@ -23,6 +25,7 @@ const emit = defineEmits<{
   changed: []
   // Complete the sprint under way, which the board asks about first.
   complete: [sprint: Sprint]
+  open: [item: Item]
 }>()
 
 interface Group {
@@ -38,8 +41,6 @@ const toast = useToast()
 const running = computed(() => sprints.value.find((s) => s.state === 'active'))
 // A local board without sprints: a backlog alone.
 const backlogOnly = computed(() => sprints.value.some((s) => s.board === true))
-// How long the start offers a sprint to run.
-const weeks = ref(2)
 // What a new sprint is called unless renamed: the next number.
 const nextName = ref('')
 const labelOf = (s: Sprint): string => (s.board === true ? 'Board' : s.name)
@@ -52,13 +53,11 @@ async function load(): Promise<void> {
     const plan = await call<{
       sprints: Sprint[]
       groups: Group[]
-      weeks: number
       nextName?: string
     }>('/api/sprints')
     nextName.value = plan.nextName ?? ''
     sprints.value = plan.sprints
     groups.value = plan.groups
-    weeks.value = plan.weeks
     loaded.value = true
     error.value = ''
   } catch (e) {
@@ -66,6 +65,15 @@ async function load(): Promise<void> {
   }
 }
 onMounted(load)
+// The item was changed or, left out, deleted in its detail. Shown from what the change returned
+// rather than read again: a tracker's search can lag behind it (D54).
+function follow(ref: string, item: Item | undefined): void {
+  for (const group of groups.value)
+    group.items = group.items.flatMap((i) =>
+      i.ref !== ref ? [i] : item === undefined ? [] : [item],
+    )
+}
+defineExpose({ load, follow })
 
 // What else an item can go to from where it is.
 const placesFor = (ref: string, from: string | undefined) => [
@@ -195,7 +203,7 @@ const editingDays = computed({
 })
 // A new sprint is offered the days after the last one planned, as long as the board's weeks,
 // so the next few can be laid out ahead; clearing them leaves it to the start.
-function edit(sprint?: Sprint): void {
+async function edit(sprint?: Sprint): Promise<void> {
   if (sprint !== undefined) {
     editing.value = {
       id: sprint.id,
@@ -210,8 +218,17 @@ function edit(sprint?: Sprint): void {
     s.board === true || s.endDate === undefined ? [] : [dayOf(s.endDate)],
   )
   const last = ends.sort().at(-1)
-  const start = last === undefined ? dayOf(new Date().toISOString()) : dayAfter(last)
-  editing.value = { name: nextName.value, goal: '', start, end: lastDay(start, weeks.value) }
+  const today = dayOf(new Date().toISOString())
+  try {
+    const days = await call<{ start: string; end: string }>(
+      last === undefined || last < today
+        ? `/api/sprints/days?from=${today}`
+        : `/api/sprints/days?after=${last}`,
+    )
+    editing.value = { name: nextName.value, goal: '', ...days }
+  } catch (e) {
+    toast.add({ title: messageOf(e), color: 'error' })
+  }
 }
 async function saveSprint(): Promise<void> {
   const e = editing.value
@@ -234,44 +251,16 @@ async function saveSprint(): Promise<void> {
   }
 }
 
-// Starting asks when it starts and how long it runs, as Jira's start does: a sprint after a
-// holiday starts later, two short ones run as one long one.
-const starting = ref<{ sprint: Sprint; days: { start: string; end: string } }>()
+const starting = ref<Sprint>()
 const startOpen = computed({
   get: () => starting.value !== undefined,
   set: (v) => {
     if (!v) starting.value = undefined
   },
 })
-// Offered the sprint's own days, or from today as long as the board's weeks.
-function start(sprint: Sprint): void {
-  const begin = dayOf(sprint.startDate ?? new Date().toISOString())
-  starting.value = {
-    sprint,
-    days: {
-      start: begin,
-      end: sprint.endDate === undefined ? lastDay(begin, weeks.value) : dayOf(sprint.endDate),
-    },
-  }
-}
-async function confirmStart(): Promise<void> {
-  const s = starting.value
-  if (s === undefined) return
-  saving.value = true
-  try {
-    await call(
-      `/api/sprints/${encodeURIComponent(s.sprint.id)}/start`,
-      sendJson('POST', sprintDates(s.days.start, s.days.end)),
-    )
-    toast.add({ title: `${s.sprint.name} started: the board shows it now`, color: 'success' })
-    starting.value = undefined
-    await load()
-    emit('changed')
-  } catch (e) {
-    toast.add({ title: messageOf(e), color: 'error' })
-  } finally {
-    saving.value = false
-  }
+async function started(): Promise<void> {
+  await load()
+  emit('changed')
 }
 
 // A new item straight into the backlog.
@@ -388,6 +377,7 @@ const searching = computed(() => query.value.trim() !== '')
             <UButton
               v-if="section.sprint.state === 'active'"
               label="Complete sprint"
+              icon="i-lucide-flag"
               color="neutral"
               variant="outline"
               size="sm"
@@ -399,7 +389,7 @@ const searching = computed(() => query.value.trim() !== '')
               label="Start"
               size="sm"
               :disabled="running !== undefined"
-              @click="start(section.sprint)"
+              @click="starting = section.sprint"
             />
           </span>
         </header>
@@ -436,7 +426,7 @@ const searching = computed(() => query.value.trim() !== '')
               size="sm"
               :class="['max-w-48', epicColour(item.epic.ref)]"
             />
-            <span class="min-w-0 flex-1 truncate">{{ item.title }}</span>
+            <RowTitle :title="item.title" @open="emit('open', item)" />
             <UBadge
               :label="props.names[item.status] ?? item.status"
               color="neutral"
@@ -455,6 +445,7 @@ const searching = computed(() => query.value.trim() !== '')
                 color="neutral"
                 variant="ghost"
                 size="xs"
+                class="relative z-10"
               />
             </UDropdownMenu>
           </li>
@@ -514,26 +505,11 @@ const searching = computed(() => query.value.trim() !== '')
       </span>
     </template>
   </UModal>
-  <UModal
+  <StartSprint
+    v-if="starting"
+    :key="starting.id"
     v-model:open="startOpen"
-    :title="`Start ${starting?.sprint.name ?? ''}`"
-    :dismissible="false"
-  >
-    <template #body>
-      <form v-if="starting" class="flex flex-col gap-4" @submit.prevent="confirmStart">
-        <UFormField
-          label="Days"
-          description="As long as the board's sprints unless you pick others."
-        >
-          <SprintDates v-model="starting.days" />
-        </UFormField>
-      </form>
-    </template>
-    <template #footer>
-      <span class="ms-auto flex gap-2">
-        <UButton label="Cancel" color="neutral" variant="ghost" @click="startOpen = false" />
-        <UButton label="Start sprint" :loading="saving" @click="confirmStart" />
-      </span>
-    </template>
-  </UModal>
+    :sprint="starting"
+    @started="started"
+  />
 </template>

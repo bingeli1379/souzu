@@ -23,7 +23,6 @@ import {
   deletePhase,
   epicItems,
   epicProgress,
-  placedEpics,
   parseRoadmapSettings,
   placeEpic,
   readRoadmap,

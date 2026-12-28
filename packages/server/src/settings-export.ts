@@ -31,7 +31,12 @@ import { officialPluginSpec } from './plugin-catalog'
 import { loadRunnerForm, loadTrackerForm, pluginInstalled } from './plugin-loader'
 import { parseRepos, readRepoSettings, type ReposSettings } from './repos'
 import type { Secrets } from './secrets'
-import { parseSprintWeeks, readTrackerSettings, type TrackerSettings } from './tracker-settings'
+import {
+  parseSprintWeeks,
+  parseAcceptanceCriteria,
+  readTrackerSettings,
+  type TrackerSettings,
+} from './tracker-settings'
 
 // The settings export (D167): one JSON file with the parts of an instance's settings its admin
 // picked (D196), its secrets left blank, for handing them to someone else or carrying them to
@@ -64,7 +69,10 @@ export interface SettingsExport {
   flows?: Record<string, { name: string; flow: unknown }>
   // A board's roadmap settings, only where they were saved (D209).
   roadmaps?: Record<string, { name: string; roadmap: unknown }>
-  trackers?: Record<string, { name: string; sprintWeeks?: number } & PluginSettings>
+  trackers?: Record<
+    string,
+    { name: string; sprintWeeks?: number; acceptanceCriteria?: true } & PluginSettings
+  >
 }
 
 // A part of the settings, the same on export and import: the instance's own documents, the
@@ -167,6 +175,7 @@ async function exportAll(deps: ExportDeps): Promise<SettingsExport> {
       plugin: tracker.plugin,
       options: blanked(tracker.options, form),
       ...(tracker.sprintWeeks === undefined ? {} : { sprintWeeks: tracker.sprintWeeks }),
+      ...(tracker.acceptanceCriteria === true ? { acceptanceCriteria: true as const } : {}),
     }
   }
   const exported: NonNullable<SettingsExport['agents']> = {}
@@ -670,8 +679,10 @@ export async function applyImport(
       const missing = checkRequired(options, form)
       if (missing !== undefined) fail(`${b.name} tracker: ${missing}`)
       let sprintWeeks: number | undefined
+      let acceptanceCriteria: true | undefined
       try {
         sprintWeeks = parseSprintWeeks(inFile.sprintWeeks)
+        acceptanceCriteria = parseAcceptanceCriteria(inFile.acceptanceCriteria)
       } catch (e) {
         fail(`${b.name} tracker: ${e instanceof Error ? e.message : String(e)}`)
       }
@@ -679,6 +690,7 @@ export async function applyImport(
         plugin: inFile.plugin,
         options,
         ...(sprintWeeks === undefined ? {} : { sprintWeeks }),
+        ...(acceptanceCriteria === undefined ? {} : { acceptanceCriteria }),
       })
     } else if (before !== undefined) trackers.set(b.id, before)
   }
@@ -823,6 +835,7 @@ export async function applyImport(
           plugin: tracker.plugin,
           options: await sealOptions('tracker', tracker),
           ...(tracker.sprintWeeks === undefined ? {} : { sprintWeeks: tracker.sprintWeeks }),
+          ...(tracker.acceptanceCriteria === true ? { acceptanceCriteria: true as const } : {}),
         },
         by,
       )

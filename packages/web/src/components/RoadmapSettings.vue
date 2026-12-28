@@ -88,7 +88,7 @@ async function save(): Promise<void> {
     title="Roadmap settings"
     :dismissible="false"
     description="What the roadmap is drawn with on this board."
-    :ui="{ content: 'sm:max-w-2xl' }"
+    :ui="{ content: 'sm:max-w-2xl', description: 'pe-8' }"
   >
     <template #body>
       <form class="flex flex-col gap-5" @submit.prevent="save">
@@ -110,7 +110,7 @@ async function save(): Promise<void> {
                 :of="t.name || 'the type'"
               />
               <UButton
-                icon="i-lucide-x"
+                icon="i-lucide-trash-2"
                 :aria-label="`Remove ${t.name}`"
                 color="neutral"
                 variant="ghost"
@@ -123,9 +123,9 @@ async function save(): Promise<void> {
             label="Add a phase type"
             icon="i-lucide-plus"
             color="neutral"
-            variant="link"
+            variant="ghost"
             size="sm"
-            class="mt-1 px-0"
+            class="mt-1 -ms-2"
             @click="addType"
           />
         </UFormField>
@@ -157,7 +157,7 @@ async function save(): Promise<void> {
                 @update:model-value="(d) => Object.assign(h, d)"
               />
               <UButton
-                icon="i-lucide-x"
+                icon="i-lucide-trash-2"
                 :aria-label="`Remove ${h.name || 'the holiday'}`"
                 color="neutral"
                 variant="ghost"
@@ -169,9 +169,9 @@ async function save(): Promise<void> {
             label="Add a holiday"
             icon="i-lucide-plus"
             color="neutral"
-            variant="link"
+            variant="ghost"
             size="sm"
-            class="mt-1 px-0"
+            class="mt-1 -ms-2"
             @click="addHoliday"
           />
         </UFormField>

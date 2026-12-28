@@ -826,6 +826,7 @@ function dropOutcome(rule: RuleDraft, name: string): void {
             <p v-if="v.changes.length === 0" class="text-sm text-muted">Saved with no changes.</p>
             <ul v-else class="flex list-disc flex-col gap-1 ps-5 text-sm">
               <li v-for="(c, j) in v.changes" :key="j">
+                <!-- Reads as a line of the list until opened; a component would make it a control. -->
                 <details v-if="c.before !== undefined">
                   <summary class="cursor-pointer">{{ c.text }}</summary>
                   <div class="mt-1 grid gap-2 sm:grid-cols-2">
@@ -975,7 +976,7 @@ function dropOutcome(rule: RuleDraft, name: string): void {
                   <UButton
                     icon="i-lucide-trash-2"
                     :aria-label="`Remove ${s.name}`"
-                    color="error"
+                    color="neutral"
                     variant="ghost"
                     size="sm"
                     @click="stations.splice(i, 1)"
@@ -1061,21 +1062,27 @@ function dropOutcome(rule: RuleDraft, name: string): void {
             <UButton
               label="Add a status"
               icon="i-lucide-plus"
-              variant="outline"
+              color="neutral"
+              variant="ghost"
+              size="sm"
               @click="addStation"
             />
             <UButton
               v-if="lost.item.length + lost.task.length > 0"
               label="Match the rest for me"
               icon="i-lucide-wand-sparkles"
-              variant="outline"
+              color="neutral"
+              variant="ghost"
+              size="sm"
               @click="matchRest"
             />
             <UButton
               v-if="loaded.canPush"
               label="Push the statuses to the tracker"
               icon="i-lucide-upload"
-              variant="outline"
+              color="neutral"
+              variant="ghost"
+              size="sm"
               :loading="pushBusy && !pushing"
               @click="previewPush"
             />
@@ -1083,7 +1090,9 @@ function dropOutcome(rule: RuleDraft, name: string): void {
               v-if="missingStatuses.length > 0"
               :label="`Add the tracker's other ${missingStatuses.length === 1 ? 'status' : `${missingStatuses.length} statuses`}`"
               icon="i-lucide-list-plus"
-              variant="outline"
+              color="neutral"
+              variant="ghost"
+              size="sm"
               @click="addFromTracker"
             />
           </div>
@@ -1168,7 +1177,7 @@ function dropOutcome(rule: RuleDraft, name: string): void {
                 <UButton
                   icon="i-lucide-trash-2"
                   :aria-label="`Remove the rule ${r.id}`"
-                  color="error"
+                  color="neutral"
                   variant="ghost"
                   size="sm"
                   @click="rules.splice(i, 1)"
@@ -1249,7 +1258,7 @@ function dropOutcome(rule: RuleDraft, name: string): void {
                   </UFormField>
                   <UButton
                     v-if="ownOutcome(r, name)"
-                    icon="i-lucide-x"
+                    icon="i-lucide-trash-2"
                     :aria-label="`Remove the outcome ${name}`"
                     color="neutral"
                     variant="ghost"
@@ -1271,7 +1280,13 @@ function dropOutcome(rule: RuleDraft, name: string): void {
                       @update:model-value="(v) => (newOutcome[i] = String(v))"
                     />
                   </UFormField>
-                  <UButton type="submit" label="Add" variant="outline" class="justify-self-start" />
+                  <UButton
+                    type="submit"
+                    label="Add"
+                    color="neutral"
+                    variant="outline"
+                    class="justify-self-start"
+                  />
                 </form>
               </div>
               <div class="grid gap-2 sm:grid-cols-3">
@@ -1326,7 +1341,9 @@ function dropOutcome(rule: RuleDraft, name: string): void {
               label="Add a rule"
               icon="i-lucide-plus"
               trailing-icon="i-lucide-chevron-down"
-              variant="outline"
+              color="neutral"
+              variant="ghost"
+              size="sm"
               class="self-start"
               :disabled="loaded.agents.length === 0"
             />

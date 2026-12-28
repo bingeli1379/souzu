@@ -4,7 +4,7 @@ export interface Item {
   title: string
   body: string
   // Read-only text the tracker keeps beside the body, as Jira's paragraph fields (D153).
-  sections?: { name: string; body: string }[]
+  sections?: { id?: string; name: string; body: string }[]
   status: string
   labels: string[]
   version: string
@@ -106,7 +106,7 @@ export interface TaskDetail {
   task: Task & {
     parent: string
     body: string
-    sections?: { name: string; body: string }[]
+    sections?: { id?: string; name: string; body: string }[]
     version: string
   }
   // Oldest first; the engine's say why it or an agent moved the task.
@@ -192,7 +192,7 @@ export const boardLink = (id: string): string => {
 }
 
 const OWNED =
-  /^\/api\/(flow|tracker|board|backlog|items|import\/jira|tasks|people|epics|roadmap|sprints|completed|archived)(?=[/?]|$)/
+  /^\/api\/(flow|tracker|board|backlog|items|import\/jira|tasks|people|epics|roadmap|sprints|completed|archived|statistics)(?=[/?]|$)/
 const onBoard = (path: string): string =>
   path.replace(
     OWNED,

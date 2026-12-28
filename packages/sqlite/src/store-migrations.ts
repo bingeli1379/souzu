@@ -253,4 +253,9 @@ export const STORE_MIGRATIONS: readonly string[] = [
     ref      TEXT PRIMARY KEY,
     due_date TEXT NOT NULL
   );`,
+  // D232: an item's acceptance criteria, on a tracker without text fields; no row is none.
+  `CREATE TABLE item_criteria (
+    ref  TEXT PRIMARY KEY,
+    body TEXT NOT NULL
+  );`,
 ]

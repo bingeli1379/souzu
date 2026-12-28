@@ -155,6 +155,11 @@ export function createMysqlStore(pool: mysql.Pool, clock: Clock): StorePort {
     async runsFor(target) {
       return (await rows(`SELECT * FROM run WHERE target = ? ${NEWEST_FIRST}`, [target])).map(toRun)
     },
+    async runsSince(at) {
+      return (await rows(`SELECT * FROM run WHERE started_at >= ? ${NEWEST_FIRST}`, [at])).map(
+        toRun,
+      )
+    },
     async latestRunsEndedIn(outcome) {
       return (
         await rows(
@@ -342,6 +347,19 @@ export function createMysqlStore(pool: mysql.Pool, clock: Clock): StorePort {
           [ref, day],
         )
     },
+    async itemCriteria(refs) {
+      if (refs.length === 0) return {}
+      const found = await rows('SELECT ref, body FROM item_criteria WHERE ref IN (?)', [[...refs]])
+      return Object.fromEntries(found.map((r) => [String(r['ref']), String(r['body'])]))
+    },
+    async setItemCriteria(ref, text) {
+      if (text === undefined) await rows('DELETE FROM item_criteria WHERE ref = ?', [ref])
+      else
+        await rows(
+          'INSERT INTO item_criteria (ref, body) VALUES (?, ?) ON DUPLICATE KEY UPDATE body = VALUES(body)',
+          [ref, text],
+        )
+    },
     async statusHistory(refs) {
       if (refs.length === 0) return {}
       return historyOf(
@@ -349,6 +367,9 @@ export function createMysqlStore(pool: mysql.Pool, clock: Clock): StorePort {
           [...refs],
         ]),
       )
+    },
+    async everyStatusHistory() {
+      return historyOf(await rows('SELECT ref, status, at FROM status_change ORDER BY seq'))
     },
     async addStatusChange(ref, change) {
       await rows('INSERT INTO status_change (ref, status, at) VALUES (?, ?, ?)', [

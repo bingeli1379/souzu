@@ -37,6 +37,15 @@ Closing issues needs a Done column in the flow. You set it on the **Workflow** p
 
 Every open issue comes in, but the AI only works on cards on the board that are assigned to the person you pick in **Assignee**. Left empty, it works on everyone's. Each issue's assignee is refreshed every round.
 
+### Changes on the card
+
+What you change on a card goes to its issue right away, and a change on the issue reaches the card on the next round:
+
+- **Assignee**. If several people have the issue, the one the card shows is replaced and the others stay.
+- **Title**.
+
+The issue's body and comments are only shown on the card. Your comments on the card stay in Souzu. GitHub issues have no due date, so Souzu keeps the card's. A card you made on the board has no issue, so nothing about it leaves Souzu.
+
 ### Epics
 
 An epic is an issue with sub-issues, which every GitHub plan has.

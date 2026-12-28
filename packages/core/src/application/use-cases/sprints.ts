@@ -1,15 +1,20 @@
 import { plansWork, type Account } from '../../domain/account'
+import type { Holiday, RoadmapSettings } from '../../domain/roadmap'
 import {
   inPlanOrder,
+  sprintDates,
+  sprintDays,
   type CarryOver,
   type Sprint,
   type SprintGroup,
   type SprintPatch,
 } from '../../domain/sprint'
+import { dayOf } from '../../domain/status-history'
 import type { Workflow } from '../../domain/workflow'
 import type { Ref, WorkUnit } from '../../domain/work-unit'
 import { Forbidden } from '../forbidden'
 import { InvalidInput } from '../invalid-input'
+import type { Clock } from '../ports/clock'
 import type { StorePort } from '../ports/store'
 import type { TrackerPort } from '../ports/tracker'
 import { assertEditsInstance } from './save-instance'
@@ -94,11 +99,20 @@ export async function updateSprint(
   return (await sprinting(tracker)).t.updateSprint(id, patch)
 }
 
-// The dates given, as the start asks for them in Jira, are written first.
+// The board's holidays, which its roadmap keeps.
+export async function holidaysOf(store: StorePort): Promise<readonly Holiday[]> {
+  const roadmap = await store.latestSettings('roadmap')
+  return (roadmap?.value as RoadmapSettings | undefined)?.holidays ?? []
+}
+
+// Starts today and ends on the Friday of its last week unless told other days (D234), whatever
+// was planned: a plan made weeks ahead rarely fits the day it does start. The dates are written
+// first, as the start asks for them in Jira.
 export async function startSprint(
-  tracker: TrackerPort,
+  { tracker, store, clock }: { tracker: TrackerPort; store: StorePort; clock: Clock },
   actor: Account,
   id: string,
+  weeks: number,
   dates: Pick<SprintPatch, 'startDate' | 'endDate'> = {},
 ): Promise<Sprint> {
   assertPlansSprints(actor)
@@ -107,11 +121,15 @@ export async function startSprint(
   const running = sprints.find((s) => s.state === 'active')
   if (running !== undefined)
     throw new InvalidInput(`${running.name} is under way: complete it first`)
-  if (dates.startDate !== undefined || dates.endDate !== undefined)
-    await t.updateSprint(id, {
-      ...(dates.startDate === undefined ? {} : { startDate: dates.startDate }),
-      ...(dates.endDate === undefined ? {} : { endDate: dates.endDate }),
-    })
+  const from = dates.startDate === undefined ? clock.now() : new Date(dates.startDate)
+  if (Number.isNaN(from.getTime()))
+    throw new InvalidInput(`the start is not a date: ${dates.startDate}`)
+  const days = sprintDays(dayOf(from), weeks, await holidaysOf(store))
+  await t.updateSprint(id, {
+    ...sprintDates(days.start, days.end),
+    ...(dates.startDate === undefined ? {} : { startDate: dates.startDate }),
+    ...(dates.endDate === undefined ? {} : { endDate: dates.endDate }),
+  })
   return t.startSprint(id)
 }
 

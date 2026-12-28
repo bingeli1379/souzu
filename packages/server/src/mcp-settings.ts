@@ -233,6 +233,7 @@ export function registerSettingsTools(
     {
       description:
         "This board's tracker: its plugin, options, the fields of its form, sprintWeeks, " +
+        'acceptanceCriteria, ' +
         `version, and the tracker plugins there are. ${SECRETS_NOTE} Only an admin.`,
       inputSchema: {},
     },
@@ -255,14 +256,29 @@ export function registerSettingsTools(
         plugin: z.string(),
         options,
         sprintWeeks: z.number().optional().describe("The length of souzu's own sprints"),
+        acceptanceCriteria: z
+          .boolean()
+          .optional()
+          .describe(
+            'Items get acceptance criteria apart from the body, where get_tracker says ' +
+              'localCriteria; on Jira pick its field in options.paragraphFields instead. Left ' +
+              'out is off, and what was written stays kept',
+          ),
         version,
       },
     },
-    async ({ plugin, options: given, sprintWeeks, version: expected }) => {
+    async ({ plugin, options: given, sprintWeeks, acceptanceCriteria, version: expected }) => {
       assertEditsInstance(actor)
       refuseSecrets((await trackerSettings.form(plugin)).fields, given, '', 'Tracker')
       return json({
-        version: await trackerSettings.save(actor, expected, plugin, given, sprintWeeks),
+        version: await trackerSettings.save(
+          actor,
+          expected,
+          plugin,
+          given,
+          sprintWeeks,
+          acceptanceCriteria,
+        ),
         unmatched: flow.unmatched,
         paused: await store.isPaused(),
       })
