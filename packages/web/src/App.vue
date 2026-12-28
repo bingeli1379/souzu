@@ -560,7 +560,7 @@ const viewItems = computed(() => [
 ])
 // Read the Backlog page again from scratch, after a sprint was completed above it.
 const backlogRound = ref(0)
-const completing = ref<Sprint>()
+const completing = ref<{ sprint: Sprint; unfinished: string[]; working: string[] }>()
 const completeOpen = computed({
   get: () => completing.value !== undefined,
   set: (v) => {
@@ -570,11 +570,33 @@ const completeOpen = computed({
 const stationNames = computed(() =>
   Object.fromEntries(columns.value.map((c) => [c.status, c.displayName])),
 )
-const unfinished = computed(() =>
-  columns.value
-    .filter((c) => c.status !== doneStatus.value)
-    .flatMap((c) => c.items.map((i) => i.ref)),
-)
+// The dialog says how many are not done and which agents stop: read off the whole board when
+// this one shows only some people's cards.
+const asking = ref(false)
+async function askToComplete(sprint: Sprint): Promise<void> {
+  asking.value = true
+  try {
+    const board =
+      shownFor.value.length === 0
+        ? { columns: columns.value, running: running.value }
+        : await call<{ columns: Column[]; running: string[] }>('/api/board')
+    completing.value = {
+      sprint,
+      unfinished: board.columns
+        .filter((c) => c.status !== doneStatus.value)
+        .flatMap((c) => c.items.map((i) => i.ref)),
+      working: board.running,
+    }
+  } catch (e) {
+    toast.add({ title: messageOf(e), color: 'error' })
+  } finally {
+    asking.value = false
+  }
+}
+function completed(): void {
+  void load()
+  backlogRound.value++
+}
 const clearOpen = ref(false)
 async function clearDone(show: boolean): Promise<void> {
   try {
@@ -1122,15 +1144,10 @@ onMounted(start)
             <CompleteSprint
               v-if="completing"
               v-model:open="completeOpen"
-              :sprint="completing"
-              :unfinished="unfinished"
-              :working="running"
-              @completed="
-                () => {
-                  void load()
-                  backlogRound++
-                }
-              "
+              :sprint="completing.sprint"
+              :unfinished="completing.unfinished"
+              :working="completing.working"
+              @completed="completed"
             />
             <UButton
               v-if="paused"
@@ -1407,7 +1424,8 @@ onMounted(start)
               variant="outline"
               size="sm"
               class="ms-auto"
-              @click="completing = sprint"
+              :loading="asking"
+              @click="askToComplete(sprint)"
             />
           </div>
           <History v-if="onHistory && boardKnown" :key="backlogRound" @changed="load" />
@@ -1424,7 +1442,8 @@ onMounted(start)
             :names="stationNames"
             :colour="statusColour"
             @changed="load"
-            @complete="(sprint) => (completing = sprint)"
+            :asking="asking"
+            @complete="askToComplete"
           />
           <p
             v-if="!loaded && !error && shownView === 'board'"

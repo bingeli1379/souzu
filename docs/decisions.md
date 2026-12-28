@@ -2380,7 +2380,7 @@
   - backlog 是「不在進行中的 sprint 裡的卡」：看板不列、engine 不碰。卡的 status 不變，只是被收到一邊。（D202 改了：本地的版子不跑 sprint 時，backlog 是不在看板上的卡）
   - sprint 有 `future`、`active`、`closed` 三態，轉法跟 Jira 一樣只有 `future → active → closed`。一個版子同時只有一個 `active`。看板就是 `active` 那個 sprint；沒有 sprint 在跑時看板是空的、engine 閒著（跟 D140 的 Jira 一樣）。
   - 新的 Backlog 頁：由上往下是每個 `future` sprint，最後是 backlog。卡可以在這幾段之間拖，也可以拖進看板的 sprint；看板上的卡可以丟回 backlog。sprint 在這頁建、改名、改目標與日期、開始。從 Backlog 頁建的卡落在 backlog，從看板建的落在進行中的 sprint（D140 原本就這樣）。
-  - 完成 sprint 在看板上按，跳框問沒做完的卡要去哪：下一個 `future` sprint、新開一個，或 backlog，跟 Jira 的 UI 一樣每次問。做完的卡是在 `done` 角色那站的 item，跟著 sprint 一起收掉；其他都算沒做完，task 跟著 item。
+  - 完成 sprint 在看板上按，跳框問沒做完的卡要去哪：下一個 `future` sprint、新開一個，或 backlog，跟 Jira 的 UI 一樣每次問。（2026-12-28 試過按了直接完成，作者試用後要留著跳框）做完的卡是在 `done` 角色那站的 item，跟著 sprint 一起收掉；其他都算沒做完，task 跟著 item。
   - 完成的順序：souzu 先把沒做完的卡搬到人選的地方，再把 sprint 改成 `closed`。關的時候 sprint 裡只剩做完的卡，Jira API 怎麼處理沒做完的卡就不會碰到。
   - 被搬走的卡上有存活的 Run 時，完成的 use case 當場 `requestCancel(soft, 'moved')`，不等 `detectOverrides` 下一輪；跳框先列出有幾張在跑。
   - `endDate` 到了不自動完成，跟 Jira 一樣要人按；看板上標過期。

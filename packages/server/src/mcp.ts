@@ -425,8 +425,9 @@ export function createMcpServer({
     {
       description:
         'Complete the sprint under way. Its items in the done status stay with it; the others ' +
-        'move to where `to` says first, and agents at work on them stop. Only an admin or a ' +
-        'maintainer. Returns the refs moved and those whose agent was stopped.',
+        'move to where `to` says first, and agents at work on them stop. A completed sprint ' +
+        'cannot be opened again. Only an admin or a maintainer. Returns the refs moved, the ' +
+        'name of the sprint they went into, and the refs whose agent was stopped.',
       inputSchema: {
         id: z.string().describe('The sprint id from list_sprints'),
         to: z

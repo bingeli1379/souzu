@@ -177,7 +177,16 @@ test('a local board keeps a backlog, turns to sprints keeping its cards, and sta
     await request.post(`/api/boards/${board}/items/${login}/transition`, {
       data: { from: 'to-do', to: 'done' },
     })
-    await request.post(`/api/boards/${board}/sprints/2/complete`, { data: { to: 'backlog' } })
+    // None is planned after Sprint 2, so the dialog offers to make one for what is not done.
+    await page.reload()
+    await page.getByRole('button', { name: 'Complete sprint' }).click()
+    const last = page.getByRole('dialog', { name: 'Complete Sprint 2' })
+    await expect(last.getByRole('combobox')).toHaveText('Sprint 3 (new)')
+    await last.getByRole('button', { name: 'Complete sprint' }).click()
+    await expect(page.getByText('1 unfinished item went to Sprint 3.').first()).toBeVisible()
+    await show(page, 'Backlog')
+    const made = plan.getByRole('region', { name: 'Sprint 3' })
+    await expect(made.getByText('Reports')).toBeVisible()
     await show(page, 'History')
     await expect(page).toHaveURL(/view=history/)
     const history = page.getByRole('main')

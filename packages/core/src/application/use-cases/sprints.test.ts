@@ -122,7 +122,7 @@ describe('sprints (D201)', () => {
         to: 'sprint',
         sprint: b.id,
       }),
-    ).toEqual({ moved: ['X-2', 'X-3'], stopped: ['X-2'] })
+    ).toEqual({ moved: ['X-2', 'X-3'], stopped: ['X-2'], into: b.name })
     expect([placed.get('X-1'), placed.get('X-2'), placed.get('X-3')]).toEqual(['1', '2', '2'])
     expect(cancelled).toEqual([['r2', 'soft', 'moved']])
     expect(sprints[0]?.state).toBe('closed')

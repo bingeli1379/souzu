@@ -123,7 +123,7 @@ export async function completeSprint(
   actor: Account,
   id: string,
   carry: CarryOver,
-): Promise<{ moved: Ref[]; stopped: Ref[] }> {
+): Promise<{ moved: Ref[]; stopped: Ref[]; into?: string }> {
   assertPlansSprints(actor)
   const { t, sprints } = await sprinting(deps.tracker)
   const groups = await t.plan(workflow.roles.done)
@@ -139,18 +139,15 @@ export async function completeSprint(
     .filter((i) => i.status !== done)
     .map((i) => i.ref)
   let stopped: Ref[] = []
+  let to: Sprint | undefined
   if (moved.length > 0) {
-    const to =
-      carry.to === 'backlog'
-        ? undefined
-        : carry.to === 'sprint'
-          ? carry.sprint
-          : (await t.createSprint({})).id
-    await t.moveToSprint(moved, to)
+    if (carry.to === 'sprint') to = sprints.find((s) => s.id === carry.sprint)
+    if (carry.to === 'new') to = await t.createSprint({})
+    await t.moveToSprint(moved, to?.id)
     stopped = await stopLeaving(deps.store, moved)
   }
   await t.completeSprint(id)
-  return { moved, stopped }
+  return { moved, stopped, ...(to === undefined ? {} : { into: to.name }) }
 }
 
 // Into a sprint, or with sprint left out into the backlog. Leaving the active sprint stops the

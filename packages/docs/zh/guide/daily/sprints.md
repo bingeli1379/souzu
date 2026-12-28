@@ -51,7 +51,7 @@ Admin 跟 maintainer 在 Backlog 頁可以：
 
 Admin 跟 maintainer 在看板上方的 sprint 那一條，或 Backlog 頁進行中 sprint 那一段，按 **Complete sprint**。
 
-在完成那一站的卡會跟著 sprint 一起結束。其他的卡要選去哪裡：下一個還沒開始的 sprint、開一個新的 sprint，或是 backlog。如果這些卡上有 agent 正在工作，agent 會停下來，跳出來的視窗會先列出是哪幾張。
+在完成那一站的卡會跟著 sprint 一起結束。其他的卡要選去哪裡：下一個還沒開始的 sprint、開一個新的 sprint，或是 backlog。還沒排下一個的時候，會先幫你選好新的，寫成 **Sprint 4 (new)**，按下完成就會建好，再到 Backlog 頁開始它。如果這些卡上有 agent 正在工作，agent 會停下來，跳出來的視窗會先列出是哪幾張。結束的 sprint 不能再打開。
 
 完成之後，看板是空的，直到下一個 sprint 開始。
 

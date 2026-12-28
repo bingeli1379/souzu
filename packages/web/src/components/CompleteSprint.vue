@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { call, messageOf, sendJson } from '../api'
-import type { Sprint } from '../sprint'
+import { carriedText, type Sprint } from '../sprint'
 
 // Completing the sprint under way (D201): what is done stays with it, the rest goes where the
 // person picks, and agents at work on those stop.
@@ -17,6 +17,8 @@ const emit = defineEmits<{ completed: [] }>()
 const NEW = '_new'
 const BACKLOG = '_backlog'
 const upcoming = ref<Sprint[]>([])
+// What the tracker will call a new one, so the choice says it gets made.
+const nextName = ref<string>()
 const to = ref(NEW)
 const sending = ref(false)
 const toast = useToast()
@@ -27,7 +29,10 @@ watch(
   async (now) => {
     if (!now) return
     try {
-      const { sprints } = await call<{ sprints: Sprint[] }>('/api/sprints')
+      const { sprints, nextName: name } = await call<{ sprints: Sprint[]; nextName?: string }>(
+        '/api/sprints',
+      )
+      nextName.value = name
       upcoming.value = sprints.filter((s) => s.state === 'future')
       to.value = upcoming.value[0]?.id ?? NEW
     } catch (e) {
@@ -39,7 +44,7 @@ watch(
 
 const places = computed(() => [
   ...upcoming.value.map((s) => ({ label: s.name, value: s.id })),
-  { label: 'A new sprint', value: NEW },
+  { label: nextName.value ? `${nextName.value} (new)` : 'A new sprint', value: NEW },
   { label: 'The backlog', value: BACKLOG },
 ])
 const stopping = computed(() => props.working.filter((r) => props.unfinished.includes(r)))
@@ -53,11 +58,15 @@ async function complete(): Promise<void> {
         : to.value === BACKLOG
           ? { to: 'backlog' }
           : { to: 'sprint', sprint: to.value }
-    await call(
+    const result = await call<{ moved: string[]; into?: string }>(
       `/api/sprints/${encodeURIComponent(props.sprint.id)}/complete`,
       sendJson('POST', body),
     )
-    toast.add({ title: `${props.sprint.name} is complete`, color: 'success' })
+    toast.add({
+      title: `${props.sprint.name} is complete`,
+      description: carriedText(result),
+      color: 'success',
+    })
     open.value = false
     emit('completed')
   } catch (e) {

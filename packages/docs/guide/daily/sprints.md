@@ -51,7 +51,7 @@ So after a holiday, pick the day you are back as the first day. To run two one-w
 
 Admins and maintainers press **Complete sprint** on the sprint's strip above the board, or in the sprint's section on the Backlog page.
 
-Cards in the done station end with the sprint. For the others you pick where they go: the next sprint that has not started, a new sprint, or the backlog. Agents working on those cards stop, and the dialog lists which cards they are first.
+Cards in the done station end with the sprint. For the others you pick where they go: the next sprint that has not started, a new sprint, or the backlog. When none is planned yet, a new one is picked for you, shown as **Sprint 4 (new)**. It is made when you complete, and you start it from the Backlog page. Agents working on those cards stop, and the dialog lists which cards they are first. A completed sprint can't be opened again.
 
 After that the board is empty until the next sprint starts.
 

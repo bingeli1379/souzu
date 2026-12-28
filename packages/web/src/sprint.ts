@@ -61,3 +61,10 @@ export function timeLeft(endDate: string | undefined, now: Date): { text: string
   if (days === -1) return { text: 'Ended yesterday', over: true }
   return { text: `Ended ${-days} days ago`, over: true }
 }
+
+// What a sprint's completion did with the unfinished items, for the toast.
+export function carriedText({ moved, into }: { moved: string[]; into?: string }): string {
+  if (moved.length === 0) return 'Every item in it was done.'
+  const items = `${moved.length} unfinished ${moved.length === 1 ? 'item' : 'items'}`
+  return `${items} went to ${into ?? 'the backlog'}.`
+}

@@ -15,6 +15,8 @@ const props = defineProps<{
   // A station's display name by its id.
   names: Record<string, string>
   colour: (status: string) => string
+  // The board is about to ask where the unfinished items go.
+  asking: boolean
 }>()
 const emit = defineEmits<{
   changed: []
@@ -388,6 +390,7 @@ const searching = computed(() => query.value.trim() !== '')
               color="neutral"
               variant="outline"
               size="sm"
+              :loading="props.asking"
               @click="emit('complete', section.sprint)"
             />
             <UButton
