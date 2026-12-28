@@ -1,5 +1,34 @@
 # Changelog
 
+## [1.0.0-beta.14] - 2026-12-28
+
+### Added
+
+- See how your team's sprints go on the new Statistics page: what was planned, added mid-sprint, done and left over, which cards keep getting carried along, where cards get stuck, and how often an agent gets one done on the first try. Boards without sprints get the same by week. On Jira your past sprints are there from the start.
+- Estimate cards from the card or right on the Backlog page, in points, in sizes from XS to XL, or on a scale of your own. Each sprint adds its points up, and on Jira they are the estimates of your Jira board.
+- See how long a card has been in each status. One that sits too long gets a snail on the board, after as many working days as you set for that status, and you can correct the times afterwards.
+- Assign cards and set due dates on every board. Cards past their due date turn red. Assignees and titles stay in step with GitHub and GitLab issues, and due dates with GitLab and Jira.
+- Give cards acceptance criteria of their own, shown above the description and read by the agents. On Jira you can now edit its text fields from the card.
+- Bring cards in from a Jira export, with their refs, epics, comments, due dates and story points.
+- Find cards on the board by words, epic, category or tag, and take back a move, a reorder or an assignment with Cmd/Ctrl+Z.
+- Let people look without touching: the new viewer access level sees everything and changes nothing.
+- Make, rename and delete Jira epics from Souzu, and see on the roadmap how many cards of each epic are done.
+
+### Changed
+
+- Sprint length moved from the Tracker page to the new Planning page in the gear menu, with estimates and acceptance criteria. In the user MCP it is now `update_planning` instead of `update_tracker`.
+- While no sprint is under way, the board shows the next one planned. Starting it offers today up to that week's Friday, or the working day before a holiday.
+- Connecting a tracker matches its statuses to your columns by name, and pauses the engine once all match, so agents don't start before you have had a look.
+- On GitHub and GitLab boards the issue's title now wins. A card you renamed only in Souzu goes back to its issue's title at the first sync.
+- If you wrote your own store plugin, it needs the new methods of the store interface before it works with this version.
+
+### Fixed
+
+- Open a card by clicking its row on the Backlog and History pages.
+- Use the board on a phone without card titles disappearing on the Backlog page or the workflow's Save button running off the screen.
+- Work with Jira issue types that have workflows of their own: cards no longer land in the wrong column.
+- Minor bug fixes and stability improvements.
+
 ## [1.0.0-beta.13] - 2026-12-25
 
 ### Added
