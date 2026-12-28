@@ -6,7 +6,7 @@ import { InvalidInput } from '../invalid-input'
 import type { StorePort } from '../ports/store'
 import type { TrackerPort } from '../ports/tracker'
 import { StatusConflict } from '../status-conflict'
-import { moveItem } from './move-item'
+import { moveAndLog } from './move-item'
 
 export interface AnswerItemInput {
   ref: Ref
@@ -60,5 +60,5 @@ export async function answerItem(
   // The comment goes first: the rule may claim the item the moment it moves, and its agent
   // works from this comment.
   await tracker.addComment({ target: input.ref, author: 'human', kind: 'note', body: input.answer })
-  return moveItem(tracker, flow.workflow, { ref: input.ref, from: input.from, to })
+  return moveAndLog(tracker, flow.workflow, { ref: input.ref, from: input.from, to })
 }

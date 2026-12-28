@@ -344,8 +344,22 @@ export function createMysqlStore(pool: mysql.Pool, clock: Clock): StorePort {
         change.at,
       ])
     },
-    async clearStatusHistory(ref) {
-      await rows('DELETE FROM status_change WHERE ref = ?', [ref])
+    async setStatusHistory(ref, changes) {
+      const connection = await pool.getConnection()
+      try {
+        await connection.beginTransaction()
+        await connection.query('DELETE FROM status_change WHERE ref = ?', [ref])
+        if (changes.length > 0)
+          await connection.query('INSERT INTO status_change (ref, status, at) VALUES ?', [
+            changes.map((c) => [ref, c.status, c.at]),
+          ])
+        await connection.commit()
+      } catch (e) {
+        await connection.rollback()
+        throw e
+      } finally {
+        connection.release()
+      }
     },
     async roadmapPhases() {
       return (

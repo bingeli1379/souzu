@@ -30,7 +30,7 @@ export function withStatusHistory(
       noted(await tracker.transition(...args)),
     async deleteItem(ref: Ref) {
       await tracker.deleteItem(ref)
-      await store.clearStatusHistory(ref)
+      await store.setStatusHistory(ref, [])
     },
   } satisfies Partial<TrackerPort>)
 }

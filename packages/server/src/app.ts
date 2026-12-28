@@ -14,6 +14,8 @@ import {
   updateSprint,
   startSprint,
   completeSprint,
+  correctStatusTimes,
+  type StatusTimeEdit,
   moveToSprint,
   type CarryOver,
   type SprintPatch,
@@ -930,11 +932,28 @@ export function createApp({
       typeof body.closing === 'string' ? body.closing : undefined,
     )
     return c.json(
-      await moveItem(tracker, flow.current().workflow, {
+      await moveItem({ tracker, store, clock }, flow.current().workflow, {
         ref: c.req.param('ref'),
         from: body.from,
         to: body.to,
       }),
+    )
+  })
+  // When it entered its statuses, corrected (D223): each by the time it has now.
+  app.patch('/api/boards/:board/items/:ref/status-history', async (c) => {
+    const body = await c.req.json<{ edits?: unknown }>()
+    const edits = Array.isArray(body.edits) ? (body.edits as Partial<StatusTimeEdit>[]) : []
+    return c.json(
+      await correctStatusTimes(
+        { tracker, store, clock },
+        flow.current().workflow,
+        c.req.param('ref'),
+        edits.map((e) => {
+          if (typeof e.status !== 'string' || typeof e.was !== 'string' || typeof e.at !== 'string')
+            throw new InvalidInput('each edit needs status, was and at')
+          return { status: e.status, was: e.was, at: e.at }
+        }),
+      ),
     )
   })
   app.post('/api/boards/:board/items/:ref/rank', async (c) => {

@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  onUnmounted,
+  ref,
+  useTemplateRef,
+  watch,
+} from 'vue'
 import {
   ApiError,
   boardLink,
@@ -41,6 +50,7 @@ import { EDITOR_PROPS, EDITOR_TOOLBAR, MARKDOWN_OPTIONS, toStoredMarkdown } from
 import { epicColour, stationColour } from './palette'
 import { avatarOf, UNASSIGNED_AVATAR, type Person } from './person'
 import { copyCode } from './markdown'
+import { isTyping, undoKey, undoSteps } from './undo'
 import { passesFilter, type CardFilter, type PlacedEpics, type StationColour } from '@souzu/core'
 
 interface Column {
@@ -117,15 +127,33 @@ const cardPerson = (item: Item): string =>
 // the viewer may be looking at one person's cards.
 async function assignCard(item: Item, to: string): Promise<void> {
   if (to === (item.assignee ?? UNASSIGNED)) return
+  const now = to === UNASSIGNED ? undefined : to
+  await steps.record(
+    assignTo(item.ref, now).then((ok) =>
+      ok ? reassigning(item.ref, item.assignee, now) : undefined,
+    ),
+  )
+}
+async function assignTo(ref: string, to: string | undefined): Promise<boolean> {
   try {
-    await call(
-      `/api/items/${encodeURIComponent(item.ref)}/assignee`,
-      sendJson('PUT', { assignee: to === UNASSIGNED ? null : to }),
+    const item = await call<Item>(
+      `/api/items/${encodeURIComponent(ref)}/assignee`,
+      sendJson('PUT', { assignee: to ?? null }),
     )
+    updated(item)
     await load()
+    return true
   } catch (e) {
     toast.add({ title: messageOf(e), color: 'error' })
+    return false
   }
+}
+const reassigning = (ref: string, was: string | undefined, now: string | undefined) => ({
+  undo: () => assignTo(ref, was),
+  redo: () => assignTo(ref, now),
+})
+function assignedInDetail(ref: string, was: string | undefined, now: string | undefined): void {
+  void steps.record(Promise.resolve(reassigning(ref, was, now)))
 }
 // Until the people are read, the saved pick is trusted, so the board's first read is already
 // the viewer's own cards rather than everyone's. Once read, one picked who is no longer on the
@@ -324,8 +352,9 @@ const detailSeen = computed(() => {
 // moment. `before` is what the board showed then: once it lists anything else, it is newer
 // than us, the engine's move included, and wins.
 const recent = new Map<string, { item: Item | null; before: string | undefined; at: number }>()
+// The assignee too: on a local board it changes without a new version (D218).
 const stateOf = (i: Item | undefined): string | undefined =>
-  i === undefined ? undefined : `${i.status}|${i.version}`
+  i === undefined ? undefined : `${i.status}|${i.version}|${i.assignee ?? ''}`
 function remember(item: Item | null, ref: string, before: Item | undefined): void {
   recent.set(ref, { item, before: stateOf(before), at: Date.now() })
 }
@@ -722,8 +751,60 @@ function closeIssue(): void {
   void move(asked.item, asked.to, asked.text)
 }
 
-async function move(item: Item, to: string, chosen?: string): Promise<void> {
-  if (item.status === to || pending.value.includes(item.ref)) return
+// Undo and Redo on the board (D222): moves, order and assignees, until the page is read again.
+// Not a move that closed an issue: what was left on it stays.
+const steps = undoSteps(async (task) => (await task()) !== false)
+// Where a card is: its column, and the card it sits next to there.
+interface Spot {
+  status: string
+  place?: { before: string } | { after: string }
+}
+function spotOf(ref: string): Spot | undefined {
+  for (const { status, items } of columns.value) {
+    const at = items.findIndex((i) => i.ref === ref)
+    if (at < 0) continue
+    const [next, last] = [items[at + 1], items[at - 1]]
+    if (next) return { status, place: { before: next.ref } }
+    return last ? { status, place: { after: last.ref } } : { status }
+  }
+  return undefined
+}
+async function sendTo(ref: string, from: Spot, to: Spot): Promise<boolean> {
+  const item = allItems.value.find((i) => i.ref === ref)
+  if (item?.status !== from.status) {
+    toast.add({ title: `${ref} has moved since, so it was left where it is`, color: 'warning' })
+    return false
+  }
+  if (item.status !== to.status && !(await move(item, to.status))) return false
+  // The card it sat next to may be gone by now: then the column is what counts.
+  if (to.place) await rank(item, to.place)
+  return true
+}
+function undoable(ref: string, act: () => Promise<boolean>): Promise<void> {
+  const from = spotOf(ref)
+  return steps.record(
+    act().then((ok) => {
+      const to = spotOf(ref)
+      return ok && from && to
+        ? { undo: () => sendTo(ref, to, from), redo: () => sendTo(ref, from, to) }
+        : undefined
+    }),
+  )
+}
+function onKey(e: KeyboardEvent): void {
+  const which = undoKey(e)
+  // A dialog over the board has the keys; the assistant beside it does not.
+  const covered = document.querySelector('[role="dialog"][data-state="open"]') !== null
+  if (which === undefined || shownView.value !== 'board' || isTyping(e) || covered) return
+  e.preventDefault()
+  void steps[which]()
+}
+onMounted(() => window.addEventListener('keydown', onKey))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+
+// Whether it went through.
+async function move(item: Item, to: string, chosen?: string): Promise<boolean> {
+  if (item.status === to || pending.value.includes(item.ref)) return false
   if (sourced.value && to === doneStatus.value && chosen === undefined) {
     try {
       const found = await call<{ issue: { name: string; url: string }; draft: string }>(
@@ -732,12 +813,12 @@ async function move(item: Item, to: string, chosen?: string): Promise<void> {
       // The detail's overlay would sit over this one; the decision is made, as an Accept is.
       detailOpen.value = false
       closing.value = { item, to, issue: found.issue, text: found.draft }
-      return
+      return false
     } catch (e) {
       // 404: a card made on the board, with no issue to close.
       if (!(e instanceof ApiError && e.status === 404)) {
         toast.add({ title: messageOf(e), color: 'error' })
-        return
+        return false
       }
     }
   }
@@ -756,10 +837,11 @@ async function move(item: Item, to: string, chosen?: string): Promise<void> {
       detailOpen.value = false
       toast.add({ title: `${item.ref} moved to ${statusName(to)}`, color: 'success' })
       wrote()
+      return true
     } catch (e) {
       toast.add({ title: messageOf(e), color: 'error' })
+      return false
     }
-    return
   }
   pending.value.push(item.ref)
   // The days were spent where it was, not where it goes.
@@ -779,6 +861,7 @@ async function move(item: Item, to: string, chosen?: string): Promise<void> {
     place(moved)
     remember(moved, item.ref, item)
     error.value = ''
+    return true
   } catch (e) {
     if (e instanceof ApiError && e.status === 409 && e.data.item) {
       const now = e.data.item
@@ -791,10 +874,11 @@ async function move(item: Item, to: string, chosen?: string): Promise<void> {
           : `Its status is ${now.status}, which is not on this board.`,
         color: 'warning',
       })
-      return
+      return false
     }
     place(item)
     toast.add({ title: messageOf(e), color: 'error' })
+    return false
   } finally {
     pending.value = pending.value.filter((r) => r !== item.ref)
     wrote()
@@ -805,37 +889,40 @@ function drop(to: string): void {
   const item = dragging.value
   const at = slot.value
   const place = at && { [at.side]: at.ref }
-  if (item && item.status === to && place) void rank(item, place)
+  if (item && item.status === to && place) void undoable(item.ref, () => rank(item, place))
   else if (item && item.status !== to)
     // Started before dragging is cleared: move places the card before its first await, and a
     // card still in hand does not fly.
-    void (async () => {
-      await move(item, to)
+    void undoable(item.ref, async () => {
+      const moved = await move(item, to)
       // Moved, it went to the bottom of the column; then where it was dropped.
       if (place && columnOf(columns.value).get(item.ref) === to) await rank(item, place)
-    })()
+      return moved
+    })
   dragging.value = undefined
   over.value = undefined
   slot.value = undefined
 }
 
 // The card goes there on the board at once, then the tracker is told (D115).
-async function rank(item: Item, place: { before?: string; after?: string }): Promise<void> {
+async function rank(item: Item, place: { before?: string; after?: string }): Promise<boolean> {
   const anchor = place.before ?? place.after
   const column = columns.value.find((c) => c.items.some((i) => i.ref === item.ref))
-  if (!column || anchor === undefined || anchor === item.ref) return
+  if (!column || anchor === undefined || anchor === item.ref) return false
   const card = column.items.find((i) => i.ref === item.ref)
   const rest = column.items.filter((i) => i.ref !== item.ref)
   const at = rest.findIndex((i) => i.ref === anchor)
-  if (!card || at < 0) return
+  if (!card || at < 0) return false
   rest.splice(place.before !== undefined ? at : at + 1, 0, card)
   column.items = rest
   pending.value.push(item.ref)
   try {
     await call(`/api/items/${item.ref}/rank`, sendJson('POST', place))
+    return true
   } catch (e) {
     toast.add({ title: messageOf(e), color: 'error' })
     void load()
+    return false
   } finally {
     pending.value = pending.value.filter((r) => r !== item.ref)
     wrote()
@@ -1627,7 +1714,9 @@ onMounted(start)
         :stale-days="stale[detailRef]"
         @answered="load"
         @updated="updated"
-        @move="(to, item) => move(detailItem ?? item, to)"
+        @assigned="assignedInDetail"
+        @retimed="load"
+        @move="(to, item) => undoable(item.ref, () => move(detailItem ?? item, to))"
         @deleted="deleted"
         @archived="
           (ref) => {

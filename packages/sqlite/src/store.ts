@@ -376,8 +376,17 @@ export function createSqliteStore(db: DatabaseSync, clock: Clock): StorePort {
         change.at,
       )
     },
-    async clearStatusHistory(ref) {
-      db.prepare('DELETE FROM status_change WHERE ref = ?').run(ref)
+    async setStatusHistory(ref, changes) {
+      const add = db.prepare('INSERT INTO status_change (ref, status, at) VALUES (?, ?, ?)')
+      db.exec('BEGIN')
+      try {
+        db.prepare('DELETE FROM status_change WHERE ref = ?').run(ref)
+        for (const c of changes) add.run(ref, c.status, c.at)
+        db.exec('COMMIT')
+      } catch (e) {
+        db.exec('ROLLBACK')
+        throw e
+      }
     },
     async roadmapPhases() {
       return db

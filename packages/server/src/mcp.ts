@@ -11,6 +11,7 @@ import {
   updateSprint,
   startSprint,
   completeSprint,
+  correctStatusTimes,
   moveToSprint,
   addAttachment,
   deleteAttachment,
@@ -467,7 +468,8 @@ export function createMcpServer({
         'if someone moved it since, the call fails and says where it is now, so read the board ' +
         'and decide again instead of retrying blindly. Moving an item into a status a rule ' +
         'watches starts an agent on it, which reads the notes left since its last run: to send ' +
-        'work back, add_comment what to change first. Returns the moved item.',
+        'work back, add_comment what to change first. Moving it back within a minute, with no ' +
+        'agent on it since, leaves no record of either move. Returns the moved item.',
       inputSchema: {
         ref: z.string().describe('The item ref, e.g. TSK-12'),
         from: z.string().describe(`Logical status the item is in now, e.g. ${entry}`),
@@ -488,8 +490,32 @@ export function createMcpServer({
     },
     async ({ closing_comment, ...input }) => {
       await closings.chooseClosing(input.ref, input.to, closing_comment)
-      return json(await moveItem(tracker, workflow, input))
+      return json(await moveItem({ tracker, store, clock }, workflow, input))
     },
+  )
+  server.registerTool(
+    'correct_status_times',
+    {
+      description:
+        'Correct when an item entered a status, e.g. when work began days before anyone moved ' +
+        'the card. Changes the times in statusHistory of get_item and what is counted from ' +
+        'them, not the statuses or their order: a time cannot pass the entry before or after ' +
+        'it, nor be in the future. Returns the whole statusHistory.',
+      inputSchema: {
+        ref: z.string().describe('The item ref, e.g. TSK-12'),
+        edits: z
+          .array(
+            z.object({
+              status: z.string().describe('The status of the entry, as in statusHistory'),
+              was: z.string().describe('The `at` the entry has now, exactly as in statusHistory'),
+              at: z.string().describe('The right time, ISO 8601 with an offset'),
+            }),
+          )
+          .min(1),
+      },
+    },
+    async ({ ref, edits }) =>
+      json(await correctStatusTimes({ tracker, store, clock }, workflow, ref, edits)),
   )
   server.registerTool(
     'rank_item',
@@ -607,7 +633,7 @@ export function createMcpServer({
         'Read one item: its fields (body is markdown), its comments oldest first, its ' +
         'attachments, its tasks oldest first (status, origin, and blockedBy: the tasks each ' +
         'waits for), its runs newest first (each agent run on it: rule, attempt, outcome), and ' +
-        'statusHistory, when it entered each status, oldest first. ' +
+        'statusHistory, when it entered each status, oldest first (correct_status_times fixes one). ' +
         "What a person can conclude in the item's status is that column's `outcomes` in " +
         'list_board. ' +
         '`version` is what update_item needs. In the body, ![x](attachment:<id>) ' +

@@ -6,9 +6,11 @@ import {
   withArchive,
   withLocalSprints,
   withLocalAssignees,
+  withStatusHistory,
   withLocalEpics,
   MAIN_BOARD,
   type StatusMapping,
+  type StorePort,
   type TrackerPort,
   type WorkUnit,
   type Workflow,
@@ -92,7 +94,7 @@ const appWith = (
   sprintWeeks?: number,
   agentSettings: LiveAgents = AGENTS,
   // A tracker of its own made of the board's, e.g. one with a backlog to turn on.
-  wrap: (tracker: TrackerPort) => TrackerPort = (t) => t,
+  wrap: (tracker: TrackerPort, store: StorePort) => TrackerPort = (t) => t,
 ): ReturnType<typeof createApp> => {
   const store = memoryStore()
   const clock = { now: () => new Date() }
@@ -105,6 +107,7 @@ const appWith = (
       store,
       clock,
     ),
+    store,
   )
   return createApp({
     clock: { now: () => new Date() },
@@ -757,6 +760,7 @@ describe("MCP for the user's AI client", () => {
       'complete_sprint',
       'move_to_sprint',
       'move_item',
+      'correct_status_times',
       'rank_item',
       'answer_item',
       'hold_item',
@@ -994,6 +998,37 @@ describe("MCP for the user's AI client", () => {
     expect(await titles({})).toEqual(['Nobody’s'])
     expect(await titles({ unassigned: true })).toEqual(['Nobody’s'])
     expect(await titles({ people: ['amy'] })).toEqual([])
+  })
+
+  it('corrects when an item entered a status, and says which times it refuses (D57, D223)', async () => {
+    const clock = { now: () => new Date() }
+    const client = await connect(
+      appWith(undefined, AGENTS, (t, store) => withStatusHistory(t, store, clock)),
+    )
+    const call = async (name: string, args: Record<string, unknown>) =>
+      client.callTool({ name, arguments: args })
+    const read = async <T>(name: string, args: Record<string, unknown>): Promise<T> =>
+      JSON.parse(text(await call(name, args))) as T
+    type History = { status: string; at: string }[]
+    const { ref } = await read<{ ref: string }>('create_item', { title: 'Late', body: '' })
+    const history = async (): Promise<History> =>
+      (await read<{ statusHistory: History }>('get_item', { ref })).statusHistory
+    const [entry] = await history()
+    const edit = { status: entry?.status, was: entry?.at }
+    await call('correct_status_times', {
+      ref,
+      edits: [{ ...edit, at: '2026-01-05T09:00:00+08:00' }],
+    })
+    const corrected = [{ status: entry?.status, at: '2026-01-05T01:00:00.000Z' }]
+    expect(await history()).toEqual(corrected)
+    // The entry as it was is gone, so the same call again is refused.
+    const again = await call('correct_status_times', {
+      ref,
+      edits: [{ ...edit, at: '2026-01-06T09:00:00+08:00' }],
+    })
+    expect(again.isError).toBe(true)
+    expect(text(again)).toContain('read it again')
+    expect(await history()).toEqual(corrected)
   })
 
   it('narrows by words, epic, category and tag, and counts what is done (D57, D220, D221)', async () => {

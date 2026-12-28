@@ -13,6 +13,7 @@ import {
   x as at,
   type Unit,
 } from '../timeline'
+import { isTyping, undoKey, undoSteps, type Step } from '../undo'
 import { solidColour, tagColour } from '../palette'
 import { toCsv, toHtml, toTsv } from '../roadmap-export'
 import DoneCount from './DoneCount.vue'
@@ -214,15 +215,8 @@ const dayLabel = (day: string) =>
     timeZone: 'UTC',
   })
 
-// Undo and Redo (D209): each change keeps how to take it back and how to make it again, both as
-// requests, so nothing is kept beyond this page. A phase made again comes back under a new id;
-// later steps reach it through the ids it had.
-interface Step {
-  undo: () => Promise<unknown>
-  redo: () => Promise<unknown>
-}
-const done = ref<Step[]>([])
-const undone = ref<Step[]>([])
+// A phase made again by Undo or Redo (D209) comes back under a new id; later steps reach it
+// through the ids it had.
 const renamed = new Map<string, string>()
 const idNow = (id: string): string => {
   let now = id
@@ -243,22 +237,9 @@ async function run(task: () => Promise<unknown>): Promise<boolean> {
     busy.value = false
   }
 }
-async function change(first: () => Promise<unknown>, step: Step): Promise<void> {
-  if (await run(first)) {
-    done.value.push(step)
-    undone.value = []
-  }
-}
-async function undo(): Promise<void> {
-  const step = done.value.pop()
-  if (step === undefined) return
-  if (await run(step.undo)) undone.value.push(step)
-}
-async function redo(): Promise<void> {
-  const step = undone.value.pop()
-  if (step === undefined) return
-  if (await run(step.redo)) done.value.push(step)
-}
+const steps = undoSteps(run)
+const change = (first: () => Promise<unknown>, step: Step): Promise<void> =>
+  steps.record(run(first).then((ok) => (ok ? step : undefined)))
 
 const api = {
   addPhase: (p: Omit<Phase, 'id'>) => call<Phase>('/api/roadmap/phases', sendJson('POST', p)),
@@ -723,11 +704,11 @@ const exportItems = computed(() => {
 // Backspace removes the selected phase.
 function key(e: KeyboardEvent): void {
   if (!edits.value) return
-  const typing = (e.target as HTMLElement | null)?.closest('input, textarea, [contenteditable]')
-  if (typing) return
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+  if (isTyping(e)) return
+  const which = undoKey(e)
+  if (which !== undefined) {
     e.preventDefault()
-    void (e.shiftKey ? redo() : undo())
+    void steps[which]()
   } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected.value) {
     e.preventDefault()
     void removePhase(selected.value)

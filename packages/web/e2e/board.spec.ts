@@ -1361,6 +1361,67 @@ test('a card too long in its column says so, and its detail how long it was in e
   await expect(page.getByRole('tooltip')).toContainText('In Refining for 4 working days')
 })
 
+// D222: a slip is taken back with the keyboard, and leaves nothing behind.
+test('Undo puts a dragged card back where it was, and Redo sends it again', async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now()
+  const [first, second] = [`Slip a ${stamp}`, `Slip b ${stamp}`]
+  const ref = await createThroughApi(request, first)
+  await createThroughApi(request, second)
+  await page.goto('/')
+  const toDo = page.getByRole('region', { name: /^To Do/ })
+  const refining = page.getByRole('region', { name: /^Refining/ })
+  await reloadUntilVisible(page, toDo.getByRole('article', { name: second }))
+  const ours = async (): Promise<string[]> =>
+    (
+      await toDo
+        .getByRole('article')
+        .evaluateAll((cards) => cards.map((c) => c.getAttribute('aria-label') ?? ''))
+    ).filter((t) => [first, second].includes(t))
+  const detail = async () =>
+    (await (await request.get(`/api/boards/main/items/${ref}`)).json()) as {
+      item: { status: string }
+      comments: unknown[]
+      statusHistory: { status: string }[]
+    }
+  const before = await detail()
+
+  await toDo.getByRole('article', { name: first }).dragTo(refining)
+  await expect.poll(async () => (await detail()).comments.length).toBe(before.comments.length + 1)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(ours).toEqual([first, second])
+  await expect.poll(detail).toMatchObject({
+    item: { status: 'to-do' },
+    comments: before.comments,
+    statusHistory: before.statusHistory,
+  })
+
+  await page.keyboard.press('ControlOrMeta+Shift+z')
+  await expect(refining.getByRole('article', { name: first })).toBeVisible()
+  await expect.poll(async () => (await detail()).item.status).toBe('refining')
+})
+
+// D223: work began before anyone moved the card.
+test('when an item entered a status can be corrected in its detail', async ({ page, request }) => {
+  const title = `Began earlier ${Date.now()}`
+  await createThroughApi(request, title)
+  await page.goto('/')
+  const card = page.getByRole('button', { name: title, exact: true })
+  await reloadUntilVisible(page, card)
+  await card.click()
+  const times = page.getByRole('dialog').getByRole('region', { name: 'Time in status' })
+  await expect(times.getByRole('listitem')).toHaveText(/<1m/)
+  await times.getByRole('button', { name: 'Correct the times' }).click()
+  const entered = times.getByLabel('Entered To Do')
+  const day = new Date(Date.now() - 3 * 86_400_000)
+  day.setMinutes(day.getMinutes() - day.getTimezoneOffset())
+  await entered.fill(day.toISOString().slice(0, 16))
+  await times.getByRole('button', { name: 'Save' }).click()
+  await expect(times.getByRole('listitem')).toHaveText(/3d/)
+})
+
 // D181: a person adds a task to an item by hand, for an agent (To Do) or for a person (Manual).
 test('a person adds tasks to an item by hand', async ({ page, request }) => {
   const title = `Hand tasks ${Date.now()}`

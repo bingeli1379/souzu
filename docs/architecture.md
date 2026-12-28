@@ -187,7 +187,7 @@ interface StorePort {
   // D219: the statuses each item entered, in the order written.
   statusHistory(refs: readonly Ref[]): Promise<Record<Ref, StatusChange[]>>
   addStatusChange(ref: Ref, change: StatusChange): Promise<void>
-  clearStatusHistory(ref: Ref): Promise<void>
+  setStatusHistory(ref: Ref, changes: readonly StatusChange[]): Promise<void>
   // D208: the roadmap's phases, oldest first, and where each epic sits; keyed by epic ref.
   roadmapPhases(): Promise<Phase[]>
   savePhase(p: Phase): Promise<void>

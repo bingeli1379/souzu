@@ -31,3 +31,10 @@ export function durationText(ms: number): string {
   const parts = d > 0 ? [`${d}d`, h > 0 && `${h}h`] : [h > 0 && `${h}h`, m > 0 && `${m}m`]
   return parts.filter((p) => p !== false).join(' ')
 }
+
+// A time as a datetime-local input holds it: this browser's own zone, to the minute.
+export function localInput(iso: string): string {
+  const d = new Date(iso)
+  const pad = (n: number): string => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}

@@ -193,7 +193,8 @@ export interface StorePort {
   // come back.
   statusHistory(refs: readonly Ref[]): Promise<Record<Ref, StatusChange[]>>
   addStatusChange(ref: Ref, change: StatusChange): Promise<void>
-  clearStatusHistory(ref: Ref): Promise<void>
+  // Replaces all the item has, in this order; empty forgets it. All or nothing.
+  setStatusHistory(ref: Ref, changes: readonly StatusChange[]): Promise<void>
 
   // A board's roadmap (D206, D208): the phases of its epics, oldest first, and where each epic
   // sits. Keyed by epic ref, whether the epic is the tracker's or souzu's.

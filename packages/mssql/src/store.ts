@@ -403,8 +403,16 @@ export function createMssqlStore(
         at: change.at,
       })
     },
-    async clearStatusHistory(ref) {
-      await rows(`DELETE FROM ${s}.status_change WHERE ref = @ref`, { ref })
+    async setStatusHistory(ref, changes) {
+      await transaction(pool, async (t) => {
+        await run(t, `DELETE FROM ${s}.status_change WHERE ref = @ref`, { ref })
+        for (const c of changes)
+          await run(
+            t,
+            `INSERT INTO ${s}.status_change (ref, status, at) VALUES (@ref, @status, @at)`,
+            { ref, status: c.status, at: c.at },
+          )
+      })
     },
     async roadmapPhases() {
       return (

@@ -455,8 +455,14 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
     async addStatusChange(ref, change) {
       await changeDocs.insertOne({ ref, ...change, seq: await next(db, 'status_change') })
     },
-    async clearStatusHistory(ref) {
-      await changeDocs.deleteMany({ ref })
+    async setStatusHistory(ref, changes) {
+      const docs: Document[] = []
+      for (const c of changes)
+        docs.push({ ref, status: c.status, at: c.at, seq: await next(db, 'status_change') })
+      await transaction(client, async (session) => {
+        await changeDocs.deleteMany({ ref }, { session })
+        if (docs.length > 0) await changeDocs.insertMany(docs, { session })
+      })
     },
     async roadmapPhases() {
       return (await phaseDocs.find({}).sort({ seq: 1 }).toArray()).map((d) => ({

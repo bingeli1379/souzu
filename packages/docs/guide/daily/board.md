@@ -33,6 +33,10 @@ To move a card, drag it to another column. Drop it between two cards to put it a
 
 You can also move a card without dragging: open it, click the **⋯** button, and pick **Move to**.
 
+Dragged one to the wrong place? Press **Cmd/Ctrl+Z** on the board to undo, and **Shift+Cmd/Ctrl+Z** to redo. It covers moving, reordering and assigning cards since you opened the page. Deleting a card, a comment, and a move that closed a GitHub or GitLab issue can't be undone this way.
+
+A card you move back within a minute, by dragging or by undo, leaves nothing in Activity, and its time in the status goes on as if it never left. If an agent worked on it in between, both moves stay on record.
+
 When the board knows people, the header has a person picker (the placeholder says **Everyone**). It only changes which people's cards you see. It doesn't change what the engine picks up. The choice is remembered in your browser.
 
 A row of filters sits above the columns. The search box looks in titles and refs, and next to it you can pick an **Epic**, a **Category** or a **Tag**, the last two as set on the roadmap. Pick several in one menu and a card shows if it matches any of them. Different filters all have to match. While a filter is on, a column's count reads like **1 of 7**. This too only changes what you see, and **Clear filters** or a reload brings everything back.
@@ -95,6 +99,8 @@ When an agent stopped and asked you something, the comment box changes to **Answ
 To send work back from review, leave a comment saying what to change and drag the card back to the status the agent watches, or use a decision button. The agent reads the notes written since its last run.
 
 **Time in status**, above Activity, lists how long the card has been in each status in total, with the current one still counting. It's plain elapsed time, weekends included. Time from before Souzu started keeping this isn't filled in, except that a Jira card counts from its last status change.
+
+Work often starts before anyone moves the card. Click the pencil next to **Time in status** to correct when the card entered each status, then **Save**. The order can't change, so a time has to stay between the ones around it, and it can't be in the future. Activity gets a line saying the time was corrected.
 
 ### Attachments
 

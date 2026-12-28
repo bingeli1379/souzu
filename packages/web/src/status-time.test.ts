@@ -1,5 +1,5 @@
 import { expect, it } from 'vite-plus/test'
-import { durationText, timeInStatus } from './status-time'
+import { durationText, localInput, timeInStatus } from './status-time'
 
 it('adds up every stay in a status, the last one until now (D219)', () => {
   const history = [
@@ -19,4 +19,9 @@ it('names a length by its two largest units', () => {
   expect(durationText(20_000)).toBe('<1m')
   expect(durationText(2 * 86_400_000 + 4 * 3_600_000 + 60_000)).toBe('2d 4h')
   expect(durationText(86_400_000 + 60_000)).toBe('1d')
+})
+
+it('gives an input a time it reads back to the same minute', () => {
+  const iso = '2026-12-05T01:07:00.000Z'
+  expect(new Date(localInput(iso)).toISOString()).toBe(iso)
 })

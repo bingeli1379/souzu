@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { runReport, TASK_STATUS_DISPLAY, type StationColour } from '@souzu/core'
-import { durationText, timeInStatus } from '../status-time'
+import { durationText, localInput, timeInStatus } from '../status-time'
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { epicColour, stationColour } from '../palette'
 import { avatarOf, faceByName, UNASSIGNED_AVATAR, type Person } from '../person'
@@ -68,6 +68,10 @@ const emit = defineEmits<{
   // An archive undone from its toast.
   restored: [ref: string]
   answered: []
+  // From whom to whom, so the board can take it back with Undo (D222).
+  assigned: [ref: string, was: string | undefined, now: string | undefined]
+  // When it entered a status was corrected: how long it has sat there may have changed.
+  retimed: []
 }>()
 const open = defineModel<boolean>('open', { required: true })
 
@@ -182,6 +186,39 @@ const epicChoices = computed(() => {
 
 // Counted when the detail is read, which it is again whenever the item moves.
 const times = computed(() => timeInStatus(detail.value?.statusHistory ?? [], new Date()))
+// Correcting when it entered each status (D223): one line per entry, not per status, since it
+// may have been in one more than once.
+const timing = ref<{ status: string; was: string; shown: string; at: string }[]>()
+const savingTimes = ref(false)
+function editTimes(): void {
+  timing.value = (detail.value?.statusHistory ?? []).map((h) => ({
+    status: h.status,
+    was: h.at,
+    shown: localInput(h.at),
+    at: localInput(h.at),
+  }))
+}
+async function saveTimes(): Promise<void> {
+  // Only those changed: the input drops the seconds the others have.
+  const edits = (timing.value ?? [])
+    .filter((t) => t.at !== t.shown && t.at !== '')
+    .map((t) => ({ status: t.status, was: t.was, at: new Date(t.at).toISOString() }))
+  if (edits.length === 0) return void (timing.value = undefined)
+  savingTimes.value = true
+  try {
+    await call(
+      `/api/items/${encodeURIComponent(props.itemRef)}/status-history`,
+      sendJson('PATCH', { edits }),
+    )
+    timing.value = undefined
+    emit('retimed')
+    await load()
+  } catch (e) {
+    toast.add({ title: messageOf(e), color: 'error' })
+  } finally {
+    savingTimes.value = false
+  }
+}
 
 async function putUnder(epic: string): Promise<void> {
   const current = detail.value
@@ -219,8 +256,10 @@ async function assign(to: string): Promise<void> {
       `/api/items/${encodeURIComponent(current.item.ref)}/assignee`,
       sendJson('PUT', { assignee: to === UNASSIGNED ? null : to }),
     )
+    const was = current.item.assignee
     current.item = assigned
     emit('updated', assigned)
+    emit('assigned', assigned.ref, was, assigned.assignee)
   } catch (e) {
     toast.add({ title: messageOf(e), color: 'error' })
   }
@@ -325,6 +364,7 @@ watch(
     detail.value = undefined
     editing.value = false
     commentDraft.value = ''
+    timing.value = undefined
     confirmingDelete.value = false
     error.value = ''
     await load()
@@ -1317,10 +1357,52 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                 aria-labelledby="times-heading"
                 class="flex flex-col gap-2"
               >
-                <h3 id="times-heading" class="text-sm font-semibold text-highlighted">
-                  Time in status
-                </h3>
-                <ul class="flex flex-col gap-1.5">
+                <div class="flex items-center justify-between">
+                  <h3 id="times-heading" class="text-sm font-semibold text-highlighted">
+                    Time in status
+                  </h3>
+                  <UButton
+                    v-if="!timing"
+                    icon="i-lucide-pencil"
+                    aria-label="Correct the times"
+                    color="neutral"
+                    variant="ghost"
+                    size="xs"
+                    @click="editTimes"
+                  />
+                </div>
+                <form v-if="timing" class="flex flex-col gap-3" @submit.prevent="saveTimes">
+                  <p class="text-sm text-muted">When it entered each status.</p>
+                  <div v-for="t in timing" :key="t.was + t.status" class="flex flex-col gap-1">
+                    <UBadge
+                      :label="statusName(t.status)"
+                      color="neutral"
+                      variant="soft"
+                      size="sm"
+                      :class="['w-fit', statusColour(t.status)]"
+                    />
+                    <UInput
+                      v-model="t.at"
+                      type="datetime-local"
+                      size="sm"
+                      required
+                      :max="localInput(new Date().toISOString())"
+                      :aria-label="`Entered ${statusName(t.status)}`"
+                      class="w-full"
+                    />
+                  </div>
+                  <span class="flex justify-end gap-2">
+                    <UButton
+                      label="Cancel"
+                      color="neutral"
+                      variant="ghost"
+                      size="sm"
+                      @click="timing = undefined"
+                    />
+                    <UButton type="submit" label="Save" size="sm" :loading="savingTimes" />
+                  </span>
+                </form>
+                <ul v-else class="flex flex-col gap-1.5">
                   <li
                     v-for="t in times"
                     :key="t.status"

@@ -154,6 +154,15 @@ test('a card on a local board is assigned to an account, and stays so', async ({
   await page.getByRole('option', { name: 'amy' }).click()
   await expect(dialog.getByRole('button', { name: 'Assignee' })).toContainText('amy')
 
+  // Undo on the board takes it back, Redo gives it to amy again (D222).
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  const card = page.getByRole('article', { name: 'Assigned to amy' })
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(card.getByRole('button', { name: 'Assignee: Unassigned' })).toBeVisible()
+  await page.keyboard.press('ControlOrMeta+Shift+z')
+  await expect(card.getByRole('button', { name: 'Assignee: amy' })).toBeVisible()
+
   await page.reload()
   await page.getByText('Assigned to amy', { exact: true }).click()
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Assignee' })).toContainText(

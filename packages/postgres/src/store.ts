@@ -348,8 +348,15 @@ export function createPostgresStore(pool: pg.Pool, clock: Clock): StorePort {
         change.at,
       ])
     },
-    async clearStatusHistory(ref) {
-      await rows('DELETE FROM status_change WHERE ref = $1', [ref])
+    async setStatusHistory(ref, changes) {
+      // One statement, so all or nothing.
+      await rows(
+        `WITH gone AS (DELETE FROM status_change WHERE ref = $1)
+         INSERT INTO status_change (ref, status, at)
+         SELECT $1, status, at FROM unnest($2::text[], $3::text[]) WITH ORDINALITY AS c(status, at, n)
+         ORDER BY n`,
+        [ref, changes.map((c) => c.status), changes.map((c) => c.at)],
+      )
     },
     async roadmapPhases() {
       return (

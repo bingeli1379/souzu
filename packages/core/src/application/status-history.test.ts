@@ -28,8 +28,9 @@ function setup(units: WorkUnit[], extra: Partial<TrackerPort> = {}) {
     addStatusChange: async (ref, change) => {
       ;(history[ref] ??= []).push(change)
     },
-    clearStatusHistory: async (ref) => {
-      delete history[ref]
+    setStatusHistory: async (ref, changes) => {
+      if (changes.length === 0) delete history[ref]
+      else history[ref] = [...changes]
     },
   })
   const find = (ref: string): WorkUnit => {

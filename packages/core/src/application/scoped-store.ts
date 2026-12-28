@@ -74,7 +74,8 @@ export function scopedStore(store: StorePort, board: string): StorePort {
         Object.entries(await store.statusHistory(refs.map(into))).map(([r, h]) => [out(r), h]),
       ),
     addStatusChange: (ref: Ref, change: StatusChange) => store.addStatusChange(into(ref), change),
-    clearStatusHistory: (ref: Ref) => store.clearStatusHistory(into(ref)),
+    setStatusHistory: (ref: Ref, changes: readonly StatusChange[]) =>
+      store.setStatusHistory(into(ref), changes),
     roadmapPhases: async () =>
       (await store.roadmapPhases())
         .filter((p) => mine(p.id))

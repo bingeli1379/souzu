@@ -476,8 +476,21 @@ export function describeStoreContract(
         ],
         'b/TSK-1': [{ status: 'done', at }],
       })
-      await store.clearStatusHistory('a/TSK-1')
-      await store.clearStatusHistory('a/TSK-9')
+      const later = '2026-12-24T08:00:00.000Z'
+      await store.setStatusHistory('a/TSK-1', [
+        { status: 'to-do', at },
+        { status: 'done', at: later },
+      ])
+      await store.addStatusChange('a/TSK-1', { status: 'to-do', at: later })
+      expect(await store.statusHistory(['a/TSK-1'])).toEqual({
+        'a/TSK-1': [
+          { status: 'to-do', at },
+          { status: 'done', at: later },
+          { status: 'to-do', at: later },
+        ],
+      })
+      await store.setStatusHistory('a/TSK-1', [])
+      await store.setStatusHistory('a/TSK-9', [])
       expect(await store.statusHistory(['a/TSK-1', 'b/TSK-1'])).toEqual({
         'b/TSK-1': [{ status: 'done', at }],
       })
