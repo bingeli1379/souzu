@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import {
+  matchStatuses,
+  shareStatuses,
   defaultStationName,
   DISPATCH_OUTCOMES,
   ENGINE_OUTCOMES,
@@ -79,6 +81,9 @@ interface TrackerStatus {
   key: string
   name: string
   column?: string
+  aliases?: string[]
+  // Item types that cannot be in it (D225).
+  missingOn?: string[]
 }
 
 interface FlowResponse {
@@ -240,11 +245,14 @@ const stationItems = computed(() =>
 // the column holds more than one.
 function statusItems(list: TrackerStatus[]): { label: string; value: string }[] {
   const shared = (column: string) => list.filter((t) => t.column === column).length > 1
-  return list.map((s) => ({
-    label:
-      s.column === undefined ? s.name : shared(s.column) ? `${s.column} · ${s.name}` : s.column,
-    value: s.key,
-  }))
+  return list.map((s) => {
+    const name =
+      s.column === undefined ? s.name : shared(s.column) ? `${s.column} · ${s.name}` : s.column
+    return {
+      label: s.missingOn === undefined ? name : `${name} (not on ${s.missingOn.join(', ')})`,
+      value: s.key,
+    }
+  })
 }
 const trackerItems = computed(() => statusItems(loaded.value?.trackerStatuses?.item ?? []))
 // The tracker's statuses no station is keyed to yet, in the tracker's own order (D134).
@@ -260,6 +268,63 @@ const unheld = (kind: 'item' | 'task', key: string | undefined): string | false 
   if (held === undefined || key === undefined || key === '' || held.some((t) => t.key === key))
     return false
   return `${key} is not a status in the tracker: pick one`
+}
+// Stations and task statuses the tracker's do not match yet; a task status left Not used is fine.
+const lost = computed(() => {
+  const held = loaded.value?.trackerStatuses
+  if (!held) return { item: [], task: [] }
+  return {
+    item: stations.value
+      .filter((s) => s.id !== '' && !held.item.some((t) => t.key === s.key))
+      .map((s) => s.id),
+    task: TASK_STATUSES.filter(
+      (s) => (taskKeys.value[s] ?? '') !== '' && unheld('task', taskKeys.value[s]) !== false,
+    ),
+  }
+})
+// By name, and what has none beside its neighbour in the flow (D224): a draft to look over.
+function matchRest(): void {
+  const held = loaded.value?.trackerStatuses
+  if (!held) return
+  const fill = (
+    all: { id: string; name: string; key: string }[],
+    missing: readonly string[],
+    list: TrackerStatus[],
+  ): Record<string, string> =>
+    shareStatuses(
+      all.map((s) => s.id),
+      {
+        ...Object.fromEntries(all.filter((s) => !missing.includes(s.id)).map((s) => [s.id, s.key])),
+        ...matchStatuses(
+          all.filter((s) => missing.includes(s.id)),
+          list,
+        ),
+      },
+    )
+  const { item, task } = lost.value
+  const items = fill(stations.value, item, held.item)
+  for (const s of stations.value) if (item.includes(s.id)) s.key = items[s.id] ?? s.key
+  const tasks = fill(
+    TASK_STATUSES.filter((s) => (taskKeys.value[s] ?? '') !== '').map((id) => ({
+      id,
+      name: TASK_STATUS_DISPLAY[id] ?? id,
+      key: taskKeys.value[id] ?? '',
+    })),
+    task,
+    held.task,
+  )
+  for (const id of task) taskKeys.value[id] = tasks[id] ?? ''
+  const watched = stations.value.filter((s) => rules.value.some((r) => r.watch === s.id))
+  toast.add({
+    title: 'Every status is matched: look them over, then save',
+    ...(watched.length === 0
+      ? {}
+      : {
+          description: `Once saved, agents start on the cards in ${watched.map((s) => s.name || s.id).join(', ')}.`,
+        }),
+    color: 'warning',
+    duration: 0,
+  })
 }
 const taskTrackerItems = computed(() => [
   { label: 'Not used', value: NONE },
@@ -998,6 +1063,13 @@ function dropOutcome(rule: RuleDraft, name: string): void {
               icon="i-lucide-plus"
               variant="outline"
               @click="addStation"
+            />
+            <UButton
+              v-if="lost.item.length + lost.task.length > 0"
+              label="Match the rest for me"
+              icon="i-lucide-wand-sparkles"
+              variant="outline"
+              @click="matchRest"
             />
             <UButton
               v-if="loaded.canPush"

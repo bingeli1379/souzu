@@ -1804,7 +1804,7 @@
   - task 不再限定類型：item 底下的子任務不管哪一種，都是它的 task，`list('task')` 用 `issuetype in subTaskIssueTypes()`。`issueTypes.task` 只剩「新的 task 建成哪一種」。
   - `dependencyLinkType` 不動。它是「意思」不是分類：relates to、duplicates 不是「要等它做完」，全收的話隨手連一條 relates 就會讓 task 永遠派不出去。site 上有 Blocks 時查回來只給 Blocks（D129 已經這樣）。
   - 必填的 `select` 查回來只有一個選項時，填好就藏起來，不只填好（修改 D129 的畫面部分）。一般的 project 只有一種子任務、site 有 Blocks，Jira 表單因此只剩 item 類型一格要看。
-  - status：item 的 status 選單只列每一種 item 類型的 workflow 都有的 status，因為對照只有一份，只有某一種有的 status，另一種的卡移不進去。doctor 對每個 workflow 檢查轉移。push 對所有 item 類型一起讀 workflow：Jira 一個 workflow 只回一次，team-managed project 預設全部類型共用一套（2026-12-05 在 TET 實測，五種類型同一個 workflow）；讀到不只一套就拒絕，請人讓它們共用或只勾共用同一套的類型。
+  - status：item 的 status 選單只列每一種 item 類型的 workflow 都有的 status，因為對照只有一份，只有某一種有的 status，另一種的卡移不進去。doctor 對每個 workflow 檢查轉移。push 對所有 item 類型一起讀 workflow：Jira 一個 workflow 只回一次，team-managed project 預設全部類型共用一套（2026-12-05 在 TET 實測，五種類型同一個 workflow）；讀到不只一套就拒絕，請人讓它們共用或只勾共用同一套的類型。（D225 改了：選單列全部類型的 status，不取交集；push 照舊）
 - 理由：前台少一個一定會選錯的欄位（查回來的第一個常常不是團隊開卡用的那種），後台多的是 JQL 從 `=` 改 `in`、status 取交集與 push 多一條檢查。
 - 代價：「New item 建成第一個勾的類型」，順序跟查回來的順序一樣，要換建卡類型得先取消再重新勾。company-managed project 每種類型的 workflow 可以不同，push 在那裡本來就不做（只有 Jira admin 能改）。已經存的 `issueTypes.item` 讀不進去，engine 起不來，要手動改 store（還沒上線，D147）。
 - 重新檢視：有人要分開指定「建卡用哪一種」時；有人要 push 到好幾套 workflow 時。
@@ -2758,3 +2758,32 @@
 - 推翻：D219 的「不能人工改時間」。當時怕統計不能信，但拖得晚的時間本來就是錯的，留一行紀錄比擋著不給改有用。
 - store 的 `clearStatusHistory` 換成 `setStatusHistory`，整份換掉，要嘛全部成功要嘛都不動。D222 的退回、刪卡也用它。
 - 重新檢視：做統計頁時，要不要標出哪些數字被改過。
+
+## D224 接上 tracker 時照名字對 status，沒對到的不擋看卡
+
+- 背景：2026-12-28 作者的同事把 Jira 接上 souzu，卡片全部落在 To Do，助理查不到 status 的 id，她得自己開 Jira 的 API 複製 JSON。原因是流程沒寫 key 的站拿站的 id 當 key，Jira 沒有這種 key，整塊看板都算沒對到；`get_flow` 也沒把 tracker 的 status 清單給助理，違反「看板讀得到的，使用者 MCP 都要讀得到」。
+- 決定：
+  - 換 tracker 或換 project 存檔後，還沒對到的站與 task status 照名字對（`matchStatuses`：不分大小寫與標點，比站的名字與 id），存成流程的新版本，歷史看得到、可以還原。Jira 的中文站用 `untranslatedName` 比，2026-12-28 在四個 project 上看過，預設的四個 status 都有英文原名。同名的有兩個時取 Jira 看板上排前面的。
+  - 沒有同名的留著不猜。這時 engine 照舊不開工（D91），所以只想看卡的人不用再設定，提醒改成說明「只看卡可以放著」。
+  - 全部都對到時先暫停 engine。以前接上去一定有沒對到的站，等於有一道擋；自動對完那道擋就沒了，agent 會去接大家正在做的卡。暫停是整台的，其他版子也會停。
+  - Workflow 頁多「Match the rest for me」：先照名字，沒有的跟流程裡前一站共用（D104）。只改草稿，存檔前提醒 agent 會開始接哪幾欄。
+  - `get_flow` 回 `trackerStatuses` 與 `unmatched`，`update_flow`、`update_tracker` 回 `unmatched`。助理的預設 prompt 加上：先問只看卡還是要 agent 做、講短一點、查得到的自己查、存完要看結果再說好了。改過 prompt 的人不會拿到這幾段。
+  - 給人看的警告改成先講影響、再講怎麼做、能不能不理。
+- 沒選的：存檔前列出哪些卡會換欄。對應被改掉的站上還有卡時，存檔本來就會擋並列出來；她遇到的是這道檢查被 D152 的交集繞過，見 D225。
+- 重新檢視：有人用的名字常常差一點點對不到時；暫停整台影響到別的版子時。
+
+## D225 item 類型用不同的 workflow：status 全部列出，走不完規則的 item agent 不碰
+
+- 背景：同一次回報。D152 只列每種類型都有的 status，其他的當成 tracker 沒有。結果是一直警告、engine 不開工，而且 `strandedUnits` 把那些站當成空的，站上有卡也能改掉對應，卡片就掉到 To Do。
+- 決定：
+  - Jira 的 `listStatuses` 改列聯集，`missingOn` 寫哪些類型沒有。status 在 Jira 的一個 project 裡是共用的，不同 workflow 用到同一個 status 時 id 一樣，所以一站一個 key 還是夠用。
+  - `WorkUnit` 多選填的 `lacks`：這張卡的類型到不了流程的哪些站。規則的 `claim` 或任何一個去處在裡面，engine 就不派 agent（`canRun`），不然 agent 做完卡片搬不過去，錯誤還會讓那一輪 poll 停在半路。`doctor` 說明是哪種類型、少了什麼。
+  - 人拖進到不了的站會被擋，訊息寫類型與 status 的名字，不寫 id。
+- 代價：勾超過一種類型時，讀卡要知道各類型的 status，跟 `layout()` 共用同一份、讀卡用最多五分鐘前的，啟動時不多打。
+- 重新檢視：有人要每種類型各自一套規則時；push 要支援好幾套 workflow 時。
+
+## D226 看板有卡也能改 item 的類型
+
+- 決定：表單欄位多 `scopes`：決定 tracker 上哪些 item 在看板上。只有這種欄位變了時不用清空看板，用新的設定讀一次，原本在看板上的卡都還在就存；少了就擋，列出是哪幾張。Jira 的 `issueTypes.items` 標這個。
+- 理由：多勾一種類型不會讓任何卡消失，卻要重建看板、重填 token。
+- 限制：只看看板上的卡，接 Jira 而且有 sprint 時，backlog 裡的不檢查。

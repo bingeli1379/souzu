@@ -55,6 +55,9 @@ export interface WorkUnit {
   // What the tracker calls the status, set only when status is the tracker's own key because
   // no station or task status is keyed to it (D153).
   statusName?: string
+  // The statuses of the flow it can never be in: the tracker gives items like it a workflow
+  // without them (D225). A rule that may need one leaves it alone.
+  lacks?: string[]
   // The tracker's id for the person it is assigned to, and their name. Unset when nobody is,
   // or the tracker has no assignees. On a local tracker, a souzu account (D218).
   assignee?: string

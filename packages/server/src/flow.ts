@@ -21,6 +21,7 @@ import {
   type StatusMapping,
   type StorePort,
   type TrackerPort,
+  type TrackerStatus,
   type Workflow,
 } from '@souzu/core'
 import { TEMPLATES } from './prompts'
@@ -114,6 +115,32 @@ export const defaultFlow = (agent?: string): Readonly<Record<string, unknown>> =
   rules: agent === undefined ? [] : defaultRules(agent),
   labels: { hold: 'hold' },
 })
+
+// A flow as saved, with these stations and task statuses keyed to the tracker's (D224).
+export function withKeys(
+  raw: unknown,
+  keys: { item: Readonly<Record<string, string>>; task: Readonly<Record<string, string>> },
+): unknown {
+  const flow = structuredClone(raw) as {
+    workflow: { statuses: { id: string; key?: string }[]; taskStatuses?: Record<string, string> }
+  }
+  for (const station of flow.workflow.statuses) {
+    const key = keys.item[station.id]
+    if (key !== undefined) station.key = key
+  }
+  if (Object.keys(keys.task).length > 0)
+    flow.workflow.taskStatuses = { ...flow.workflow.taskStatuses, ...keys.task }
+  return flow
+}
+
+// The tracker's own statuses, for keying the flow to; null when it takes any key, and a station
+// is keyed by its id.
+export const trackerStatuses = async (
+  tracker: TrackerPort,
+): Promise<{ item: TrackerStatus[]; task: TrackerStatus[] } | null> =>
+  tracker.listStatuses === undefined
+    ? null
+    : { item: await tracker.listStatuses('item'), task: await tracker.listStatuses('task') }
 
 // The default stations with no rules: what the first saved version is compared against.
 export const DEFAULT_FLOW: Readonly<Record<string, unknown>> = defaultFlow()

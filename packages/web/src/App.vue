@@ -197,6 +197,11 @@ const blockedAgents = ref<string[]>([])
 // Statuses keyed to something the tracker lacks: the engine starts nothing until they are
 // mapped on the settings page (D91).
 const unmatched = ref<string[]>([])
+const unmatchedNames = computed(() =>
+  unmatched.value
+    .map((s) => (s.startsWith('task ') ? `task status ${s.slice(5)}` : statusName(s)))
+    .join(', '),
+)
 const settingsOpen = ref(false)
 const generalOpen = ref(false)
 const boardsOpen = ref(false)
@@ -1372,9 +1377,10 @@ onMounted(start)
             v-if="unmatched.length > 0"
             color="warning"
             variant="subtle"
-            :title="`${unmatched.length} ${unmatched.length === 1 ? 'status is' : 'statuses are'} not matched to the tracker yet, so no agent starts: ${unmatched.join(', ')}.`"
+            :title="`No agent starts yet: ${unmatchedNames} ${unmatched.length === 1 ? 'has' : 'have'} no status in the tracker.`"
+            description="To only follow the cards here, you can leave it so. To let agents work, match each one on the Workflow page."
             :actions="
-              editsFlow ? [{ label: 'Open settings', onClick: () => (settingsOpen = true) }] : []
+              editsFlow ? [{ label: 'Open Workflow', onClick: () => (settingsOpen = true) }] : []
             "
             class="mb-4"
           />

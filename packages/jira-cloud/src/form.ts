@@ -81,6 +81,7 @@ export const JIRA_FORM: OptionsForm = {
       label: 'Issue types for items',
       type: 'select',
       multiple: true,
+      scopes: true,
       required: true,
       description: 'New items are made as the first one.',
     },

@@ -193,7 +193,7 @@ test('the Tracker page shows the tracker in use and never its token', async ({ p
   await expect(dialog).toBeHidden()
   await page.reload()
   await expect(page.getByRole('region', { name: /^Refining/ })).toBeVisible()
-  await expect(page.getByText(/not matched to the tracker yet/)).toHaveCount(0)
+  await expect(page.getByText(/No agent starts yet/)).toHaveCount(0)
 })
 
 // D171: a tracker form that looks up its choices does it by itself once the fields it reads
@@ -766,4 +766,8 @@ test('the workflow page marks a status the tracker does not have, and opens on i
   await expect(station).toBeInViewport()
   await expect(dialog.getByText('gone-step is not a status in the tracker: pick one')).toBeVisible()
   await expect(dialog.getByText(/is not a status in the tracker/)).toHaveCount(2)
+  // By name, or beside the one before it: a draft, saved only by the person.
+  await dialog.getByRole('button', { name: 'Match the rest for me' }).click()
+  await expect(dialog.getByText(/is not a status in the tracker/)).toHaveCount(0)
+  await expect(page.getByText(/^Once saved, agents start on the cards in/).first()).toBeVisible()
 })

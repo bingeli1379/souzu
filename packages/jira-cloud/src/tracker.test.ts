@@ -109,17 +109,18 @@ describe('jira-cloud reads on the way to a start', () => {
     expect(findings).toEqual([
       {
         level: 'error',
-        message: 'task to-do → to-do: workflow "w" has no transition from status 2 to 2',
+        message:
+          'Jira does not let a task go from to-do to to-do, which a rule does: the agent\'s work would end with the card stuck. Add a transition from status 2 to 2 in the workflow "w"',
       },
       {
         level: 'warning',
         message:
-          'board "S board" has no column for task status to-do (2): those cards do not show on it',
+          'cards in task status to-do do not show on the Jira board "S board", though agents still work on them: no column there holds status 2. Add it to a column if people follow that board',
       },
       {
         level: 'warning',
         message:
-          'board "Other" has no column for task status to-do (2): those cards do not show on it',
+          'cards in task status to-do do not show on the Jira board "Other", though agents still work on them: no column there holds status 2. Add it to a column if people follow that board',
       },
     ])
   })
@@ -187,7 +188,7 @@ describe('jira-cloud doctor on the board order (D159)', () => {
       {
         level: 'warning',
         message:
-          'board "S board" does not show the statuses in their order (todo › doing › done): its columns are To Do › Done › Doing',
+          'the Jira board "S board" has its columns in another order than here (todo › doing › done): there they are To Do › Done › Doing. Nothing stops working',
         pushFixes: true,
       },
     ])
@@ -1091,12 +1092,13 @@ describe('jira-cloud with several issue types for items (D152)', () => {
         return [
           {
             id: '10',
+            name: 'Story',
             statuses: [
               { id: '1', name: 'To Do' },
-              { id: '2', name: 'Review' },
+              { id: '2', name: '審核中', untranslatedName: 'In Review' },
             ],
           },
-          { id: '12', statuses: [{ id: '1', name: 'To Do' }] },
+          { id: '12', name: 'Task', statuses: [{ id: '1', name: 'To Do' }] },
           { id: '11', statuses: [{ id: '1', name: 'To Do' }] },
         ]
       if (path.startsWith('/rest/agile/1.0/board')) return { values: [] }
@@ -1166,6 +1168,7 @@ describe('jira-cloud with several issue types for items (D152)', () => {
         posted.push({ path, body })
         return { key: 'S-1' }
       }
+      if (/^\/issue\/S-\d+\/transitions$/.test(path)) return { transitions: [] }
       const key = /^\/issue\/(S-\d+)/.exec(path)?.[1]
       if (method === 'GET' && key !== undefined && issues[key]) return issues[key]
       throw new Error(`unexpected ${method} ${path}`)
@@ -1175,7 +1178,7 @@ describe('jira-cloud with several issue types for items (D152)', () => {
         clock: { now: () => new Date(0) },
         configDir: '',
         dataDir: '',
-        statuses: createStatusMap({ item: { todo: '1' }, task: { 'to-do': '1' } }),
+        statuses: createStatusMap({ item: { todo: '1', review: '2' }, task: { 'to-do': '1' } }),
       },
       parseOptions({
         baseUrl: 'https://x.atlassian.net',
@@ -1323,11 +1326,22 @@ describe('jira-cloud with several issue types for items (D152)', () => {
     await expect(tracker.get('S-3')).rejects.toThrow()
   })
 
-  it('offers only the statuses every item type has, and makes a new item as the first type', async () => {
+  it('offers every status an item type has, saying which types lack it, and makes a new item as the first type', async () => {
     const { tracker, posted } = fake()
-    expect((await tracker.listStatuses?.('item'))?.map((s) => s.key)).toEqual(['1'])
+    expect(await tracker.listStatuses?.('item')).toEqual([
+      { key: '1', name: 'To Do' },
+      { key: '2', name: '審核中', aliases: ['In Review'], missingOn: ['Task'] },
+    ])
     await tracker.createItem({ title: 's', body: '', status: 'todo' })
     expect(posted[0]?.body).toMatchObject({ fields: { issuetype: { id: '10' } } })
+  })
+
+  it('says which statuses an item can never be in, and refuses the move in words (D225)', async () => {
+    const { tracker } = fake()
+    expect((await tracker.get('S-1')).lacks).toEqual(['review'])
+    await expect(tracker.transition('S-1', 'todo', 'review')).rejects.toThrow(
+      "S-1 is a Task, and Jira's workflow for Task has no 審核中",
+    )
   })
 
   it('will not push when the item types use workflows of their own', async () => {

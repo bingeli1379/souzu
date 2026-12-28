@@ -1,4 +1,4 @@
-import { exitFor, outcomeOf, type Rule, type RunExit } from '../../domain/rule'
+import { canRun, exitFor, outcomeOf, type Rule, type RunExit } from '../../domain/rule'
 import {
   nextTaskAttempt,
   runReport,
@@ -123,6 +123,7 @@ export async function settleDispatched(
   const moved: Ref[] = []
   for (const rule of dispatching) {
     for (const item of waiting.filter((i) => i.status === rule.watch)) {
+      if (!canRun(rule, item)) continue
       if (busy.has(item.ref) || item.labels.includes(limits.holdLabel)) continue
       // Not read yet: claimItems starts an agent on it first.
       const runs = await store.runsFor(item.ref)

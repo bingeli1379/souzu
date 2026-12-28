@@ -129,12 +129,16 @@ export function registerSettingsTools(
     {
       description:
         "Replace this board's flow: the whole flow as get_flow returns it under flow, with " +
-        'your changes in it. Only an admin or a maintainer. Returns the version saved.',
+        'your changes in it. On a tracker with statuses of its own, give every station a key ' +
+        'from trackerStatuses of get_flow; one left out is keyed by its id, which such a ' +
+        'tracker does not know. Several stations may share a key. Only an admin or a ' +
+        'maintainer. Returns the version saved, and unmatched: what is still keyed to nothing ' +
+        'there, so that no agent starts.',
       inputSchema: { flow: options.describe('The whole flow: workflow and rules'), version },
     },
     async ({ flow: raw, version: expected }) => {
       const saved = await flow.save({ tracker, store }, actor, expected, raw)
-      return json({ version: saved.version })
+      return json({ version: saved.version, unmatched: flow.unmatched })
     },
   )
   server.registerTool(
@@ -242,7 +246,11 @@ export function registerSettingsTools(
     {
       description:
         "Change this board's tracker: the plugin and all its options, as get_tracker returns " +
-        `them with your changes. ${SECRETS_NOTE} Only an admin. Returns the version saved.`,
+        `them with your changes. Another tracker or project needs an empty board; which issue ` +
+        'types are items can change while every item on the board stays on it. Stations are ' +
+        'then matched to its statuses by name: unmatched is what was left, which update_flow ' +
+        'keys, and paused says whether the engine waits for resume_engine, as it does when all ' +
+        `matched. ${SECRETS_NOTE} Only an admin. Returns the version saved with both.`,
       inputSchema: {
         plugin: z.string(),
         options,
@@ -255,6 +263,8 @@ export function registerSettingsTools(
       refuseSecrets((await trackerSettings.form(plugin)).fields, given, '', 'Tracker')
       return json({
         version: await trackerSettings.save(actor, expected, plugin, given, sprintWeeks),
+        unmatched: flow.unmatched,
+        paused: await store.isPaused(),
       })
     },
   )

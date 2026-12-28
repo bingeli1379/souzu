@@ -5,6 +5,10 @@ import {
   saveInstance,
   chooseClosing,
   closingDraft,
+  defaultStationName,
+  matchStatuses,
+  pauseEngine,
+  TASK_STATUSES,
   syncSource,
   withSourcedItems,
   itemStatusNames,
@@ -29,7 +33,7 @@ import {
   type StorePort,
   type TrackerPort,
 } from '@souzu/core'
-import type { LiveFlow } from './flow'
+import { trackerStatuses, withKeys, type LiveFlow } from './flow'
 import { offeredPlugins, type OfferedPlugin } from './plugin-catalog'
 import {
   loadSource,
@@ -256,6 +260,31 @@ export async function createLiveTracker(
       settings.sprintWeeks,
     )
   }
+  // The stations the tracker does not know yet, keyed to its statuses of the same name, so its
+  // cards show in their own columns from the start (D224). What has no match waits for a person,
+  // and no agent starts meanwhile. With nothing left to wait for the engine is paused instead:
+  // else agents would take up cards people are on, the moment the tracker is connected.
+  const matchByName = async (actor: Account): Promise<void> => {
+    const held = await trackerStatuses(port)
+    if (held === null || flow.unmatched.length === 0) return
+    const { workflow } = flow.current()
+    const item = matchStatuses(
+      workflow.statuses.filter((s) => flow.unmatched.includes(s.id)),
+      held.item,
+    )
+    const task = matchStatuses(
+      TASK_STATUSES.filter((s) => flow.unmatched.includes(`task ${s}`)).map((id) => ({
+        id,
+        name: defaultStationName(id),
+      })),
+      held.task,
+    )
+    const found = Object.keys(item).length + Object.keys(task).length
+    if (found === 0) return
+    if (found === flow.unmatched.length) await pauseEngine(store, false)
+    const { version: expected, flow: raw } = flow.saved()
+    await flow.save({ tracker: port, store }, actor, expected, withKeys(raw, { item, task }))
+  }
   let settings = initial.settings
   let version = initial.version
   const first = await build(settings)
@@ -356,13 +385,15 @@ export async function createLiveTracker(
       // A field that only narrows whose items are taken moves nothing either, but it picks
       // another heartbeat to keep (D133).
       const narrowing = (form?.fields ?? []).filter((f) => f.narrows === true).map((f) => f.key)
+      const scoping = (form?.fields ?? []).filter((f) => f.scopes === true).map((f) => f.key)
       const differs = (ignored: string[]) =>
         next.plugin !== settings.plugin ||
         !sameOptions(
           withoutSecrets(next.options, ignored),
           withoutSecrets(settings.options, ignored),
         )
-      const moves = differs([...secret, ...narrowing])
+      const moves = differs([...secret, ...narrowing, ...scoping])
+      const rescoped = !moves && differs([...secret, ...narrowing])
       const retargets = differs(secret)
       // A looked-up value only means something in the place it was looked up in: one kept
       // from another Jira project saves fine and then finds nothing.
@@ -386,14 +417,14 @@ export async function createLiveTracker(
           }
         }
       }
+      // A status the tracker lacks holds nothing, and Jira refuses to search for one.
+      const ids = flow
+        .current()
+        .workflow.statuses.map((s) => s.id)
+        .filter((id) => !flow.unmatched.includes(id))
       if (moves) {
         if ((await store.liveRuns()).length > 0)
           throw new InvalidInput('agents are running: stop them before changing the tracker')
-        // A status the tracker lacks holds nothing, and Jira refuses to search for one.
-        const ids = flow
-          .current()
-          .workflow.statuses.map((s) => s.id)
-          .filter((id) => !flow.unmatched.includes(id))
         const left = await (unplanned ?? port).list('item', ids)
         const refs = left.map((i) => i.ref).join(', ')
         if (left.length > 0)
@@ -408,6 +439,18 @@ export async function createLiveTracker(
         built = await build(next)
       } catch (e) {
         throw new InvalidInput(e instanceof Error ? e.message : String(e))
+      }
+      if (rescoped) {
+        const [before, after] = await Promise.all([
+          port.list('item', ids),
+          built.tracker.list('item', ids),
+        ])
+        const stay = new Set(after.map((i) => i.ref))
+        const gone = before.filter((i) => !stay.has(i.ref)).map((i) => i.ref)
+        if (gone.length > 0)
+          throw new InvalidInput(
+            `these items would leave the board, so finish or move them first: ${gone.join(', ')}`,
+          )
       }
       if (retargets) {
         const other = await deps.otherEngine(built.tracker)
@@ -430,6 +473,7 @@ export async function createLiveTracker(
       if (retargets) await clearHeartbeat(before, deps.engineId).catch(() => {})
       if (moves) deps.switched?.()
       flow.unmatched = await unmatchedStatuses(port, flow.current().statuses)
+      if (retargets) await matchByName(actor)
       return saved.version
     },
   }

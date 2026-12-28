@@ -69,7 +69,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { json } from './tool-result'
 import type { Approvals } from './approvals'
-import type { LiveFlow } from './flow'
+import { trackerStatuses, type LiveFlow } from './flow'
 import type { LiveTracker } from './tracker-settings'
 import {
   registerSettingsTools,
@@ -1102,13 +1102,22 @@ export function createMcpServer({
         'station wears), staleAfterDays (a whole number of working days after which an item still ' +
         'there is flagged on the board; left out, never) and the outcomes a person can send an ' +
         'item to; roles: entry, failure, done) and rules (which agent works on which station, ' +
-        'its prompt, outcomes and attempts), and version. Change it with update_flow. Only an ' +
-        'admin or a maintainer.',
+        'its prompt, outcomes and attempts), and version. trackerStatuses: the statuses the ' +
+        'tracker has for items and for tasks, each with the key a station or task status is ' +
+        'set to, its name there, its board column, and missingOn, the item types that cannot ' +
+        'be in it; null when a station is its own status. unmatched: the stations and task ' +
+        'statuses whose key is none of those. While there are any no agent starts, and cards ' +
+        'in a status nothing is keyed to show in the entry station. Change it with ' +
+        'update_flow. Only an admin or a maintainer.',
       inputSchema: {},
     },
     async () => {
       assertEditsFlow(actor)
-      return json(flow.saved())
+      return json({
+        ...flow.saved(),
+        trackerStatuses: await trackerStatuses(tracker),
+        unmatched: flow.unmatched,
+      })
     },
   )
   server.registerTool(

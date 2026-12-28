@@ -34,7 +34,9 @@ Saving takes effect right away, with no restart.
 
 ### Changing the project or settings
 
-If you change the project, the issue types or similar settings, Souzu only saves when the board is empty and no AI is running. Cards don't move to the new project. Changing only the **API token** isn't limited this way, and neither is changing **Only items assigned to**.
+If you change the project or similar settings, Souzu only saves when the board is empty and no AI is running. Cards don't move to the new project. Changing only the **API token** isn't limited this way, and neither is changing **Only items assigned to**.
+
+**Issue types for items** can change with cards on the board. You can add a type at any time. Removing one is refused while cards of that type are on the board, and Souzu lists them.
 
 ## Which cards Souzu sees
 
@@ -52,6 +54,13 @@ A Jira board can have its backlog turned off too, and then Souzu has no Backlog 
 ## How the flow maps to Jira statuses
 
 Souzu's flow is a list of statuses, and each one is a column on the board. Each status maps to a Jira status. You set that on the **Workflow** page in the gear menu, in the **Tracker status** dropdown under each status.
+
+When you connect Jira, statuses of the same name are matched for you, so cards are in the right columns from the start. This works on a Jira site in another language too, because Souzu also looks at the name before translation.
+
+- **To only follow cards**, you are done. A **No agent starts yet** notice stays above the board while some statuses are not matched, and you can leave it.
+- **To let the AI work**, open the Workflow page and press **Match the rest for me**. It matches by name first, and puts a status with no match together with the one before it in the flow. Look it over, then save. Once saved, the AI starts on cards in the columns a rule watches.
+
+If every status happens to match, Souzu pauses the engine, so the AI doesn't pick up cards people are working on the moment you connect. Look over the Workflow page, then press **Resume**.
 
 ```
 Souzu status             Jira status
@@ -72,6 +81,12 @@ Two things to watch for:
 - When a status is re-mapped to another Jira status or removed, it can't still hold cards or tasks. Saving is refused and lists which ones.
 
 If Jira has a status that none of Souzu's statuses map to, those cards show up in the column picked in **Cards in a status no station has show in**. The default is the column new cards start in. "Station" there means a status in the list above. When you drag a card out of that column, Souzu moves it from the status it's really in on Jira.
+
+### Issue types with different workflows
+
+The **Tracker status** dropdown lists the statuses of every issue type. One that only some types have says so, like **In Review (not on Bug)**.
+
+When a type lacks a status a rule uses, the AI leaves cards of that type alone, since it could finish the work and then have nowhere to move the card. You can still move those cards yourself, and Souzu explains when a card can't go to a status. **Tracker check** at the top of the Workflow page names the type and what it lacks.
 
 ### Task statuses
 

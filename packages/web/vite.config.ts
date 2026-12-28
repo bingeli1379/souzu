@@ -55,6 +55,7 @@ export default defineConfig({
             'i-lucide-pencil',
             'i-lucide-settings-2',
             'i-lucide-snail',
+            'i-lucide-wand-sparkles',
             'i-lucide-grip-vertical',
             'i-lucide-file-spreadsheet',
             'i-lucide-clipboard-copy',

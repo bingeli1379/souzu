@@ -34,7 +34,9 @@ Souzu 寫的留言開頭會多一行「souzu · agent」之類的標記，看得
 
 ### 換 project 或換設定
 
-改了 project、issue type 之類的設定，看板上要是空的，而且沒有 AI 在跑，才存得下去。卡片不會跟著搬到新的 project。只換 **API token** 不受這個限制，換 **Only items assigned to** 也不用清空看板。
+改了 project 之類的設定，看板上要是空的，而且沒有 AI 在跑，才存得下去。卡片不會跟著搬到新的 project。只換 **API token** 不受這個限制，換 **Only items assigned to** 也不用清空看板。
+
+**Issue types for items** 看板上有卡也能改。多勾一種隨時可以。拿掉一種的時候，看板上還有那一種的卡就存不下去，會列出是哪幾張。
 
 ## Souzu 看得到哪些卡
 
@@ -52,6 +54,13 @@ Jira 的看板也可以把 backlog 關掉，這時 Souzu 就沒有 Backlog 頁�
 ## 流程怎麼對到 Jira 的 status
 
 Souzu 的流程是一串 status，每個 status 是看板上的一欄。每個 status 要對到一個 Jira 的 status，對法在齒輪選單的 **Workflow** 頁，每個 status 底下的 **Tracker status** 選單。
+
+接上 Jira 的時候，同名的會自動對好，卡片一開始就在對的欄位。Jira 是中文介面也對得到，因為 Souzu 會看翻譯前的名字，**進行中** 就是 In Progress。
+
+- **只想看卡片**：到這裡就好了。沒對到的 status 會讓看板上方一直有一個 **No agent starts yet** 的提醒，放著沒關係。
+- **要讓 AI 做事**：打開 Workflow 頁，按 **Match the rest for me**，剩下的會先照名字對，沒有同名的就跟流程裡前一個共用。看過沒問題再按存檔，存完 AI 就會開始接有規則在看的那幾欄的卡。
+
+剛好全部都對到的時候，Souzu 會先把 engine 暫停，免得 AI 一接上就去做大家正在做的卡。看過 Workflow 再按 **Resume**。
 
 ```
 Souzu 的 status          Jira 的 status
@@ -72,6 +81,12 @@ In Progress    ──────▶  In Progress
 - 一個 status 被改成對到別的 Jira status，或是被拿掉的時候，上面不能還有卡或 task，存檔會擋下來，並列出是哪幾張。
 
 Jira 裡有 status 但 Souzu 沒有任何一個 status 對到它，那些卡會出現在 **Cards in a status no station has show in** 選的那一欄，預設是新卡進來的那一欄。這裡的 station 指的就是上面清單裡的 status。把卡從那欄拖走的時候，Souzu 是照卡在 Jira 真正的 status 去轉。
+
+### 不同 issue type 用不同的 workflow
+
+**Tracker status** 的選單會列出每一種 issue type 的 status，只有部分 type 有的會寫明，像 **In Review (not on Bug)**。
+
+某一種 type 少了規則會用到的 status 時，AI 不會碰那種卡，免得做完了卡片卻搬不過去。人還是可以照常移動它，要拖進它沒有的 status 時，Souzu 會說明不行的原因。Workflow 頁上方的 **Tracker check** 會寫是哪種 type、少了哪些。
 
 ### task 的 status
 

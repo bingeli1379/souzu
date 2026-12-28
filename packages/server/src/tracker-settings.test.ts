@@ -70,7 +70,7 @@ const setup = async (blocked?: string, board: Board = MAIN_BOARD) => {
   const block = (message: string) => {
     other = message
   }
-  return { dir, store, instance, live, block }
+  return { dir, store, instance, live, block, flow }
 }
 
 describe('the tracker a store never saved one to runs on (D131)', () => {
@@ -481,5 +481,69 @@ export default {
     writeFileSync(join(dir, 'issues.mjs'), ISSUES)
     await live.save(admin, undefined, './issues.mjs', {}, 2)
     expect(await live.view()).toMatchObject({ sprintWeeks: 2 })
+  })
+})
+
+// A tracker with statuses of its own, as Jira has, and items by type.
+const KEYED = `export default {
+  name: 'keyed', apiVersion: 1,
+  tracker: (ctx, options) => ({
+    sprints: async () => undefined,
+    listStatuses: async (kind) => globalThis.keyedStatuses[kind],
+    list: async (kind, statuses) => (kind === 'task' ? [] : globalThis.keyedItems)
+      .filter((i) => options.types.includes(i.type))
+      .map((i) => ({ ...i, kind, labels: [], status: ctx.statuses.fromTracker('item', i.key) }))
+      .filter((i) => statuses.includes(i.status)),
+  }),
+  forms: { tracker: { fields: [
+    { key: 'types', label: 'Types', type: 'select', multiple: true, required: true, scopes: true },
+  ] } },
+}
+`
+const STATIONS =
+  'To Do,Refining,Ready to Split,Needs Answers,Split Review,In Progress,In Review,Blocked,Done'
+const STEPS = 'To Do,In Progress,In Review,Manual,Done'
+const keyed = (names: string) => names.split(',').map((name, i) => ({ key: String(i + 1), name }))
+
+describe('connecting a tracker with statuses of its own (D224)', () => {
+  const connect = async (item: string, task: string) => {
+    const g = globalThis as Record<string, unknown>
+    g['keyedStatuses'] = { item: keyed(item), task: keyed(task) }
+    g['keyedItems'] = [
+      { ref: 'K-1', type: 'story', key: '1' },
+      { ref: 'K-2', type: 'bug', key: '2' },
+    ]
+    const made = await setup()
+    await made.store.setPaused(false)
+    writeFileSync(join(made.dir, 'keyed.mjs'), KEYED)
+    await made.live.save(admin, undefined, './keyed.mjs', { types: ['story', 'bug'] })
+    return made
+  }
+
+  it('keys the stations of the same name, so cards show in their columns, and leaves the rest to a person', async () => {
+    const { live, flow, store } = await connect('To Do,IN PROGRESS,Shipped', 'To Do,Done')
+    expect((await live.port.list('item', ['to-do', 'in-progress'])).map((i) => i.status)).toEqual([
+      'to-do',
+      'in-progress',
+    ])
+    expect(flow.unmatched).toContain('in-review')
+    expect(flow.unmatched).toContain('task manual')
+    expect(flow.unmatched).not.toContain('in-progress')
+    expect(await store.isPaused()).toBe(false)
+  })
+
+  it('pauses the engine when all matched, so agents do not take up cards unasked', async () => {
+    const { flow, store } = await connect(STATIONS, STEPS)
+    expect(flow.unmatched).toEqual([])
+    expect(await store.isPaused()).toBe(true)
+  })
+
+  it('takes another type, or drops one, with items there as long as each of them stays (D226)', async () => {
+    const { live } = await connect(STATIONS, STEPS)
+    await expect(live.save(admin, 1, './keyed.mjs', { types: ['story'] })).rejects.toThrow(
+      'these items would leave the board, so finish or move them first: K-2',
+    )
+    expect(await live.save(admin, 1, './keyed.mjs', { types: ['story', 'bug', 'chore'] })).toBe(2)
+    expect(await live.save(admin, 2, './keyed.mjs', { types: ['bug', 'story'] })).toBe(3)
   })
 })

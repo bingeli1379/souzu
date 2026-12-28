@@ -320,6 +320,7 @@ export function createJiraTracker(
     const origin = (issue.properties?.[PROPERTY] as { origin?: Origin } | undefined)?.origin
     const status = ctx.statuses.fromTracker(kind, key)
     const sections = await sectionsOf(issue)
+    const lacks = kind === 'item' ? await lacksOf(issue.fields.issuetype.id) : []
     return {
       ref: issue.key,
       kind,
@@ -340,6 +341,7 @@ export function createJiraTracker(
       ...(status === undefined && issue.fields.status.name !== undefined
         ? { statusName: issue.fields.status.name }
         : {}),
+      ...(lacks.length === 0 ? {} : { lacks }),
       labels: issue.fields.labels,
       ...(issue.fields.assignee
         ? {
@@ -371,14 +373,24 @@ export function createJiraTracker(
     }
   }
 
-  async function moveTo(key: string, statusId: string): Promise<void> {
+  async function moveTo(key: string, statusId: string, typeId?: string): Promise<void> {
     const { transitions } = await jira<{ transitions: { id: string; to: { id: string } }[] }>(
       'GET',
       `/issue/${key}/transitions`,
     )
     const transition = transitions.find((t) => t.to.id === statusId)
-    if (transition === undefined)
-      throw new Error(`${key}: the workflow has no transition to status ${statusId}`)
+    if (transition === undefined) {
+      const types = await projectTypes(300_000).catch((): Layout['types'] => [])
+      const name =
+        types.flatMap((t) => t.statuses).find((s) => s.id === statusId)?.name ??
+        `status ${statusId}`
+      const type = types.find((t) => t.id === typeId)
+      throw new InvalidInput(
+        type !== undefined && !type.statuses.some((s) => s.id === statusId)
+          ? `${key} is a ${type.name}, and Jira's workflow for ${type.name} has no ${name}`
+          : `Jira's workflow does not let ${key} go to ${name} from where it is`,
+      )
+    }
     await jira('POST', `/issue/${key}/transitions`, { transition: { id: transition.id } })
   }
 
@@ -462,7 +474,12 @@ export function createJiraTracker(
   // that run reads them once, not so long that a column a person just moved in Jira is missed
   // on the next look. Pushing the stations changes both, so it drops what is kept.
   interface Layout {
-    types: { id: string; statuses: { id: string; name: string }[] }[]
+    types: {
+      id: string
+      name: string
+      // The name before the site's language translated it.
+      statuses: { id: string; name: string; untranslatedName?: string }[]
+    }[]
     boards: { name: string; columns: { name: string; statuses: { id: string }[] }[] }[]
   }
   // The project's boards, which the layout and the sprints both start from: one read a minute,
@@ -481,15 +498,40 @@ export function createJiraTracker(
     })
     return read
   }
+  // Also asked for by each item read when types may differ (D225): those take one read some
+  // minutes old, since a workflow rarely changes.
+  let typesRead: { readAt: number; types: Promise<Layout['types']> } | undefined
+  function projectTypes(maxAge: number): Promise<Layout['types']> {
+    const now = ctx.clock.now().getTime()
+    if (typesRead !== undefined && now - typesRead.readAt < maxAge) return typesRead.types
+    const read = jira<Layout['types']>('GET', `/project/${options.project}/statuses`)
+    typesRead = { readAt: now, types: read }
+    read.catch(() => {
+      if (typesRead?.types === read) typesRead = undefined
+    })
+    return read
+  }
+  // The flow's statuses an item of this type can never be in, while another type can.
+  async function lacksOf(typeId: string): Promise<string[]> {
+    if (options.issueTypes.items.length < 2) return []
+    const types = await projectTypes(300_000)
+    const own = types.find((t) => t.id === typeId)?.statuses
+    if (own === undefined) return []
+    const anywhere = types.filter((t) => options.issueTypes.items.includes(t.id))
+    return ctx.statuses.mapped('item').filter((s) => {
+      const key = ctx.statuses.toTracker('item', s)
+      return (
+        !own.some((st) => st.id === key) &&
+        anywhere.some((t) => t.statuses.some((st) => st.id === key))
+      )
+    })
+  }
   let layoutRead: { readAt: number; layout: Promise<Layout> } | undefined
   function layout(): Promise<Layout> {
     const now = ctx.clock.now().getTime()
     if (layoutRead !== undefined && now - layoutRead.readAt < 10_000) return layoutRead.layout
     const read = (async (): Promise<Layout> => {
-      const [types, values] = await Promise.all([
-        jira<Layout['types']>('GET', `/project/${options.project}/statuses`),
-        projectBoards(),
-      ])
+      const [types, values] = await Promise.all([projectTypes(10_000), projectBoards()])
       const boards = await Promise.all(
         values.map(async (board) => ({
           name: board.name,
@@ -984,7 +1026,7 @@ export function createJiraTracker(
         : expectedFrom
       if (issue.fields.status.id !== from)
         throw new StatusConflict(expectedFrom, await toWorkUnit(issue))
-      await moveTo(ref, ctx.statuses.toTracker(kind, to))
+      await moveTo(ref, ctx.statuses.toTracker(kind, to), issue.fields.issuetype.id)
       return toWorkUnit(await getIssue(ref))
     },
 
@@ -1179,15 +1221,25 @@ export function createJiraTracker(
       const order = columns.flatMap((c) => c.statuses.map((s) => s.id))
       const columnOf = new Map(columns.flatMap((c) => c.statuses.map((s) => [s.id, c.name])))
       const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length)
-      // Only a status every one of the kind's types has can hold any of its units.
-      const [first = [], ...rest] = typesOf(kind).map(
-        (id) => types.find((t) => t.id === id)?.statuses ?? [],
-      )
-      return first
-        .filter((s) => rest.every((other) => other.some((o) => o.id === s.id)))
+      // Every status any of the kind's types has; one some lack says which (D225).
+      const own = typesOf(kind).flatMap((id) => types.find((t) => t.id === id) ?? [])
+      const all = new Map(own.flatMap((t) => t.statuses).map((s) => [s.id, s]))
+      return [...all.values()]
         .map((s) => {
           const column = columnOf.get(s.id)
-          return { key: s.id, name: s.name, ...(column === undefined ? {} : { column }) }
+          const missingOn = own
+            .filter((t) => !t.statuses.some((o) => o.id === s.id))
+            .map((t) => t.name)
+          const { untranslatedName } = s
+          return {
+            key: s.id,
+            name: s.name,
+            ...(column === undefined ? {} : { column }),
+            ...(untranslatedName === undefined || untranslatedName === s.name
+              ? {}
+              : { aliases: [untranslatedName] }),
+            ...(missingOn.length === 0 ? {} : { missingOn }),
+          }
         })
         .sort((a, b) => rank(a.key) - rank(b.key))
     },
@@ -1322,6 +1374,7 @@ export function createJiraTracker(
       const order = [...new Set(keys.filter((k) => k.kind === 'item').map((k) => k.key))]
       const ordered = await orderBoard(order)
       layoutRead = undefined
+      typesRead = undefined
       return {
         added: missing.map(({ name }) => {
           const key = byName.get(name.toLowerCase())
@@ -1382,7 +1435,7 @@ export function createJiraTracker(
               if (!allowsMove(workflow, ...keys))
                 found.push({
                   level: 'error',
-                  message: `${kind} ${from} → ${to}: workflow "${workflow.name}" has no transition from status ${keys[0]} to ${keys[1]}`,
+                  message: `Jira does not let a ${kind} go from ${from} to ${to}, which a rule does: the agent's work would end with the card stuck. Add a transition from status ${keys[0]} to ${keys[1]} in the workflow "${workflow.name}"`,
                 })
             }
           }
@@ -1390,6 +1443,19 @@ export function createJiraTracker(
         }),
       )
       const findings = byKind.flat()
+      // A type whose workflow lacks a status the rules move items into (D225).
+      const used = new Set(
+        transitions.filter((t) => t.kind === 'item').flatMap((t) => [t.from, t.to]),
+      )
+      for (const id of options.issueTypes.items) {
+        const lacking = (await lacksOf(id)).filter((s) => used.has(s))
+        if (lacking.length === 0) continue
+        const type = types.find((t) => t.id === id)?.name ?? id
+        findings.push({
+          level: 'warning',
+          message: `agents leave ${type} cards alone: Jira's workflow for ${type} has no ${lacking.join(', ')}, which a rule moves cards into. Add it there, or take ${type} off the issue types for items if agents never work on it`,
+        })
+      }
       // A status no board column shows is a card nobody sees on the Jira board (plan.md 14).
       // One the project lacks is listStatuses' to report, as above.
       const inProject = new Set(types.flatMap((t) => t.statuses.map((st) => st.id)))
@@ -1401,7 +1467,7 @@ export function createJiraTracker(
             if (inProject.has(key) && !shown.has(key))
               findings.push({
                 level: 'warning',
-                message: `board "${board.name}" has no column for ${kind} status ${status} (${key}): those cards do not show on it`,
+                message: `cards in ${kind} status ${status} do not show on the Jira board "${board.name}", though agents still work on them: no column there holds status ${key}. Add it to a column if people follow that board`,
               })
           }
       }
@@ -1421,7 +1487,7 @@ export function createJiraTracker(
       )
         findings.push({
           level: 'warning',
-          message: `board "${first.name}" does not show the statuses in their order (${stations.join(' › ')}): its columns are ${first.columns.map((c) => c.name).join(' › ')}`,
+          message: `the Jira board "${first.name}" has its columns in another order than here (${stations.join(' › ')}): there they are ${first.columns.map((c) => c.name).join(' › ')}. Nothing stops working`,
           pushFixes: true,
         })
       // Cards still run without it; only starting and completing sprints in souzu fails (D201).

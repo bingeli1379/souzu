@@ -64,8 +64,8 @@ export async function trackerChecks(
     return [
       {
         level: 'warning' as const,
-        message: `${statuses.length === 1 ? 'not a status' : `${statuses.length} are not statuses`} in the tracker: ${statuses.join(', ')}; no agent starts until the settings page maps ${statuses.length === 1 ? 'it' : 'them'}${
-          canPush ? ', or pushes the statuses to the tracker from the Workflow page (D135)' : ''
+        message: `no agent starts yet: ${statuses.join(', ')} ${statuses.length === 1 ? 'has' : 'have'} no status in the tracker. Cards still show, those in a status nothing here is matched to in the column for new items. Pick a tracker status for each on the Workflow page${
+          canPush ? ', or push the missing ones to the tracker from there' : ''
         }`,
         ...(canPush ? { pushFixes: true } : {}),
       },
@@ -81,7 +81,7 @@ export async function trackerChecks(
     return canPush
       ? {
           ...rest,
-          message: `${rest.message}; pushing the statuses to the tracker from the Workflow page puts it right (D159)`,
+          message: `${rest.message}; pushing the statuses to the tracker from the Workflow page puts it right`,
           pushFixes,
         }
       : rest

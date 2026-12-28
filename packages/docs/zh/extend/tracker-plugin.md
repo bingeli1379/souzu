@@ -163,18 +163,18 @@ ref 對 Souzu 來說也是不透明的，而且單刪掉之後，它的 ref 不�
 
 tracker 用不到的就不用寫：
 
-| 方法                               | 什麼時候要加                                                                                                                       |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `listStatuses(kind)`               | tracker 的 status 是固定的一份清單。沒有的話什麼 key 都收，SQLite 就是這樣。                                                       |
-| `listUnkeyed()`                    | status 清單固定，而且列得出卡在「流程裡沒有任何一站對應」的 status 的 item。                                                       |
-| `pushStatuses(stations, preview)`  | Souzu 可以替你補建缺的 status、把看板的欄排好。                                                                                    |
-| `lastStatusChange(ref)`            | 單有 `updatedAt`，engine 才認得出人把卡片拖走又拖回來。                                                                            |
-| `inScope(item)`                    | `list` 只看得到 `get` 能拿到的一部分。例如 Jira 只列進行中的 sprint。                                                              |
-| `doctor(transitions)`              | 只有 plugin 查得到的問題，像是 tracker 自己的 workflow 允不允許規則要做的轉移。回傳的每一筆有 `level`、`message`，還可以有 `fix`。 |
-| `assignee`、`assign`、`people`     | tracker 有指派人。沒有 `assign` 的話，Souzu 會讓人把卡片指派給它自己的帳號，紀錄由它來存。                                         |
-| `epics`、`setEpic`                 | tracker 能把 item 歸在 epic 之類的東西底下。                                                                                       |
-| `itemsUnder(epics, statuses)`      | tracker 有 epic，而且列得出一個 epic 底下所有的 item，包含已經結束的 sprint 裡的。沒有的話，roadmap 上的完成數會少算那些。         |
-| `readHeartbeats`、`writeHeartbeat` | 不只一個 process 打得開同一個 project，才需要用來擋第二個 engine。SQLite 同時只能一個，所以沒有。                                  |
+| 方法                               | 什麼時候要加                                                                                                                                                                                                                                                                                |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `listStatuses(kind)`               | tracker 的 status 是固定的一份清單。沒有的話什麼 key 都收，SQLite 就是這樣。接上 tracker 時會用 `name` 跟 `aliases` 對流程的 status。有些種類的 item 進不了某個 status 的話，把種類的名字寫在 `missingOn`，item 自己的 `lacks` 列出它到不了的流程 status，規則用得到的 agent 就會跳過那張。 |
+| `listUnkeyed()`                    | status 清單固定，而且列得出卡在「流程裡沒有任何一站對應」的 status 的 item。                                                                                                                                                                                                                |
+| `pushStatuses(stations, preview)`  | Souzu 可以替你補建缺的 status、把看板的欄排好。                                                                                                                                                                                                                                             |
+| `lastStatusChange(ref)`            | 單有 `updatedAt`，engine 才認得出人把卡片拖走又拖回來。                                                                                                                                                                                                                                     |
+| `inScope(item)`                    | `list` 只看得到 `get` 能拿到的一部分。例如 Jira 只列進行中的 sprint。                                                                                                                                                                                                                       |
+| `doctor(transitions)`              | 只有 plugin 查得到的問題，像是 tracker 自己的 workflow 允不允許規則要做的轉移。回傳的每一筆有 `level`、`message`，還可以有 `fix`。                                                                                                                                                          |
+| `assignee`、`assign`、`people`     | tracker 有指派人。沒有 `assign` 的話，Souzu 會讓人把卡片指派給它自己的帳號，紀錄由它來存。                                                                                                                                                                                                  |
+| `epics`、`setEpic`                 | tracker 能把 item 歸在 epic 之類的東西底下。                                                                                                                                                                                                                                                |
+| `itemsUnder(epics, statuses)`      | tracker 有 epic，而且列得出一個 epic 底下所有的 item，包含已經結束的 sprint 裡的。沒有的話，roadmap 上的完成數會少算那些。                                                                                                                                                                  |
+| `readHeartbeats`、`writeHeartbeat` | 不只一個 process 打得開同一個 project，才需要用來擋第二個 engine。SQLite 同時只能一個，所以沒有。                                                                                                                                                                                           |
 
 範例一個都沒實作，所以它就是 tracker 最少要做的那些。
 
@@ -275,6 +275,7 @@ forms: {
 | `custom`   | 用在 `select`：多一個 **Custom…** 選項，選了會出現一個框，可以打清單裡沒有的值，像比清單新的 model。                                       |
 | `add`      | 用在 `list`，或是名字對設定的 `json` 物件：一列放一個，`add` 是新增按鈕上的字，像 `Add plugin`。                                           |
 | `narrows`  | 這一欄只是縮小 engine 接哪些 item，像 Jira 的 `assignee`。改它不用先清空看板。選填的 `select` 也會多一個清除選項，字是它的 `placeholder`。 |
+| `scopes`   | 這一欄決定 tracker 上哪些 item 會在看板上，像 Jira 的 issue type。看板上有 item 也能改，只要它們都還留在看板上。                           |
 
 選填的 select 只在「空著本身有意思」的時候用。`assignee` 空著是每個人的卡。如果空著其實就是某一個選項，就改成必填，並把那個選項放進 `defaults`。
 

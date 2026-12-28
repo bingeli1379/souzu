@@ -207,7 +207,7 @@ async function save(): Promise<void> {
   saving.value = true
   try {
     const version = loaded.value?.version
-    await call(
+    const { unmatched, paused } = await call<{ unmatched: string[]; paused: boolean }>(
       '/api/tracker',
       sendJson('PUT', {
         ...(version === undefined ? {} : { version }),
@@ -218,7 +218,17 @@ async function save(): Promise<void> {
           : { sprintWeeks: Number(sprintWeeks.value) }),
       }),
     )
-    toast.add({ title: 'Saved: the engine runs on it now', color: 'success' })
+    toast.add({
+      title: 'Saved: the engine runs on it now',
+      ...(unmatched.length > 0
+        ? {
+            description: 'Its cards are on the board. Match the other statuses to let agents work.',
+          }
+        : paused
+          ? { description: 'The engine is paused. Look over the workflow, then press Resume.' }
+          : {}),
+      color: 'success',
+    })
     open.value = false
     emit('saved')
   } catch (e) {
@@ -241,7 +251,7 @@ async function save(): Promise<void> {
     v-model:open="open"
     title="Tracker"
     :dismissible="false"
-    description="Where the items live. Changing it needs an empty board and no agent running."
+    description="Where the items live. Moving to another one needs an empty board and no agent running."
     :ui="{ content: 'sm:max-w-2xl', description: 'pe-8' }"
   >
     <template #body>

@@ -98,7 +98,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { isIP } from 'node:net'
 import { createAgentMcpServer } from './agent-mcp'
 import { trackerChecks } from './doctor'
-import { DEFAULT_FLOW } from './flow'
+import { DEFAULT_FLOW, trackerStatuses } from './flow'
 import type { LiveInstance } from './instance'
 import type { StoreSettings } from './store-settings'
 import type { BoardRuntime, LiveBoards } from './boards'
@@ -517,11 +517,7 @@ export function createApp({
       agents: flow.context.agents,
       defaultMaxAttempts: flow.context.defaultMaxAttempts,
       templates: TEMPLATES,
-      // null: any key works, and a station is keyed by its own id.
-      trackerStatuses:
-        tracker.listStatuses === undefined
-          ? null
-          : { item: await tracker.listStatuses('item'), task: await tracker.listStatuses('task') },
+      trackerStatuses: await trackerStatuses(tracker),
       // Whether the stations can be pushed to the tracker's own statuses (D135).
       canPush: tracker.pushStatuses !== undefined,
     })
@@ -675,6 +671,9 @@ export function createApp({
         body.options,
         body.sprintWeeks,
       ),
+      // What the match by name left (D224), and whether agents wait for a look at it.
+      unmatched: flow.unmatched,
+      paused: await store.isPaused(),
     })
   })
   // The Store page (D131): which store the engine runs on, for an admin only. Saving brings the

@@ -57,6 +57,11 @@ export interface TrackerStatus {
   // The column of the tracker's own board it sits in, which is what people there know it by;
   // left out when it sits in none, or the tracker has no board.
   column?: string
+  // Other names it goes by, e.g. the one before the tracker translated it (D224).
+  aliases?: string[]
+  // The kinds of item that can never be in it, by name, when the tracker gives some a workflow
+  // of their own (D225).
+  missingOn?: string[]
 }
 
 // The engine running rules on the project, written every poll round (D66).
