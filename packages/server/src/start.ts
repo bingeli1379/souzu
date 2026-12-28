@@ -238,6 +238,7 @@ async function boot(
     const tracker = await createLiveTracker(
       {
         store: boardStore,
+        board: () => boards?.all().find((r) => r.board.id === board.id)?.board ?? board,
         flow,
         secrets,
         ctx: { ...base, dataDir, board: board.id, gitAccess },

@@ -79,6 +79,8 @@ Tracker 頁選的是 source（GitHub、GitLab Issues，D154）時，最裡面那
 
 epic 也一樣（D207）：tracker 沒有 `epics` 的（本地、GitHub、GitLab），core 在最裡面那層外面、`withLocalSprints` 裡面包 `withLocalEpics`。epic 與「哪張卡在哪個 epic」讀寫 store，回傳 item 的每個方法都把 `epic` 套上去，所以 `plan`、`sprintItems` 跟著有；`createEpic`、`renameEpic`、`deleteEpic` 也是這層的。source 的 issue 會巢狀的（GitHub 的 sub-issue，source 有 `setParent`），每個 epic 也是一張 issue：這層先寫 source（開 issue、改標題、關掉、掛 parent）再寫 store，寫失敗 souzu 不動；`syncSource` 把底下有 sub-issue 的 open issue 當 epic 收下、不拉成卡片，並讓 item 跟著它的 issue 在哪個 parent 底下。`list` 暗示的變化一樣先用 `get` 讀過才動，剛在 souzu 改的名字、刪的 epic、換的 parent 不會被落後的清單蓋回去。GitLab 的 epic 要付費版，source 不實作那三個方法，epic 只存 store。
 
+指派人也一樣（D218）：tracker 沒有 `assign`、版子也不是接 source 的，core 在 `withLocalEpics` 裡面包 `withLocalAssignees`。可以指派的人是看得到這個版子、沒停用的 souzu 帳號，指派給誰讀寫 store，回傳 item 的每個方法都套上 `assignee` 與 `assigneeName`。這層不設 tracker 的 `assignee`，所以只標記誰負責，engine 照樣接每個人的卡。
+
 tracker 設了 assignee 時（D133），engine 認領與接回 item 用的是再包一層的 tracker（`assignedOnly`），每次 `list` 都照當下的 assignee 濾掉不是那個人的 item，task 不濾；看板、REST、使用者 MCP 拿到的是沒濾的那個，自己決定列哪些。
 
 ```ts
@@ -175,6 +177,9 @@ interface StorePort {
   deleteEpic(ref: Ref): Promise<void>          // takes every item out of it too
   itemEpics(refs: readonly Ref[]): Promise<Record<Ref, Ref>>
   setItemEpic(refs: readonly Ref[], epic: Ref | undefined): Promise<void>
+  // D218: the account each item is assigned to, on a tracker without assignees.
+  itemAssignees(refs: readonly Ref[]): Promise<Record<Ref, string>>
+  setItemAssignee(ref: Ref, userId: string | undefined): Promise<void>
   // D208: the roadmap's phases, oldest first, and where each epic sits; keyed by epic ref.
   roadmapPhases(): Promise<Phase[]>
   savePhase(p: Phase): Promise<void>

@@ -154,4 +154,11 @@ export const STORE_MIGRATIONS: readonly (readonly string[])[] = [
       position INT NOT NULL
     ) ${TABLE}`,
   ],
+  // D218: who an item is assigned to, on a tracker without assignees; no row is nobody.
+  [
+    `CREATE TABLE item_assignee (
+      ref     VARCHAR(255) PRIMARY KEY,
+      user_id VARCHAR(255) NOT NULL
+    ) ${TABLE}`,
+  ],
 ]

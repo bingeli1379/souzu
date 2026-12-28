@@ -174,7 +174,8 @@ export interface TrackerPort {
   // Whose items the engine takes: an assignee id. Unset: everyone's (D133). Whose cards the
   // board shows is the viewer's own filter (D144).
   readonly assignee?: string
-  // Left out, with people, by a tracker with no assignees. undefined unassigns. Does not
+  // Left out, with people, by a tracker with no assignees, which core then gives souzu's
+  // accounts (withLocalAssignees, D218). undefined unassigns. Does not
   // touch the version. Throws NotFound when ref is not an item.
   assign?(ref: Ref, assignee: string | undefined): Promise<WorkUnit>
   // Who items can be assigned to.

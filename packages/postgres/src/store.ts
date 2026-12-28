@@ -316,6 +316,22 @@ export function createPostgresStore(pool: pg.Pool, clock: Clock): StorePort {
           [[...refs], epic],
         )
     },
+    async itemAssignees(refs) {
+      if (refs.length === 0) return {}
+      const found = await rows('SELECT ref, user_id FROM item_assignee WHERE ref = ANY($1)', [
+        [...refs],
+      ])
+      return Object.fromEntries(found.map((r) => [String(r['ref']), String(r['user_id'])]))
+    },
+    async setItemAssignee(ref, userId) {
+      if (userId === undefined) await rows('DELETE FROM item_assignee WHERE ref = $1', [ref])
+      else
+        await rows(
+          `INSERT INTO item_assignee (ref, user_id) VALUES ($1, $2)
+           ON CONFLICT (ref) DO UPDATE SET user_id = excluded.user_id`,
+          [ref, userId],
+        )
+    },
     async roadmapPhases() {
       return (
         await rows(

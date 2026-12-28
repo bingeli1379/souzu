@@ -313,6 +313,21 @@ export function createMysqlStore(pool: mysql.Pool, clock: Clock): StorePort {
           [refs.map((r) => [r, epic])],
         )
     },
+    async itemAssignees(refs) {
+      if (refs.length === 0) return {}
+      const found = await rows('SELECT ref, user_id FROM item_assignee WHERE ref IN (?)', [
+        [...refs],
+      ])
+      return Object.fromEntries(found.map((r) => [String(r['ref']), String(r['user_id'])]))
+    },
+    async setItemAssignee(ref, userId) {
+      if (userId === undefined) await rows('DELETE FROM item_assignee WHERE ref = ?', [ref])
+      else
+        await rows(
+          'INSERT INTO item_assignee (ref, user_id) VALUES (?, ?) ON DUPLICATE KEY UPDATE user_id = VALUES(user_id)',
+          [ref, userId],
+        )
+    },
     async roadmapPhases() {
       return (
         await rows('SELECT id, epic, type, start_date, end_date FROM roadmap_phase ORDER BY seq')

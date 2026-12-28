@@ -127,6 +127,7 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
   const sprintItems = db.collection<ByString>('sprint_items')
   const epicDocs = db.collection<ByString>('epics')
   const epicItems = db.collection<ByString>('epic_items')
+  const assigneeDocs = db.collection<ByString>('item_assignees')
   const phaseDocs = db.collection<ByString>('roadmap_phases')
   const placementDocs = db.collection<ByString>('roadmap_epics')
   const archived = db.collection<ByString>('archived_items')
@@ -425,6 +426,15 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
             updateOne: { filter: { _id: ref }, update: { $set: { epic } }, upsert: true },
           })),
         )
+    },
+    async itemAssignees(refs) {
+      if (refs.length === 0) return {}
+      const found = await assigneeDocs.find({ _id: { $in: [...refs] } }).toArray()
+      return Object.fromEntries(found.map((d) => [String(d['_id']), String(d['userId'])]))
+    },
+    async setItemAssignee(ref, userId) {
+      if (userId === undefined) await assigneeDocs.deleteOne({ _id: ref })
+      else await assigneeDocs.updateOne({ _id: ref }, { $set: { userId } }, { upsert: true })
     },
     async roadmapPhases() {
       return (await phaseDocs.find({}).sort({ seq: 1 }).toArray()).map((d) => ({

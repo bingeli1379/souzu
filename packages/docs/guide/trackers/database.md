@@ -11,7 +11,7 @@ Here the cards live in a database Souzu manages itself: built-in SQLite, or Post
 
 SQLite is the built-in one. There's no account or token to set up, and `souzu init` leaves you on it. The other four are plugins you install first.
 
-None of them has an assignee field. To split cards by person, use [Jira Cloud](/guide/trackers/jira), or pull cards in from [GitHub](/guide/trackers/github) or [GitLab](/guide/trackers/gitlab) issues.
+With sign-in on, you can assign a card to any Souzu account that sees the board. It only marks whose card it is, and the AI takes cards whoever they're assigned to. To have the AI take only one person's cards, use [Jira Cloud](/guide/trackers/jira), or pull cards in from [GitHub](/guide/trackers/github) or [GitLab](/guide/trackers/gitlab) issues. Without sign-in there is nobody to pick, so the board shows no assignee.
 
 ## SQLite
 

@@ -137,4 +137,9 @@ export const STORE_MIGRATIONS: readonly string[] = [
     category text,
     position integer NOT NULL
   );`,
+  // D218: who an item is assigned to, on a tracker without assignees; no row is nobody.
+  `CREATE TABLE item_assignee (
+    ref     text PRIMARY KEY,
+    user_id text NOT NULL
+  );`,
 ]

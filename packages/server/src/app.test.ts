@@ -5,7 +5,9 @@ import {
   createStatusMap,
   withArchive,
   withLocalSprints,
+  withLocalAssignees,
   withLocalEpics,
+  MAIN_BOARD,
   type StatusMapping,
   type TrackerPort,
   type WorkUnit,
@@ -988,6 +990,34 @@ describe("MCP for the user's AI client", () => {
     expect(await titles({})).toEqual(['Nobody’s'])
     expect(await titles({ unassigned: true })).toEqual(['Nobody’s'])
     expect(await titles({ people: ['amy'] })).toEqual([])
+  })
+
+  it('assigns an item to an account of a local board, and refuses one it lacks (D57, D218)', async () => {
+    const accounts = memoryStore()
+    const amy = await accounts.createAccount({
+      username: 'amy',
+      displayName: 'Amy',
+      access: 'member',
+    })
+    const client = await connect(
+      appWith(undefined, AGENTS, (t) => withLocalAssignees(t, accounts, () => MAIN_BOARD)),
+    )
+    const call = async (name: string, args: Record<string, unknown> = {}) =>
+      client.callTool({ name, arguments: args })
+    const people = JSON.parse(text(await call('list_people'))) as { id: string }[]
+    expect(people).toEqual([{ id: amy.userId, name: 'Amy' }])
+    const { ref } = JSON.parse(
+      text(await call('create_item', { title: 'Hers', body: '' })),
+    ) as WorkUnit
+    await call('assign_item', { ref, assignee: amy.userId })
+    const read = JSON.parse(text(await call('get_item', { ref }))) as { item: WorkUnit }
+    expect(read.item).toMatchObject({ assignee: amy.userId, assigneeName: 'Amy' })
+    const refused = await call('assign_item', { ref, assignee: 'nobody' })
+    expect(refused.isError).toBe(true)
+    expect(text(refused)).toContain('nobody is not someone who sees this board')
+    await call('assign_item', { ref })
+    const after = JSON.parse(text(await call('get_item', { ref }))) as { item: WorkUnit }
+    expect(after.item.assignee).toBeUndefined()
   })
 
   it('clears the done column and brings it back, as the board page does (D57, D150)', async () => {

@@ -1,4 +1,4 @@
-import { Forbidden, InvalidInput, type Account } from '@souzu/core'
+import { Forbidden, InvalidInput, MAIN_BOARD, type Account, type Board } from '@souzu/core'
 import { createSqliteStore, migrate, openDatabase, STORE_MIGRATIONS } from '@souzu/sqlite'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -41,7 +41,7 @@ const SECRET_TRACKER = `export default {
 `
 const builtWith = () => (globalThis as { builtWith?: unknown }).builtWith
 
-const setup = async (blocked?: string) => {
+const setup = async (blocked?: string, board: Board = MAIN_BOARD) => {
   let other = blocked
   const dir = mkdtempSync(join(tmpdir(), 'souzu-tracker-'))
   writeFileSync(join(dir, 'secret-tracker.mjs'), SECRET_TRACKER)
@@ -55,6 +55,7 @@ const setup = async (blocked?: string) => {
   const live = await createLiveTracker(
     {
       store,
+      board: () => board,
       flow,
       secrets,
       switched: () => instance.rebase(pollDefaultFor([live.current().plugin])),
@@ -375,6 +376,40 @@ describe('epics of souzu’s own (D207)', () => {
     expect(await store.epics()).toEqual([
       { ref: 'EPIC-1', title: 'Billing', issue: 'https://example.test/7' },
     ])
+  })
+})
+
+describe('assignees of souzu’s own (D218)', () => {
+  it('a local board hands items to its accounts, and they carry it with their epic', async () => {
+    const { live, store } = await setup()
+    const amy = await store.createAccount({ username: 'amy', displayName: 'Amy', access: 'member' })
+    expect(await live.port.people?.()).toEqual([{ id: amy.userId, name: 'Amy' }])
+    const made = await live.port.createItem({ title: 'Invoice', body: '', status: 'to-do' })
+    const epic = await live.port.createEpic!('Billing')
+    await live.port.setEpic!(made.ref, epic.ref)
+    const amys = { assignee: amy.userId, assigneeName: 'Amy', epic }
+    expect(await live.port.assign!(made.ref, amy.userId)).toMatchObject(amys)
+    expect((await live.port.plan!('done'))[0]?.items[0]).toMatchObject(amys)
+  })
+
+  it('a tracker with assignees of its own, and a board fed by issues, keep theirs', async () => {
+    const { dir, live, store } = await setup()
+    await store.createAccount({ username: 'amy', displayName: 'Amy', access: 'member' })
+    writeFileSync(
+      join(dir, 'assigns.mjs'),
+      "export default { name: 'assigns', apiVersion: 1, tracker: () => ({ list: async () => [], people: async () => [{ id: 'j', name: 'Theirs' }], assign: async () => ({}) }) }\n",
+    )
+    await live.save(admin, undefined, './assigns.mjs', {})
+    expect(await live.port.people?.()).toEqual([{ id: 'j', name: 'Theirs' }])
+    writeFileSync(
+      join(dir, 'peopled.mjs'),
+      `export default { name: 'peopled', apiVersion: 1, source: () => ({
+  list: async () => [], get: async () => undefined, comment: async () => {}, close: async () => {}, reopen: async () => {},
+}) }\n`,
+    )
+    await live.save(admin, 1, './peopled.mjs', {})
+    expect('assign' in live.port).toBe(false)
+    expect('people' in live.port).toBe(false)
   })
 })
 

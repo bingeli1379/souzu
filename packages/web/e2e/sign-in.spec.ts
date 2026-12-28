@@ -133,3 +133,30 @@ test('a board picked for one member is hers to see, and nobody else’s', async 
   expect(boards.boards.map((b) => b.id)).toEqual(['main'])
   expect((await page.request.get('/api/boards/amy-only/board')).status()).toBe(404)
 })
+
+// D218: a local board's cards are assigned to souzu's accounts. Runs after the tests above,
+// which made amy.
+test('a card on a local board is assigned to an account, and stays so', async ({ page }) => {
+  await page.goto('/')
+  await page.getByLabel('Username').fill('eli')
+  await page.getByLabel('Password').fill('admin password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('region', { name: /^To Do/ })).toBeVisible()
+  const made = await page.request.post('/api/boards/main/items', {
+    data: { title: 'Assigned to amy', body: '' },
+  })
+  expect(made.ok(), await made.text()).toBe(true)
+  await page.reload()
+
+  await page.getByText('Assigned to amy', { exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Assignee' }).click()
+  await page.getByRole('option', { name: 'amy' }).click()
+  await expect(dialog.getByRole('button', { name: 'Assignee' })).toContainText('amy')
+
+  await page.reload()
+  await page.getByText('Assigned to amy', { exact: true }).click()
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Assignee' })).toContainText(
+    'amy',
+  )
+})

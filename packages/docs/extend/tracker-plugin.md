@@ -171,7 +171,7 @@ Leave these out when your tracker has no use for them:
 | `lastStatusChange(ref)`            | Units carry `updatedAt`, so the engine can tell that a person moved a card away and back.                                                                                     |
 | `inScope(item)`                    | `list` shows only part of what `get` can reach. Jira, for example, lists only the sprints under way.                                                                          |
 | `doctor(transitions)`              | Something only the plugin can check, such as whether the tracker's own workflow allows a move the rules make. Returns findings with `level`, `message` and an optional `fix`. |
-| `assignee`, `assign`, `people`     | The tracker has assignees.                                                                                                                                                    |
+| `assignee`, `assign`, `people`     | The tracker has assignees. Without `assign`, Souzu lets people assign cards to its own accounts and keeps that itself.                                                        |
 | `epics`, `setEpic`                 | The tracker groups items under something like an epic.                                                                                                                        |
 | `readHeartbeats`, `writeHeartbeat` | More than one process can open the same project, so a second engine can be refused. SQLite skips them because only one can.                                                   |
 

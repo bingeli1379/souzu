@@ -27,7 +27,7 @@ interface WorkUnit {
   sections?: { name: string; body: string }[]  // read-only text beside the body, e.g. Jira paragraph fields (D153)
   status: string                        // logical name, validated per kind by config
   statusName?: string                   // the tracker's own name, only when status is its raw key (D153)
-  assignee?: string                     // the tracker's id of who it is assigned to (D133)
+  assignee?: string                     // the tracker's id of who it is assigned to (D133); a souzu userId on a local tracker (D218)
   assigneeName?: string                 // their name, for the board
   labels: string[]                      // 'hold' lives here
   origin?: 'refine' | 'splitter' | 'human'   // tasks only
@@ -121,7 +121,7 @@ interface Sprint {
 | task 的 origin | 欄位 | issue property `souzu`（`{ origin }`），建 task 時一起寫。沒有 property 的 sub-task 是人在 Jira 上建的，當成 `human`（D65） |
 | Comment | `comment` 表 | comment |
 | labels | JSON 欄位 | labels |
-| assignee | 沒有人可以指派，一律空（postgres 一樣） | assignee 的 `accountId` 與 `displayName`。改指派不動 version（D133） |
+| assignee | store 的 `item_assignee` 表，值是 souzu 帳號的 `userId`，帶版子前綴（D218）。五種資料庫的 tracker 都一樣；`work_unit.assignee` 欄位沒在用 | assignee 的 `accountId` 與 `displayName`。改指派不動 version（D133） |
 | comment 的 author / kind | 欄位 | agent 與 engine 的 comment 帶 comment property `souzu`（`{ author, kind }`），內文第一行是看得見的「souzu · agent」之類的標記；人按按鈕留的 `system` 紀錄也帶 property，但沒有標記（D74）；登入的人寫的 comment 帶 property，`name` 是他的顯示名（D89）；沒有 property 的是人寫的 note（D61） |
 | body | markdown | ADF，adapter 負責 markdown 與 ADF 互轉（D61） |
 | sections | 沒有 | Tracker 頁勾的 Paragraph 欄位（`paragraphFields`，欄位 id），各自轉成 markdown，名字讀 Jira 的欄位清單。唯讀，不進 version（D153） |
@@ -207,7 +207,7 @@ SQL Server 的 tracker 也是同一個形狀（`packages/mssql/src/tracker-migra
 
 MongoDB 的 tracker 是同一組欄位放在 collection 裡：`work_units`（`_id` 是 ref）、`comments` 與 `attachments`（`_id` 是計數器發的數字，跟 SQL 那幾家的 bigint id 一樣是數字字串）、`dependencies`、`tracker_heartbeat`。號碼都從 `counters` 用 `$inc` 拿；改一個 label 是一句 pipeline update，跟 postgres 一樣是原子的；刪 item 連 task 一起是一個 transaction（D146）。
 
-store（S4 建了 `run` 表、只建了用到的欄位，S5 加了 `produced_questions`、`produced_tasks`，S7c 加了 cancel 的三欄，S7d 建了 `engine_state` 並重建 `run` 讓 `cancel_requested_by` 多收 `pause`，S8 加了 `session_id`，D82 加了 `from_status`、`to_status`，W3 拿掉 `log_path`（log 由 engine 命名，D88），S13 加了 `item`（D102），W5 建了 `item_status`（D104），D139 改名 `unit_status` 並加 `moving_from`，D140 加 `recorded_at`，設定文件多了整台的 `boards`（版子清單與誰看得到），每個版子的 `flow`、`tracker`、`board`、`roadmap`（D208）存成 `<文件>@<版子 id>`；`run`、`unit_status`、`source_link` 裡的 ref 都帶 `<版子 id>/` 前綴，表不用多欄位（D155），D154 建了 `source_link`（`issue` 是 source 給的 key、`ref` 是拉進來變成的 item、`closed` 是上次同步時 issue 是不是關的），D158 加了 `assignees`（上次同步時 issue 指派給誰，JSON 陣列）與 `closing`（人移進 `done` 時選要留在 issue 上的字，關完就清掉），D201 建了 `sprint` 與 `sprint_item`，D203 建了 `archived_item`，D207 建了 `epic` 與 `epic_item`，D208 建了 `roadmap_phase` 與 `roadmap_epic`，見 `packages/sqlite/src/store-migrations.ts`；usage 的欄位等用到的切片再加）：
+store（S4 建了 `run` 表、只建了用到的欄位，S5 加了 `produced_questions`、`produced_tasks`，S7c 加了 cancel 的三欄，S7d 建了 `engine_state` 並重建 `run` 讓 `cancel_requested_by` 多收 `pause`，S8 加了 `session_id`，D82 加了 `from_status`、`to_status`，W3 拿掉 `log_path`（log 由 engine 命名，D88），S13 加了 `item`（D102），W5 建了 `item_status`（D104），D139 改名 `unit_status` 並加 `moving_from`，D140 加 `recorded_at`，設定文件多了整台的 `boards`（版子清單與誰看得到），每個版子的 `flow`、`tracker`、`board`、`roadmap`（D208）存成 `<文件>@<版子 id>`；`run`、`unit_status`、`source_link` 裡的 ref 都帶 `<版子 id>/` 前綴，表不用多欄位（D155），D154 建了 `source_link`（`issue` 是 source 給的 key、`ref` 是拉進來變成的 item、`closed` 是上次同步時 issue 是不是關的），D158 加了 `assignees`（上次同步時 issue 指派給誰，JSON 陣列）與 `closing`（人移進 `done` 時選要留在 issue 上的字，關完就清掉），D201 建了 `sprint` 與 `sprint_item`，D203 建了 `archived_item`，D207 建了 `epic` 與 `epic_item`，D208 建了 `roadmap_phase` 與 `roadmap_epic`，D218 建了 `item_assignee`，見 `packages/sqlite/src/store-migrations.ts`；usage 的欄位等用到的切片再加）：
 
 postgres 的 store 是同一個形狀，一支 migration 建好，時間一樣存 ISO 字串，多一欄 `seq` 代替 sqlite 的 `rowid` 排同一毫秒寫進的列，見 `packages/postgres/src/store-migrations.ts`（D130）。
 
@@ -342,6 +342,13 @@ CREATE TABLE epic (
 CREATE TABLE epic_item (
   ref  TEXT PRIMARY KEY,                        -- carries the <board id>/ prefix (D155)
   epic TEXT NOT NULL
+);
+
+-- D218: the souzu account an item is assigned to, on a tracker without assignees. No row is
+-- nobody; a row whose account was deleted reads as nobody.
+CREATE TABLE item_assignee (
+  ref     TEXT PRIMARY KEY,                     -- carries the <board id>/ prefix (D155)
+  user_id TEXT NOT NULL
 );
 
 -- D208: a stretch of an epic on the roadmap, both days included. Keyed by epic ref, the

@@ -14,10 +14,12 @@ import {
   withUnkeyedItems,
   withLocalSprints,
   withLocalEpics,
+  withLocalAssignees,
   withArchive,
   settleLocalSprints,
   unkeyedStation,
   type Account,
+  type Board,
   type OptionChoice,
   type OptionField,
   type OptionsForm,
@@ -117,6 +119,8 @@ export interface LiveTracker {
 
 export interface TrackerDeps {
   store: StorePort
+  // The board as it is now: who sees it is who its items can be assigned to (D218).
+  board(): Board
   flow: LiveFlow
   secrets: Secrets
   ctx: Omit<PluginContext, 'statuses'>
@@ -195,12 +199,16 @@ export async function createLiveTracker(
       store,
       storePlugin: deps.storePlugin,
     })
+    // A tracker without assignees of its own hands items to souzu's accounts (D218). A source's
+    // items are assigned over there, and only read here (D158).
+    const peopled =
+      opened.source === undefined && opened.tracker.assign === undefined
+        ? withLocalAssignees(opened.tracker, store, deps.board)
+        : opened.tracker
     // A tracker without epics of its own gets souzu's, as it gets sprints; on a board fed by
     // issues that nest, each is an issue there too (D207).
     const own =
-      opened.tracker.epics === undefined
-        ? withLocalEpics(opened.tracker, store, opened.source)
-        : opened.tracker
+      peopled.epics === undefined ? withLocalEpics(peopled, store, opened.source) : peopled
     const localSprints = own.sprints === undefined
     if (!localSprints && settings.sprintWeeks !== undefined)
       throw new InvalidInput('this tracker runs its own sprints')

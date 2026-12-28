@@ -182,6 +182,12 @@ export interface StorePort {
   // undefined takes them out of any epic.
   setItemEpic(refs: readonly Ref[], epic: Ref | undefined): Promise<void>
 
+  // The account each item is assigned to (D218); core keeps it for trackers without assignees
+  // of their own. Only refs that have one come back.
+  itemAssignees(refs: readonly Ref[]): Promise<Record<Ref, string>>
+  // undefined unassigns.
+  setItemAssignee(ref: Ref, userId: string | undefined): Promise<void>
+
   // A board's roadmap (D206, D208): the phases of its epics, oldest first, and where each epic
   // sits. Keyed by epic ref, whether the epic is the tracker's or souzu's.
   roadmapPhases(): Promise<Phase[]>

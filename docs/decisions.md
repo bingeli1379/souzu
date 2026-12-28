@@ -2698,3 +2698,15 @@
 - 背景：D216 讓 status 照它在流程裡的位置自動配色。作者試用後要能自己挑，例如讓幾站看起來是一組；但新加一站時不想每次都自己挑。
 - 決定（作者 2026-12-25）：站多一個 `colour`，只收 core 的 `STATION_COLOURS`（17 個 Tailwind 色系的名字，相鄰的差很遠）。設定頁每站的 Colour 欄有一顆色票，放在 Name、ID 那一排的最後（沒接 tracker 時剛好補上 Tracker status 空出來的那格）（跟 roadmap 的 phase 類型共用 `ColourPicker.vue`）；按「Add a status」或從 tracker 補站時，先配一個還沒有站用的（`freeColour`），17 色都用完就拿用得最少的。存進 store 的流程沒寫 `colour` 的站（這個欄位出現以前存的、MCP 沒帶的），讀進來時照順序補沒人用的（`stationColours`），server 解析與設定頁讀草稿用同一個函式，看到的顏色一樣；存檔後就寫進去。`Station.colour` 是必填，看板的欄位帶著它，web 不再照位置算，也拿掉 D216 那層「第二輪換深一階」。推翻 D216 裡「照位置自動配、不開設定」的部分，其他照舊。
 - 重新檢視：有人要的顏色超出這 17 個，或要自訂色碼時。
+
+## D218 本地看板的指派：指派給 souzu 帳號，存 store，只標記誰負責
+
+- 背景：2026-12-28 作者看到別人登入的本地看板，卡片上沒有地方選人。D133 只做了 Jira，本地的 tracker 沒有人可以指派，下拉整個不出現；plan.md 把「sqlite 模式的指派與使用者系統」列在還沒決定。D89 之後 souzu 自己有帳號，人從那裡來就好。
+- 決定：
+  - tracker 沒有 `assign` 的，core 包 `withLocalAssignees`，照 D207 的 epic 那樣存 store（`item_assignee`），五個資料庫的 tracker 與第三方 tracker 都不用改。
+  - 可以指派的人是看得到這個版子（D155）、沒停用的帳號，`admin` 一律在內。之後停用或看不到版子的人，卡片上照樣顯示他的名字，只是不能再指派給他；帳號刪掉的，卡片當成沒人。
+  - 只標記誰負責。engine 照樣接每個人的卡，跑到一半改指派也不停 Run。
+  - 沒開登入、沒有帳號時，沒有人可以選，畫面跟以前一樣不出現下拉。
+  - 接 GitHub、GitLab issue 的版子不包，照 D158 指派在那邊改。
+- 沒選的：寫進各 tracker 的 `work_unit.assignee` 欄位，要改五個 plugin，而且 tracker 不認得 souzu 的帳號，名字與版子權限還是得由 core 查；本地也能設定 engine 只接某個人的卡，本地看板通常一個 engine 大家一起用，還沒有人要。
+- 重新檢視：有人要本地的 engine 只接某個人的卡時；task 也要各自指派時；接 issue 的版子要從 souzu 改指派時。

@@ -606,7 +606,9 @@ export function createMcpServer({
     'list_people',
     {
       description:
-        'Who items can be assigned to, as { id, name }. Empty when the tracker has no assignees.',
+        'Who items can be assigned to, as { id, name }: the people on the tracker (Jira, GitHub, ' +
+        "GitLab), or on a board souzu keeps itself, the accounts that see it. Empty when that board's " +
+        'souzu has no accounts.',
     },
     async () => json((await tracker.people?.()) ?? []),
   )
@@ -615,7 +617,9 @@ export function createMcpServer({
     {
       description:
         'Assign an item to someone from list_people, or leave assignee out to unassign it. ' +
-        'Fails when the tracker has no assignees. Returns the item.',
+        'On a board souzu keeps itself it only says whose the item is: agents work on it either ' +
+        'way. Fails on a board fed by GitHub or GitLab issues, which are assigned over there. ' +
+        'Returns the item.',
       inputSchema: {
         ref: z.string().describe('The item ref'),
         assignee: z.string().optional().describe('An id from list_people'),

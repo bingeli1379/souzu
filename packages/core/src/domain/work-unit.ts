@@ -56,7 +56,7 @@ export interface WorkUnit {
   // no station or task status is keyed to it (D153).
   statusName?: string
   // The tracker's id for the person it is assigned to, and their name. Unset when nobody is,
-  // or the tracker has no assignees (sqlite, postgres).
+  // or the tracker has no assignees. On a local tracker, a souzu account (D218).
   assignee?: string
   assigneeName?: string
   // Everyone it is assigned to, where a tracker takes several, as an issue does (D158); assignee

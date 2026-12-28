@@ -11,7 +11,7 @@
 
 SQLite 是內建的，不用帳號、不用 token，`souzu init` 跑完就是用它。另外四種是 plugin，要先裝。
 
-這幾種都沒有指派人這個欄位。要照人分卡，得用 [Jira Cloud](/zh/guide/trackers/jira)，或是從 [GitHub](/zh/guide/trackers/github)、[GitLab](/zh/guide/trackers/gitlab) 的 issue 拉卡。
+開了登入的話，卡片可以指派給看得到這個看板的 Souzu 帳號。指派只用來標記誰負責，AI 不管卡片指派給誰都會接。想讓 AI 只接某個人的卡，得用 [Jira Cloud](/zh/guide/trackers/jira)，或是從 [GitHub](/zh/guide/trackers/github)、[GitLab](/zh/guide/trackers/gitlab) 的 issue 拉卡。沒開登入就沒有人可以選，看板上不會出現指派人。
 
 ## SQLite
 

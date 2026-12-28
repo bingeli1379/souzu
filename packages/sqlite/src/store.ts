@@ -341,6 +341,23 @@ export function createSqliteStore(db: DatabaseSync, clock: Clock): StorePort {
         throw e
       }
     },
+    async itemAssignees(refs) {
+      if (refs.length === 0) return {}
+      const rows = db
+        .prepare(
+          `SELECT ref, user_id FROM item_assignee WHERE ref IN (${refs.map(() => '?').join()})`,
+        )
+        .all(...refs)
+      return Object.fromEntries(rows.map((r) => [String(r['ref']), String(r['user_id'])]))
+    },
+    async setItemAssignee(ref, userId) {
+      if (userId === undefined) db.prepare('DELETE FROM item_assignee WHERE ref = ?').run(ref)
+      else
+        db.prepare(
+          `INSERT INTO item_assignee (ref, user_id) VALUES (?, ?)
+           ON CONFLICT(ref) DO UPDATE SET user_id = excluded.user_id`,
+        ).run(ref, userId)
+    },
     async roadmapPhases() {
       return db
         .prepare('SELECT id, epic, type, start_date, end_date FROM roadmap_phase ORDER BY seq')

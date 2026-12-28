@@ -358,6 +358,26 @@ export function createMssqlStore(
           { refs: JSON.stringify(refs), epic },
         )
     },
+    async itemAssignees(refs) {
+      if (refs.length === 0) return {}
+      const found = await rows(
+        `SELECT ref, user_id FROM ${s}.item_assignee WHERE ref IN (SELECT value FROM OPENJSON(@refs))`,
+        { refs: JSON.stringify(refs) },
+      )
+      return Object.fromEntries(found.map((r) => [String(r['ref']), String(r['user_id'])]))
+    },
+    async setItemAssignee(ref, userId) {
+      if (userId === undefined)
+        await rows(`DELETE FROM ${s}.item_assignee WHERE ref = @ref`, { ref })
+      else
+        await rows(
+          `MERGE ${s}.item_assignee WITH (HOLDLOCK) AS t
+           USING (SELECT @ref AS ref) AS n ON t.ref = n.ref
+           WHEN MATCHED THEN UPDATE SET user_id = @userId
+           WHEN NOT MATCHED THEN INSERT (ref, user_id) VALUES (n.ref, @userId);`,
+          { ref, userId },
+        )
+    },
     async roadmapPhases() {
       return (
         await rows(

@@ -62,6 +62,12 @@ export function scopedStore(store: StorePort, board: string): StorePort {
       ),
     setItemEpic: (refs: readonly Ref[], epic: Ref | undefined) =>
       store.setItemEpic(refs.map(into), epic === undefined ? undefined : into(epic)),
+    itemAssignees: async (refs: readonly Ref[]) =>
+      Object.fromEntries(
+        Object.entries(await store.itemAssignees(refs.map(into))).map(([r, a]) => [out(r), a]),
+      ),
+    setItemAssignee: (ref: Ref, userId: string | undefined) =>
+      store.setItemAssignee(into(ref), userId),
     roadmapPhases: async () =>
       (await store.roadmapPhases())
         .filter((p) => mine(p.id))

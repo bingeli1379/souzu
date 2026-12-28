@@ -446,6 +446,20 @@ export function describeStoreContract(
       expect(await store.itemEpics(['a/TSK-1', 'a/TSK-2', 'b/TSK-1'])).toEqual({})
     })
 
+    it('an item is assigned to whoever was set last, until nobody is (D218)', async () => {
+      expect(await store.itemAssignees([])).toEqual({})
+      await store.setItemAssignee('a/TSK-1', 'eli')
+      await store.setItemAssignee('a/TSK-1', 'amy')
+      await store.setItemAssignee('b/TSK-1', 'eli')
+      expect(await store.itemAssignees(['a/TSK-1', 'b/TSK-1', 'a/TSK-9'])).toEqual({
+        'a/TSK-1': 'amy',
+        'b/TSK-1': 'eli',
+      })
+      await store.setItemAssignee('a/TSK-1', undefined)
+      await store.setItemAssignee('a/TSK-9', undefined)
+      expect(await store.itemAssignees(['a/TSK-1', 'b/TSK-1'])).toEqual({ 'b/TSK-1': 'eli' })
+    })
+
     it("keeps the roadmap's phases in first order and each epic's placement, and forgets an epic whole (D208)", async () => {
       expect(await store.roadmapPhases()).toEqual([])
       expect(await store.epicPlacements()).toEqual([])

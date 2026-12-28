@@ -25,7 +25,6 @@
 沒有排進切片，做不做、何時做都還沒決定。
 
 - 多 instance、高可用。一個 tracker project 只接一個 engine，要更多 agent 往 runner 擴（D66）。
-- sqlite 模式的指派與使用者系統。
 - Jira Data Center 的 tracker。plugin 機制出來後，也可以由第三方提供。
 - webhook 驅動端（待釐清 10）。
 - 卡片就緒檢查：refine 時讓 agent 先看卡片夠不夠清楚，不夠就列問題送 `needs-answers`。先只調 split 的預設 prompt（不清楚就先問、不硬拆）；成效數據顯示 split 常常跑到一半才停下來問時，再用流程設定多開一站，應該不用寫程式（D146）。
@@ -103,6 +102,7 @@
 | AS2 | （已完成，D212）助理與 agent 能上網、MCP 補齊：(1) 助理與 agent 背後都是 Claude，該能上網就讓它上網，至少打開 WebSearch、WebFetch（現在助理用 `--tools ""` 全關，D205），例如請助理查政府的行事曆再把假日設進 roadmap；(2) 先把前面做完的功能整個 review 一遍，再盤點使用者 MCP：畫面上人做得到的事，助理用講的也要做得到（roadmap 設定、假日這類 D206、D208 刻意沒開的也重看），但不開重複或用不到的 tool；(3) 原則：畫面是給習慣點按鈕的人用的，聊天要能做完全部的事（作者 2026-12-25） | 請助理「查 2027 年台灣的國定假日，設進 roadmap」，它查得到並寫進去；盤點後每個畫面操作都對得到一支 tool，沒有一支 tool 沒有人用 |
 | AS3 | （已完成，D213）設定頁都開成使用者 MCP 的 tool；助理改設定、刪東西、上網後改東西，server 扣住、對話框跳卡等人確認；secret 不經過對話，由人到設定頁填（作者 2026-12-25） | 助理上網後要建東西，對話框跳卡，Decline 就沒做、Confirm 才做；`update_agents` 帶 API key 被拒，留空才存 |
 | JB | （已完成，D214）Jira 看板沒開 backlog 時，souzu 幫忙把 Jira 的 backlog 打開（作者 2026-12-25）：沒開 backlog 的 Jira 看板，所有 item 都在看板上、也沒有 sprint（team-managed 要先開 backlog 才能開 sprint），Backlog 頁照 D203 不出現。admin 在 souzu 看到「打開 Jira 的 backlog」，跳框警告這會改整個 Jira project，確認後打 `PUT /rest/agile/1.0/board/{id}/features`（`{ boardId, feature: "jsw.agility.backlog", enabling: true }`），之後照 D203 的 Jira Kanban backlog 走，souzu 不自己記一份。沒有權限時講清楚，請 Jira 管理員開。sprint 不做：Jira 開 sprint 會把看板上所有卡丟進 backlog，souzu 自己跑的 sprint 一開就被洗掉。不選「souzu 自己記一份 backlog、Jira 開了再同步過去」：同步兩邊的邏輯換不到什麼，直接開 Jira 的更簡單。實測（KAN，team-managed，board 2，2026-12-25）：project admin 打得通、回 200，沒遇到 500；打開時 backlog 是空的，12 張卡全部留在看板上；卡要用 `POST /backlog/{boardId}/issue` 搬進 backlog；backlog 有卡時把功能關掉，再打開 backlog 是空的，卡回到看板；驗完已關回 DISABLED。還沒驗：沒有 project admin 的帳號打這支會回什麼；company-managed 看板（backlog 照欄位分，D203 沒接） | Jira 看板沒開 backlog 時 admin 按一下就開，回來 Backlog 頁出現、卡全在看板上、能收進 backlog；沒權限的帳號看到請管理員開的說明；`member` 看不到這顆按鈕 |
+| LA | （已完成，D218）本地看板的指派：卡片與詳情選人，選項是看得到這個版子的 souzu 帳號，只標記誰負責、不影響 engine 接誰的卡；使用者 MCP 的 `list_people`、`assign_item`、`list_board` 一起有 | 登入後把本地看板的卡指派給另一個帳號，重新整理還在；停用、看不到版子的帳號指派不了；Jira 與 GitHub、GitLab 的版子照舊 |
 
 S13 做完、進 S14 之前，作者自己把整個產品測過一輪並調整。調整照 S7e 的方式插成切片，全部定了才進 S14（D97）。所有對外發佈的事只放在 S14，前面的切片做到本機裝得起來為止。
 
