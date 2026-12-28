@@ -17,7 +17,9 @@ import {
   type Kind,
   type Origin,
   type PluginContext,
+  type Ref,
   type Sprint,
+  type SprintMove,
   type SprintGroup,
   type SprintPatch,
   type StatusPush,
@@ -81,6 +83,7 @@ const FIELDS = [
   'issuelinks',
   'assignee',
   'updated',
+  'duedate',
 ]
 
 interface JiraAttachment {
@@ -98,6 +101,7 @@ interface Issue {
     description: AdfDoc | null
     status: { id: string; name?: string }
     updated?: string
+    duedate?: string | null
     labels: string[]
     issuetype: { id: string; subtask?: boolean }
     project: { key: string }
@@ -111,12 +115,24 @@ interface Issue {
     issuelinks?: { type: { id: string }; inwardIssue?: { key: string } }[]
     assignee?: { accountId: string; displayName: string } | null
   }
-  renderedFields?: { description?: string | null }
+  renderedFields?: Record<string, string | null | undefined>
   properties?: Record<string, unknown>
 }
 
 // The paragraph fields picked on the tracker page (D153), read off the issue by id.
 type WithParagraphs = Issue & { fields: Record<string, unknown> }
+
+interface EpicIssue {
+  key: string
+  fields: Record<string, unknown> & {
+    summary: string
+    duedate?: string | null
+    labels?: string[]
+    components?: { name: string }[]
+  }
+}
+// How long a search can go on missing a write; seconds, as seen (D54).
+const SEARCH_CATCHES_UP = 60_000
 
 interface JiraComment {
   id: string
@@ -129,10 +145,16 @@ interface JiraComment {
 
 // Jira's `updated` also moves when someone comments or attaches a file, which would make an
 // edit started before an upload look stale. The version is the content an edit overwrites.
-function versionOf(issue: Issue): string {
+function versionOf(issue: Issue, paragraphs: readonly string[]): string {
+  const { fields } = issue as WithParagraphs
   return createHash('sha256')
     .update(
-      JSON.stringify([issue.fields.summary, issue.fields.description, issue.fields.status.id]),
+      JSON.stringify([
+        fields.summary,
+        fields.description,
+        fields.status.id,
+        ...paragraphs.map((id) => fields[id] ?? null),
+      ]),
     )
     .digest('base64url')
     .slice(0, 16)
@@ -167,10 +189,15 @@ export function createJiraTracker(
 ): TrackerPort {
   const paragraphs = options.paragraphFields ?? []
   const readFields = [...FIELDS, ...paragraphs]
-  const getIssue = (key: string, rendered = false): Promise<Issue> =>
+  // What an issue is read with: those, and the field its board estimates in.
+  const askedFields = async (): Promise<string[]> => {
+    const estimate = await estimateField()
+    return estimate === undefined ? readFields : [...readFields, estimate]
+  }
+  const getIssue = async (key: string, rendered = false): Promise<Issue> =>
     jira(
       'GET',
-      `/issue/${key}?fields=${readFields.join(',')}&properties=${PROPERTY}${rendered ? '&expand=renderedFields' : ''}`,
+      `/issue/${key}?fields=${(await askedFields()).join(',')}&properties=${PROPERTY}${rendered ? '&expand=renderedFields' : ''}`,
     )
 
   // A field's name changes rarely and only shows in Jira's field list, read once per tracker:
@@ -202,14 +229,22 @@ export function createJiraTracker(
         f.schema?.custom?.endsWith(':datepicker') === true,
     )?.id
 
-  async function sectionsOf(issue: Issue): Promise<{ name: string; body: string }[]> {
-    if (paragraphs.length === 0) return []
+  // The paragraph fields picked, an empty one too, for a person to fill in (D232). A field Jira
+  // leaves off the answer is not one the issue's type has.
+  async function sectionsOf(
+    issue: Issue,
+    imagesOf: (field: string, doc: AdfDoc | null) => Promise<MediaMap>,
+  ): Promise<{ id: string; name: string; body: string }[]> {
+    const { fields } = issue as WithParagraphs
+    const held = paragraphs.filter((id) => fields[id] !== undefined)
+    if (held.length === 0) return []
     const names = await namesOfFields()
-    return paragraphs.flatMap((id) => {
-      const doc = (issue as WithParagraphs).fields[id] as AdfDoc | null | undefined
-      const body = adfToMarkdown(doc)
-      return body === '' ? [] : [{ name: names.get(id) ?? id, body }]
-    })
+    return Promise.all(
+      held.map(async (id) => {
+        const doc = fields[id] as AdfDoc | null
+        return { id, name: names.get(id) ?? id, body: adfToMarkdown(doc, await imagesOf(id, doc)) }
+      }),
+    )
   }
 
   const kindOf = (issue: Issue): Kind | undefined =>
@@ -234,6 +269,27 @@ export function createJiraTracker(
       `/project/${options.project}`,
     )
     return (project.issueTypes ?? []).filter((t) => t.hierarchyLevel === 1).map((t) => t.id)
+  }
+
+  // Epics changed here a moment ago, and when.
+  const touched = new Map<string, number>()
+  const titled = (title: string): string => {
+    const name = title.trim()
+    if (name === '') throw new InvalidInput('an epic needs a title')
+    return name
+  }
+  async function assertEpic(ref: string): Promise<void> {
+    const types = await epicTypes()
+    const issue = await getIssue(ref).catch((e: unknown) => {
+      if (e instanceof JiraHttpError && e.status === 404) return undefined
+      throw e
+    })
+    if (
+      issue === undefined ||
+      issue.fields.project.key !== options.project ||
+      !types.includes(issue.fields.issuetype.id)
+    )
+      throw new NotFound(`${ref} is not an epic in ${options.project}`)
   }
 
   const projectComponents = (): Promise<{ id: string; name: string }[]> =>
@@ -271,11 +327,12 @@ export function createJiraTracker(
 
   async function search(jql: string): Promise<Issue[]> {
     const issues: Issue[] = []
+    const fields = await askedFields()
     let nextPageToken: string | undefined
     do {
       const page = await jira<{ issues: Issue[]; nextPageToken?: string }>('POST', '/search/jql', {
         jql,
-        fields: readFields,
+        fields,
         properties: [PROPERTY],
         maxResults: 100,
         ...(nextPageToken === undefined ? {} : { nextPageToken }),
@@ -294,7 +351,7 @@ export function createJiraTracker(
     for (let i = 0; i < keys.length; i += 100) {
       const page = await jira<{ issues: Issue[] }>('POST', '/issue/bulkfetch', {
         issueIdsOrKeys: keys.slice(i, i + 100),
-        fields: readFields,
+        fields: await askedFields(),
         properties: [PROPERTY],
       })
       issues.push(...page.issues)
@@ -306,20 +363,26 @@ export function createJiraTracker(
 
   async function toWorkUnit(issue: Issue): Promise<WorkUnit> {
     const description = issue.fields.description
-    // Rendering costs Jira a pass over the issue, so it is asked for only when there are images.
-    let mediaMap: MediaMap = new Map()
-    if (mediaIds(description).length > 0) {
-      const html =
-        issue.renderedFields?.description ??
-        (await getIssue(issue.key, true)).renderedFields?.description
-      mediaMap = mediaMapFrom(html, issue.fields.attachment, [description])
+    // Rendering costs Jira a pass over the issue, so it is asked for only when there are images,
+    // and once for all its fields.
+    let rendered = issue.renderedFields === undefined ? undefined : Promise.resolve(issue)
+    const imagesOf = async (field: string, doc: AdfDoc | null): Promise<MediaMap> => {
+      if (mediaIds(doc).length === 0) return new Map()
+      rendered ??= getIssue(issue.key, true)
+      const html = (await rendered).renderedFields?.[field]
+      return mediaMapFrom(html, issue.fields.attachment, [doc])
     }
+    const mediaMap = await imagesOf('description', description)
     const key = issue.fields.status.id
     const kind = kindOf(issue) ?? 'item'
     // A sub-task made in Jira by hand carries no property: a person's.
     const origin = (issue.properties?.[PROPERTY] as { origin?: Origin } | undefined)?.origin
     const status = ctx.statuses.fromTracker(kind, key)
-    const sections = await sectionsOf(issue)
+    const sections = await sectionsOf(issue, imagesOf)
+    const lacks = kind === 'item' ? await lacksOf(issue.fields.issuetype.id) : []
+    const estimateIn = kind === 'item' ? await estimateField() : undefined
+    const estimate =
+      estimateIn === undefined ? undefined : (issue as WithParagraphs).fields[estimateIn]
     return {
       ref: issue.key,
       kind,
@@ -340,6 +403,11 @@ export function createJiraTracker(
       ...(status === undefined && issue.fields.status.name !== undefined
         ? { statusName: issue.fields.status.name }
         : {}),
+      ...(lacks.length === 0 ? {} : { lacks }),
+      ...(kind === 'item' && typeof issue.fields.duedate === 'string'
+        ? { dueDate: issue.fields.duedate }
+        : {}),
+      ...(typeof estimate === 'number' ? { estimate } : {}),
       labels: issue.fields.labels,
       ...(issue.fields.assignee
         ? {
@@ -348,7 +416,7 @@ export function createJiraTracker(
           }
         : {}),
       ...(kind === 'task' ? { origin: origin ?? 'human' } : {}),
-      version: versionOf(issue),
+      version: versionOf(issue, paragraphs),
       ...(issue.fields.updated === undefined ? {} : { updatedAt: issue.fields.updated }),
     }
   }
@@ -371,14 +439,24 @@ export function createJiraTracker(
     }
   }
 
-  async function moveTo(key: string, statusId: string): Promise<void> {
+  async function moveTo(key: string, statusId: string, typeId?: string): Promise<void> {
     const { transitions } = await jira<{ transitions: { id: string; to: { id: string } }[] }>(
       'GET',
       `/issue/${key}/transitions`,
     )
     const transition = transitions.find((t) => t.to.id === statusId)
-    if (transition === undefined)
-      throw new Error(`${key}: the workflow has no transition to status ${statusId}`)
+    if (transition === undefined) {
+      const types = await projectTypes(300_000).catch((): Layout['types'] => [])
+      const name =
+        types.flatMap((t) => t.statuses).find((s) => s.id === statusId)?.name ??
+        `status ${statusId}`
+      const type = types.find((t) => t.id === typeId)
+      throw new InvalidInput(
+        type !== undefined && !type.statuses.some((s) => s.id === statusId)
+          ? `${key} is a ${type.name}, and Jira's workflow for ${type.name} has no ${name}`
+          : `Jira's workflow does not let ${key} go to ${name} from where it is`,
+      )
+    }
     await jira('POST', `/issue/${key}/transitions`, { transition: { id: transition.id } })
   }
 
@@ -462,7 +540,12 @@ export function createJiraTracker(
   // that run reads them once, not so long that a column a person just moved in Jira is missed
   // on the next look. Pushing the stations changes both, so it drops what is kept.
   interface Layout {
-    types: { id: string; statuses: { id: string; name: string }[] }[]
+    types: {
+      id: string
+      name: string
+      // The name before the site's language translated it.
+      statuses: { id: string; name: string; untranslatedName?: string }[]
+    }[]
     boards: { name: string; columns: { name: string; statuses: { id: string }[] }[] }[]
   }
   // The project's boards, which the layout and the sprints both start from: one read a minute,
@@ -481,24 +564,76 @@ export function createJiraTracker(
     })
     return read
   }
+  // Also asked for by each item read when types may differ (D225): those take one read some
+  // minutes old, since a workflow rarely changes.
+  let typesRead: { readAt: number; types: Promise<Layout['types']> } | undefined
+  function projectTypes(maxAge: number): Promise<Layout['types']> {
+    const now = ctx.clock.now().getTime()
+    if (typesRead !== undefined && now - typesRead.readAt < maxAge) return typesRead.types
+    const read = jira<Layout['types']>('GET', `/project/${options.project}/statuses`)
+    typesRead = { readAt: now, types: read }
+    read.catch(() => {
+      if (typesRead?.types === read) typesRead = undefined
+    })
+    return read
+  }
+  // The flow's statuses an item of this type can never be in, while another type can.
+  async function lacksOf(typeId: string): Promise<string[]> {
+    if (options.issueTypes.items.length < 2) return []
+    const types = await projectTypes(300_000)
+    const own = types.find((t) => t.id === typeId)?.statuses
+    if (own === undefined) return []
+    const anywhere = types.filter((t) => options.issueTypes.items.includes(t.id))
+    return ctx.statuses.mapped('item').filter((s) => {
+      const key = ctx.statuses.toTracker('item', s)
+      return (
+        !own.some((st) => st.id === key) &&
+        anywhere.some((t) => t.statuses.some((st) => st.id === key))
+      )
+    })
+  }
+  // Columns and estimation, read once for both: a start asks for the columns, and the items
+  // listed right after need the field they are estimated in (D236).
+  interface BoardConfiguration {
+    columnConfig: { columns: Layout['boards'][number]['columns'] }
+    estimation?: { type?: string; field?: { fieldId?: string } } | null
+  }
+  const configurations = new Map<number, { readAt: number; read: Promise<BoardConfiguration> }>()
+  function boardConfiguration(board: number, maxAge: number): Promise<BoardConfiguration> {
+    const now = ctx.clock.now().getTime()
+    const kept = configurations.get(board)
+    if (kept !== undefined && now - kept.readAt < maxAge) return kept.read
+    const read = jira<BoardConfiguration>('GET', `/rest/agile/1.0/board/${board}/configuration`)
+    configurations.set(board, { readAt: now, read })
+    read.catch(() => {
+      if (configurations.get(board)?.read === read) configurations.delete(board)
+    })
+    return read
+  }
+  // The number field the project's first board estimates in, as each board picks its own: none
+  // where estimation is off, or counts issues or hours. An estimate is not worth failing a read
+  // over, so a board that does not answer has none.
+  async function estimateField(): Promise<string | undefined> {
+    try {
+      const board = (await projectBoards())[0]?.id
+      if (board === undefined) return undefined
+      const { estimation } = await boardConfiguration(board, 60_000)
+      const id = estimation?.type === 'field' ? estimation.field?.fieldId : undefined
+      return id?.startsWith('customfield_') === true ? id : undefined
+    } catch {
+      return undefined
+    }
+  }
   let layoutRead: { readAt: number; layout: Promise<Layout> } | undefined
   function layout(): Promise<Layout> {
     const now = ctx.clock.now().getTime()
     if (layoutRead !== undefined && now - layoutRead.readAt < 10_000) return layoutRead.layout
     const read = (async (): Promise<Layout> => {
-      const [types, values] = await Promise.all([
-        jira<Layout['types']>('GET', `/project/${options.project}/statuses`),
-        projectBoards(),
-      ])
+      const [types, values] = await Promise.all([projectTypes(10_000), projectBoards()])
       const boards = await Promise.all(
         values.map(async (board) => ({
           name: board.name,
-          columns: (
-            await jira<{ columnConfig: { columns: Layout['boards'][number]['columns'] } }>(
-              'GET',
-              `/rest/agile/1.0/board/${board.id}/configuration`,
-            )
-          ).columnConfig.columns,
+          columns: (await boardConfiguration(board.id, 10_000)).columnConfig.columns,
         })),
       )
       return { types, boards }
@@ -936,6 +1071,91 @@ export function createJiraTracker(
       }
     },
 
+    // From the history of the Sprint field, which also names the closed sprints an issue was in.
+    // An issue made straight into a sprint has no entry for it: it was there since it was made.
+    // A search by sprint misses the ones that left it before it closed, which is every one souzu
+    // carries over, so whatever changed since the first sprint is looked through. A day earlier:
+    // JQL takes the date in the time zone of the token's owner.
+    async sprintMoves(ids, since) {
+      const sprints = ids.map(Number).filter((n) => Number.isInteger(n))
+      const field = (await fields()).find(
+        (f) => f.schema?.custom === 'com.pyxis.greenhopper.jira:gh-sprint',
+      )?.id
+      if (sprints.length === 0 || field === undefined) return {}
+      const from = new Date(Date.parse(since) - 86_400_000).toISOString().slice(0, 10)
+      type Held = { id: string; key: string; fields: Record<string, unknown> & { created: string } }
+      const issues: Held[] = []
+      let nextPageToken: string | undefined
+      do {
+        const page = await jira<{ issues: Held[]; nextPageToken?: string }>('POST', '/search/jql', {
+          jql: `project = "${options.project}" AND ${typeIn('item')} AND (sprint in (${sprints.join(', ')}) OR updated >= "${from}")`,
+          fields: ['created', field],
+          maxResults: 100,
+          ...(nextPageToken === undefined ? {} : { nextPageToken }),
+        })
+        issues.push(...page.issues)
+        nextPageToken = page.nextPageToken
+      } while (nextPageToken !== undefined)
+      type Change = { created: number; items: { from?: string | null; to?: string | null }[] }
+      const changes = new Map<string, Change[]>()
+      for (let i = 0; i < issues.length; i += 1000) {
+        let pageToken: string | undefined
+        do {
+          const page = await jira<{
+            issueChangeLogs: { issueId: string; changeHistories: Change[] }[]
+            nextPageToken?: string
+          }>('POST', '/changelog/bulkfetch', {
+            issueIdsOrKeys: issues.slice(i, i + 1000).map((x) => x.key),
+            fieldIds: [field],
+            maxResults: 1000,
+            ...(pageToken === undefined ? {} : { nextPageToken: pageToken }),
+          })
+          for (const log of page.issueChangeLogs)
+            changes.set(String(log.issueId), [
+              ...(changes.get(String(log.issueId)) ?? []),
+              ...log.changeHistories,
+            ])
+          pageToken = page.nextPageToken
+        } while (pageToken !== undefined)
+      }
+      // "35, 36": every sprint the field held.
+      const listed = (held: string | null | undefined): string[] =>
+        (held ?? '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter((s) => s !== '')
+      return Object.fromEntries(
+        issues.flatMap((issue): [Ref, SprintMove[]][] => {
+          const own = (changes.get(String(issue.id)) ?? [])
+            .flatMap((c) => c.items.map((item) => ({ at: c.created, ...item })))
+            .sort((a, b) => a.at - b.at)
+          const now = (issue.fields[field] ?? []) as { id: number }[]
+          const first = own[0] === undefined ? now.map((s) => String(s.id)) : listed(own[0].from)
+          const moves = [
+            ...(first.length === 0
+              ? []
+              : [{ at: new Date(issue.fields.created).toISOString(), sprints: first }]),
+            ...own.map((c) => ({ at: new Date(c.at).toISOString(), sprints: listed(c.to) })),
+          ]
+          return moves.some((m) => m.sprints.some((s) => ids.includes(s)))
+            ? [[issue.key, moves]]
+            : []
+        }),
+      )
+    },
+
+    // In one search however many the epics; one Jira does not know finds nothing. Refs go into
+    // the JQL, so only what reads as a key.
+    async itemsUnder(epics, statuses) {
+      const keys = epics.filter((e) => /^[A-Z][A-Z0-9_]*-\d+$/.test(e))
+      if (keys.length === 0 || statuses.length === 0) return []
+      const held = statuses.map((s) => ctx.statuses.toTracker('item', s))
+      const issues = await search(
+        `project = "${options.project}" AND ${typeIn('item')} AND parent in (${keys.join(', ')}) AND status in (${held.join(', ')}) ORDER BY Rank ASC`,
+      )
+      return Promise.all(issues.map(toWorkUnit))
+    },
+
     // Jira takes 50 issues a call.
     async moveToSprint(refs, sprint) {
       const { board, backlog } = await boardSprints()
@@ -972,20 +1192,37 @@ export function createJiraTracker(
         : expectedFrom
       if (issue.fields.status.id !== from)
         throw new StatusConflict(expectedFrom, await toWorkUnit(issue))
-      await moveTo(ref, ctx.statuses.toTracker(kind, to))
+      await moveTo(ref, ctx.statuses.toTracker(kind, to), issue.fields.issuetype.id)
       return toWorkUnit(await getIssue(ref))
     },
 
     // Same re-read before writing as transition.
     async updateItem(ref, expectedVersion, patch) {
       const issue = await getUnit(ref)
-      if (versionOf(issue) !== expectedVersion) throw new EditConflict(await toWorkUnit(issue))
+      if (versionOf(issue, paragraphs) !== expectedVersion)
+        throw new EditConflict(await toWorkUnit(issue))
       const fields: Record<string, unknown> = {}
       if (patch.title !== undefined) fields['summary'] = patch.title
       if (patch.body !== undefined)
         fields['description'] =
           patch.body === '' ? null : await markdownToAdf(patch.body, mediaResolver(issue))
-      await jira('PUT', `/issue/${ref}`, { fields })
+      const sections = Object.entries(patch.sections ?? {})
+      for (const [id, text] of sections) {
+        if (!paragraphs.includes(id) || (issue as WithParagraphs).fields[id] === undefined)
+          throw new InvalidInput(`${ref} has no text field ${id}`)
+        fields[id] = text.trim() === '' ? null : await markdownToAdf(text, mediaResolver(issue))
+      }
+      try {
+        await jira('PUT', `/issue/${ref}`, { fields })
+      } catch (e) {
+        if (sections.length === 0 || !(e instanceof JiraHttpError) || e.status !== 400) throw e
+        const ids = sections.map(([id]) => id)
+        // Refused for something else, e.g. a title too long: Jira's own words say it best.
+        if (!ids.some((id) => e.message.includes(id))) throw e
+        throw new InvalidInput(
+          `Jira did not take the edit: ${await offScreen(ids, e.message)} has to be on the screen of ${ref}'s issue type`,
+        )
+      }
       return toWorkUnit(await getIssue(ref))
     },
 
@@ -1167,15 +1404,25 @@ export function createJiraTracker(
       const order = columns.flatMap((c) => c.statuses.map((s) => s.id))
       const columnOf = new Map(columns.flatMap((c) => c.statuses.map((s) => [s.id, c.name])))
       const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length)
-      // Only a status every one of the kind's types has can hold any of its units.
-      const [first = [], ...rest] = typesOf(kind).map(
-        (id) => types.find((t) => t.id === id)?.statuses ?? [],
-      )
-      return first
-        .filter((s) => rest.every((other) => other.some((o) => o.id === s.id)))
+      // Every status any of the kind's types has; one some lack says which (D225).
+      const own = typesOf(kind).flatMap((id) => types.find((t) => t.id === id) ?? [])
+      const all = new Map(own.flatMap((t) => t.statuses).map((s) => [s.id, s]))
+      return [...all.values()]
         .map((s) => {
           const column = columnOf.get(s.id)
-          return { key: s.id, name: s.name, ...(column === undefined ? {} : { column }) }
+          const missingOn = own
+            .filter((t) => !t.statuses.some((o) => o.id === s.id))
+            .map((t) => t.name)
+          const { untranslatedName } = s
+          return {
+            key: s.id,
+            name: s.name,
+            ...(column === undefined ? {} : { column }),
+            ...(untranslatedName === undefined || untranslatedName === s.name
+              ? {}
+              : { aliases: [untranslatedName] }),
+            ...(missingOn.length === 0 ? {} : { missingOn }),
+          }
         })
         .sort((a, b) => rank(a.key) - rank(b.key))
     },
@@ -1310,6 +1557,7 @@ export function createJiraTracker(
       const order = [...new Set(keys.filter((k) => k.kind === 'item').map((k) => k.key))]
       const ordered = await orderBoard(order)
       layoutRead = undefined
+      typesRead = undefined
       return {
         added: missing.map(({ name }) => {
           const key = byName.get(name.toLowerCase())
@@ -1370,7 +1618,7 @@ export function createJiraTracker(
               if (!allowsMove(workflow, ...keys))
                 found.push({
                   level: 'error',
-                  message: `${kind} ${from} → ${to}: workflow "${workflow.name}" has no transition from status ${keys[0]} to ${keys[1]}`,
+                  message: `Jira does not let a ${kind} go from ${from} to ${to}, which a rule does: the agent's work would end with the card stuck. Add a transition from status ${keys[0]} to ${keys[1]} in the workflow "${workflow.name}"`,
                 })
             }
           }
@@ -1378,6 +1626,19 @@ export function createJiraTracker(
         }),
       )
       const findings = byKind.flat()
+      // A type whose workflow lacks a status the rules move items into (D225).
+      const used = new Set(
+        transitions.filter((t) => t.kind === 'item').flatMap((t) => [t.from, t.to]),
+      )
+      for (const id of options.issueTypes.items) {
+        const lacking = (await lacksOf(id)).filter((s) => used.has(s))
+        if (lacking.length === 0) continue
+        const type = types.find((t) => t.id === id)?.name ?? id
+        findings.push({
+          level: 'warning',
+          message: `agents leave ${type} cards alone: Jira's workflow for ${type} has no ${lacking.join(', ')}, which a rule moves cards into. Add it there, or take ${type} off the issue types for items if agents never work on it`,
+        })
+      }
       // A status no board column shows is a card nobody sees on the Jira board (plan.md 14).
       // One the project lacks is listStatuses' to report, as above.
       const inProject = new Set(types.flatMap((t) => t.statuses.map((st) => st.id)))
@@ -1389,7 +1650,7 @@ export function createJiraTracker(
             if (inProject.has(key) && !shown.has(key))
               findings.push({
                 level: 'warning',
-                message: `board "${board.name}" has no column for ${kind} status ${status} (${key}): those cards do not show on it`,
+                message: `cards in ${kind} status ${status} do not show on the Jira board "${board.name}", though agents still work on them: no column there holds status ${key}. Add it to a column if people follow that board`,
               })
           }
       }
@@ -1409,7 +1670,7 @@ export function createJiraTracker(
       )
         findings.push({
           level: 'warning',
-          message: `board "${first.name}" does not show the statuses in their order (${stations.join(' › ')}): its columns are ${first.columns.map((c) => c.name).join(' › ')}`,
+          message: `the Jira board "${first.name}" has its columns in another order than here (${stations.join(' › ')}): there they are ${first.columns.map((c) => c.name).join(' › ')}. Nothing stops working`,
           pushFixes: true,
         })
       // Cards still run without it; only starting and completing sprints in souzu fails (D201).
@@ -1457,6 +1718,35 @@ export function createJiraTracker(
       }
     },
 
+    keepsSections: true,
+
+    async setDueDate(ref, day) {
+      await getItem(ref)
+      try {
+        await jira('PUT', `/issue/${ref}`, { fields: { duedate: day ?? null } })
+      } catch (e) {
+        if (!(e instanceof JiraHttpError) || e.status !== 400) throw e
+        throw new InvalidInput(
+          `Jira did not take the date: ${await offScreen(['duedate'], e.message)} has to be on the screen of ${ref}'s issue type`,
+        )
+      }
+      return toWorkUnit(await getIssue(ref))
+    },
+
+    async estimates() {
+      return (await estimateField()) !== undefined
+    },
+    // Through the board, which writes its own field even when that is on no screen (D236).
+    async setEstimate(ref, points) {
+      await getItem(ref)
+      const board = (await projectBoards())[0]?.id
+      if (board === undefined) throw new InvalidInput(`project ${options.project} has no board`)
+      await jira('PUT', `/rest/agile/1.0/issue/${ref}/estimation?boardId=${board}`, {
+        value: points === undefined ? null : String(points),
+      })
+      return toWorkUnit(await getIssue(ref))
+    },
+
     async assign(ref, assignee) {
       const issue = await getUnit(ref)
       if (kindOf(issue) !== 'item') throw new NotFound(`${ref} is not an item`)
@@ -1492,52 +1782,94 @@ export function createJiraTracker(
     async epics() {
       const [types, start] = await Promise.all([epicTypes(), startField()])
       if (types.length === 0) return []
+      const asked = [
+        'summary',
+        'duedate',
+        'labels',
+        'components',
+        ...(start === undefined ? [] : [start]),
+      ]
+      const toEpic = (i: EpicIssue): Epic => {
+        const from = start === undefined ? undefined : i.fields[start]
+        return {
+          ref: i.key,
+          title: i.fields.summary,
+          plan: {
+            ...(start === undefined ? {} : { start: typeof from === 'string' ? from : null }),
+            ...(typeof i.fields.duedate === 'string' ? { end: i.fields.duedate } : {}),
+            labels: i.fields.labels ?? [],
+            components: (i.fields.components ?? []).map((c) => c.name),
+          },
+        }
+      }
       const epics: Epic[] = []
       let nextPageToken: string | undefined
       do {
-        const page = await jira<{
-          issues: {
-            key: string
-            fields: Record<string, unknown> & {
-              summary: string
-              duedate?: string | null
-              labels?: string[]
-              components?: { name: string }[]
-            }
-          }[]
-          nextPageToken?: string
-        }>('POST', '/search/jql', {
-          jql:
-            `project = "${options.project}" AND issuetype in (${types.join(', ')})` +
-            ' AND statusCategory != Done ORDER BY created DESC',
-          fields: [
-            'summary',
-            'duedate',
-            'labels',
-            'components',
-            ...(start === undefined ? [] : [start]),
-          ],
-          maxResults: 100,
-          ...(nextPageToken === undefined ? {} : { nextPageToken }),
-        })
-        epics.push(
-          ...page.issues.map((i) => {
-            const from = start === undefined ? undefined : i.fields[start]
-            return {
-              ref: i.key,
-              title: i.fields.summary,
-              plan: {
-                ...(start === undefined ? {} : { start: typeof from === 'string' ? from : null }),
-                ...(typeof i.fields.duedate === 'string' ? { end: i.fields.duedate } : {}),
-                labels: i.fields.labels ?? [],
-                components: (i.fields.components ?? []).map((c) => c.name),
-              },
-            }
-          }),
+        const page = await jira<{ issues: EpicIssue[]; nextPageToken?: string }>(
+          'POST',
+          '/search/jql',
+          {
+            jql:
+              `project = "${options.project}" AND issuetype in (${types.join(', ')})` +
+              ' AND statusCategory != Done ORDER BY created DESC',
+            fields: asked,
+            maxResults: 100,
+            ...(nextPageToken === undefined ? {} : { nextPageToken }),
+          },
         )
+        epics.push(...page.issues.map(toEpic))
         nextPageToken = page.nextPageToken
       } while (nextPageToken !== undefined)
+      // The search can miss a change of ours for a few seconds (D54): one just made, renamed or
+      // deleted is read off the issue itself.
+      const now = ctx.clock.now().getTime()
+      for (const [ref, at] of touched) {
+        if (now - at > SEARCH_CATCHES_UP) {
+          touched.delete(ref)
+          continue
+        }
+        const read = await jira<EpicIssue>('GET', `/issue/${ref}?fields=${asked.join(',')}`).catch(
+          (e: unknown) => {
+            if (e instanceof JiraHttpError && e.status === 404) return undefined
+            throw e
+          },
+        )
+        const place = epics.findIndex((e) => e.ref === ref)
+        if (read === undefined) {
+          if (place !== -1) epics.splice(place, 1)
+        } else if (place === -1) epics.unshift(toEpic(read))
+        else epics[place] = toEpic(read)
+      }
       return epics
+    },
+
+    // Epics are issues of the project's own epic type; one is made with its name alone, as in
+    // Jira's own timeline (D233).
+    async createEpic(title) {
+      const name = titled(title)
+      const type = (await epicTypes())[0]
+      if (type === undefined)
+        throw new InvalidInput(`${options.project} has no epic issue type to make one of`)
+      const { key } = await jira<{ key: string }>('POST', '/issue', {
+        fields: { project: { key: options.project }, issuetype: { id: type }, summary: name },
+      })
+      touched.set(key, ctx.clock.now().getTime())
+      return { ref: key, title: name }
+    },
+
+    async renameEpic(ref, title) {
+      const name = titled(title)
+      await assertEpic(ref)
+      await jira('PUT', `/issue/${ref}`, { fields: { summary: name } })
+      touched.set(ref, ctx.clock.now().getTime())
+      return { ref, title: name }
+    },
+
+    // Jira leaves what sat under it without a parent.
+    async deleteEpic(ref) {
+      await assertEpic(ref)
+      await jira('DELETE', `/issue/${ref}`)
+      touched.set(ref, ctx.clock.now().getTime())
     },
 
     // An epic's span and marks (R4). Labels and components go as add and remove, so those

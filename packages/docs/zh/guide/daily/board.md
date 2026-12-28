@@ -18,13 +18,15 @@
 
 每張卡會顯示 ref、標題，符合條件時再加上幾個標籤：
 
-| 標籤                                    | 意思                                                                                                             |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| **Waiting for you**                     | Agent 想執行某個工具，等你核准                                                                                   |
-| **Running**                             | Agent 正在做這張卡，外框會有一圈藍光在轉。有人按了 Stop 之後會變成 **Stopping**                                  |
-| **Failed** 或 **Gave up after N tries** | 上一次執行失敗，把卡片送到這裡。外框會變紅，直到你把它移走或下一次執行開始。滑鼠停在標籤上可以看是哪條規則送來的 |
-| **On hold**                             | 卡片貼了 hold label，agent 不會碰它                                                                              |
-| **2/5 tasks**                           | 底下 task 做完了幾個                                                                                             |
+| 標籤                                    | 意思                                                                                                                     |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| **Waiting for you**                     | Agent 想執行某個工具，等你核准                                                                                           |
+| **Running**                             | Agent 正在做這張卡，外框會有一圈藍光在轉。有人按了 Stop 之後會變成 **Stopping**                                          |
+| **Failed** 或 **Gave up after N tries** | 上一次執行失敗，把卡片送到這裡。外框會變紅，直到你把它移走或下一次執行開始。滑鼠停在標籤上可以看是哪條規則送來的         |
+| **On hold**                             | 卡片貼了 hold label，agent 不會碰它                                                                                      |
+| 右上角的 **4d**，旁邊有隻蝸牛           | 卡片在這一欄停了 4 個工作天，已經到了流程設定的天數。週末跟 roadmap 上的假日不算。點進去也看得到，在標題列的 status 後面 |
+| 右上角的日期                            | 卡片的到期日。過了那天還沒做完會變紅                                                                                     |
+| **2/5 tasks**                           | 底下 task 做完了幾個                                                                                                     |
 
 卡片放在某個 epic 底下的話，卡片上也會顯示 epic。版子知道有哪些人的時候，右下角的頭像是 assignee，點下去可以換指派的人。
 
@@ -32,7 +34,13 @@
 
 不想拖的話，打開卡片，按 **⋯**，選 **Move to** 也行。
 
+拖錯了，在看板上按 **Cmd/Ctrl+Z** 還原，**Shift+Cmd/Ctrl+Z** 重做。打開這頁之後的移動、調整順序跟指派都可以還原。刪掉的卡片、留言，還有會關掉 GitHub 或 GitLab issue 的移動，不能這樣還原。
+
+一分鐘內把卡片移回去，用拖的或用還原都算，Activity 不會留下紀錄，停留時間也會接著原本的算。中間有 agent 做過這張卡的話，兩次移動都會留著。
+
 版子知道有哪些人的時候，header 上會有人選單（預設文字是 **Everyone**）。它只決定你看到誰的卡，不影響 engine 要撿哪些卡。你的選擇會記在瀏覽器裡。
+
+看板上方有一排篩選。搜尋框找標題或編號，旁邊可以選 **Epic**、**Category**、**Tag**，後兩個是 roadmap 上設定的。同一個選單選好幾個，符合其中一個就會列出來；不同的篩選要同時符合。篩選的時候，欄位的數字會寫成 **1 of 7**。這也只影響你自己看到的，按 **Clear filters** 或重新整理就會恢復。
 
 放完成卡片的那一欄，標題旁有個小橡皮擦。按 **Clear** 會把完成的卡從看板上拿掉，所有人都看不到，但它們還在 tracker 裡。欄位底下會寫有幾張被清掉，按 **Show** 就能全部叫回來。
 
@@ -48,7 +56,7 @@ Engine 暫停時，最上面會有一條提示。怎麼暫停跟恢復，看[暫
 
 ## 卡片詳情
 
-點一張卡就會開啟詳情。最上面是 ref、目前的 status、epic 跟 assignee。卡片放在 Jira 上，或是從 GitHub、GitLab 的 issue 拉進來的，ref 旁邊會多一個箭頭圖示，點了會另開分頁打開原本那張。下面是標題、內文，還有這幾個按鈕：
+點一張卡就會開啟詳情。最上面是 ref 跟目前的 status。Epic、assignee、估點跟到期日在右邊，手機上會排在描述下面。卡片放在 Jira 上，或是從 GitHub、GitLab 的 issue 拉進來的，ref 旁邊會多一個箭頭圖示，點了會另開分頁打開原本那張。下面是標題、內文，還有這幾個按鈕：
 
 | 按鈕                   | 功能                                                                                                                            |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
@@ -59,9 +67,35 @@ Engine 暫停時，最上面會有一條提示。怎麼暫停跟恢復，看[暫
 
 刪除前會再確認一次，刪掉之後卡片連同它的 task、留言跟附件就都沒了。
 
+### 到期日
+
+點詳情裡 **Due** 旁邊的日期，在月曆上選一天。再點一次就能改掉或清掉。接 Jira 跟 GitLab 的版子，這就是 issue 自己的到期日，兩邊看到的是同一天。其他版子由 Souzu 自己存。
+
+### 估點
+
+在卡片右欄的 **Estimate** 選這張卡有多大，或是在 Backlog 頁直接點那一列的估點。看板上的卡會顯示它，Backlog 每一段的旁邊也會加總。
+
+估法在齒輪選單的 **Planning** 頁，用 **Estimates** 選：
+
+- **1, 2, 3, 5, 8, 13**，預設是這個。
+- **XS, S, M, L, XL**，依序算 1、2、3、5、8 點。
+- **A scale of your own**：自己填，像 `1, 2, 4` 或 `S=1, M=3, L=8`。
+- **No estimates**：不顯示估點。
+
+Souzu 存的都是點數，之後換一種估法，舊的卡不用重估。
+
+接 Jira 時，用的是 Jira 看板自己的估點欄位，例如 Story points，在哪一邊改都一樣。Jira 看板沒打開估點，或估的是時數，Souzu 就不顯示。其他 tracker 的估點由 Souzu 存，不會寫到 GitHub 或 GitLab 的 issue 上。
+
+### 驗收條件
+
+卡片除了描述，還可以有自己的一段文字，像 **Acceptance criteria**。它顯示在描述上面，自己一個框，跟其他內容一樣按 **Edit** 修改，AI 也會讀到。還沒寫的時候會有一個 **Add** 按鈕。
+
+- 接 Jira 時，這是 issue 上的 Paragraph 欄位，在 Tracker 頁的 **More text fields to read** 選要哪幾個。你寫的內容會存回 Jira。
+- 其他 tracker 在 Planning 頁打開 **Acceptance criteria**，內容由 Souzu 存。關掉之後只是不顯示，寫過的不會刪掉。
+
 ### Epic
 
-點詳情最上面的 epic，可以把卡片換到別的 epic，或是移出來。Jira 有自己的 epic，要在 Jira 上建。其他 tracker 的 epic 由 Souzu 自己存：admin 或 maintainer 在選單裡打一個新名字，點 **Create "…"**，就會建好 epic，並把這張卡放進去。改名跟刪除目前要透過[使用者 MCP](/zh/reference/user-mcp-tools)。刪掉 epic 之後，底下的卡片就不在任何 epic 裡。
+點詳情裡的 epic，可以把卡片換到別的 epic，或是移出來。admin 或 maintainer 在選單裡打一個新名字，點 **Create "…"**，就會建好 epic，並把這張卡放進去。改名跟刪除在 [Roadmap](/zh/guide/daily/roadmap) 上做，刪掉之後底下的卡片就不在任何 epic 裡。接 Jira 的版子用的是 Jira 的 epic，所以這些動作也會改到 Jira。其他 tracker 的 epic 由 Souzu 自己存。
 
 接 GitHub 時，每個 epic 也是一張 issue，從 issue 拉進來的卡會變成它的 sub-issue，見 [GitHub Issues](/zh/guide/trackers/github#epic)。
 
@@ -91,6 +125,10 @@ Agent 停下來問你問題的時候，留言框會變成 **Answer the agent**�
 
 要把成果打回去重做，留言寫清楚哪裡要改，再把卡片拖回 agent 盯的 status，或是按決定按鈕就好。Agent 會讀上次執行之後寫的備註。
 
+**Time in status** 在 Activity 上面，列出這張卡在每個 status 總共待了多久，現在這個還在算。這裡是實際經過的時間，週末也算進去。Souzu 開始記錄之前的部分不會補，接 Jira 的卡會從最後一次換 status 開始算。
+
+工作常常比拖卡早開始。點 **Time in status** 旁邊的鉛筆，可以改卡片進到每個 status 的時間，改完按 **Save**。先後順序不能變，所以時間要在前後兩筆中間，也不能是未來。改過之後 Activity 會多一行，說這個時間改過。
+
 ### 附件
 
 詳情右邊是附件。按 **Attach** 上傳檔案，每個檔案最多 10 MB。圖片會顯示縮圖，點了可以預覽。其他類型的檔案不會在瀏覽器裡直接打開，而是下載。編輯內文的時候，圖片附件旁邊會有 **Insert**，可以把圖放進內文。
@@ -109,22 +147,24 @@ Agent 想用一個不在自動放行名單上的工具時，卡片會多一個 *
 
 Header 的齒輪按鈕裡放的是整台 engine 的設定，只會列出你有權限開的項目。
 
-| 分組   | 頁面                                     | 誰能開            | 用途                                                                           |
-| ------ | ---------------------------------------- | ----------------- | ------------------------------------------------------------------------------ |
-| Work   | **Workflow**                             | admin、maintainer | 這個版子的 status、規則跟 prompt，見[自訂流程](/zh/guide/advanced/custom-flow) |
-| Work   | **Agents**                               | admin             | 規則用的 agent，還有它們怎麼登入                                               |
-| Work   | **Assistant**                            | admin             | 看板[助理](/zh/guide/ai/assistant)用哪個 agent、prompt 寫什麼                  |
-| Work   | **Repositories**                         | admin             | Agent 要處理的 git repository，跟連它們用的 SSH key                            |
-| Data   | **Tracker**                              | admin             | 這個版子的卡片放在哪，見 Trackers 底下的各篇                                   |
-| Data   | **Store**                                | admin             | Engine 自己的資料放在哪，見 [Store](/zh/guide/advanced/stores)                 |
-| Engine | **Boards**                               | admin             | 新增版子，決定誰看得到                                                         |
-| Engine | **General**                              | admin             | Poll 的間隔跟執行的上限                                                        |
-| People | **Accounts**                             | admin             | 帳號跟權限，只有開了登入才有                                                   |
-| System | **Export settings**、**Import settings** | admin             | 在不同的 instance 之間搬設定                                                   |
+| 分組   | 頁面                                     | 誰能開            | 用途                                                                                 |
+| ------ | ---------------------------------------- | ----------------- | ------------------------------------------------------------------------------------ |
+| Work   | **Workflow**                             | admin、maintainer | 這個版子的 status、規則跟 prompt，見[自訂流程](/zh/guide/advanced/custom-flow)       |
+| Work   | **Planning**                             | admin             | Sprint 多長、怎麼估點，還有卡片要不要有驗收條件那一欄                                |
+| Work   | **Repositories**                         | admin             | Agent 要處理的 git repository，跟連它們用的 SSH key                                  |
+| AI     | **Agents**                               | admin             | 規則用的 agent，還有它們怎麼登入                                                     |
+| AI     | **Assistant**                            | admin             | 看板[助理](/zh/guide/ai/assistant)用哪個 agent、prompt 寫什麼                        |
+| Data   | **Tracker**                              | admin             | 這個版子的卡片放在哪，見 Trackers 底下的各篇                                         |
+| Data   | **Store**                                | admin             | Engine 自己的資料放在哪，見 [Store](/zh/guide/advanced/stores)                       |
+| Data   | **Import from Jira**                     | admin、maintainer | 把 Jira 匯出的卡片搬進來，見 [Jira](/zh/guide/trackers/jira)。接 Jira 的版子沒有這項 |
+| Engine | **Boards**                               | admin             | 新增版子，決定誰看得到                                                               |
+| Engine | **General**                              | admin             | Poll 的間隔跟執行的上限                                                              |
+| People | **Accounts**                             | admin             | 帳號跟權限，只有開了登入才有                                                         |
+| System | **Export settings**、**Import settings** | admin             | 在不同的 instance 之間搬設定                                                         |
 
 沒開登入的話，每個人都算 admin，全部看得到。`member` 完全看不到齒輪。
 
-設定是一頁一頁各自儲存的。Workflow 改了，engine 從下一輪 poll 開始用。General 跟 Tracker 存了就立刻生效。Agent 改了，下一次執行才用新的。已經在跑的執行，維持它開始時的設定。
+設定是一頁一頁各自儲存的。Workflow 改了，engine 從下一輪 poll 開始用。General、Planning 跟 Tracker 存了就立刻生效。Agent 改了，下一次執行才用新的。已經在跑的執行，維持它開始時的設定。
 
 ### General
 

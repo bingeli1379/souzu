@@ -6,6 +6,8 @@ import { parseOptions } from './index'
 import { createGitLabSource } from './source'
 
 const BASE = 'https://gitlab.example.com'
+// By their numeric id.
+const PEOPLE = ['', 'eli', 'ann', 'bo']
 
 interface FakeIssue {
   iid: number
@@ -13,6 +15,7 @@ interface FakeIssue {
   description: string | null
   state: string
   assignees: string[]
+  due_date?: string | null
   notes: { author: { username: string }; created_at: string; body: string; system: boolean }[]
 }
 
@@ -28,6 +31,7 @@ function fakeGitLab(project = 'group/sub/proj') {
     description: i.description,
     state: i.state,
     assignees: i.assignees.map((username) => ({ username })),
+    due_date: i.due_date ?? null,
   })
   const page = <T>(all: T[], path: string) => {
     const at = Number(/[?&]page=(\d+)/.exec(path)?.[1] ?? '1')
@@ -60,6 +64,8 @@ function fakeGitLab(project = 'group/sub/proj') {
         ],
         path,
       )
+    const username = /^\/users\?username=(.+)$/.exec(path)?.[1]
+    if (username !== undefined) return { status: 200, body: [{ id: PEOPLE.indexOf(username) }] }
     const m = /^(.+)\/(\d+)(\/notes)?/.exec(path)
     const issue = m?.[1] === base ? issues.get(Number(m[2])) : undefined
     if (issue === undefined) return { status: 404, body: { message: '404 Not found' } }
@@ -76,7 +82,19 @@ function fakeGitLab(project = 'group/sub/proj') {
       return page(issue.notes, path)
     }
     if (method === 'PUT') {
-      issue.state = (body as { state_event: string }).state_event === 'close' ? 'closed' : 'opened'
+      const change = body as {
+        state_event?: string
+        title?: string
+        assignee_ids?: number[]
+        due_date?: string
+      }
+      if (change.state_event !== undefined)
+        issue.state = change.state_event === 'close' ? 'closed' : 'opened'
+      if (change.title !== undefined) issue.title = change.title
+      // 0 is nobody, and a free plan keeps only the first.
+      if (change.assignee_ids !== undefined)
+        issue.assignees = change.assignee_ids.slice(0, 1).flatMap((id) => PEOPLE[id] || [])
+      if (change.due_date !== undefined) issue.due_date = change.due_date || null
       return { status: 200, body: raw(issue) }
     }
     return { status: 200, body: raw(issue) }

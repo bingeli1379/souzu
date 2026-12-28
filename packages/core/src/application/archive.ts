@@ -29,6 +29,15 @@ export function withArchive(tracker: TrackerPort, store: StorePort, clock: Clock
             return Promise.all(groups.map(async (g) => ({ ...g, items: await keep(g.items) })))
           },
         }),
+    ...(tracker.itemsUnder === undefined
+      ? {}
+      : {
+          async itemsUnder(...args: Parameters<NonNullable<TrackerPort['itemsUnder']>>) {
+            return keep(
+              await (tracker.itemsUnder as NonNullable<TrackerPort['itemsUnder']>)(...args),
+            )
+          },
+        }),
     ...(tracker.sprintItems === undefined
       ? {}
       : {

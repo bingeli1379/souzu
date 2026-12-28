@@ -186,8 +186,8 @@ describe('switching a local board between sprints and none keeps its cards (D201
       ['1', 'active'],
     ])
     expect(sprints[1]).toMatchObject({
-      startDate: '2026-12-24T08:00:00.000Z',
-      endDate: '2027-01-07T08:00:00.000Z',
+      startDate: new Date(2026, 11, 24).toISOString(),
+      endDate: new Date(2027, 0, 1, 23, 59, 59).toISOString(),
     })
     expect([placed.get('X-1'), placed.get('X-2'), placed.get('X-3')]).toEqual([
       '1',
@@ -199,7 +199,7 @@ describe('switching a local board between sprints and none keeps its cards (D201
     expect(sprints).toHaveLength(2)
   })
 
-  it('to sprints with one planned already: it starts now, as long as planned, with the board', async () => {
+  it("to sprints with one planned already: it starts now, for the board's weeks, with the board", async () => {
     const { settle, sprints, placed, tracker } = setup([unit('X-1', 'to-do'), unit('X-2', 'to-do')])
     await settle(undefined)
     placed.delete('X-2')
@@ -214,8 +214,8 @@ describe('switching a local board between sprints and none keeps its cards (D201
       ['1', 'active'],
     ])
     expect(sprints[1]).toMatchObject({
-      startDate: '2026-12-24T08:00:00.000Z',
-      endDate: '2027-01-07T08:00:00.000Z',
+      startDate: new Date(2026, 11, 24).toISOString(),
+      endDate: new Date(2026, 11, 25, 23, 59, 59).toISOString(),
     })
     expect([placed.get('X-1'), placed.get('X-2')]).toEqual(['1', '1'])
   })

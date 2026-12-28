@@ -1,7 +1,8 @@
-// Who someone is comes from the auth plugin; what they may do is souzu's own (D89).
-export type Access = 'admin' | 'maintainer' | 'member'
+// Who someone is comes from the auth plugin; what they may do is souzu's own (D89). A viewer
+// changes nothing (D227): the server turns their writes away before any use case.
+export type Access = 'admin' | 'maintainer' | 'member' | 'viewer'
 
-export const ACCESS_LEVELS: readonly Access[] = ['admin', 'maintainer', 'member']
+export const ACCESS_LEVELS: readonly Access[] = ['admin', 'maintainer', 'member', 'viewer']
 
 export interface Identity {
   userId: string
@@ -20,5 +21,10 @@ export interface Account extends Identity {
 }
 
 export const MIN_PASSWORD_LENGTH = 8
+
+// Who decides what the team and its agents work on: the flow, sprints, epics, the roadmap. Asked
+// this way round, so an access level added later gets nothing by default.
+export const plansWork = (a: Pick<Account, 'access'>): boolean =>
+  a.access === 'admin' || a.access === 'maintainer'
 
 export const isActiveAdmin = (a: Account): boolean => a.access === 'admin' && !a.disabled

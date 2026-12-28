@@ -10,6 +10,8 @@ export function trackerStub(methods: Partial<TrackerPort>): TrackerPort {
           key === 'assignee' ||
             key === 'inScope' ||
             key === 'setEpic' ||
+            key === 'itemsUnder' ||
+            key === 'lastStatusChange' ||
             key === 'createEpic' ||
             key === 'sprints' ||
             key === 'moveToSprint' ||

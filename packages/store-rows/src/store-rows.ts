@@ -7,6 +7,7 @@ import type {
   Outcome,
   Run,
   SettingsVersion,
+  StatusChange,
   Verdict,
 } from '@souzu/core'
 import { optional } from './fields'
@@ -21,6 +22,14 @@ export function toSettings(row: Row): SettingsVersion {
     savedBy: String(row['saved_by']),
     savedAt: String(row['saved_at']),
   }
+}
+
+// Rows of ref, status and at, already in the order written, as each item's history.
+export function historyOf(rows: readonly Row[]): Record<string, StatusChange[]> {
+  const history: Record<string, StatusChange[]> = {}
+  for (const r of rows)
+    (history[String(r['ref'])] ??= []).push({ status: String(r['status']), at: String(r['at']) })
+  return history
 }
 
 export function toRun(row: Row): Run {

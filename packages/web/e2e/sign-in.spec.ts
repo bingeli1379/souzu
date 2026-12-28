@@ -133,3 +133,76 @@ test('a board picked for one member is hers to see, and nobody else’s', async 
   expect(boards.boards.map((b) => b.id)).toEqual(['main'])
   expect((await page.request.get('/api/boards/amy-only/board')).status()).toBe(404)
 })
+
+// D218: a local board's cards are assigned to souzu's accounts. Runs after the tests above,
+// which made amy.
+test('a card on a local board is assigned to an account, and stays so', async ({ page }) => {
+  await page.goto('/')
+  await page.getByLabel('Username').fill('eli')
+  await page.getByLabel('Password').fill('admin password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('region', { name: /^To Do/ })).toBeVisible()
+  const made = await page.request.post('/api/boards/main/items', {
+    data: { title: 'Assigned to amy', body: '' },
+  })
+  expect(made.ok(), await made.text()).toBe(true)
+  await page.reload()
+
+  await page.getByText('Assigned to amy', { exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Assignee' }).click()
+  await page.getByRole('option', { name: 'amy' }).click()
+  await expect(dialog.getByRole('button', { name: 'Assignee' })).toContainText('amy')
+
+  // Undo on the board takes it back, Redo gives it to amy again (D222).
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  const card = page.getByRole('article', { name: 'Assigned to amy' })
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(card.getByRole('button', { name: 'Assignee: Unassigned' })).toBeVisible()
+  await page.keyboard.press('ControlOrMeta+Shift+z')
+  await expect(card.getByRole('button', { name: 'Assignee: amy' })).toBeVisible()
+
+  await page.reload()
+  await page.getByText('Assigned to amy', { exact: true }).click()
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Assignee' })).toContainText(
+    'amy',
+  )
+})
+
+// D227: amy, made a viewer, sees the board and nothing on it to change.
+test('a viewer looks at the board and its cards, with nothing to change them by', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.getByLabel('Username').fill('eli')
+  await page.getByLabel('Password').fill('admin password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('region', { name: /^To Do/ })).toBeVisible()
+  await page.request.post('/api/boards/main/items', { data: { title: 'Look at me', body: '' } })
+  const accounts = (await (await page.request.get('/api/accounts')).json()) as {
+    userId: string
+    username: string
+  }[]
+  const amy = accounts.find((a) => a.username === 'amy')?.userId
+  const set = (access: string) =>
+    page.request.patch(`/api/accounts/${amy}`, { data: { access } }).then((r) => r.ok())
+  expect(await set('viewer')).toBe(true)
+  await page.request.post('/api/auth/logout')
+
+  await page.goto('/')
+  await page.getByLabel('Username').fill('amy')
+  await page.getByLabel('Password').fill('member password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByText('View only', { exact: true })).toBeVisible()
+  const card = page.getByRole('article', { name: 'Look at me' })
+  await expect(card).toHaveAttribute('draggable', 'false')
+  for (const name of ['New item', 'Pause', 'Resume', 'Settings'])
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
+  await card.getByText('Look at me', { exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('heading', { name: 'Activity' })).toBeVisible()
+  for (const name of ['Hold', 'Edit', 'More actions', 'Add task', 'Comment', 'Attach'])
+    await expect(dialog.getByRole('button', { name, exact: true })).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: 'Assignee' })).toBeDisabled()
+})

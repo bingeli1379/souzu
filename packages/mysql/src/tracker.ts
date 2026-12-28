@@ -16,6 +16,7 @@ import {
   toAttachment,
   toComment,
   type Row,
+  refFor,
 } from '@souzu/store-rows'
 import type mysql from 'mysql2/promise'
 
@@ -121,6 +122,7 @@ export function createMysqlTracker(
   }
 
   return {
+    takesRefs: true,
     async list(kind, statuses) {
       if (statuses.length === 0) return []
       const keys = statuses.map((s) => ctx.statuses.toTracker(kind, s))
@@ -150,7 +152,7 @@ export function createMysqlTracker(
     },
     async createItem(item) {
       const now = ctx.clock.now().toISOString()
-      const ref = await nextRef()
+      const ref = await refFor(item.ref, refPrefix, nextRef)
       // INSERT ... SELECT, since MySQL will not read the table a VALUES list writes to.
       await changed(
         `INSERT INTO work_unit (ref, kind, title, body, status, labels, created_at, updated_at, \`rank\`)
@@ -171,7 +173,7 @@ export function createMysqlTracker(
       if (foreign.length > 0)
         throw new InvalidInput(`${foreign.join(', ')} is not a task of ${item}`)
       const now = ctx.clock.now().toISOString()
-      const ref = await nextRef()
+      const ref = await refFor(task.ref, refPrefix, nextRef)
       await changed(
         `INSERT INTO work_unit (ref, kind, parent, title, body, status, labels, origin, created_at, updated_at)
          VALUES (?, 'task', ?, ?, ?, ?, '[]', ?, ?, ?)`,

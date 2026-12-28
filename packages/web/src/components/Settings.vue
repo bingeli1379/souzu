@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import {
+  matchStatuses,
+  shareStatuses,
   defaultStationName,
   DISPATCH_OUTCOMES,
   ENGINE_OUTCOMES,
@@ -25,6 +27,8 @@ interface StationDraft {
   key: string
   person: boolean
   colour: string
+  // Empty: its cards are never flagged (D219).
+  staleAfterDays: number | null
   outcomes: string[]
   // Set while the id still follows the name, which it does until a station is first saved.
   fresh?: boolean
@@ -77,6 +81,9 @@ interface TrackerStatus {
   key: string
   name: string
   column?: string
+  aliases?: string[]
+  // Item types that cannot be in it (D225).
+  missingOn?: string[]
 }
 
 interface FlowResponse {
@@ -238,11 +245,14 @@ const stationItems = computed(() =>
 // the column holds more than one.
 function statusItems(list: TrackerStatus[]): { label: string; value: string }[] {
   const shared = (column: string) => list.filter((t) => t.column === column).length > 1
-  return list.map((s) => ({
-    label:
-      s.column === undefined ? s.name : shared(s.column) ? `${s.column} · ${s.name}` : s.column,
-    value: s.key,
-  }))
+  return list.map((s) => {
+    const name =
+      s.column === undefined ? s.name : shared(s.column) ? `${s.column} · ${s.name}` : s.column
+    return {
+      label: s.missingOn === undefined ? name : `${name} (not on ${s.missingOn.join(', ')})`,
+      value: s.key,
+    }
+  })
 }
 const trackerItems = computed(() => statusItems(loaded.value?.trackerStatuses?.item ?? []))
 // The tracker's statuses no station is keyed to yet, in the tracker's own order (D134).
@@ -258,6 +268,63 @@ const unheld = (kind: 'item' | 'task', key: string | undefined): string | false 
   if (held === undefined || key === undefined || key === '' || held.some((t) => t.key === key))
     return false
   return `${key} is not a status in the tracker: pick one`
+}
+// Stations and task statuses the tracker's do not match yet; a task status left Not used is fine.
+const lost = computed(() => {
+  const held = loaded.value?.trackerStatuses
+  if (!held) return { item: [], task: [] }
+  return {
+    item: stations.value
+      .filter((s) => s.id !== '' && !held.item.some((t) => t.key === s.key))
+      .map((s) => s.id),
+    task: TASK_STATUSES.filter(
+      (s) => (taskKeys.value[s] ?? '') !== '' && unheld('task', taskKeys.value[s]) !== false,
+    ),
+  }
+})
+// By name, and what has none beside its neighbour in the flow (D224): a draft to look over.
+function matchRest(): void {
+  const held = loaded.value?.trackerStatuses
+  if (!held) return
+  const fill = (
+    all: { id: string; name: string; key: string }[],
+    missing: readonly string[],
+    list: TrackerStatus[],
+  ): Record<string, string> =>
+    shareStatuses(
+      all.map((s) => s.id),
+      {
+        ...Object.fromEntries(all.filter((s) => !missing.includes(s.id)).map((s) => [s.id, s.key])),
+        ...matchStatuses(
+          all.filter((s) => missing.includes(s.id)),
+          list,
+        ),
+      },
+    )
+  const { item, task } = lost.value
+  const items = fill(stations.value, item, held.item)
+  for (const s of stations.value) if (item.includes(s.id)) s.key = items[s.id] ?? s.key
+  const tasks = fill(
+    TASK_STATUSES.filter((s) => (taskKeys.value[s] ?? '') !== '').map((id) => ({
+      id,
+      name: TASK_STATUS_DISPLAY[id] ?? id,
+      key: taskKeys.value[id] ?? '',
+    })),
+    task,
+    held.task,
+  )
+  for (const id of task) taskKeys.value[id] = tasks[id] ?? ''
+  const watched = stations.value.filter((s) => rules.value.some((r) => r.watch === s.id))
+  toast.add({
+    title: 'Every status is matched: look them over, then save',
+    ...(watched.length === 0
+      ? {}
+      : {
+          description: `Once saved, agents start on the cards in ${watched.map((s) => s.name || s.id).join(', ')}.`,
+        }),
+    color: 'warning',
+    duration: 0,
+  })
 }
 const taskTrackerItems = computed(() => [
   { label: 'Not used', value: NONE },
@@ -276,6 +343,7 @@ function fromFlow(res: FlowResponse): void {
         key?: string
         handledBy?: string
         colour?: string
+        staleAfterDays?: number
         outcomes?: string[]
       }[]
       roles: { entry: string; failure: string; done?: string; unmapped?: string }
@@ -303,6 +371,7 @@ function fromFlow(res: FlowResponse): void {
     key: s.key ?? '',
     person: s.handledBy === 'person',
     colour: colours[i] ?? 'red',
+    staleAfterDays: s.staleAfterDays ?? null,
     outcomes: [...(s.outcomes ?? [])],
     linked: s.id,
   }))
@@ -436,6 +505,7 @@ function toFlow(): unknown {
         ...(keyed && s.key !== '' ? { key: s.key } : {}),
         ...(s.person ? { handledBy: 'person' } : {}),
         colour: s.colour,
+        ...(s.staleAfterDays == null ? {} : { staleAfterDays: s.staleAfterDays }),
         outcomes: s.outcomes,
       })),
       roles: {
@@ -530,6 +600,7 @@ function addStation(): void {
     key: '',
     person: false,
     colour: freeColour(stations.value.map((s) => s.colour)),
+    staleAfterDays: null,
     outcomes: [],
     fresh: true,
     linked: '',
@@ -555,6 +626,7 @@ function addFromTracker(): void {
       key: status.key,
       person: false,
       colour: freeColour(stations.value.map((s) => s.colour)),
+      staleAfterDays: null,
       outcomes: [],
       linked: id,
     })
@@ -754,6 +826,7 @@ function dropOutcome(rule: RuleDraft, name: string): void {
             <p v-if="v.changes.length === 0" class="text-sm text-muted">Saved with no changes.</p>
             <ul v-else class="flex list-disc flex-col gap-1 ps-5 text-sm">
               <li v-for="(c, j) in v.changes" :key="j">
+                <!-- Reads as a line of the list until opened; a component would make it a control. -->
                 <details v-if="c.before !== undefined">
                   <summary class="cursor-pointer">{{ c.text }}</summary>
                   <div class="mt-1 grid gap-2 sm:grid-cols-2">
@@ -903,7 +976,7 @@ function dropOutcome(rule: RuleDraft, name: string): void {
                   <UButton
                     icon="i-lucide-trash-2"
                     :aria-label="`Remove ${s.name}`"
-                    color="error"
+                    color="neutral"
                     variant="ghost"
                     size="sm"
                     @click="stations.splice(i, 1)"
@@ -957,7 +1030,7 @@ function dropOutcome(rule: RuleDraft, name: string): void {
                   />
                 </UFormField>
               </div>
-              <div class="grid items-end gap-2 sm:grid-cols-3">
+              <div class="grid items-end gap-2 sm:grid-cols-4">
                 <UFormField label="Buttons" class="sm:col-span-2">
                   <USelectMenu
                     v-model="s.outcomes"
@@ -965,6 +1038,14 @@ function dropOutcome(rule: RuleDraft, name: string): void {
                     value-key="value"
                     multiple
                     placeholder="None"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField label="Flag after" hint="working days">
+                  <UInputNumber
+                    v-model="s.staleAfterDays"
+                    :min="1"
+                    placeholder="Never"
                     class="w-full"
                   />
                 </UFormField>
@@ -981,14 +1062,27 @@ function dropOutcome(rule: RuleDraft, name: string): void {
             <UButton
               label="Add a status"
               icon="i-lucide-plus"
-              variant="outline"
+              color="neutral"
+              variant="ghost"
+              size="sm"
               @click="addStation"
+            />
+            <UButton
+              v-if="lost.item.length + lost.task.length > 0"
+              label="Match the rest for me"
+              icon="i-lucide-wand-sparkles"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              @click="matchRest"
             />
             <UButton
               v-if="loaded.canPush"
               label="Push the statuses to the tracker"
               icon="i-lucide-upload"
-              variant="outline"
+              color="neutral"
+              variant="ghost"
+              size="sm"
               :loading="pushBusy && !pushing"
               @click="previewPush"
             />
@@ -996,7 +1090,9 @@ function dropOutcome(rule: RuleDraft, name: string): void {
               v-if="missingStatuses.length > 0"
               :label="`Add the tracker's other ${missingStatuses.length === 1 ? 'status' : `${missingStatuses.length} statuses`}`"
               icon="i-lucide-list-plus"
-              variant="outline"
+              color="neutral"
+              variant="ghost"
+              size="sm"
               @click="addFromTracker"
             />
           </div>
@@ -1081,7 +1177,7 @@ function dropOutcome(rule: RuleDraft, name: string): void {
                 <UButton
                   icon="i-lucide-trash-2"
                   :aria-label="`Remove the rule ${r.id}`"
-                  color="error"
+                  color="neutral"
                   variant="ghost"
                   size="sm"
                   @click="rules.splice(i, 1)"
@@ -1162,7 +1258,7 @@ function dropOutcome(rule: RuleDraft, name: string): void {
                   </UFormField>
                   <UButton
                     v-if="ownOutcome(r, name)"
-                    icon="i-lucide-x"
+                    icon="i-lucide-trash-2"
                     :aria-label="`Remove the outcome ${name}`"
                     color="neutral"
                     variant="ghost"
@@ -1184,7 +1280,13 @@ function dropOutcome(rule: RuleDraft, name: string): void {
                       @update:model-value="(v) => (newOutcome[i] = String(v))"
                     />
                   </UFormField>
-                  <UButton type="submit" label="Add" variant="outline" class="justify-self-start" />
+                  <UButton
+                    type="submit"
+                    label="Add"
+                    color="neutral"
+                    variant="outline"
+                    class="justify-self-start"
+                  />
                 </form>
               </div>
               <div class="grid gap-2 sm:grid-cols-3">
@@ -1239,7 +1341,9 @@ function dropOutcome(rule: RuleDraft, name: string): void {
               label="Add a rule"
               icon="i-lucide-plus"
               trailing-icon="i-lucide-chevron-down"
-              variant="outline"
+              color="neutral"
+              variant="ghost"
+              size="sm"
               class="self-start"
               :disabled="loaded.agents.length === 0"
             />
@@ -1287,7 +1391,7 @@ function dropOutcome(rule: RuleDraft, name: string): void {
       </div>
     </template>
     <template #footer>
-      <div class="flex w-full items-center gap-2">
+      <div class="flex w-full flex-wrap items-center gap-2">
         <UButton
           v-if="view === 'form'"
           label="History"

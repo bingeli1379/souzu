@@ -18,13 +18,15 @@ A small icon in front of the title tells you who moves cards out of that column.
 
 Each card shows its ref, its title, and a few badges when they apply:
 
-| Badge                                   | What it means                                                                                                                                             |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Waiting for you**                     | An agent asked to run a tool and needs your approval                                                                                                      |
-| **Running**                             | An agent is working on it right now. The card also gets a moving blue outline. **Stopping** replaces it once someone pressed Stop                         |
-| **Failed** or **Gave up after N tries** | The last run ended badly and sent the card here. The outline turns red until you move it or the next run starts. Hover the badge to see which rule did it |
-| **On hold**                             | The hold label is on the card, so no agent touches it                                                                                                     |
-| **2/5 tasks**                           | How many of its tasks are done                                                                                                                            |
+| Badge                                   | What it means                                                                                                                                                                                                   |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Waiting for you**                     | An agent asked to run a tool and needs your approval                                                                                                                                                            |
+| **Running**                             | An agent is working on it right now. The card also gets a moving blue outline. **Stopping** replaces it once someone pressed Stop                                                                               |
+| **Failed** or **Gave up after N tries** | The last run ended badly and sent the card here. The outline turns red until you move it or the next run starts. Hover the badge to see which rule did it                                                       |
+| **On hold**                             | The hold label is on the card, so no agent touches it                                                                                                                                                           |
+| **4d** with a snail, top right          | The card has sat in this column for 4 working days, which is as long as the flow allows there or longer. Weekends and the roadmap's holidays don't count. The open card has it too, after the status at the top |
+| A date with a calendar, top right       | The day the card is due. It turns red once the day has passed, until the card is done                                                                                                                           |
+| **2/5 tasks**                           | How many of its tasks are done                                                                                                                                                                                  |
 
 A card under an epic also shows its epic. If the board knows people, the avatar at the bottom right is the assignee, and you can click it to change who the card is assigned to.
 
@@ -32,7 +34,13 @@ To move a card, drag it to another column. Drop it between two cards to put it a
 
 You can also move a card without dragging: open it, click the **⋯** button, and pick **Move to**.
 
+Dragged one to the wrong place? Press **Cmd/Ctrl+Z** on the board to undo, and **Shift+Cmd/Ctrl+Z** to redo. It covers moving, reordering and assigning cards since you opened the page. Deleting a card, a comment, and a move that closed a GitHub or GitLab issue can't be undone this way.
+
+A card you move back within a minute, by dragging or by undo, leaves nothing in Activity, and its time in the status goes on as if it never left. If an agent worked on it in between, both moves stay on record.
+
 When the board knows people, the header has a person picker (the placeholder says **Everyone**). It only changes which people's cards you see. It doesn't change what the engine picks up. The choice is remembered in your browser.
+
+A row of filters sits above the columns. The search box looks in titles and refs, and next to it you can pick an **Epic**, a **Category** or a **Tag**, the last two as set on the roadmap. Pick several in one menu and a card shows if it matches any of them. Different filters all have to match. While a filter is on, a column's count reads like **1 of 7**. This too only changes what you see, and **Clear filters** or a reload brings everything back.
 
 The column that holds finished items has a small eraser button. **Clear** takes the finished cards off the board for everyone. They stay in the tracker. A line under the column says how many are cleared, and **Show** brings them back.
 
@@ -48,7 +56,7 @@ If the board's cards come from GitHub or GitLab issues, moving a card to the fin
 
 ## Card detail
 
-Click a card to open its detail. The header shows the ref, the current status, the epic and the assignee. When the card lives on Jira, or came in from a GitHub or GitLab issue, an arrow icon next to the ref opens the original in a new tab. Below it are the title, the body, and these buttons:
+Click a card to open its detail. The header shows the ref and the current status. The epic, the assignee, the estimate and the due date are on the right, or under the description on a phone. When the card lives on Jira, or came in from a GitHub or GitLab issue, an arrow icon next to the ref opens the original in a new tab. Below it are the title, the body, and these buttons:
 
 | Button                 | What it does                                                                                                                                                                             |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -59,9 +67,35 @@ Click a card to open its detail. The header shows the ref, the current status, t
 
 Deleting asks you to confirm, and it removes the card with its tasks, comments and attachments for good.
 
+### Due date
+
+Click the day next to **Due** in the detail and pick one on the calendar. Click it again to change or clear it. On Jira and GitLab it is the issue's own due date, so both sides show the same day. On other boards Souzu keeps it.
+
+### Estimates
+
+Pick how big a card is under **Estimate** in its right column, or click the estimate in its row on the Backlog page. The card shows it on the board, and each section of the backlog adds its points up.
+
+Choose the scale under **Estimates** on the **Planning** page in the gear menu:
+
+- **1, 2, 3, 5, 8, 13**, the default.
+- **XS, S, M, L, XL**, worth 1, 2, 3, 5 and 8 points.
+- **A scale of your own**, such as `1, 2, 4` or `S=1, M=3, L=8`.
+- **No estimates**, which hides them.
+
+Souzu always keeps points, so you can switch scales later without estimating anything again.
+
+On Jira, it's the field your Jira board estimates in, such as Story points, and you can change it on either side. When estimation is off for that Jira board, or counts hours, Souzu shows no estimates. On other trackers Souzu keeps them, and doesn't write them to GitHub or GitLab issues.
+
+### Acceptance criteria
+
+A card can have texts of its own beside the description, such as **Acceptance criteria**. They show in a frame above the description, you change them with **Edit** like the rest, and the AI reads them too. An empty one shows an **Add** button.
+
+- On Jira they are the issue's paragraph fields. Pick them in **More text fields to read** on the Tracker page. What you write goes to Jira.
+- On every other tracker, turn on **Acceptance criteria** on the Planning page. Souzu keeps them. Turning it off hides them without deleting what was written.
+
 ### Epics
 
-Click the epic in the detail's header to put the card under another one, or under none. Jira keeps its own epics, so you make them in Jira. On every other tracker Souzu keeps them: an admin or a maintainer types a new name in the picker and picks **Create "…"**, and the card goes under the new epic. Renaming or deleting one goes through the [user MCP](/reference/user-mcp-tools) for now. Deleting leaves its cards under no epic.
+Click the epic in the detail to put the card under another one, or under none. An admin or a maintainer types a new name in the picker and picks **Create "…"**, and the card goes under the new epic. Rename or delete one on the [roadmap](/guide/daily/roadmap); deleting leaves its cards under no epic. On a Jira board the epics are Jira's, so all of this happens in Jira too. On every other tracker Souzu keeps them.
 
 On GitHub each epic is also an issue, and a card that came from an issue becomes its sub-issue. See [GitHub Issues](/guide/trackers/github#epics).
 
@@ -91,6 +125,10 @@ When an agent stopped and asked you something, the comment box changes to **Answ
 
 To send work back from review, leave a comment saying what to change and drag the card back to the status the agent watches, or use a decision button. The agent reads the notes written since its last run.
 
+**Time in status**, above Activity, lists how long the card has been in each status in total, with the current one still counting. It's plain elapsed time, weekends included. Time from before Souzu started keeping this isn't filled in, except that a Jira card counts from its last status change.
+
+Work often starts before anyone moves the card. Click the pencil next to **Time in status** to correct when the card entered each status, then **Save**. The order can't change, so a time has to stay between the ones around it, and it can't be in the future. Activity gets a line saying the time was corrected.
+
 ### Attachments
 
 The right side of the detail lists the attachments. Click **Attach** to upload a file, up to 10 MB. Images show a thumbnail and open in a preview. Every other type downloads instead of opening in the browser. While you edit the body, **Insert** puts an image attachment into the text.
@@ -109,22 +147,24 @@ When an agent wants to use a tool it isn't allowed to use on its own, the card g
 
 The gear button in the header holds what belongs to the whole engine. You only see the entries you may use.
 
-| Group  | Page                                     | Who can open it   | What it's for                                                                                    |
-| ------ | ---------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------ |
-| Work   | **Workflow**                             | admin, maintainer | Statuses, rules and prompts of this board. See [Customize the Flow](/guide/advanced/custom-flow) |
-| Work   | **Agents**                               | admin             | The agents rules run on, and how each signs in                                                   |
-| Work   | **Assistant**                            | admin             | Which agent holds the board's [assistant](/guide/ai/assistant), and its prompt                   |
-| Work   | **Repositories**                         | admin             | Git repositories agents work in, and the SSH keys for them                                       |
-| Data   | **Tracker**                              | admin             | Where this board's cards live. See the pages under Trackers                                      |
-| Data   | **Store**                                | admin             | Where the engine keeps its own data. See [Store](/guide/advanced/stores)                         |
-| Engine | **Boards**                               | admin             | Add boards and choose who sees each                                                              |
-| Engine | **General**                              | admin             | How often the engine polls, and the limits on runs                                               |
-| People | **Accounts**                             | admin             | Accounts and their access level. Only when sign-in is on                                         |
-| System | **Export settings**, **Import settings** | admin             | Move settings between instances                                                                  |
+| Group  | Page                                     | Who can open it   | What it's for                                                                                             |
+| ------ | ---------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------- |
+| Work   | **Workflow**                             | admin, maintainer | Statuses, rules and prompts of this board. See [Customize the Flow](/guide/advanced/custom-flow)          |
+| Work   | **Planning**                             | admin             | How long sprints run, how cards are estimated, and whether cards have acceptance criteria                 |
+| Work   | **Repositories**                         | admin             | Git repositories agents work in, and the SSH keys for them                                                |
+| AI     | **Agents**                               | admin             | The agents rules run on, and how each signs in                                                            |
+| AI     | **Assistant**                            | admin             | Which agent holds the board's [assistant](/guide/ai/assistant), and its prompt                            |
+| Data   | **Tracker**                              | admin             | Where this board's cards live. See the pages under Trackers                                               |
+| Data   | **Store**                                | admin             | Where the engine keeps its own data. See [Store](/guide/advanced/stores)                                  |
+| Data   | **Import from Jira**                     | admin, maintainer | Bring in cards exported from Jira. See [Jira](/guide/trackers/jira). Not there on a board that is on Jira |
+| Engine | **Boards**                               | admin             | Add boards and choose who sees each                                                                       |
+| Engine | **General**                              | admin             | How often the engine polls, and the limits on runs                                                        |
+| People | **Accounts**                             | admin             | Accounts and their access level. Only when sign-in is on                                                  |
+| System | **Export settings**, **Import settings** | admin             | Move settings between instances                                                                           |
 
 If sign-in is off, everyone counts as an admin and sees all of it. A `member` doesn't see the gear at all.
 
-Settings are saved per page. The engine uses a changed Workflow from its next poll, and a changed General or Tracker page straight away. A change to an agent applies from the next run. A run already going keeps what it started with.
+Settings are saved per page. The engine uses a changed Workflow from its next poll, and a changed General, Planning or Tracker page straight away. A change to an agent applies from the next run. A run already going keeps what it started with.
 
 ### General
 

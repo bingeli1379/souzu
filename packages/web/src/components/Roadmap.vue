@@ -13,8 +13,10 @@ import {
   x as at,
   type Unit,
 } from '../timeline'
+import { isTyping, undoKey, undoSteps, type Step } from '../undo'
 import { solidColour, tagColour } from '../palette'
 import { toCsv, toHtml, toTsv } from '../roadmap-export'
+import DoneCount from './DoneCount.vue'
 import RoadmapSettings, { type Settings } from './RoadmapSettings.vue'
 import SprintDates from './SprintDates.vue'
 
@@ -67,7 +69,24 @@ async function load(): Promise<void> {
     error.value = messageOf(e)
   }
 }
-onMounted(load)
+// Read apart, so the roadmap is drawn without waiting for it; one that cannot be read is
+// simply not shown (D221).
+const progress = ref<Record<string, { done: number; total: number }>>({})
+async function loadProgress(): Promise<void> {
+  progress.value = await call<typeof progress.value>('/api/roadmap/progress').catch(() => ({}))
+}
+const doneIn = (epics: readonly Epic[]): { done: number; total: number } =>
+  epics.reduce(
+    (sum, e) => ({
+      done: sum.done + (progress.value[e.ref]?.done ?? 0),
+      total: sum.total + (progress.value[e.ref]?.total ?? 0),
+    }),
+    { done: 0, total: 0 },
+  )
+onMounted(() => {
+  void load()
+  void loadProgress()
+})
 const edits = computed(() => map.value?.edits === true)
 
 // The unit is the reader's own, kept in this browser.
@@ -196,15 +215,8 @@ const dayLabel = (day: string) =>
     timeZone: 'UTC',
   })
 
-// Undo and Redo (D209): each change keeps how to take it back and how to make it again, both as
-// requests, so nothing is kept beyond this page. A phase made again comes back under a new id;
-// later steps reach it through the ids it had.
-interface Step {
-  undo: () => Promise<unknown>
-  redo: () => Promise<unknown>
-}
-const done = ref<Step[]>([])
-const undone = ref<Step[]>([])
+// A phase made again by Undo or Redo (D209) comes back under a new id; later steps reach it
+// through the ids it had.
 const renamed = new Map<string, string>()
 const idNow = (id: string): string => {
   let now = id
@@ -225,22 +237,9 @@ async function run(task: () => Promise<unknown>): Promise<boolean> {
     busy.value = false
   }
 }
-async function change(first: () => Promise<unknown>, step: Step): Promise<void> {
-  if (await run(first)) {
-    done.value.push(step)
-    undone.value = []
-  }
-}
-async function undo(): Promise<void> {
-  const step = done.value.pop()
-  if (step === undefined) return
-  if (await run(step.undo)) undone.value.push(step)
-}
-async function redo(): Promise<void> {
-  const step = undone.value.pop()
-  if (step === undefined) return
-  if (await run(step.redo)) done.value.push(step)
-}
+const steps = undoSteps(run)
+const change = (first: () => Promise<unknown>, step: Step): Promise<void> =>
+  steps.record(run(first).then((ok) => (ok ? step : undefined)))
 
 const api = {
   addPhase: (p: Omit<Phase, 'id'>) => call<Phase>('/api/roadmap/phases', sendJson('POST', p)),
@@ -705,11 +704,11 @@ const exportItems = computed(() => {
 // Backspace removes the selected phase.
 function key(e: KeyboardEvent): void {
   if (!edits.value) return
-  const typing = (e.target as HTMLElement | null)?.closest('input, textarea, [contenteditable]')
-  if (typing) return
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+  if (isTyping(e)) return
+  const which = undoKey(e)
+  if (which !== undefined) {
     e.preventDefault()
-    void (e.shiftKey ? redo() : undo())
+    void steps[which]()
   } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected.value) {
     e.preventDefault()
     void removePhase(selected.value)
@@ -1013,6 +1012,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                   <UIcon name="i-lucide-grip-vertical" class="size-4" />
                 </span>
                 <span class="min-w-0 flex-1 truncate text-sm font-semibold">{{ group.name }}</span>
+                <DoneCount :of="group.name" v-bind="doneIn(group.epics)" />
                 <UDropdownMenu
                   v-if="edits && group.id !== ''"
                   :items="categoryMenu(group)"
@@ -1086,13 +1086,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                     @blur="keepName"
                   />
                 </form>
-                <span
-                  v-else
-                  class="min-w-0 flex-1 truncate text-sm"
-                  :title="`${epic.ref} ${epic.title}`"
-                >
-                  {{ epic.title }}
-                </span>
+                <UTooltip v-else :text="`${epic.ref} ${epic.title}`" :delay-duration="100">
+                  <span class="min-w-0 flex-1 truncate text-sm">{{ epic.title }}</span>
+                </UTooltip>
+                <DoneCount :of="epic.title" v-bind="doneIn([epic])" />
                 <UDropdownMenu
                   v-if="edits && (map?.settings.tags.length ?? 0) > 0"
                   :items="tagMenu(epic)"
@@ -1172,6 +1169,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                     No type
                   </button>
                 </UDropdownMenu>
+                <!-- The browser's own tooltip on purpose: it stays away while a bar is dragged. -->
                 <span
                   v-for="p in epic.phases"
                   :key="p.id"

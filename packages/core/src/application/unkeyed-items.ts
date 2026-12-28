@@ -29,6 +29,29 @@ export function withUnkeyedItems(
       if (kind !== 'item' || !wanted.includes(station())) return units
       return [...units, ...(await listUnkeyed()).map(place)]
     },
+    ...(tracker.itemsUnder === undefined
+      ? {}
+      : {
+          itemsUnder: async (epics: readonly string[], wanted: readonly string[]) => {
+            const units = (await tracker.itemsUnder?.(epics, wanted)) ?? []
+            if (!wanted.includes(station())) return units
+            const loose = (await listUnkeyed()).filter(
+              (u) => u.epic !== undefined && epics.includes(u.epic.ref),
+            )
+            return [...units, ...loose.map(place)]
+          },
+        }),
+    ...(tracker.sprintItems === undefined
+      ? {}
+      : {
+          sprintItems: async (id: string) => ((await tracker.sprintItems?.(id)) ?? []).map(place),
+        }),
+    ...(tracker.plan === undefined
+      ? {}
+      : {
+          plan: async (done: string | undefined) =>
+            ((await tracker.plan?.(done)) ?? []).map((g) => ({ ...g, items: g.items.map(place) })),
+        }),
     get: placing((ref: string) => tracker.get(ref)),
     transition: async (ref: string, expectedFrom: string, to: string) => {
       if (expectedFrom === station()) {

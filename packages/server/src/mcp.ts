@@ -6,11 +6,13 @@ import {
   archiveItems,
   restoreItems,
   listArchived,
+  readStatistics,
   createSprint,
   enableBacklog,
   updateSprint,
   startSprint,
   completeSprint,
+  correctStatusTimes,
   moveToSprint,
   addAttachment,
   deleteAttachment,
@@ -25,6 +27,13 @@ import {
   holdItem,
   listBoard,
   moveItem,
+  setDueDate,
+  setEstimate,
+  estimateSteps,
+  takesEstimates,
+  readSprintStatistics,
+  importJira,
+  planJiraImport,
   rankItem,
   moveTask,
   pauseEngine,
@@ -40,6 +49,10 @@ import {
   deleteEpic,
   readRoadmap,
   epicItems,
+  epicProgress,
+  placedEpics,
+  passesFilter,
+  NO_EPIC,
   createCategory,
   renameCategory,
   deleteCategory,
@@ -55,6 +68,7 @@ import {
   Forbidden,
   type Account,
   type Board,
+  type Clock,
   type StorePort,
   type TrackerPort,
 } from '@souzu/core'
@@ -63,7 +77,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { json } from './tool-result'
 import type { Approvals } from './approvals'
-import type { LiveFlow } from './flow'
+import { trackerStatuses, type LiveFlow } from './flow'
 import type { LiveTracker } from './tracker-settings'
 import {
   registerSettingsTools,
@@ -73,12 +87,14 @@ import {
 } from './mcp-settings'
 
 export interface McpDeps {
+  clock: Clock
   tracker: TrackerPort
   store: StorePort
   // Read once: a server lives for one request.
   flow: LiveFlow
-  // What a move to done leaves on the issue of a sourced board (D158).
-  closings: Pick<LiveTracker, 'sourced' | 'chooseClosing'>
+  // What a move to done leaves on the issue of a sourced board (D158), and how long a sprint
+  // runs.
+  closings: Pick<LiveTracker, 'sourced' | 'chooseClosing' | 'current'>
   approvals: Approvals
   actor: Account
   // The board this address serves, and every board the person sees, for list_boards (D155).
@@ -107,6 +123,7 @@ const READS = new Set([
   'list_sprints',
   'list_completed',
   'list_archived',
+  'get_statistics',
   'get_item',
   'list_people',
   'list_epics',
@@ -128,14 +145,24 @@ const confirms = (name: string, input: unknown): boolean =>
   name === 'approve_permission' ||
   // Turns a feature of the tracker's project on for everyone on it.
   name === 'enable_backlog' ||
+  (name === 'import_jira' && (input as { apply?: unknown }).apply === true) ||
   (name === 'push_statuses' && (input as { apply?: unknown }).apply === true) ||
   // Moving the categories rewrites a label or component on every epic of the tracker.
   (name === 'update_roadmap_settings' &&
     (input as { categoriesIn?: unknown }).categoriesIn !== undefined)
 
+const SECTIONS = z
+  .record(z.string(), z.string())
+  .optional()
+  .describe(
+    'Markdown by section id, for the sections get_item or get_task gives with an id, e.g. its ' +
+      'acceptance criteria; empty text clears one. A section without an id is only read',
+  )
+
 // The user's own AI client (Claude Code, Codex) acting as the user: the same use cases as
 // the board, so whatever a person can do on the board this can do too (D57).
 export function createMcpServer({
+  clock,
   tracker,
   store,
   flow,
@@ -174,6 +201,12 @@ export function createMcpServer({
         return handler(...args)
       })
   }
+  // A viewer's client gets the tools that read, so nothing else can be tried (D227).
+  if (actor.access === 'viewer') {
+    const register = server.registerTool.bind(server) as (...args: unknown[]) => unknown
+    ;(server as { registerTool: unknown }).registerTool = (name: string, ...rest: unknown[]) =>
+      READS.has(name) ? register(name, ...rest) : undefined
+  }
   const { entry } = workflow.roles
   const noAgent = 'while no agent works on its item (stop_run first)'
   server.registerTool(
@@ -195,6 +228,9 @@ export function createMcpServer({
           : {}),
       }),
   )
+  // What an item on this board can be estimated at (D236).
+  const steps = async () =>
+    (await takesEstimates(tracker)) ? estimateSteps(closings.current().estimates) : []
   server.registerTool(
     'list_board',
     {
@@ -208,13 +244,21 @@ export function createMcpServer({
         '(failure) and where finished items are (done); ' +
         'and `running`, the refs an agent is working on right now (`stopping`: of those, the ' +
         'ones told to stop and winding down), and `tasks`, per item ref ' +
-        'that has tasks, how many are done out of how many, and `holdLabel`: an item with it ' +
+        'that has tasks, how many are done out of how many, and `stale`, per item ref that has sat ' +
+        'in its status for as many working days as the flow allows there (staleAfterDays), how ' +
+        'many; and `holdLabel`: an item with it ' +
         'among its labels is on hold, and no agent starts on it; and `paused`: while true the ' +
         'engine starts no agent on any item. ' +
+        'On a board with sprints, `sprints` is the one under way, whose items are listed. While ' +
+        'none is, `upcoming` is the next one planned and its items are listed instead, without ' +
+        '`tasks`: no agent works on them until start_sprint. ' +
+        '`estimates` is the scale items are estimated on, each step with its name and points; an ' +
+        'item’s `estimate` is in points. It is empty when the board does not estimate. ' +
         "With `assignee` set, the engine takes only that person's items; it does not narrow " +
         'what is listed. Everyone’s items are listed unless `people` or `unassigned` is given: ' +
         "then only those people's (ids as `assignee` holds them) and, with `unassigned`, the " +
-        'ones nobody has. ' +
+        'ones nobody has. `text`, `epics`, `categories` and `tags` narrow it the same way: an ' +
+        'item is listed when it matches every one given, and any of the values in it. ' +
         'Items created a few seconds ago may not be listed yet when the tracker is Jira.',
       inputSchema: {
         people: z
@@ -222,29 +266,56 @@ export function createMcpServer({
           .optional()
           .describe("Only these people's items, by the tracker's id for them"),
         unassigned: z.boolean().optional().describe('Also the items nobody is assigned to'),
+        text: z.string().optional().describe('Words that are all in the title or the ref'),
+        epics: z
+          .array(z.string())
+          .optional()
+          .describe(`Refs from list_epics; ${NO_EPIC} is the items under no epic`),
+        categories: z
+          .array(z.string())
+          .optional()
+          .describe(
+            "Ids of the roadmap's categories, from list_roadmap: items whose epic is in one",
+          ),
+        tags: z
+          .array(z.string())
+          .optional()
+          .describe("The roadmap's tags, from list_roadmap: items whose epic has one"),
       },
     },
-    async ({ people, unassigned }) =>
-      json(
-        await listBoard(
-          tracker,
-          store,
-          workflow,
-          statuses.mapped('task'),
-          rules,
-          holdLabel,
-          people === undefined && unassigned === undefined
-            ? undefined
-            : { people: people ?? [], unassigned: unassigned ?? false },
-        ),
-      ),
+    async ({ people, unassigned, text, epics, categories, tags }) => {
+      // Only the roadmap's own parts need the epics read.
+      const placed = categories || tags ? await placedEpics(tracker, store) : undefined
+      const places = new Map(placed?.epics.map((e) => [e.ref, e]))
+      const cards = {
+        ...(text === undefined ? {} : { text }),
+        ...(epics === undefined ? {} : { epics }),
+        ...(categories === undefined ? {} : { categories }),
+        ...(tags === undefined ? {} : { tags }),
+      }
+      const board = await listBoard(
+        tracker,
+        store,
+        workflow,
+        statuses.mapped('task'),
+        rules,
+        holdLabel,
+        clock.now(),
+        {
+          ...(people === undefined ? {} : { people }),
+          ...(unassigned === undefined ? {} : { unassigned }),
+          match: (item) => passesFilter(item, cards, places),
+        },
+      )
+      return json({ ...board, estimates: await steps() })
+    },
   )
   server.registerTool(
     'create_item',
     {
       description:
-        `Create an item. It starts in the ${entry} status, in the sprint under way on a board ` +
-        'with sprints, or in the backlog with backlog true. Returns the created item.',
+        `Create an item. It starts in the ${entry} status, in the sprint the board shows on ` +
+        'one with sprints, or in the backlog with backlog true. Returns the created item.',
       inputSchema: {
         title: z.string().describe('One line; must not be blank'),
         body: z.string().optional().describe('Plain text, may span lines'),
@@ -333,6 +404,38 @@ export function createMcpServer({
     async () => json(await listArchived(tracker)),
   )
   server.registerTool(
+    'get_statistics',
+    {
+      description:
+        "The board's numbers, for how work flows and where it is stuck. On a board that runs " +
+        'sprints, sprints is the last 8 started, oldest first and the one under way last: ' +
+        'planned is what was in it when it started, added what came in later, removed what was ' +
+        'taken out before its end, done and unfinished how the rest ended, or stand now, each as ' +
+        'items and points; unestimated is how many cards have no points. One that closed before ' +
+        'souzu kept what is in a sprint is not there. Name one with sprint for its cards: how ' +
+        'each came and ended, carried (how many of the sprints before left it unfinished), and ' +
+        'stuck, their five longest stays in one status while it ran. ' +
+        'The rest covers those sprints, or the last 8 weeks on a board without any. stuck: the ' +
+        'five longest in one status now, in working days. weeks: the refs done in each week, ' +
+        'named by its Monday, this week last. stays: per status but the first and done, the ' +
+        'median working days before a card left it (days, left out with none) and over how many ' +
+        'stays. toDone: the median working days from leaving the first status to done. rules: ' +
+        'per rule, the cards it finished with and how many of them it got through in one Run, ' +
+        'with no failure, no question and not sent back. since: when the first move was kept; ' +
+        'what came before it is missing. Weekends and the holidays of the roadmap are no ' +
+        'working days.',
+      inputSchema: {
+        sprint: z.string().optional().describe('A sprint id from sprints, for its cards'),
+      },
+    },
+    async ({ sprint }) =>
+      json(
+        sprint === undefined
+          ? await readStatistics({ tracker, store }, workflow, rules, clock.now())
+          : await readSprintStatistics({ tracker, store }, workflow, sprint, clock.now()),
+      ),
+  )
+  server.registerTool(
     'enable_backlog',
     {
       description:
@@ -369,9 +472,10 @@ export function createMcpServer({
     'start_sprint',
     {
       description:
-        'Start a sprint: the board then shows its items and the engine works on them. It needs ' +
-        'a start and an end date, given here or set before, and no other sprint under way. ' +
-        'Only an admin or a maintainer.',
+        'Start a sprint: the engine then works on its items. It runs from today to the Friday ' +
+        'of its last week, or the working day before when that is a holiday, whatever was ' +
+        'planned, unless startDate or endDate says otherwise. No other sprint may be under ' +
+        'way. Only an admin or a maintainer.',
       inputSchema: {
         id: z.string().describe('The sprint id from list_sprints'),
         startDate: sprintFields.startDate,
@@ -379,15 +483,24 @@ export function createMcpServer({
       },
     },
     async ({ id, startDate, endDate }) =>
-      json(await startSprint(tracker, actor, id, { startDate, endDate })),
+      json(
+        await startSprint(
+          { tracker, store, clock },
+          actor,
+          id,
+          closings.current().sprintWeeks ?? 2,
+          { startDate, endDate },
+        ),
+      ),
   )
   server.registerTool(
     'complete_sprint',
     {
       description:
         'Complete the sprint under way. Its items in the done status stay with it; the others ' +
-        'move to where `to` says first, and agents at work on them stop. Only an admin or a ' +
-        'maintainer. Returns the refs moved and those whose agent was stopped.',
+        'move to where `to` says first, and agents at work on them stop. A completed sprint ' +
+        'cannot be opened again. Only an admin or a maintainer. Returns the refs moved, the ' +
+        'name of the sprint they went into, and the refs whose agent was stopped.',
       inputSchema: {
         id: z.string().describe('The sprint id from list_sprints'),
         to: z
@@ -429,7 +542,8 @@ export function createMcpServer({
         'if someone moved it since, the call fails and says where it is now, so read the board ' +
         'and decide again instead of retrying blindly. Moving an item into a status a rule ' +
         'watches starts an agent on it, which reads the notes left since its last run: to send ' +
-        'work back, add_comment what to change first. Returns the moved item.',
+        'work back, add_comment what to change first. Moving it back within a minute, with no ' +
+        'agent on it since, leaves no record of either move. Returns the moved item.',
       inputSchema: {
         ref: z.string().describe('The item ref, e.g. TSK-12'),
         from: z.string().describe(`Logical status the item is in now, e.g. ${entry}`),
@@ -450,8 +564,107 @@ export function createMcpServer({
     },
     async ({ closing_comment, ...input }) => {
       await closings.chooseClosing(input.ref, input.to, closing_comment)
-      return json(await moveItem(tracker, workflow, input))
+      return json(await moveItem({ tracker, store, clock }, workflow, input))
     },
+  )
+  server.registerTool(
+    'import_jira',
+    {
+      description:
+        'Bring the cards of a Jira CSV export onto a board that keeps its own, with their Jira ' +
+        'refs; not on a board whose tracker is Jira. Without apply it changes nothing and ' +
+        'answers the plan: what each issue type comes in as, which status of the board each ' +
+        'Jira status goes to, the custom fields there are, and refs already here, which are ' +
+        'left alone. Show the person the plan, then send it again with apply: true and what ' +
+        'they changed. The engine is paused when cards land where an agent would start on ' +
+        'them; the answer says so in paused. Only an admin or a maintainer.',
+      inputSchema: {
+        csv: z.string().describe('The whole file, as exported with all fields'),
+        types: z
+          .record(z.string(), z.enum(['item', 'epic', 'task', 'skip']))
+          .optional()
+          .describe('By issue type, where the plan is not right'),
+        statuses: z
+          .record(z.string(), z.string())
+          .optional()
+          .describe('Status of the board by Jira status, where the plan is not right'),
+        fields: z
+          .array(z.string())
+          .optional()
+          .describe('Custom fields to put under the description; left out, those the plan picked'),
+        to: z.enum(['board', 'backlog']).default('board'),
+        apply: z.boolean().optional(),
+      },
+    },
+    async ({ csv, types, statuses: to_, fields, to, apply }) => {
+      const plan = await planJiraImport({ tracker, store }, workflow, actor, csv)
+      if (apply !== true) return json(plan)
+      return json(
+        await importJira({ tracker, store }, { workflow, rules }, actor, {
+          csv,
+          types: types ?? {},
+          statuses: to_ ?? {},
+          fields: fields ?? plan.fields.filter((f) => f.picked).map((f) => f.name),
+          to,
+        }),
+      )
+    },
+  )
+  server.registerTool(
+    'set_due_date',
+    {
+      description:
+        "Set the day an item is due, or leave due out to take it off. It is the item's dueDate " +
+        'in list_board and get_item; the board marks one past its day red until it is done. On ' +
+        'Jira and GitLab it is the due date of the issue. Returns the item.',
+      inputSchema: {
+        ref: z.string().describe('The item ref, e.g. TSK-12'),
+        due: z.string().optional().describe('The day, as 2026-12-31'),
+      },
+    },
+    async ({ ref, due }) => json(await setDueDate(tracker, ref, due)),
+  )
+  server.registerTool(
+    'set_estimate',
+    {
+      description:
+        "Set how big an item is, or leave estimate out to take it off. It is the item's " +
+        'estimate in list_board, list_sprints and get_item, always in points; list_board gives ' +
+        "the board's scale as estimates, each step with its name and points, and none when the " +
+        'board does not estimate. On Jira it is the field its board estimates in. Returns the item.',
+      inputSchema: {
+        ref: z.string().describe('The item ref, e.g. TSK-12'),
+        estimate: z
+          .union([z.number(), z.string()])
+          .optional()
+          .describe('Points, e.g. 3, or a name on the scale, e.g. M'),
+      },
+    },
+    async ({ ref, estimate }) => json(await setEstimate(tracker, await steps(), ref, estimate)),
+  )
+  server.registerTool(
+    'correct_status_times',
+    {
+      description:
+        'Correct when an item entered a status, e.g. when work began days before anyone moved ' +
+        'the card. Changes the times in statusHistory of get_item and what is counted from ' +
+        'them, not the statuses or their order: a time cannot pass the entry before or after ' +
+        'it, nor be in the future. Returns the whole statusHistory.',
+      inputSchema: {
+        ref: z.string().describe('The item ref, e.g. TSK-12'),
+        edits: z
+          .array(
+            z.object({
+              status: z.string().describe('The status of the entry, as in statusHistory'),
+              was: z.string().describe('The `at` the entry has now, exactly as in statusHistory'),
+              at: z.string().describe('The right time, ISO 8601 with an offset'),
+            }),
+          )
+          .min(1),
+      },
+    },
+    async ({ ref, edits }) =>
+      json(await correctStatusTimes({ tracker, store, clock }, workflow, ref, edits)),
   )
   server.registerTool(
     'rank_item',
@@ -568,7 +781,8 @@ export function createMcpServer({
       description:
         'Read one item: its fields (body is markdown), its comments oldest first, its ' +
         'attachments, its tasks oldest first (status, origin, and blockedBy: the tasks each ' +
-        'waits for), and its runs newest first (each agent run on it: rule, attempt, outcome). ' +
+        'waits for), its runs newest first (each agent run on it: rule, attempt, outcome), and ' +
+        'statusHistory, when it entered each status, oldest first (correct_status_times fixes one). ' +
         "What a person can conclude in the item's status is that column's `outcomes` in " +
         'list_board. ' +
         '`version` is what update_item needs. In the body, ![x](attachment:<id>) ' +
@@ -582,23 +796,26 @@ export function createMcpServer({
     'update_item',
     {
       description:
-        "Change an item's title and/or body. Pass the version from get_item; if someone " +
+        "Change an item's title, body and/or sections. Pass the version from get_item; if someone " +
         'changed the item since, the call fails and returns it as it is now, so merge and retry ' +
-        'instead of overwriting their change. Returns the updated item.',
+        'instead of overwriting their change. A new title goes on its GitHub or GitLab issue ' +
+        'too, where it came from one. Returns the updated item.',
       inputSchema: {
         ref: z.string(),
         version: z.string().describe('The version get_item returned'),
         title: z.string().optional(),
         body: z.string().optional().describe('Markdown; a single newline is a line break'),
+        sections: SECTIONS,
       },
     },
-    async ({ ref, version, title, body }) =>
+    async ({ ref, version, title, body, sections }) =>
       json(
         await updateItem(tracker, {
           ref,
           expectedVersion: version,
           ...(title === undefined ? {} : { title }),
           ...(body === undefined ? {} : { body }),
+          ...(sections === undefined ? {} : { sections }),
         }),
       ),
   )
@@ -606,7 +823,9 @@ export function createMcpServer({
     'list_people',
     {
       description:
-        'Who items can be assigned to, as { id, name }. Empty when the tracker has no assignees.',
+        'Who items can be assigned to, as { id, name }: the people on the tracker (Jira, GitHub, ' +
+        "GitLab), or on a board souzu keeps itself, the accounts that see it. Empty when that board's " +
+        'souzu has no accounts.',
     },
     async () => json((await tracker.people?.()) ?? []),
   )
@@ -615,7 +834,9 @@ export function createMcpServer({
     {
       description:
         'Assign an item to someone from list_people, or leave assignee out to unassign it. ' +
-        'Fails when the tracker has no assignees. Returns the item.',
+        'On a board souzu keeps itself it only says whose the item is: agents work on it either ' +
+        'way. On one fed by GitHub or GitLab issues it is written on the issue: when several ' +
+        "people have it, the item's assignee makes way and the others stay. Returns the item.",
       inputSchema: {
         ref: z.string().describe('The item ref'),
         assignee: z.string().optional().describe('An id from list_people'),
@@ -627,9 +848,10 @@ export function createMcpServer({
     'list_epics',
     {
       description:
-        'The open epics an item can go under, as { ref, title }. Empty when the tracker has none.',
+        'The open epics an item can go under, as { ref, title }, with the tag and category (an id) ' +
+        'the roadmap gives each. Empty when the tracker has none.',
     },
-    async () => json((await tracker.epics?.()) ?? []),
+    async () => json((await placedEpics(tracker, store)).epics),
   )
   server.registerTool(
     'list_epic_items',
@@ -658,8 +880,8 @@ export function createMcpServer({
     'create_epic',
     {
       description:
-        'Create an epic items can go under. Only on a board whose tracker has no epics of its ' +
-        'own (a Jira epic is made in Jira), and only an admin or a maintainer. Returns the epic.',
+        'Create an epic items can go under; on Jira it is made there. Only an admin or a ' +
+        'maintainer. Returns the epic.',
       inputSchema: { title: z.string().describe("The epic's name") },
     },
     async ({ title }) => json(await createEpic(tracker, actor, title)),
@@ -668,7 +890,7 @@ export function createMcpServer({
     'update_epic',
     {
       description:
-        'Change an epic: rename one made with create_epic, or set its roadmap tag, category or ' +
+        'Change an epic: rename it, on Jira there too, or set its roadmap tag, category or ' +
         'place among the epics of its category. Fields left out stay; null takes a tag or a ' +
         'category off. Only an admin or a maintainer. Returns the epic as the roadmap has it.',
       inputSchema: {
@@ -694,11 +916,18 @@ export function createMcpServer({
       description:
         "The board's roadmap: its settings (phase types, tags, the phase type counted at once, " +
         'holidays, categories in order) and every epic in roadmap order with its tag, category ' +
-        'and phases. Days are YYYY-MM-DD, both ends included. On a tracker that holds epic dates ' +
+        'and phases, and `progress`: per epic ref that has items, how many are done out of how ' +
+        'many, archived ones left out. Days are YYYY-MM-DD, both ends included. On a tracker that holds epic dates ' +
         '(synced, as Jira), an epic with dates there and no phases has a span to give a type with ' +
         'add_phase, and unsynced says what the tracker refused.',
     },
-    async () => json(await readRoadmap(tracker, store)),
+    async () => {
+      const [roadmap, progress] = await Promise.all([
+        readRoadmap(tracker, store),
+        epicProgress(tracker, workflow),
+      ])
+      return json({ ...roadmap, progress })
+    },
   )
   server.registerTool(
     'update_roadmap_settings',
@@ -822,7 +1051,7 @@ export function createMcpServer({
     'delete_epic',
     {
       description:
-        'Delete an epic made with create_epic; its items are left under no epic. Only an admin ' +
+        'Delete an epic, on Jira there too; its items are left under no epic. Only an admin ' +
         'or a maintainer.',
       inputSchema: { ref: z.string().describe('A ref from list_epics') },
     },
@@ -886,9 +1115,10 @@ export function createMcpServer({
         version: z.string().describe('The version get_task returned'),
         title: z.string().optional(),
         body: z.string().optional().describe('Markdown'),
+        sections: SECTIONS,
       },
     },
-    async ({ ref, version, title, body }) =>
+    async ({ ref, version, title, body, sections }) =>
       json(
         await updateTask(
           { tracker, store },
@@ -897,6 +1127,7 @@ export function createMcpServer({
             expectedVersion: version,
             ...(title === undefined ? {} : { title }),
             ...(body === undefined ? {} : { body }),
+            ...(sections === undefined ? {} : { sections }),
           },
         ),
       ),
@@ -1021,15 +1252,25 @@ export function createMcpServer({
         "This board's flow as its settings page shows it: workflow (the stations in board " +
         'order, each with id, name, key on the tracker, colour (the badge it wears on the ' +
         `board: one of ${STATION_COLOURS.join(', ')}; one saved without it takes one no other ` +
-        'station wears) and the outcomes a person can send an ' +
+        'station wears), staleAfterDays (a whole number of working days after which an item still ' +
+        'there is flagged on the board; left out, never) and the outcomes a person can send an ' +
         'item to; roles: entry, failure, done) and rules (which agent works on which station, ' +
-        'its prompt, outcomes and attempts), and version. Change it with update_flow. Only an ' +
-        'admin or a maintainer.',
+        'its prompt, outcomes and attempts), and version. trackerStatuses: the statuses the ' +
+        'tracker has for items and for tasks, each with the key a station or task status is ' +
+        'set to, its name there, its board column, and missingOn, the item types that cannot ' +
+        'be in it; null when a station is its own status. unmatched: the stations and task ' +
+        'statuses whose key is none of those. While there are any no agent starts, and cards ' +
+        'in a status nothing is keyed to show in the entry station. Change it with ' +
+        'update_flow. Only an admin or a maintainer.',
       inputSchema: {},
     },
     async () => {
       assertEditsFlow(actor)
-      return json(flow.saved())
+      return json({
+        ...flow.saved(),
+        trackerStatuses: await trackerStatuses(tracker),
+        unmatched: flow.unmatched,
+      })
     },
   )
   server.registerTool(

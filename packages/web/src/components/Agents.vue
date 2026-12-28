@@ -631,7 +631,7 @@ async function save(): Promise<void> {
             <UButton
               :label="`Remove ${current.name}`"
               icon="i-lucide-trash-2"
-              color="error"
+              color="neutral"
               variant="ghost"
               size="sm"
               @click="remove(current.name)"

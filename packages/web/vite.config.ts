@@ -16,6 +16,9 @@ export default defineConfig({
       icon: {
         clientBundle: {
           icons: [
+            'i-lucide-chart-column',
+            'i-lucide-info',
+            'i-lucide-list-checks',
             'i-lucide-arrow-down',
             'i-lucide-arrow-left',
             'i-lucide-arrow-right-left',
@@ -54,6 +57,8 @@ export default defineConfig({
             'i-lucide-gantt-chart',
             'i-lucide-pencil',
             'i-lucide-settings-2',
+            'i-lucide-snail',
+            'i-lucide-wand-sparkles',
             'i-lucide-grip-vertical',
             'i-lucide-file-spreadsheet',
             'i-lucide-clipboard-copy',

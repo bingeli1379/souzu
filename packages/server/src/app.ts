@@ -9,11 +9,19 @@ import {
   archiveItems,
   restoreItems,
   listArchived,
+  readStatistics,
+  doneInWeek,
   createSprint,
   enableBacklog,
   updateSprint,
   startSprint,
+  holidaysOf,
+  isDay,
+  sprintDays,
+  sprintDaysAfter,
   completeSprint,
+  correctStatusTimes,
+  type StatusTimeEdit,
   moveToSprint,
   type CarryOver,
   type SprintPatch,
@@ -34,6 +42,7 @@ import {
   signIn,
   type Access,
   type Account,
+  type Clock,
   type AuthPort,
   deleteAttachment,
   deleteComment,
@@ -52,6 +61,15 @@ import {
   listBoard,
   MAX_ATTACHMENT_BYTES,
   moveItem,
+  plansWork,
+  setDueDate,
+  setEstimate,
+  estimateSteps,
+  takesEstimates,
+  readSprintStatistics,
+  importJira,
+  planJiraImport,
+  type JiraImportChoices,
   rankItem,
   moveTask,
   NotFound,
@@ -78,6 +96,8 @@ import {
   updatePhase,
   deletePhase,
   epicItems,
+  epicProgress,
+  placedEpics,
   pushStatuses,
   updateTask,
   type Comment,
@@ -93,7 +113,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { isIP } from 'node:net'
 import { createAgentMcpServer } from './agent-mcp'
 import { trackerChecks } from './doctor'
-import { DEFAULT_FLOW } from './flow'
+import { DEFAULT_FLOW, trackerStatuses } from './flow'
 import type { LiveInstance } from './instance'
 import type { StoreSettings } from './store-settings'
 import type { BoardRuntime, LiveBoards } from './boards'
@@ -127,6 +147,7 @@ export interface AppAuth {
 }
 
 export interface AppDeps {
+  clock: Clock
   // Each board's tracker, flow and share of the store (D155); a request under
   // /api/boards/:board works on that one.
   boards: LiveBoards
@@ -227,6 +248,27 @@ function carryOver(body: { to?: unknown; sprint?: unknown }): CarryOver {
   throw new InvalidInput('to must be backlog, new, or sprint with the sprint id')
 }
 
+// An edit of an item or a task as its detail sends it.
+interface UnitEdit {
+  expectedVersion?: unknown
+  title?: unknown
+  body?: unknown
+  // Texts beside the body, by the id of their section (D232).
+  sections?: unknown
+}
+
+function sectionsOf(raw: unknown): { sections?: Record<string, string> } {
+  if (raw === undefined) return {}
+  if (
+    typeof raw !== 'object' ||
+    raw === null ||
+    Array.isArray(raw) ||
+    !Object.values(raw).every((v) => typeof v === 'string')
+  )
+    throw new InvalidInput('sections must be texts by section id')
+  return { sections: raw as Record<string, string> }
+}
+
 // An object that forwards every call to whatever get answers at the moment of the call.
 function forwarding<T extends object>(get: () => T): T {
   return new Proxy({} as T, {
@@ -242,6 +284,7 @@ function forwarding<T extends object>(get: () => T): T {
 }
 
 export function createApp({
+  clock,
   boards,
   store: wholeStore,
   instance,
@@ -332,6 +375,8 @@ export function createApp({
 
   // Asking who is signed in, signing in, and the first admin are open; everything else needs
   // an account, unless a route is added to this list on purpose.
+  // What a viewer still changes: their own session and password, and their tokens (D227).
+  const VIEWER_OWN = new Set(['/api/auth/logout', '/api/me/password'])
   const OPEN = new Set(['/api/health', '/api/auth/state', '/api/auth/login', '/api/auth/setup'])
   app.use(async (c, next) => {
     const path = c.req.path
@@ -358,6 +403,15 @@ export function createApp({
     }
     if (actor === undefined) return c.json({ error: 'sign in first' }, 401)
     c.set('actor', actor)
+    // One gate for every write there is or will be; the MCP server leaves their tools out itself.
+    if (
+      actor.access === 'viewer' &&
+      !['GET', 'HEAD', 'OPTIONS'].includes(c.req.method) &&
+      path !== '/mcp' &&
+      !VIEWER_OWN.has(path) &&
+      !path.startsWith('/api/tokens')
+    )
+      throw new Forbidden('you can look at this board but not change it: ask an admin for access')
     return signedIn.run(actor, next)
   })
   app.use('/api/boards/:board/*', async (c, next) =>
@@ -510,11 +564,7 @@ export function createApp({
       agents: flow.context.agents,
       defaultMaxAttempts: flow.context.defaultMaxAttempts,
       templates: TEMPLATES,
-      // null: any key works, and a station is keyed by its own id.
-      trackerStatuses:
-        tracker.listStatuses === undefined
-          ? null
-          : { item: await tracker.listStatuses('item'), task: await tracker.listStatuses('task') },
+      trackerStatuses: await trackerStatuses(tracker),
       // Whether the stations can be pushed to the tracker's own statuses (D135).
       canPush: tracker.pushStatuses !== undefined,
     })
@@ -657,16 +707,32 @@ export function createApp({
       version?: unknown
       plugin?: unknown
       options?: unknown
-      sprintWeeks?: unknown
     }>()
     const version = typeof body.version === 'number' ? body.version : undefined
     return c.json({
-      version: await trackerSettings.save(
+      version: await trackerSettings.save(c.var.actor, version, body.plugin, body.options),
+      // What the match by name left (D224), and whether agents wait for a look at it.
+      unmatched: flow.unmatched,
+      paused: await store.isPaused(),
+    })
+  })
+  // The Planning page (D237): sprints, estimates and acceptance criteria, for an admin only.
+  app.get('/api/boards/:board/planning', async (c) => {
+    assertEditsInstance(c.var.actor)
+    return c.json(await trackerSettings.planning())
+  })
+  app.put('/api/boards/:board/planning', async (c) => {
+    const { version, sprintWeeks, acceptanceCriteria, estimates } = await c.req.json<{
+      version?: unknown
+      sprintWeeks?: unknown
+      acceptanceCriteria?: unknown
+      estimates?: unknown
+    }>()
+    return c.json({
+      version: await trackerSettings.savePlanning(
         c.var.actor,
-        version,
-        body.plugin,
-        body.options,
-        body.sprintWeeks,
+        typeof version === 'number' ? version : undefined,
+        { sprintWeeks, acceptanceCriteria, estimates },
       ),
     })
   })
@@ -867,6 +933,33 @@ export function createApp({
     // Checked before answering, so the page shows what is wrong with what was just saved.
     return c.json({ version: saved, ...(await checkAgents(agentSettings, c.var.actor)) })
   })
+  // Cards from a Jira export (D229): a plan to look over first, then the same file with what was
+  // picked.
+  app.post('/api/boards/:board/import/jira/plan', async (c) => {
+    const { csv } = await c.req.json<{ csv?: unknown }>()
+    return c.json(
+      await planJiraImport({ tracker, store }, flow.current().workflow, c.var.actor, text(csv)),
+    )
+  })
+  app.post('/api/boards/:board/import/jira', async (c) => {
+    const body = await c.req.json<Partial<Record<keyof JiraImportChoices, unknown>>>()
+    const picks = (v: unknown): Record<string, string> =>
+      Object.fromEntries(
+        Object.entries((v ?? {}) as Record<string, unknown>).map(([k, to]) => [k, text(to)]),
+      )
+    return c.json(
+      await importJira({ tracker, store }, flow.current(), c.var.actor, {
+        csv: text(body.csv),
+        types: picks(body.types),
+        statuses: picks(body.statuses),
+        fields: Array.isArray(body.fields) ? body.fields.map(text) : [],
+        to: body.to === 'backlog' ? 'backlog' : 'board',
+      }),
+    )
+  })
+  // What an item on this board can be estimated at; none when it does not estimate (D236).
+  const steps = async () =>
+    (await takesEstimates(tracker)) ? estimateSteps(trackerSettings.current().estimates) : []
   app.get('/api/boards/:board/board', async (c) => {
     const { workflow, rules, holdLabel } = flow.current()
     const board = await listBoard(
@@ -876,6 +969,7 @@ export function createApp({
       flow.statuses.mapped('task'),
       rules,
       holdLabel,
+      clock.now(),
       // ?person=<id> for each person picked, ?unassigned=1 for the ones nobody has (D144).
       c.req.query('person') === undefined && c.req.query('unassigned') === undefined
         ? undefined
@@ -885,7 +979,10 @@ export function createApp({
       ...board,
       // Its items came from a source: a move to done asks what to leave on the issue (D158).
       sourced: trackerSettings.sourced(),
+      estimates: await steps(),
       unmatched: flow.unmatched,
+      // Whether cards can come in from a Jira export (D229).
+      imports: tracker.takesRefs === true,
       approvals: approvals.pending(c.req.param('board')),
       blockedAgents: [...agentSettings.blocked()],
     })
@@ -924,11 +1021,28 @@ export function createApp({
       typeof body.closing === 'string' ? body.closing : undefined,
     )
     return c.json(
-      await moveItem(tracker, flow.current().workflow, {
+      await moveItem({ tracker, store, clock }, flow.current().workflow, {
         ref: c.req.param('ref'),
         from: body.from,
         to: body.to,
       }),
+    )
+  })
+  // When it entered its statuses, corrected (D223): each by the time it has now.
+  app.patch('/api/boards/:board/items/:ref/status-history', async (c) => {
+    const body = await c.req.json<{ edits?: unknown }>()
+    const edits = Array.isArray(body.edits) ? (body.edits as Partial<StatusTimeEdit>[]) : []
+    return c.json(
+      await correctStatusTimes(
+        { tracker, store, clock },
+        flow.current().workflow,
+        c.req.param('ref'),
+        edits.map((e) => {
+          if (typeof e.status !== 'string' || typeof e.was !== 'string' || typeof e.at !== 'string')
+            throw new InvalidInput('each edit needs status, was and at')
+          return { status: e.status, was: e.was, at: e.at }
+        }),
+      ),
     )
   })
   app.post('/api/boards/:board/items/:ref/rank', async (c) => {
@@ -953,13 +1067,22 @@ export function createApp({
     )
   })
   // Sprints and the backlog (D201): the Backlog page, and the board's Complete.
-  // weeks: how long the start offers a sprint to run, the Tracker page's on a local board.
+  // weeks: how long the start offers a sprint to run, the Planning page's on a local board.
   app.get('/api/boards/:board/sprints', async (c) =>
     c.json({
       ...(await listSprints(tracker, flow.current().workflow)),
       weeks: trackerSettings.current().sprintWeeks ?? 2,
     }),
   )
+  // The days a sprint is offered (D234): begun on `from`, or right after the last one's `after`.
+  app.get('/api/boards/:board/sprints/days', async (c) => {
+    const from = c.req.query('from')
+    const day = from ?? c.req.query('after') ?? ''
+    if (!isDay(day)) throw new InvalidInput('from or after is a day, as 2026-12-31')
+    const weeks = trackerSettings.current().sprintWeeks ?? 2
+    const holidays = await holidaysOf(store)
+    return c.json((from === undefined ? sprintDaysAfter : sprintDays)(day, weeks, holidays))
+  })
   // Turns the tracker's own backlog on for a board with neither sprints nor one (D214).
   app.post('/api/boards/:board/backlog/enable', async (c) => {
     await enableBacklog(tracker, c.var.actor)
@@ -976,7 +1099,13 @@ export function createApp({
   app.post('/api/boards/:board/sprints/:id/start', async (c) => {
     const { startDate, endDate } = sprintPatch(await c.req.json().catch(() => ({})))
     return c.json(
-      await startSprint(tracker, c.var.actor, c.req.param('id'), { startDate, endDate }),
+      await startSprint(
+        { tracker, store, clock },
+        c.var.actor,
+        c.req.param('id'),
+        trackerSettings.current().sprintWeeks ?? 2,
+        { startDate, endDate },
+      ),
     )
   })
   app.post('/api/boards/:board/sprints/:id/complete', async (c) => {
@@ -998,6 +1127,32 @@ export function createApp({
   )
   app.get('/api/boards/:board/completed/:sprint', async (c) =>
     c.json(await completedIn(tracker, flow.current().workflow, c.req.param('sprint'))),
+  )
+  // The board's numbers over the last weeks (D231).
+  app.get('/api/boards/:board/statistics', async (c) => {
+    const { workflow, rules } = flow.current()
+    return c.json(await readStatistics({ tracker, store }, workflow, rules, clock.now()))
+  })
+  // One sprint of them, card by card (D235).
+  app.get('/api/boards/:board/statistics/sprints/:sprint', async (c) =>
+    c.json(
+      await readSprintStatistics(
+        { tracker, store },
+        flow.current().workflow,
+        c.req.param('sprint'),
+        clock.now(),
+      ),
+    ),
+  )
+  app.get('/api/boards/:board/statistics/done/:week', async (c) =>
+    c.json(
+      await doneInWeek(
+        { tracker, store },
+        flow.current().workflow,
+        c.req.param('week'),
+        clock.now(),
+      ),
+    ),
   )
   // Archived items (D203): off every list until restored.
   app.get('/api/boards/:board/archived', async (c) => c.json(await listArchived(tracker)))
@@ -1070,7 +1225,7 @@ export function createApp({
     ),
   )
   app.patch('/api/boards/:board/items/:ref', async (c) => {
-    const body = await c.req.json<{ expectedVersion?: unknown; title?: unknown; body?: unknown }>()
+    const body = await c.req.json<UnitEdit>()
     if (typeof body.expectedVersion !== 'string')
       throw new InvalidInput('expectedVersion is required')
     return c.json(
@@ -1079,6 +1234,7 @@ export function createApp({
         expectedVersion: body.expectedVersion,
         ...(typeof body.title === 'string' ? { title: body.title } : {}),
         ...(typeof body.body === 'string' ? { body: body.body } : {}),
+        ...sectionsOf(body.sections),
       }),
     )
   })
@@ -1089,12 +1245,27 @@ export function createApp({
     return c.json(await assignItem(tracker, c.req.param('ref'), body.assignee ?? undefined))
   })
   app.get('/api/boards/:board/people', async (c) => c.json((await tracker.people?.()) ?? []))
-  // Empty when the tracker has no epics, as people is with no assignees (D184). makes: the
+  app.put('/api/boards/:board/items/:ref/due', async (c) => {
+    const { dueDate } = await c.req.json<{ dueDate?: unknown }>()
+    if (dueDate !== null && typeof dueDate !== 'string')
+      throw new InvalidInput('dueDate must be a day or null')
+    return c.json(await setDueDate(tracker, c.req.param('ref'), dueDate ?? undefined))
+  })
+  app.put('/api/boards/:board/items/:ref/estimate', async (c) => {
+    const { estimate } = await c.req.json<{ estimate?: unknown }>()
+    if (estimate !== null && typeof estimate !== 'number' && typeof estimate !== 'string')
+      throw new InvalidInput('estimate must be a number, a name on the scale, or null')
+    return c.json(
+      await setEstimate(tracker, await steps(), c.req.param('ref'), estimate ?? undefined),
+    )
+  })
+  // Empty when the tracker has no epics, as people is with no assignees (D184), each with its
+  // tag and category on the roadmap, for narrowing the board by them (D220). makes: the
   // person can add one here, which only souzu's own epics take (D207).
   app.get('/api/boards/:board/epics', async (c) =>
     c.json({
-      epics: (await tracker.epics?.()) ?? [],
-      makes: tracker.createEpic !== undefined && c.var.actor.access !== 'member',
+      ...(await placedEpics(tracker, store)),
+      makes: tracker.createEpic !== undefined && plansWork(c.var.actor),
     }),
   )
   const epicTitle = async (c: { req: { json: <T>() => Promise<T> } }): Promise<string> => {
@@ -1111,13 +1282,17 @@ export function createApp({
   // The roadmap (D206, D208): anyone reads it; edits says whether this person changes it, and
   // makesEpics whether epics are made here, as souzu's own are (D207).
   app.get('/api/boards/:board/roadmap', async (c) => {
-    const edits = c.var.actor.access !== 'member'
+    const edits = plansWork(c.var.actor)
     return c.json({
       ...(await readRoadmap(tracker, store)),
       edits,
       makesEpics: edits && tracker.createEpic !== undefined,
     })
   })
+  // Apart from the roadmap, which is drawn without waiting for it (D221).
+  app.get('/api/boards/:board/roadmap/progress', async (c) =>
+    c.json(await epicProgress(tracker, flow.current().workflow)),
+  )
   app.get('/api/boards/:board/roadmap/epics/:ref/items', async (c) =>
     c.json(await epicItems(tracker, flow.current().workflow, c.req.param('ref'))),
   )
@@ -1251,7 +1426,7 @@ export function createApp({
     )
   })
   app.patch('/api/boards/:board/tasks/:ref', async (c) => {
-    const body = await c.req.json<{ expectedVersion?: unknown; title?: unknown; body?: unknown }>()
+    const body = await c.req.json<UnitEdit>()
     if (typeof body.expectedVersion !== 'string')
       throw new InvalidInput('expectedVersion is required')
     return c.json(
@@ -1262,6 +1437,7 @@ export function createApp({
           expectedVersion: body.expectedVersion,
           ...(typeof body.title === 'string' ? { title: body.title } : {}),
           ...(typeof body.body === 'string' ? { body: body.body } : {}),
+          ...sectionsOf(body.sections),
         },
       ),
     )
@@ -1348,6 +1524,7 @@ export function createApp({
       const guard = bearer === undefined ? undefined : assistant?.guard(bearer)
       const listed = boards.view(c.var.actor)
       await createMcpServer({
+        clock,
         tracker,
         store,
         flow,

@@ -204,7 +204,13 @@ Each issue is a `SourceIssue`: `key`, `name`, `url`, `title`, `body`, `closed` a
 
 `list()` returns every open issue. It may trail writes by a few seconds, so callers check a change it suggests with `get`. `get(key)` reads the issue itself, never behind, and returns `undefined` when it's gone: deleted, moved away, or out of the token's reach. It returns the comments as well, as `{ issue, comments }`, each comment with `author`, `createdAt` and `body`.
 
-Two optional members: `assignee`, whose issues the agents work on (unset means everyone's), and `people()`, who an issue can be assigned to, for the board's filter.
+Some members are optional:
+
+- `assignee`: whose issues the agents work on. Unset means everyone's.
+- `people()`: who an issue can be assigned to, for the board's filter and the assignee picker.
+- `assign(key, assignees)`: assigns the issue to exactly these ids, and returns who the source took.
+- `retitle(key, title)`: renames the issue when its card is renamed.
+- `setDueDate(key, day)`: when issues have a due date. Give each issue its `dueDate` too.
 
 A source has no board of its own, so its form is `forms.source`, and it's drawn on the Tracker page where a tracker would be picked. `@souzu/github` is a short real one. It has a required `repo` and `token`, and an `assignee` select that's filled by `choices` and marked `narrows`:
 

@@ -1290,7 +1290,7 @@
 - 決定：
   - TrackerPort 多一個 `rank(ref, { before } | { after })`，`list` 的 item 照 rank 排，新的排最後。Jira 用自己的 Rank（`PUT /rest/agile/1.0/issue/rank`，JQL `ORDER BY Rank`），Jira 看板與 souzu 的順序是同一份；sqlite 多一欄 `rank`，放在兩張中間就取中間值。
   - core 在 tracker 外面包一層：item 換站成功後，排到新站最後一張的後面。人移的、規則的出口、復原都會經過它。排序失敗不讓移動失敗，卡只是留在舊的位置。
-  - 看板拖到卡片的上半部就插在它前面，下半部就在後面，畫一條線標出位置。拖到別欄的某張旁邊：先移過去，再排到那個位置。使用者 MCP 是 `rank_item`，跟看板呼叫同一個 use case（D57）。
+  - 看板拖到卡片的上半部就插在它前面，下半部就在後面，畫一條線標出位置。線畫在兩張卡之間空隙的正中間，指上一張的下半部或下一張的上半部都是同一條，跟 Backlog 頁一樣。拖到別欄的某張旁邊：先移過去，再排到那個位置。使用者 MCP 是 `rank_item`，跟看板呼叫同一個 use case（D57）。
   - 排序不留言：順序常改，不是有人會追的歷史。
 - 理由：順序是人決定的事，猜一個欄位（換站時間、`updated`）來排都不準，Jira 的 `updated` 連留言都會動它。用 Jira 原生的 Rank，兩邊不會各排各的。
 - 實測：2026-11-30 在 KAN（team-managed）試過 rank API，排前、排後都回 204，`ORDER BY Rank` 讀得出來，新建的 issue 自動在最後。
@@ -1804,7 +1804,7 @@
   - task 不再限定類型：item 底下的子任務不管哪一種，都是它的 task，`list('task')` 用 `issuetype in subTaskIssueTypes()`。`issueTypes.task` 只剩「新的 task 建成哪一種」。
   - `dependencyLinkType` 不動。它是「意思」不是分類：relates to、duplicates 不是「要等它做完」，全收的話隨手連一條 relates 就會讓 task 永遠派不出去。site 上有 Blocks 時查回來只給 Blocks（D129 已經這樣）。
   - 必填的 `select` 查回來只有一個選項時，填好就藏起來，不只填好（修改 D129 的畫面部分）。一般的 project 只有一種子任務、site 有 Blocks，Jira 表單因此只剩 item 類型一格要看。
-  - status：item 的 status 選單只列每一種 item 類型的 workflow 都有的 status，因為對照只有一份，只有某一種有的 status，另一種的卡移不進去。doctor 對每個 workflow 檢查轉移。push 對所有 item 類型一起讀 workflow：Jira 一個 workflow 只回一次，team-managed project 預設全部類型共用一套（2026-12-05 在 TET 實測，五種類型同一個 workflow）；讀到不只一套就拒絕，請人讓它們共用或只勾共用同一套的類型。
+  - status：item 的 status 選單只列每一種 item 類型的 workflow 都有的 status，因為對照只有一份，只有某一種有的 status，另一種的卡移不進去。doctor 對每個 workflow 檢查轉移。push 對所有 item 類型一起讀 workflow：Jira 一個 workflow 只回一次，team-managed project 預設全部類型共用一套（2026-12-05 在 TET 實測，五種類型同一個 workflow）；讀到不只一套就拒絕，請人讓它們共用或只勾共用同一套的類型。（D225 改了：選單列全部類型的 status，不取交集；push 照舊）
 - 理由：前台少一個一定會選錯的欄位（查回來的第一個常常不是團隊開卡用的那種），後台多的是 JQL 從 `=` 改 `in`、status 取交集與 push 多一條檢查。
 - 代價：「New item 建成第一個勾的類型」，順序跟查回來的順序一樣，要換建卡類型得先取消再重新勾。company-managed project 每種類型的 workflow 可以不同，push 在那裡本來就不做（只有 Jira admin 能改）。已經存的 `issueTypes.item` 讀不進去，engine 起不來，要手動改 store（還沒上線，D147）。
 - 重新檢視：有人要分開指定「建卡用哪一種」時；有人要 push 到好幾套 workflow 時。
@@ -1923,7 +1923,7 @@
 - 決定（作者 2026-12-05）：
   - open issue 全部拉進來。plugin 的 `assignee` 成為 SourcePort 的 `assignee`，跟 tracker 的一樣只決定 engine 認領誰的（D133），`narrows` 照舊。SourcePort 多 `people()`（GitHub 的 `/assignees`、GitLab 的 `members/all`，帶頭像），看板的篩人下拉就出現了。
   - 本地的 tracker 沒有人可以指派，issue 的指派人每輪同步抄進 store 的 `source_link.assignees`，`withSourcedItems` 在 `list` 與 `get` 時套到卡片上。一張 issue 可以指派給好幾個人：卡片的 `assignee` 是 engine 的 assignee（在名單裡時），不然是第一個；整串放在 `WorkUnit.assignees`，看板篩人時名單裡任何一個都算（作者選的）。
-  - 不從 souzu 改指派：issue 只進出兩次（D154），要改去 GitHub、GitLab 改。
+  - 不從 souzu 改指派：issue 只進出兩次（D154），要改去 GitHub、GitLab 改。（D233 推翻：指派、標題與到期日都寫回去）
   - 收尾：移進 `done` 時跳一個框，先填好 summary 當草稿，人可以改、換成自己的字、或清空不留言，按 Close issue 才移；按 Cancel 不移。選的字存在 `source_link.closing`，同步那輪留言再關 issue，關完清掉。從看板與使用者 MCP 走同一個 `chooseClosing`（D57）：REST 的 `transition` 多一個選填的 `closing`，`move_item` 在接 source 的版子上多一個選填的 `closing_comment`，沒給就不留。草稿是 `GET /api/boards/:board/items/:ref/closing`。
   - issue 上只出現人看過、選了要留的字：在 GitHub、GitLab 那邊被關掉時不再補 summary，規則把卡送進 `done` 時也不留。
   - 從卡片詳情移到 Done 時，詳情框先關掉再跳收尾框，不然詳情的遮罩會蓋住收尾框，按不到 Close issue（E2E 抓到的）。
@@ -2380,7 +2380,7 @@
   - backlog 是「不在進行中的 sprint 裡的卡」：看板不列、engine 不碰。卡的 status 不變，只是被收到一邊。（D202 改了：本地的版子不跑 sprint 時，backlog 是不在看板上的卡）
   - sprint 有 `future`、`active`、`closed` 三態，轉法跟 Jira 一樣只有 `future → active → closed`。一個版子同時只有一個 `active`。看板就是 `active` 那個 sprint；沒有 sprint 在跑時看板是空的、engine 閒著（跟 D140 的 Jira 一樣）。
   - 新的 Backlog 頁：由上往下是每個 `future` sprint，最後是 backlog。卡可以在這幾段之間拖，也可以拖進看板的 sprint；看板上的卡可以丟回 backlog。sprint 在這頁建、改名、改目標與日期、開始。從 Backlog 頁建的卡落在 backlog，從看板建的落在進行中的 sprint（D140 原本就這樣）。
-  - 完成 sprint 在看板上按，跳框問沒做完的卡要去哪：下一個 `future` sprint、新開一個，或 backlog，跟 Jira 的 UI 一樣每次問。做完的卡是在 `done` 角色那站的 item，跟著 sprint 一起收掉；其他都算沒做完，task 跟著 item。
+  - 完成 sprint 在看板上按，跳框問沒做完的卡要去哪：下一個 `future` sprint、新開一個，或 backlog，跟 Jira 的 UI 一樣每次問。（2026-12-28 試過按了直接完成，作者試用後要留著跳框）做完的卡是在 `done` 角色那站的 item，跟著 sprint 一起收掉；其他都算沒做完，task 跟著 item。
   - 完成的順序：souzu 先把沒做完的卡搬到人選的地方，再把 sprint 改成 `closed`。關的時候 sprint 裡只剩做完的卡，Jira API 怎麼處理沒做完的卡就不會碰到。
   - 被搬走的卡上有存活的 Run 時，完成的 use case 當場 `requestCancel(soft, 'moved')`，不等 `detectOverrides` 下一輪；跳框先列出有幾張在跑。
   - `endDate` 到了不自動完成，跟 Jira 一樣要人按；看板上標過期。
@@ -2698,3 +2698,246 @@
 - 背景：D216 讓 status 照它在流程裡的位置自動配色。作者試用後要能自己挑，例如讓幾站看起來是一組；但新加一站時不想每次都自己挑。
 - 決定（作者 2026-12-25）：站多一個 `colour`，只收 core 的 `STATION_COLOURS`（17 個 Tailwind 色系的名字，相鄰的差很遠）。設定頁每站的 Colour 欄有一顆色票，放在 Name、ID 那一排的最後（沒接 tracker 時剛好補上 Tracker status 空出來的那格）（跟 roadmap 的 phase 類型共用 `ColourPicker.vue`）；按「Add a status」或從 tracker 補站時，先配一個還沒有站用的（`freeColour`），17 色都用完就拿用得最少的。存進 store 的流程沒寫 `colour` 的站（這個欄位出現以前存的、MCP 沒帶的），讀進來時照順序補沒人用的（`stationColours`），server 解析與設定頁讀草稿用同一個函式，看到的顏色一樣；存檔後就寫進去。`Station.colour` 是必填，看板的欄位帶著它，web 不再照位置算，也拿掉 D216 那層「第二輪換深一階」。推翻 D216 裡「照位置自動配、不開設定」的部分，其他照舊。
 - 重新檢視：有人要的顏色超出這 17 個，或要自訂色碼時。
+
+## D218 本地看板的指派：指派給 souzu 帳號，存 store，只標記誰負責
+
+- 背景：2026-12-28 作者看到別人登入的本地看板，卡片上沒有地方選人。D133 只做了 Jira，本地的 tracker 沒有人可以指派，下拉整個不出現；plan.md 把「sqlite 模式的指派與使用者系統」列在還沒決定。D89 之後 souzu 自己有帳號，人從那裡來就好。
+- 決定：
+  - tracker 沒有 `assign` 的，core 包 `withLocalAssignees`，照 D207 的 epic 那樣存 store（`item_assignee`），五個資料庫的 tracker 與第三方 tracker 都不用改。
+  - 可以指派的人是看得到這個版子（D155）、沒停用的帳號，`admin` 一律在內。之後停用或看不到版子的人，卡片上照樣顯示他的名字，只是不能再指派給他；帳號刪掉的，卡片當成沒人。
+  - 只標記誰負責。engine 照樣接每個人的卡，跑到一半改指派也不停 Run。
+  - 沒開登入、沒有帳號時，沒有人可以選，畫面跟以前一樣不出現下拉。
+  - 接 GitHub、GitLab issue 的版子不包，照 D158 指派在那邊改。
+- 沒選的：寫進各 tracker 的 `work_unit.assignee` 欄位，要改五個 plugin，而且 tracker 不認得 souzu 的帳號，名字與版子權限還是得由 core 查；本地也能設定 engine 只接某個人的卡，本地看板通常一個 engine 大家一起用，還沒有人要。
+- 重新檢視：有人要本地的 engine 只接某個人的卡時；task 也要各自指派時；接 issue 的版子要從 souzu 改指派時。
+
+## D219 記下 item 進到每一站的時間，每站可以設幾個工作天後標記
+
+- 背景：2026-12-28 作者拿同事做的看板比功能，挑了四項先做：status 的時間、篩選、停留天數、roadmap 的完成數。souzu 原本只有留言裡一行「Moved A → B」，沒辦法直接拿來算。這份資料補不回來，所以排第一。
+- 決定：
+  - store 多 `status_change`，一次進站一筆（`ref`、站、時間）。只記 item，不記 task。不能人工改時間，改得動，之後的統計就不能信。（D223 推翻：可以改時間；D222：一分鐘內移回去的不留）
+  - 經過 souzu 的移動由最外層的 `withStatusHistory` 記。人直接在 Jira 移的由 engine 每輪補（`observeStatuses`）。清單會落後寫入（D54），所以清單只當暗示，`get` 確認過才寫。時間用 Jira 的 changelog，不是看到的那一刻。
+  - 紀錄開始前就在的卡：Jira 用 changelog 最後一次換 status 的時間；本地的 tracker 沒有這個時間，從 souzu 第一次看到它開始算。更早的歷史不回補。
+  - 站多選填的 `staleAfterDays`。停滿這麼多個工作天就標在卡片上，扣週末與 roadmap 設定的假日。每站各自設，因為站是人自己定的；沒寫死 In Progress，等人處理的站更容易卡住。預設流程在 In Progress 與四個等人的站設 3 天，已經存過的流程不會自動多出來，要自己填。
+  - 天數由 server 算，看板與使用者 MCP 看到的一樣。一天從哪裡切照 engine 的時區，container 預設是 UTC，要對台灣時間就設 `TZ=Asia/Taipei`。
+  - 詳情頁多一段 Time in status，列每一站總共待多久，用實際經過的時間，不扣假日。蝸牛在卡片右上角，詳情頁在標題列的 status 後面，兩邊同一顆、同一個數字；不放在 Time in status 那行，工作天跟實際經過的時間並排會讓人以為有一個算錯。
+- 代價：engine 每輪對 tracker 多一次列 item（Jira 是一次搜尋，有 status 沒對到站時再一次），排在派完 agent 之後，不讓 agent 等；第一次看到的卡每張多一兩次讀取，一輪最多 20 張。
+- 重新檢視：做統計頁時（平均停留、每週完成數）；有人覺得 hold 住的卡不該算時；Jira 上每輪多的那次搜尋撞到 rate limit 時。
+
+## D220 看板篩選在瀏覽器做，epic 的 tag 與 category 另外讀
+
+- 決定：看板上方一排搜尋框與 Epic、Category、Tag 選單。同一格選多個是任一個就算，不同格要同時符合。篩選只影響畫面上列哪些卡，移卡、通知、清 Done 都照整個看板算，欄位數字顯示「1 of 7」。重新整理就清掉，不記在瀏覽器，免得忘了開著以為卡不見。
+- 在瀏覽器篩，打字馬上有反應；送回 server 的話，接 Jira 每個字都是一次搜尋。判斷寫在 core 的 `passesFilter`，看板與使用者 MCP 的 `list_board` 用同一份。Backlog、History 的搜尋也換成同一個 `mentions`。
+- epic 的 tag 與 category 走 `GET /api/boards/<id>/epics`，進看板與從別頁切回看板時讀一次，不放進每 5 秒讀一次的看板：Jira 的在 epic 的 label 上，要多打一次 Jira。跟 `readRoadmap` 不同，它只讀，不同步也不寫回。
+- 選人的下拉照舊由 server 篩（D144）。
+- 重新檢視：看板大到瀏覽器篩會卡時；有人要把篩選跟著網址分享時。
+
+## D221 Roadmap 的完成數要算到關掉的 sprint 裡
+
+- 決定：epic 與 category 旁邊顯示「完成／全部」。TrackerPort 多選用的 `itemsUnder(epics, statuses)`，列出這些 epic 底下所有的 item，不管在哪個 sprint。本地由 `withLocalEpics` 提供，Jira 是一次 `parent in (…)` 的搜尋。
+- 理由：展開 epic 原本列的是看板加 backlog，做完、sprint 又關掉的卡不在裡面，拿它數的話，完成數會在關 sprint 那天變少。展開的清單也改用同一份，兩邊對得起來，所以現在也會列出關掉的 sprint 裡的卡。
+- 封存的卡不算，跟其他頁一樣。流程沒有設完成的站時不顯示。
+- 跟 roadmap 分開讀（`GET /api/boards/<id>/roadmap/progress`），畫面不等它，讀不到就不顯示。
+- 重新檢視：封存做完的卡讓數字變少，有人覺得怪時。
+
+## D222 看板的 Undo，一分鐘內移回去的不留紀錄
+
+- 背景：2026-12-28 作者要看板跟 Roadmap（D209）一樣能復原。拖錯再拖回來，留言多兩行、停留時間也從頭算，記的都是沒發生過的事。
+- 決定：
+  - 看板上 Cmd/Ctrl+Z 還原、加 Shift 重做，沒有按鈕，管移動、排序、指派（詳情頁改的也算）。步驟只存在這一頁，重新整理就沒了，跟 Roadmap 共用 `packages/web/src/undo.ts`。還原會放回原本那一格的位置。卡片已經不在當時那一站就不動，跳提示。
+  - 一分鐘內把卡移回上一站，`moveItem` 把去跟回都當沒發生：刪掉去程那行留言，`status_change` 退回離開之前，停留時間接著算。拖回去、Undo、使用者 MCP 的 `move_item` 都一樣，所以判斷放在 use case，不放在畫面。
+  - 只收人自己移的。去程那行要跟人移動寫的一字不差（engine 移的會寫原因），而且那之後沒有 Run 在這張 item 上開始過、現在也沒有在跑的；有的話，那些 Run 做過的事要對得上是誰把卡放過去的，照常留紀錄。
+  - 不進 Undo 的：刪除、留言、封存（它自己的 toast 有 Undo），還有會關 issue 的移動，留在 issue 上的話收不回來。
+- 代價：每次移卡多讀一次 `status_change`；只有真的像移回去的才讀留言。Jira 自己的 changelog 照樣有那兩筆，souzu 動不了。
+- 重新檢視：有人不知道有這個快捷鍵，要按鈕時；一分鐘太短或太長時。
+
+## D223 可以改 item 進到每一站的時間
+
+- 背景：2026-12-28 作者要。工作常常比拖卡早開始，照拖的那一刻算，停留天數與之後的統計都會偏短；本地的卡在開始記錄之前的時間也補不回來。
+- 決定：`correctStatusTimes` 只改時間，不改經過哪些站、也不改順序。不能早於前一筆、晚於後一筆，也不能是未來。每筆用「站加上現在記的時間」指認，讀完之後被改過就擋下來。改了留一行「Corrected when it entered …」，看得出不是拖卡當下記的。權限跟移卡一樣是 `member`。詳情頁的 Time in status 旁有鉛筆，使用者 MCP 是 `correct_status_times`。
+- 推翻：D219 的「不能人工改時間」。當時怕統計不能信，但拖得晚的時間本來就是錯的，留一行紀錄比擋著不給改有用。
+- store 的 `clearStatusHistory` 換成 `setStatusHistory`，整份換掉，要嘛全部成功要嘛都不動。D222 的退回、刪卡也用它。
+- 重新檢視：做統計頁時，要不要標出哪些數字被改過。
+
+## D224 接上 tracker 時照名字對 status，沒對到的不擋看卡
+
+- 背景：2026-12-28 作者的同事把 Jira 接上 souzu，卡片全部落在 To Do，助理查不到 status 的 id，她得自己開 Jira 的 API 複製 JSON。原因是流程沒寫 key 的站拿站的 id 當 key，Jira 沒有這種 key，整塊看板都算沒對到；`get_flow` 也沒把 tracker 的 status 清單給助理，違反「看板讀得到的，使用者 MCP 都要讀得到」。
+- 決定：
+  - 換 tracker 或換 project 存檔後，還沒對到的站與 task status 照名字對（`matchStatuses`：不分大小寫與標點，比站的名字與 id），存成流程的新版本，歷史看得到、可以還原。Jira 的中文站用 `untranslatedName` 比，2026-12-28 在四個 project 上看過，預設的四個 status 都有英文原名。同名的有兩個時取 Jira 看板上排前面的。
+  - 沒有同名的留著不猜。這時 engine 照舊不開工（D91），所以只想看卡的人不用再設定，提醒改成說明「只看卡可以放著」。
+  - 全部都對到時先暫停 engine。以前接上去一定有沒對到的站，等於有一道擋；自動對完那道擋就沒了，agent 會去接大家正在做的卡。暫停是整台的，其他版子也會停。
+  - Workflow 頁多「Match the rest for me」：先照名字，沒有的跟流程裡前一站共用（D104）。只改草稿，存檔前提醒 agent 會開始接哪幾欄。
+  - `get_flow` 回 `trackerStatuses` 與 `unmatched`，`update_flow`、`update_tracker` 回 `unmatched`。助理的預設 prompt 加上：先問只看卡還是要 agent 做、講短一點、查得到的自己查、存完要看結果再說好了。改過 prompt 的人不會拿到這幾段。
+  - 給人看的警告改成先講影響、再講怎麼做、能不能不理。
+- 沒選的：存檔前列出哪些卡會換欄。對應被改掉的站上還有卡時，存檔本來就會擋並列出來；她遇到的是這道檢查被 D152 的交集繞過，見 D225。
+- 重新檢視：有人用的名字常常差一點點對不到時；暫停整台影響到別的版子時。
+
+## D225 item 類型用不同的 workflow：status 全部列出，走不完規則的 item agent 不碰
+
+- 背景：同一次回報。D152 只列每種類型都有的 status，其他的當成 tracker 沒有。結果是一直警告、engine 不開工，而且 `strandedUnits` 把那些站當成空的，站上有卡也能改掉對應，卡片就掉到 To Do。
+- 決定：
+  - Jira 的 `listStatuses` 改列聯集，`missingOn` 寫哪些類型沒有。status 在 Jira 的一個 project 裡是共用的，不同 workflow 用到同一個 status 時 id 一樣，所以一站一個 key 還是夠用。
+  - `WorkUnit` 多選填的 `lacks`：這張卡的類型到不了流程的哪些站。規則的 `claim` 或任何一個去處在裡面，engine 就不派 agent（`canRun`），不然 agent 做完卡片搬不過去，錯誤還會讓那一輪 poll 停在半路。`doctor` 說明是哪種類型、少了什麼。
+  - 人拖進到不了的站會被擋，訊息寫類型與 status 的名字，不寫 id。
+- 代價：勾超過一種類型時，讀卡要知道各類型的 status，跟 `layout()` 共用同一份、讀卡用最多五分鐘前的，啟動時不多打。
+- 重新檢視：有人要每種類型各自一套規則時；push 要支援好幾套 workflow 時。
+
+## D226 看板有卡也能改 item 的類型
+
+- 決定：表單欄位多 `scopes`：決定 tracker 上哪些 item 在看板上。只有這種欄位變了時不用清空看板，用新的設定讀一次，原本在看板上的卡都還在就存；少了就擋，列出是哪幾張。Jira 的 `issueTypes.items` 標這個。
+- 理由：多勾一種類型不會讓任何卡消失，卻要重建看板、重填 token。
+- 限制：只看看板上的卡，接 Jira 而且有 sprint 時，backlog 裡的不檢查。
+
+## D227 `viewer`：只能看的權限等級
+
+- 背景：2026-12-28 作者要讓沒有編輯權限的人進來看。原本最低的 `member` 可以移卡、刪卡。
+- 決定：
+  - `Access` 多 `viewer`。整台一個等級，不分版子，跟其他等級一樣（D89）；看得到哪些版子照舊由 Boards 頁決定。
+  - 擋在 server 的入口：不是 GET 的一律 403，只留登出、改自己的密碼、管自己的 token。以後新加的寫入預設就擋住。使用者 MCP 不註冊會改東西的 tool。看板助理也關掉，它會花錢跑 agent。
+  - core 原本用「是 `member` 就擋」判斷，多一個等級就會放行。改成 `plansWork`（`admin` 或 `maintainer`）正面判斷，新等級預設什麼都沒有。
+  - 畫面上會失敗的按鈕都不顯示，標題列寫 View only。開關只有一個（`packages/web/src/viewer.ts`）。
+- 代價：SQLite 改不了 CHECK，migration 新增一欄再改名，不重建表，`session` 與 `api_token` 的外鍵才不會斷。
+- 重新檢視：有人要在某個版子能改、在另一個版子只能看時。
+
+## D228 卡片的到期日，Jira 用自己的，本地的存 store
+
+- 決定：TrackerPort 多選填的 `setDueDate`，`WorkUnit` 多 `dueDate`（只有日期）。Jira 讀寫 issue 的 `duedate`；沒有這個方法的 tracker 由 core 包 `withLocalDueDates` 存 store（`item_due`），跟指派同一招（D218），兩個共用 `decoratedItems`。使用者 MCP 是 `set_due_date`。
+- 詳情頁的標題列只留 ref、status 與蝸牛；epic、負責人、到期日排在右欄最上面，手機上在描述下面（作者 2026-12-28 試用後覺得標題列太擠）。選日期一律用 Nuxt UI 的月曆：一天的是 `DayPicker.vue`，選了就算數，沒有存檔鈕；起訖的照舊是 `SprintDates.vue`。
+- 過了那天、不在完成的站才標紅，「今天」照看的人的時區。改日期留一行紀錄。GitHub、GitLab 的版子也存 souzu，不寫回 issue。（D233 改：GitLab 寫回 issue 自己的到期日）
+- 重新檢視：要照到期日排序或篩選時；GitLab issue 自己的 due date 要同步時。
+
+## D229 匯入 Jira 匯出的 CSV，卡號照舊
+
+- 背景：2026-12-28 作者要把 Jira 的卡搬進本地看板。先從 KAN 匯出真的檔案看格式，內容與限制照它寫，去掉名字後留在 `packages/core/src/testing/jira-export.ts` 當測試資料。
+- 查到的（Jira Cloud，2026-12-28）：
+  - 欄位名、狀態、類型、日期的月份都用匯出者帳號的語言，`Accept-Language` 沒有用。日期像 `31/十二月/26 12:00 上午`。
+  - 有好幾個值的欄位（label、留言）是好幾個同名的欄。留言是 `時間;帳號 id;內容`，名字要從受託人、回報者等欄位對回來。
+  - 描述與留言是 Jira 的 wiki markup，不是 markdown，也不是 API 的 ADF。
+  - 沒有欄位說哪種類型是 epic。有「父系索引鍵」與「狀態類別」。
+- 決定：
+  - 只收 CSV，認得繁體中文（照真的檔案）與英文（照 Jira 的欄位名，還沒拿英文帳號匯出的檔案對過）。
+  - 先出計畫再匯：類型先看名字，認不出來看父子關係；狀態先比站的名字，再看狀態類別。猜的都讓人改。畫面與使用者 MCP 的 `import_jira` 同一組 use case。
+  - 卡號照用（作者選的）。`NewItem`、`NewTask` 多選填的 `ref`，tracker 用 `takesRefs` 表示收得下，五個資料庫的都收。跟版子自己的前綴一樣的不收，不然會撞到之後自己編的號。
+  - 已經在版子上的卡號跳過，所以同一份檔案可以再匯；一張卡失敗不影響其他張，最後列出來。
+  - 有卡落在規則會接的站時先暫停 engine，理由同 D224。Jira 上進行中的 sub-task 變成 `manual`，那是人在做的。
+  - 接 Jira 的版子不給匯，卡已經在那裡。
+- 不帶過來的：附件（檔案裡沒有）、sprint、優先順序、epic 自己的描述與日期（souzu 的 epic 只有名字）。
+- 重新檢視：有人的 Jira 是別的語言時；一次匯幾千張太慢時。
+
+## D230 開發方向：外部的盡量雙向同步，本機的能補就補，畫面元件統一
+
+- 背景：2026-12-28 作者整理這陣子做功能的想法，要寫進 repo 讓之後照著做。
+- 決定：三條寫在 CLAUDE.md 的「設計取向」。接外部服務時，對方原生有的功能盡量雙向同步；本機看板盡量有一樣的，補起來麻煩或本來就沒有的可以不做；同一種操作用同一個元件。
+- 照這三條掃過一輪現有的功能，補的在 D232、D233。畫面收掉的：六份一樣的 markdown 編輯器收成 `MarkdownEditor.vue`；「加一列」一律是灰色小顆的加號按鈕，「拿掉一列」一律是灰色垃圾桶，紅色只留給確認刪除那一下；Cancel 都是同一種樣式；`title` 換成 Nuxt UI 的提示。roadmap 的長條留著瀏覽器的 `title`，因為拖曳時它不會跳出來擋。
+- 還留著的落差：issue 的內文在卡片上只能看，留言不寫到 issue（D158，作者要由人決定什麼上 issue）；GitLab 的 epic 要付費版（D207）；issue 的 label 沒有帶進來。
+- 重新檢視：有人要在 souzu 改 issue 內文時。
+
+## D231 統計頁：卡在哪、多久做完、agent 一次過的比例
+
+- 背景：2026-12-28 作者要統計頁，看過樣品後定版。參考了 Jira 的 Control Chart 與 Linear 的 Insights；它們一張卡一個點，一週才做完幾張的版子點太稀，所以改成直接列出停最久的卡。
+- 決定：
+  - 每個版子一頁（`?view=statistics`），`GET /api/boards/<id>/statistics`，使用者 MCP 是 `get_statistics`，同一個 use case `readStatistics`；算法在 `domain/statistics.ts`。只看最近 8 週，一週從星期一開始，照 engine 的時區。
+  - 數字算整個版子，不出每個人的，那會變成考績表。
+  - 時間取中位數，扣週末與 roadmap 的假日。一天是 24 小時，不是上班時數。
+  - 每週完成數看最後一次進完成的站，之後又被打開的不算。本地的卡如果第一筆紀錄就在完成的站，不知道哪天做完的，不算；有 `lastStatusChange` 的 tracker（Jira）知道，照算。
+  - 每站停多久不列第一站，那裡是排隊，不是卡住。「多久做完」從離開第一站算起。第一筆紀錄不在第一站的卡不知道哪時開工，不算。
+  - 「一次過」是一張卡在一條規則只跑過一個 Run，沒失敗、沒停下來問、沒被退回來。人停掉的 Run 不算。
+  - store 多兩個讀取：`everyStatusHistory`、`runsSince`，不用 migration。
+- 沒做：agent 花多少 token，`run` 沒有記。
+- 重新檢視：版子大到整份 `status_change` 讀起來慢時；要記 token 時；要不要標出時間被人改過的卡（D223）。
+
+## D232 描述以外的文字欄位可以改，本機的看板可以開 Acceptance criteria
+
+- 背景：2026-12-28 作者問 Jira 的 AC 能不能兩邊同步、本機能不能也有。D153 只讀不寫。
+- 決定：
+  - `sections` 多選填的 `id`：有的可以改、空的也給，畫面上有 Add；沒有的（issue 的內文與留言）只能看。`ItemPatch` 多 `sections`，用 id 指。跟標題、描述同一次存檔、同一個 `version` 檢查，所以這些欄位也算進 `version`。
+  - Jira：`paragraphFields` 選的欄位寫回 issue，圖片跟描述走同一套。issue type 沒有那個欄位時 Jira 不回它，就不出現。欄位不在畫面上時 Jira 會拒絕，錯誤訊息說是哪一欄。
+  - 本機與接 source 的版子：Tracker 頁的 Acceptance criteria 開關（`acceptanceCriteria`），預設關。開了由 core 包 `withLocalCriteria`，存 store 的 `item_criteria`。關掉不刪內容。只給 item，task 寫在自己的內文就好。
+  - 匯入 Jira 的 CSV 時，版子有開就把驗收條件放進那一欄，沒開照舊接在描述下面。
+  - agent 讀到的 item 不帶空的那幾段。
+- 理由：AI 做完要有東西可以對，跟描述分開比較不會漏。Jira 能改、本機也有，兩邊畫面同一塊，後台只多一層包裝與一張表。
+- 沒做：把本機的卡推到 Jira。要處理開卡、對卡號與 status、兩邊都改過聽誰的，另外談。
+- 真的 Jira 上實測（KAN，2026-12-28）：空的欄位讀到空字串，寫入、貼圖、清空都對，拿舊的 `version` 改會被擋。
+- 重新檢視：本機要不只一欄、要自己取名字時。
+
+## D233 卡片上改的指派、標題、到期日寫回 GitHub 與 GitLab，Jira 的 epic 可以在 souzu 建
+
+- 背景：照 D230 掃出來的落差。接 GitHub、GitLab 的看板選得到負責人，選了卻報錯；GitLab 的 issue 有到期日，souzu 另外存一份；標題兩邊各改各的；Jira 的 epic 只能在 Jira 建。
+- 決定：
+  - `SourcePort` 多選用的 `assign`、`setDueDate`，`retitle` 不再綁著 epic。改動先寫 issue 再寫 souzu，寫失敗兩邊都不動（跟 D207 一樣）。
+  - 一張 issue 可以指派給好幾個人：在卡片上換人，換掉的是卡片顯示的那個，其他人留著。GitLab 免費版只收一個人，照它回的存。
+  - 標題與到期日以 issue 為準，每輪同步跟著改。清單會落後（D54），所以對不上時先 `get` 讀 issue 本身。升級之後第一輪，之前在卡片上改過的標題會變回 issue 的標題。
+  - 看板上自己建的卡沒有 issue，指派記在 store 的 `item_assignee`，可以選的人是 source 的人。
+  - GitHub 的 issue 沒有到期日，照舊存 souzu。
+  - jira-cloud 實作 `createEpic`、`renameEpic`、`deleteEpic`，畫面與使用者 MCP 不用改就有了。搜尋會落後，所以一分鐘內動過的 epic 直接讀 issue。
+- 重新檢視：要在 souzu 改 issue 的內文或帶進 label 時。
+
+## D234 沒有 sprint 在跑時看板顯示下一個，開始就是今天到那週五
+
+- 背景：2026-12-28 作者的卡都排進下一個 sprint 了，看板卻是空的，上面只有一個按鈕叫人去開 backlog。Backlog 跟 History 的卡也點不開，只能拖。
+- 決定：
+  - 沒有 sprint 在跑時，`listBoard` 改列下一個排好的（`upcoming`，照開始日最早的），看板上方那條是虛線，標 Not started，管理的人可以直接按 Start sprint。沒有排下一個才是空的。
+  - 只有看板這樣讀。`TrackerPort.list` 照舊是空的，所以 engine 不會認領，統計頁也不算。這時新增的卡進這個 sprint。卡片上不顯示 task 完成幾個：Jira 要一張一張讀，不值得。
+  - 開始的日期預設是今天到最後一週的星期五，遇到 roadmap 的假日往前挪到工作天，不看原本排的日期（作者定的）。星期五、週末開始的從下一週算。視窗留著，日期可以改。使用者 MCP 的 `start_sprint` 不給日期時一樣。
+  - 新 sprint 預設的日期、Tracker 頁打開 sprint 時的第一個 sprint 也照同一條規則，算在 `domain/sprint.ts`。
+  - `plan` 與 `sprintItems` 也經過 `withSharedStatuses`、`withUnkeyedItems`。原本沒有，共用 Jira status 的卡會落在第一站，沒對到站的卡會不見。
+  - Backlog 與 History 的列點了開卡片，整列都能點（`RowTitle.vue`）。封存的卡不開，要先還原。
+- 推翻：D201 沒有 sprint 在跑就顯示空的看板；D202 開始時預設 sprint 自己排的日期。
+- 重新檢視：有團隊的 sprint 不在星期五結束時。
+
+## D235 統計照 sprint 看：排了什麼、後來加什麼、做完什麼
+
+- 背景：2026-12-28 作者看了 D231 的統計頁，覺得該用 sprint 分析，不是用週。照週看只知道做完幾張，看不出排得下多少、是不是一直有人插隊。
+- 決定：
+  - 跑 sprint 的版子，統計頁上面是一個 sprint（預設進行中的），下面是最近 8 個 sprint 的走勢。不跑 sprint 的版子照舊用週。`readStatistics` 有 `sprints` 就是前者，單一 sprint 是 `readSprintStatistics`，算法在 `domain/sprint-report.ts`。
+  - 一張卡怎麼來：開始那一刻在裡面是 planned，之後進來是 added。怎麼結束：結束時還在裡面的分 done 與 unfinished，結束前拿掉的是 removed；開始後才進來、又拿掉的不算。
+  - 結束 sprint 會先把沒做完的搬走再關（D201），所以結束前一分鐘內離開的算 unfinished，不算 removed。
+  - 「拖最久的」在單一 sprint 直接列卡，只算 sprint 進行中的時間。中位數留在跨 sprint 那層，一個 sprint 十幾張，一張就能帶歪。
+  - 圖上 added 疊在 planned 上面。done 兩種都算，只跟 planned 比的話，剩卡的 sprint 會看起來剛好做完。
+  - 拿掉 Under way 與 Waiting for a person，看板上本來就看得到。
+  - 帶過來的卡標「5th sprint」不標「Carried over 4×」，後來加的叫 Added mid-sprint（作者 2026-12-28 看不懂原本的字）。滑過去看得到前幾個沒做完、哪一天加的。
+- 怎麼知道卡進出過哪些 sprint：
+  - 本地的 tracker：原本只存卡現在在哪個 sprint，帶走就查不到。store 多 `sprint_move`，跟 `sprint_item` 在同一個交易寫；`sprint` 多 `started_at`，因為 `start_date` 只到天。升級時沒關掉的 sprint 裡的卡當作一直都在；升級前關掉的 sprint 沒有紀錄，不列。
+  - Jira：讀 Sprint 欄位的 changelog，以前關掉的也算得出來。開始的時刻 API 不給，所以開始那天之內進來的都算 planned。直接建在 sprint 裡的 issue 沒有 changelog，從建立的時間算。
+  - Jira 的 `sprint in (…)` 找不到關掉之前就離開的 issue，souzu 帶走的全是這種。所以連第一個 sprint 開始之後改過的 issue 一起讀 changelog 再挑（2026-12-28 在 SPT 上實測到）。
+- 做沒做完看結束那一刻的 status 紀錄（D219）。沒有紀錄的卡，現在在完成那站就算在最後待的那個 sprint。
+- 點數用卡片現在的估點，不記開始時是幾點。
+- 沒做：燃盡圖，一週的 sprint 只有五個點；每個人的數字（D231）。
+- 代價：Jira 上打開統計頁，要讀那段時間改過的每張 issue 的 changelog，一次請求 1000 張。
+- 推翻：D231 的 Under way 與 Waiting for a person。
+- 重新檢視：Jira 上一段時間改過的 issue 多到開頁很慢時；有人中途改估點、要跟開始時比的時候。
+
+## D236 卡片可以估點，存的是點數，怎麼叫由版子決定
+
+- 背景：2026-12-28 作者要估點，看板、卡片、統計都看得到，Jira 要串接；並且要兼容不同的估法（1 2 3 5 8、尺寸）。
+- 決定：
+  - `WorkUnit` 多 `estimate`，一律是點數（0 到 1000，可以有小數）。版子的 `estimates` 設定只決定選單有哪些、每個點數叫什麼：`points`（1、2、3、5、8、13，預設）、`sizes`（XS=1、S=2、M=3、L=5、XL=8）、自己填的一串、`off`。對不到名字的點數就顯示數字。
+  - 存點數不存名字：加總與 Jira 都要數字，換量尺也不用重估。
+  - 設定在 Planning 頁（D237）。算法在 `domain/estimate.ts`。
+  - TrackerPort 多選填的 `setEstimate` 與 `estimates`（這個版子現在給不給估）。沒有的 tracker 由 core 包 `withLocalEstimates`，存 store 的 `item_estimate`，跟到期日同一招（D228）。
+  - Jira：用看板設定裡 `estimation` 的那個欄位，每個看板可能不同。用 `PUT /rest/agile/1.0/issue/{key}/estimation?boardId=` 寫，欄位不在畫面上也寫得進去。看板沒開估點、或估的是時數，就不顯示。看板設定跟讀欄位那次共用，開站時不多打一支。
+  - 匯入 Jira 的 CSV（D229）時，`Story points` 或 `Story point estimate` 欄帶成估點，不當成一般的自訂欄位。
+  - 畫面：看板的卡片右下角一顆圓的數字，在負責人旁邊，不放 icon，跟方框的日期、停留天數分得開；詳情頁右欄可以選，Backlog 每一列也可以直接選（還沒估的是虛線空圓圈），每段旁邊有點數總和。使用者 MCP 是 `set_estimate`，點數或名字都收。
+- 沒做：GitLab issue 的 weight，要付費方案才有；GitHub 的 issue 沒有這種欄位。兩者的估點都存 souzu。task 不估。
+- 真的 Jira 上實測（2026-12-28）：SPT（看板開了估點）寫入、小數、清空都對；KAN（沒開）回沒有。
+- 重新檢視：有團隊用 GitLab 付費方案時；要照估點篩選或排序時。
+
+## D237 sprint、估點、驗收條件搬到 Planning 頁，驗收條件放在描述上面
+
+- 背景：2026-12-28 作者試用時指出，sprint 這些不該在 Tracker 頁，Import from Jira 與 Assistant 不該跟 Workflow 同一組，卡片上的驗收條件看不出跟描述是兩段。
+- 決定：
+  - 多一頁 Planning（`GET`／`PUT /api/boards/<id>/planning`，使用者 MCP 是 `get_planning`、`update_planning`），放 `sprintWeeks`、`estimates`、`acceptanceCriteria`。Tracker 頁只管卡片存在哪。
+  - 兩頁照舊存在同一份 `tracker` 設定，因為開 tracker 時兩邊都要。存 Tracker 頁不動 planning；換到別的 plugin 時只留 `estimates`，新的 tracker 可能自己有 sprint 與文字欄位。`savePlanning` 只改有給的。
+  - 齒輪選單：Work 是 Workflow、Planning、Repositories；多一組 AI 放 Agents、Assistant；Import from Jira 移到 Data。
+  - 卡片上可以改的文字欄位（本機的驗收條件、Jira 的 `paragraphFields`）排在描述上面，自己一個框，描述有自己的標題；編輯時順序一樣。只能看的（issue 的內文與留言）留在描述下面。task 的詳情也一樣。編輯器的 Body 改叫 Description，跟看的時候一致。
+- 推翻：D201、D232、D236 把這些放在 Tracker 頁；D153、D232 排在描述下面。
+- 重新檢視：Planning 頁的設定多到要分段時。
+
+## D238 改到畫面就要連手機一起驗
+
+- 背景：2026-12-28 作者提醒 RWD 每次都要確認。當下掃一遍就抓到：手機上 Backlog 的卡掛了長的 epic 時，標題整個被擠掉，估點超出那一列。原本檢查「有沒有超出視窗」抓不到，因為那一塊自己變成可以左右捲。
+- 決定：
+  - 規則寫在 CLAUDE.md。多一條 E2E（`phone.spec.ts`）在 360 寬開每一頁與常用的對話框：沒有東西超出視窗，除了 `.scrollbar-always`（看板的欄、Roadmap）沒有東西可以左右捲。
+  - Backlog 與 History 的列在手機上分兩行：卡號與標題一行，epic、status、估點與按鈕一行。
+  - 看板卡片的標籤放不下時換行，不拆卡號。
+- 重新檢視：要支援比 360 更窄的螢幕時。

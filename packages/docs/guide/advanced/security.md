@@ -63,6 +63,7 @@ After 5 failed logins on one account in a row, each next try is delayed: 1 secon
 
 | Level        | Can do                                                                                                                                                                                       |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `viewer`     | Looks at the board, the cards and the roadmap, and changes nothing. Their AI client only gets the tools that read. They can still change their own password and make API tokens              |
 | `member`     | Use the board and your AI client: create, move and comment on cards, stop, hold, delete, approve or deny an agent's tool call                                                                |
 | `maintainer` | Everything a member can, plus edit the **Workflow** page                                                                                                                                     |
 | `admin`      | Everything a maintainer can, plus manage accounts, change the tracker, agents, repositories, the store, boards and General settings, **Always allow** a tool, and export and import settings |

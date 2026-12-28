@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { call, messageOf, sendJson, type ApiToken } from '../api'
+import DayPicker from './DayPicker.vue'
 
 const open = defineModel<boolean>('open', { required: true })
 
@@ -112,7 +113,7 @@ const day = (iso: string): string => new Date(iso).toLocaleDateString()
             <UInput v-model="name" placeholder="Claude Code on my laptop" class="w-full" />
           </UFormField>
           <UFormField label="Expires" hint="Optional">
-            <UInput v-model="expiresOn" type="date" />
+            <DayPicker v-model="expiresOn" name="Expires" placeholder="Never" clearable />
           </UFormField>
           <UButton type="submit" label="Create" :loading="busy" :disabled="name.trim() === ''" />
         </form>

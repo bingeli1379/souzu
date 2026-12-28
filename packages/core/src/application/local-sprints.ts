@@ -1,4 +1,13 @@
-import { inPlanOrder, type Sprint, type SprintGroup, type SprintPatch } from '../domain/sprint'
+import type { RoadmapSettings } from '../domain/roadmap'
+import {
+  inPlanOrder,
+  sprintDates,
+  sprintDays,
+  type Sprint,
+  type SprintGroup,
+  type SprintPatch,
+} from '../domain/sprint'
+import { dayOf } from '../domain/status-history'
 import type { Kind, Ref, WorkUnit } from '../domain/work-unit'
 import { InvalidInput } from './invalid-input'
 import { NotFound } from './not-found'
@@ -9,8 +18,6 @@ import type { TrackerPort } from './ports/tracker'
 // On a local board without sprints, the board is kept as a sprint of its own that never ends,
 // under this id, which no numbered sprint takes: the backlog is every item outside it (D201).
 export const BOARD_SPRINT = 'board'
-
-const DAY_MS = 86_400_000
 
 const isBoard = (s: Sprint): boolean => s.id === BOARD_SPRINT
 const asBoard = (s: Sprint): Sprint => ({ ...s, board: true })
@@ -96,12 +103,13 @@ export function withLocalSprints(
     async createItem(...args: Parameters<TrackerPort['createItem']>) {
       const unit = await tracker.createItem(...args)
       const shown = await current()
-      if (shown !== undefined) await store.setItemSprint([unit.ref], shown.id)
+      if (shown !== undefined)
+        await store.setItemSprint([unit.ref], shown.id, clock.now().toISOString())
       return unit
     },
     async deleteItem(ref: Ref) {
       await tracker.deleteItem(ref)
-      await store.setItemSprint([ref], undefined)
+      await store.forgetItemSprint(ref)
     },
     sprints: open,
     async plan(done: string | undefined): Promise<SprintGroup[]> {
@@ -145,7 +153,7 @@ export function withLocalSprints(
         throw new InvalidInput(`${running.name} is under way: complete it first`)
       if (sprint.startDate === undefined || sprint.endDate === undefined)
         throw new InvalidInput(`${sprint.name} needs a start and an end`)
-      const started: Sprint = { ...sprint, state: 'active' }
+      const started: Sprint = { ...sprint, state: 'active', startedAt: clock.now().toISOString() }
       await store.saveSprint(started)
       return started
     },
@@ -169,7 +177,14 @@ export function withLocalSprints(
     async moveToSprint(refs: readonly Ref[], sprint: string | undefined) {
       if (sprint !== undefined && !(await open()).some((s) => s.id === sprint))
         throw new NotFound(`there is no sprint ${sprint} to plan in`)
-      await store.setItemSprint(refs, sprint)
+      await store.setItemSprint(refs, sprint, clock.now().toISOString())
+    },
+    async sprintMoves(ids: readonly string[]) {
+      return Object.fromEntries(
+        Object.entries(await store.everySprintMove()).filter(([, moves]) =>
+          moves.some((m) => m.sprints.some((s) => ids.includes(s))),
+        ),
+      )
     },
   } satisfies Partial<TrackerPort>)
 }
@@ -189,6 +204,7 @@ export async function settleLocalSprints(
   weeks: number | undefined,
 ): Promise<void> {
   const { tracker, store, clock } = deps
+  const at = clock.now().toISOString()
   const all = await store.sprints()
   const board = all.find(isBoard)
   const numbered = all.filter((s) => !isBoard(s))
@@ -203,7 +219,7 @@ export async function settleLocalSprints(
       (i) => i.ref,
     )
     await store.saveSprint({ id: BOARD_SPRINT, name: 'Board', goal: '', state: 'active' })
-    if (refs.length > 0) await store.setItemSprint(refs, BOARD_SPRINT)
+    if (refs.length > 0) await store.setItemSprint(refs, BOARD_SPRINT, at)
     return
   }
 
@@ -213,36 +229,21 @@ export async function settleLocalSprints(
   const carried = (wasBoard ? inside(BOARD_SPRINT) : items)
     .filter((i) => i.status !== done)
     .map((i) => i.ref)
-  // A sprint already planned is the one to go on with, started now for as long as it was
-  // planned to run; only with none is one made.
+  // A sprint already planned is the one to go on with; only with none is one made. Either starts
+  // today, as any start does (D234).
   const planned = inPlanOrder(numbered.filter((s) => s.state === 'future'))[0]
   let target = running
-  if (target === undefined && planned !== undefined) {
-    const start = clock.now()
-    const length =
-      planned.startDate !== undefined && planned.endDate !== undefined
-        ? Date.parse(planned.endDate) - Date.parse(planned.startDate)
-        : weeks * 7 * DAY_MS
-    target = {
-      ...planned,
-      state: 'active',
-      startDate: start.toISOString(),
-      endDate: new Date(start.getTime() + length).toISOString(),
-    }
-    await store.saveSprint(target)
-  }
   if (target === undefined) {
     const n = numbered.length + 1
-    const start = clock.now()
+    const roadmap = (await store.latestSettings('roadmap'))?.value as RoadmapSettings | undefined
+    const days = sprintDays(dayOf(clock.now()), weeks, roadmap?.holidays ?? [])
     target = {
-      id: String(n),
-      name: `Sprint ${n}`,
-      goal: '',
+      ...(planned ?? { id: String(n), name: `Sprint ${n}`, goal: '' }),
+      ...sprintDates(days.start, days.end),
       state: 'active',
-      startDate: start.toISOString(),
-      endDate: new Date(start.getTime() + weeks * 7 * DAY_MS).toISOString(),
+      startedAt: at,
     }
     await store.saveSprint(target)
   }
-  if (carried.length > 0) await store.setItemSprint(carried, target.id)
+  if (carried.length > 0) await store.setItemSprint(carried, target.id, at)
 }

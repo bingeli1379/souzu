@@ -1,12 +1,20 @@
-import { Forbidden, InvalidInput, type Account } from '@souzu/core'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { Forbidden, InvalidInput, MAIN_BOARD, type Account, type Board } from '@souzu/core'
 import { createSqliteStore, migrate, openDatabase, STORE_MIGRATIONS } from '@souzu/sqlite'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
+import type { LiveAgents } from './agent-settings'
+import { createApp } from './app'
+import { createApprovals } from './approvals'
 import { loadFlow } from './flow'
 import { createLiveInstance, pollDefaultFor } from './instance'
+import { createRunTokens } from './run-tokens'
 import { loadSecrets } from './secrets'
+import type { StoreSettings } from './store-settings'
+import { oneBoard } from './testing/one-board'
 import { createLiveTracker, DEFAULT_TRACKER, readTrackerSettings } from './tracker-settings'
 
 const actor = (access: Account['access']): Account => ({
@@ -41,7 +49,7 @@ const SECRET_TRACKER = `export default {
 `
 const builtWith = () => (globalThis as { builtWith?: unknown }).builtWith
 
-const setup = async (blocked?: string) => {
+const setup = async (blocked?: string, board: Board = MAIN_BOARD) => {
   let other = blocked
   const dir = mkdtempSync(join(tmpdir(), 'souzu-tracker-'))
   writeFileSync(join(dir, 'secret-tracker.mjs'), SECRET_TRACKER)
@@ -55,6 +63,7 @@ const setup = async (blocked?: string) => {
   const live = await createLiveTracker(
     {
       store,
+      board: () => board,
       flow,
       secrets,
       switched: () => instance.rebase(pollDefaultFor([live.current().plugin])),
@@ -69,7 +78,7 @@ const setup = async (blocked?: string) => {
   const block = (message: string) => {
     other = message
   }
-  return { dir, store, instance, live, block }
+  return { dir, store, instance, live, block, flow }
 }
 
 describe('the tracker a store never saved one to runs on (D131)', () => {
@@ -288,23 +297,119 @@ describe('the tracker settings (D105, D106)', () => {
   })
 })
 
+describe('acceptance criteria on the Tracker page (D232)', () => {
+  it('a local board has them once turned on, and keeps what was written while off', async () => {
+    const { live } = await setup()
+    expect(await live.planning()).toMatchObject({ localCriteria: true })
+    const { ref } = await live.port.createItem({ title: 'Login page', body: '', status: 'to-do' })
+    expect((await live.port.get(ref)).sections).toBeUndefined()
+    const on = await live.savePlanning(admin, undefined, { acceptanceCriteria: true })
+    expect(await live.planning()).toMatchObject({ acceptanceCriteria: true })
+    const { version, sections } = await live.port.get(ref)
+    const id = sections?.[0]?.id ?? ''
+    await live.port.updateItem(ref, version, { sections: { [id]: '- fast' } })
+    const off = await live.savePlanning(admin, on, { acceptanceCriteria: false })
+    expect((await live.port.get(ref)).sections).toBeUndefined()
+    await live.savePlanning(admin, off, { acceptanceCriteria: true })
+    expect((await live.port.get(ref)).sections?.[0]?.body).toBe('- fast')
+    await expect(
+      live.savePlanning(admin, off + 1, { acceptanceCriteria: 'yes' }),
+    ).rejects.toBeInstanceOf(InvalidInput)
+  })
+})
+
+describe('planning through the user MCP (D57, D237)', () => {
+  it('saves what is given, reads it back, and refuses what makes no sense', async () => {
+    const { store, live, flow } = await setup()
+    const app = createApp({
+      clock: { now: () => new Date() },
+      boards: oneBoard({ tracker: live.port, store, flow, trackerSettings: live }),
+      store,
+      instance: createLiveInstance({ pollSeconds: 5 }),
+      storeSettings: {} as StoreSettings,
+      agentSettings: { blocked: () => new Set<string>() } as unknown as LiveAgents,
+      approvals: createApprovals({ now: () => new Date() }, async () => {}),
+      tokens: createRunTokens(),
+    })
+    const client = new Client({ name: 'test', version: '0' })
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL('http://localhost/mcp'), {
+        fetch: (url, init) => Promise.resolve(app.request(String(url), init)),
+      }),
+    )
+    const call = async (name: string, args: Record<string, unknown> = {}) => {
+      const res = await client.callTool({ name, arguments: args })
+      const said = (res.content as { text: string }[])[0]?.text ?? ''
+      if (res.isError) throw new Error(said)
+      return JSON.parse(said) as { version: number }
+    }
+    const first = await call('update_planning', { sprintWeeks: 2, estimates: 'sizes' })
+    const second = await call('update_planning', {
+      version: first.version,
+      acceptanceCriteria: true,
+    })
+    expect(await call('get_planning')).toEqual({
+      version: second.version,
+      sprintWeeks: 2,
+      estimates: 'sizes',
+      acceptanceCriteria: true,
+      localSprints: true,
+      localCriteria: true,
+      takesEstimates: true,
+    })
+    const { version } = second
+    await expect(call('update_planning', { version, sprintWeeks: 9 })).rejects.toThrow('1 to 8')
+    await expect(
+      call('update_planning', { version, estimates: [{ label: 'S', points: -1 }] }),
+    ).rejects.toThrow('S needs its points')
+    await call('update_planning', { version, sprintWeeks: null })
+    expect(await call('get_planning')).not.toHaveProperty('sprintWeeks')
+    // The tracker saved from there keeps the rest.
+    await call('update_tracker', { version: version + 1, plugin: '@souzu/sqlite', options: {} })
+    expect(await call('get_planning')).toMatchObject({ estimates: 'sizes' })
+  })
+})
+
+describe('estimates on the Planning page (D236)', () => {
+  it('keeps the points whatever the scale, one typed too', async () => {
+    const { live } = await setup()
+    const { ref } = await live.port.createItem({ title: 'Login page', body: '', status: 'to-do' })
+    await live.port.setEstimate?.(ref, 3)
+    const save = (expected: number | undefined, estimates: unknown) =>
+      live.savePlanning(admin, expected, { estimates })
+    const sizes = await save(undefined, 'sizes')
+    expect(await live.planning()).toMatchObject({ estimates: 'sizes', takesEstimates: true })
+    const own = await save(sizes, 'L=8, S=1')
+    expect(live.current().estimates).toEqual([
+      { label: 'S', points: 1 },
+      { label: 'L', points: 8 },
+    ])
+    expect((await live.port.get(ref)).estimate).toBe(3)
+    await expect(save(own, 'S, M')).rejects.toThrow('S needs its points')
+    await save(own, 'points')
+    expect(await live.planning()).not.toHaveProperty('estimates')
+  })
+})
+
 describe('sprints of souzu’s own on the Tracker page (D201)', () => {
   it('a local board has a backlog from the start, and keeps its cards when sprints go on and off', async () => {
     const { store, live } = await setup()
-    expect(await live.view()).toMatchObject({ localSprints: true })
+    expect(await live.planning()).toMatchObject({ localSprints: true })
     expect((await live.port.sprints?.())?.map((s) => s.board)).toEqual([true])
     const made = await live.port.createItem({ title: 'Login page', body: '', status: 'to-do' })
-    const version = await live.save(admin, undefined, '@souzu/sqlite', {}, 2)
-    expect(await live.view()).toMatchObject({ sprintWeeks: 2 })
+    let version = await live.savePlanning(admin, undefined, { sprintWeeks: 2 })
+    expect(await live.planning()).toMatchObject({ sprintWeeks: 2 })
     expect((await store.sprints()).map((s) => [s.name, s.state])).toEqual([
       ['Board', 'closed'],
       ['Sprint 1', 'active'],
     ])
     expect((await live.port.list('item', ['to-do'])).map((i) => i.ref)).toEqual([made.ref])
-    // Saving the same again starts nothing new.
-    await live.save(admin, version, '@souzu/sqlite', {}, 2)
+    // Neither the tracker saved again nor the same length starts anything new (D237).
+    version = await live.save(admin, version, '@souzu/sqlite', {})
+    expect(await live.planning()).toMatchObject({ sprintWeeks: 2 })
+    await live.savePlanning(admin, version, { sprintWeeks: 2 })
     expect(await store.sprints()).toHaveLength(2)
-    await live.save(admin, version + 1, '@souzu/sqlite', {}, undefined)
+    await live.savePlanning(admin, version + 1, { sprintWeeks: null })
     expect((await live.port.sprints?.())?.map((s) => s.board)).toEqual([true])
     expect((await live.port.list('item', ['to-do'])).map((i) => i.ref)).toEqual([made.ref])
   })
@@ -321,21 +426,21 @@ describe('sprints of souzu’s own on the Tracker page (D201)', () => {
 
   it('refuses a length out of 1 to 8 weeks, and sprints on a tracker that runs its own', async () => {
     const { dir, live } = await setup()
-    await expect(live.save(admin, undefined, '@souzu/sqlite', {}, 0)).rejects.toBeInstanceOf(
+    await expect(live.savePlanning(admin, undefined, { sprintWeeks: 0 })).rejects.toBeInstanceOf(
       InvalidInput,
     )
-    await expect(live.save(admin, undefined, '@souzu/sqlite', {}, 1.5)).rejects.toBeInstanceOf(
+    await expect(live.savePlanning(admin, undefined, { sprintWeeks: 1.5 })).rejects.toBeInstanceOf(
       InvalidInput,
     )
     writeFileSync(
       join(dir, 'sprinting.mjs'),
       "export default { name: 'sprinting', apiVersion: 1, tracker: () => ({ list: async () => [], sprints: async () => [] }) }\n",
     )
-    await expect(live.save(admin, undefined, './sprinting.mjs', {}, 2)).rejects.toThrow(
+    const at = await live.save(admin, undefined, './sprinting.mjs', {})
+    await expect(live.savePlanning(admin, at, { sprintWeeks: 2 })).rejects.toThrow(
       'runs its own sprints',
     )
-    await live.save(admin, undefined, './sprinting.mjs', {})
-    expect(await live.view()).toMatchObject({ localSprints: false })
+    expect(await live.planning()).toMatchObject({ localSprints: false })
   })
 })
 
@@ -378,6 +483,60 @@ describe('epics of souzu’s own (D207)', () => {
   })
 })
 
+describe('what a closed sprint held (D219, D221)', () => {
+  it('still counts under its epic, and every move of it is kept', async () => {
+    const { live, store } = await setup()
+    await live.savePlanning(admin, undefined, { sprintWeeks: 2 })
+    const epic = await live.port.createEpic!('Billing')
+    const made = await live.port.createItem({ title: 'Invoice', body: '', status: 'to-do' })
+    await live.port.setEpic!(made.ref, epic.ref)
+    await live.port.transition(made.ref, 'to-do', 'done')
+    const [sprint] = (await live.port.sprints!()) ?? []
+    await live.port.completeSprint!(sprint?.id ?? '')
+    expect(await live.port.list('item', ['done'])).toEqual([])
+    const under = await live.port.itemsUnder!([epic.ref], ['to-do', 'done'])
+    expect(under.map((i) => [i.ref, i.status])).toEqual([[made.ref, 'done']])
+    const history = (await store.statusHistory([made.ref]))[made.ref]
+    expect(history?.map((h) => h.status)).toEqual(['to-do', 'done'])
+    await live.port.archive!([made.ref])
+    expect(await live.port.itemsUnder!([epic.ref], ['done'])).toEqual([])
+  })
+})
+
+describe('assignees of souzu’s own (D218)', () => {
+  it('a local board hands items to its accounts, and they carry it with their epic', async () => {
+    const { live, store } = await setup()
+    const amy = await store.createAccount({ username: 'amy', displayName: 'Amy', access: 'member' })
+    expect(await live.port.people?.()).toEqual([{ id: amy.userId, name: 'Amy' }])
+    const made = await live.port.createItem({ title: 'Invoice', body: '', status: 'to-do' })
+    const epic = await live.port.createEpic!('Billing')
+    await live.port.setEpic!(made.ref, epic.ref)
+    const amys = { assignee: amy.userId, assigneeName: 'Amy', epic }
+    expect(await live.port.assign!(made.ref, amy.userId)).toMatchObject(amys)
+    expect((await live.port.plan!('done'))[0]?.items[0]).toMatchObject(amys)
+  })
+
+  it('a tracker with assignees of its own, and a board fed by issues, keep theirs', async () => {
+    const { dir, live, store } = await setup()
+    await store.createAccount({ username: 'amy', displayName: 'Amy', access: 'member' })
+    writeFileSync(
+      join(dir, 'assigns.mjs'),
+      "export default { name: 'assigns', apiVersion: 1, tracker: () => ({ list: async () => [], people: async () => [{ id: 'j', name: 'Theirs' }], assign: async () => ({}) }) }\n",
+    )
+    await live.save(admin, undefined, './assigns.mjs', {})
+    expect(await live.port.people?.()).toEqual([{ id: 'j', name: 'Theirs' }])
+    writeFileSync(
+      join(dir, 'peopled.mjs'),
+      `export default { name: 'peopled', apiVersion: 1, source: () => ({
+  list: async () => [], get: async () => undefined, comment: async () => {}, close: async () => {}, reopen: async () => {},
+}) }\n`,
+    )
+    await live.save(admin, 1, './peopled.mjs', {})
+    expect('assign' in live.port).toBe(false)
+    expect('people' in live.port).toBe(false)
+  })
+})
+
 describe('a board fed by issues plans like any local board (D204)', () => {
   const ISSUES = `
 const issue = (n, closed) => ({ key: 'https://example.test/' + n, name: '#' + n, url: 'https://example.test/' + n, title: 'Issue ' + n, body: '', closed, assignees: [] })
@@ -404,7 +563,7 @@ export default {
     const { dir, live } = await setup()
     writeFileSync(join(dir, 'issues.mjs'), ISSUES)
     await live.save(admin, undefined, './issues.mjs', {})
-    expect(await live.view()).toMatchObject({ localSprints: true })
+    expect(await live.planning()).toMatchObject({ localSprints: true })
     open([1])
     await live.sync()
     const all = ['to-do', 'done']
@@ -424,7 +583,73 @@ export default {
   it('runs sprints when the Tracker page turns them on', async () => {
     const { dir, live } = await setup()
     writeFileSync(join(dir, 'issues.mjs'), ISSUES)
-    await live.save(admin, undefined, './issues.mjs', {}, 2)
-    expect(await live.view()).toMatchObject({ sprintWeeks: 2 })
+    await live.savePlanning(admin, await live.save(admin, undefined, './issues.mjs', {}), {
+      sprintWeeks: 2,
+    })
+    expect(await live.planning()).toMatchObject({ sprintWeeks: 2 })
+  })
+})
+
+// A tracker with statuses of its own, as Jira has, and items by type.
+const KEYED = `export default {
+  name: 'keyed', apiVersion: 1,
+  tracker: (ctx, options) => ({
+    sprints: async () => undefined,
+    listStatuses: async (kind) => globalThis.keyedStatuses[kind],
+    list: async (kind, statuses) => (kind === 'task' ? [] : globalThis.keyedItems)
+      .filter((i) => options.types.includes(i.type))
+      .map((i) => ({ ...i, kind, labels: [], status: ctx.statuses.fromTracker('item', i.key) }))
+      .filter((i) => statuses.includes(i.status)),
+  }),
+  forms: { tracker: { fields: [
+    { key: 'types', label: 'Types', type: 'select', multiple: true, required: true, scopes: true },
+  ] } },
+}
+`
+const STATIONS =
+  'To Do,Refining,Ready to Split,Needs Answers,Split Review,In Progress,In Review,Blocked,Done'
+const STEPS = 'To Do,In Progress,In Review,Manual,Done'
+const keyed = (names: string) => names.split(',').map((name, i) => ({ key: String(i + 1), name }))
+
+describe('connecting a tracker with statuses of its own (D224)', () => {
+  const connect = async (item: string, task: string) => {
+    const g = globalThis as Record<string, unknown>
+    g['keyedStatuses'] = { item: keyed(item), task: keyed(task) }
+    g['keyedItems'] = [
+      { ref: 'K-1', type: 'story', key: '1' },
+      { ref: 'K-2', type: 'bug', key: '2' },
+    ]
+    const made = await setup()
+    await made.store.setPaused(false)
+    writeFileSync(join(made.dir, 'keyed.mjs'), KEYED)
+    await made.live.save(admin, undefined, './keyed.mjs', { types: ['story', 'bug'] })
+    return made
+  }
+
+  it('keys the stations of the same name, so cards show in their columns, and leaves the rest to a person', async () => {
+    const { live, flow, store } = await connect('To Do,IN PROGRESS,Shipped', 'To Do,Done')
+    expect((await live.port.list('item', ['to-do', 'in-progress'])).map((i) => i.status)).toEqual([
+      'to-do',
+      'in-progress',
+    ])
+    expect(flow.unmatched).toContain('in-review')
+    expect(flow.unmatched).toContain('task manual')
+    expect(flow.unmatched).not.toContain('in-progress')
+    expect(await store.isPaused()).toBe(false)
+  })
+
+  it('pauses the engine when all matched, so agents do not take up cards unasked', async () => {
+    const { flow, store } = await connect(STATIONS, STEPS)
+    expect(flow.unmatched).toEqual([])
+    expect(await store.isPaused()).toBe(true)
+  })
+
+  it('takes another type, or drops one, with items there as long as each of them stays (D226)', async () => {
+    const { live } = await connect(STATIONS, STEPS)
+    await expect(live.save(admin, 1, './keyed.mjs', { types: ['story'] })).rejects.toThrow(
+      'these items would leave the board, so finish or move them first: K-2',
+    )
+    expect(await live.save(admin, 1, './keyed.mjs', { types: ['story', 'bug', 'chore'] })).toBe(2)
+    expect(await live.save(admin, 2, './keyed.mjs', { types: ['bug', 'story'] })).toBe(3)
   })
 })

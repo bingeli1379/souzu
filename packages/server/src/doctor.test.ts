@@ -170,7 +170,7 @@ describe('trackerChecks', () => {
         level: 'warning',
         where: 'tracker jira',
         message:
-          '3 are not statuses in the tracker: refining, done, task to-do; no agent starts until the settings page maps them, or pushes the statuses to the tracker from the Workflow page (D135)',
+          'no agent starts yet: refining, done, task to-do have no status in the tracker. Cards still show, those in a status nothing here is matched to in the column for new items. Pick a tracker status for each on the Workflow page, or push the missing ones to the tracker from there',
         pushFixes: true,
       },
     ])
@@ -183,7 +183,7 @@ describe('trackerChecks', () => {
       flowWith({ item: { 'to-do': '1', done: '3' } }),
     )
     expect(one.map((f) => f.message)).toEqual([
-      'not a status in the tracker: done; no agent starts until the settings page maps it, or pushes the statuses to the tracker from the Workflow page (D135)',
+      'no agent starts yet: done has no status in the tracker. Cards still show, those in a status nothing here is matched to in the column for new items. Pick a tracker status for each on the Workflow page, or push the missing ones to the tracker from there',
     ])
     expect(
       await trackerChecks(holding(['1']), 'jira', flowWith({ item: { 'to-do': '1' } })),
@@ -199,7 +199,7 @@ describe('trackerChecks', () => {
         level: 'warning',
         where: 'tracker jira',
         message:
-          'out of order; pushing the statuses to the tracker from the Workflow page puts it right (D159)',
+          'out of order; pushing the statuses to the tracker from the Workflow page puts it right',
         pushFixes: true,
       },
     ])

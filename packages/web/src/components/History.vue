@@ -1,13 +1,16 @@
 <script setup lang="ts">
+import { mentions } from '@souzu/core'
 import { computed, onMounted, ref, watch } from 'vue'
 import { call, messageOf, sendJson, type Item } from '../api'
 import { epicColour } from '../palette'
 import type { Sprint } from '../sprint'
+import { mayChange } from '../viewer'
+import RowTitle from './RowTitle.vue'
 
 // Done work to look back on (D203): the closed sprints, last first, each opened to its finished
 // items; on a board without sprints, every item in done. Anything here can be archived, which
 // takes it off every list until restored.
-const emit = defineEmits<{ changed: [] }>()
+const emit = defineEmits<{ changed: []; open: [item: Item] }>()
 
 type Completed = { sprints: (Sprint & { completedAt?: string })[] } | { items: Item[] }
 interface Archived {
@@ -25,14 +28,7 @@ const error = ref('')
 const toast = useToast()
 const query = ref('')
 const searching = computed(() => query.value.trim() !== '')
-const matches = (item: Item): boolean => {
-  const words = query.value
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((w) => w !== '')
-  const text = `${item.ref} ${item.title}`.toLowerCase()
-  return words.every((w) => text.includes(w))
-}
+const matches = (item: Item): boolean => mentions(item, query.value)
 
 async function load(): Promise<void> {
   try {
@@ -50,6 +46,15 @@ async function load(): Promise<void> {
   }
 }
 onMounted(load)
+// As the Backlog page's.
+function follow(ref: string, item: Item | undefined): void {
+  const swap = (items: Item[]): Item[] =>
+    items.flatMap((i) => (i.ref !== ref ? [i] : item === undefined ? [] : [item]))
+  finished.value = Object.fromEntries(Object.entries(finished.value).map(([k, v]) => [k, swap(v)]))
+  if (completed.value !== undefined && 'items' in completed.value)
+    completed.value = { items: swap(completed.value.items) }
+}
+defineExpose({ load, follow })
 
 async function read(id: string): Promise<void> {
   finished.value = {
@@ -182,7 +187,7 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
               completed {{ day(sprint.completedAt) }}
             </span>
             <UButton
-              v-if="(opened.has(sprint.id) || searching) && items.length > 0"
+              v-if="mayChange && (opened.has(sprint.id) || searching) && items.length > 0"
               label="Archive all"
               icon="i-lucide-archive"
               color="neutral"
@@ -199,24 +204,26 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
             <li
               v-for="item in items"
               :key="item.ref"
-              class="flex items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm"
+              class="relative flex items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm max-sm:flex-wrap"
             >
-              <span class="font-mono text-xs text-dimmed">{{ item.ref }}</span>
+              <span class="font-mono text-xs whitespace-nowrap text-dimmed">{{ item.ref }}</span>
               <UBadge
                 v-if="item.epic"
                 :label="item.epic.title"
                 color="neutral"
                 variant="outline"
                 size="sm"
-                :class="['max-w-48', epicColour(item.epic.ref)]"
+                :class="['max-w-48 max-sm:order-1', epicColour(item.epic.ref)]"
               />
-              <span class="min-w-0 flex-1 truncate">{{ item.title }}</span>
+              <RowTitle :title="item.title" @open="emit('open', item)" />
               <UButton
+                v-if="mayChange"
                 icon="i-lucide-archive"
                 :aria-label="`Archive ${item.ref}`"
                 color="neutral"
                 variant="ghost"
                 size="xs"
+                class="relative z-10 max-sm:order-1 max-sm:ms-auto"
                 @click="archive([item.ref])"
               />
             </li>
@@ -232,7 +239,7 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
           <h3 class="font-semibold">Done</h3>
           <span class="text-sm text-dimmed">{{ doneItems.length }} items</span>
           <UButton
-            v-if="doneItems.length > 0"
+            v-if="mayChange && doneItems.length > 0"
             label="Archive all"
             icon="i-lucide-archive"
             color="neutral"
@@ -246,24 +253,26 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
           <li
             v-for="item in doneItems"
             :key="item.ref"
-            class="flex items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm"
+            class="relative flex items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm max-sm:flex-wrap"
           >
-            <span class="font-mono text-xs text-dimmed">{{ item.ref }}</span>
+            <span class="font-mono text-xs whitespace-nowrap text-dimmed">{{ item.ref }}</span>
             <UBadge
               v-if="item.epic"
               :label="item.epic.title"
               color="neutral"
               variant="outline"
               size="sm"
-              :class="['max-w-48', epicColour(item.epic.ref)]"
+              :class="['max-w-48 max-sm:order-1', epicColour(item.epic.ref)]"
             />
-            <span class="min-w-0 flex-1 truncate">{{ item.title }}</span>
+            <RowTitle :title="item.title" @open="emit('open', item)" />
             <UButton
+              v-if="mayChange"
               icon="i-lucide-archive"
               :aria-label="`Archive ${item.ref}`"
               color="neutral"
               variant="ghost"
               size="xs"
+              class="relative z-10 max-sm:order-1 max-sm:ms-auto"
               @click="archive([item.ref])"
             />
           </li>
@@ -300,18 +309,19 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
             :key="item.ref"
             class="flex items-center gap-2 rounded-lg bg-default/60 px-3 py-2 text-sm text-muted"
           >
-            <span class="font-mono text-xs text-dimmed">{{ item.ref }}</span>
+            <span class="font-mono text-xs whitespace-nowrap text-dimmed">{{ item.ref }}</span>
             <UBadge
               v-if="item.epic"
               :label="item.epic.title"
               color="neutral"
               variant="outline"
               size="sm"
-              :class="['max-w-48', epicColour(item.epic.ref)]"
+              :class="['max-w-48 max-sm:order-1', epicColour(item.epic.ref)]"
             />
             <span class="min-w-0 flex-1 truncate">{{ item.title }}</span>
             <span class="hidden text-xs text-dimmed sm:inline">archived {{ day(at) }}</span>
             <UButton
+              v-if="mayChange"
               label="Restore"
               icon="i-lucide-archive-restore"
               color="neutral"

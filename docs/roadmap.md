@@ -158,7 +158,7 @@ sequenceDiagram
 每個人的操作都有一支 tool，跟頁面呼叫同一個 use case：
 
 - `list_roadmap`：category、epic、phase、tag、holiday，一次全部。
-- `create_epic`、`update_epic`（標題、tag、category、順序）、`delete_epic`（本地的才有，Jira 的 epic 照舊在 Jira 建）。
+- `create_epic`、`update_epic`（標題、tag、category、順序）、`delete_epic`（Jira 的版子直接改 Jira，D233）。
 - `add_phase`、`update_phase`、`delete_phase`。
 - `create_category`、`update_category`、`delete_category`。
 
@@ -185,6 +185,10 @@ store 多三張表，用到的切片才寫 migration：
 - `roadmap_epic`：版子、epic ref、tag、category、順序。Jira 的版子 tag 與 category 以 Jira 為準，這裡只存順序。
 
 category 的清單與順序放在 `roadmap` 文件。item 掛哪個 epic，本地的照 D201 sprint 的做法另開 `epic_item`（item ref、epic ref），跟 `sprint_item` 同一個形狀，R1 已建，見 data-model.md。
+
+## 完成數
+
+每個 epic 與 category 的名字旁邊顯示底下的 item 完成幾張、共幾張（D221）。關掉的 sprint 裡做完的也算，封存的不算。跟 roadmap 本身分開讀，畫面不等它。
 
 ## 切片
 

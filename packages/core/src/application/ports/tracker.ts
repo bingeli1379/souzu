@@ -1,6 +1,7 @@
 import type { Attachment } from '../../domain/attachment'
 import type { Comment, CommentAuthor, CommentKind } from '../../domain/comment'
 import type { Sprint, SprintGroup, SprintPatch } from '../../domain/sprint'
+import type { SprintMove } from '../../domain/sprint-report'
 import type { Transition } from '../../domain/transition'
 import type {
   Dependency,
@@ -17,6 +18,9 @@ export interface NewItem {
   title: string
   body: string
   status: string
+  // The ref it already has elsewhere, e.g. in Jira (D229); left out, the tracker gives one.
+  // Only on a tracker with takesRefs.
+  ref?: Ref
 }
 
 export interface NewTask {
@@ -26,11 +30,15 @@ export interface NewTask {
   origin: Origin
   // Tasks of the same item this one waits for.
   blockedBy: Ref[]
+  // As on NewItem.
+  ref?: Ref
 }
 
 export interface ItemPatch {
   title?: string
   body?: string
+  // Editable sections of the unit by their id (D232); an empty one is cleared.
+  sections?: Record<string, string>
 }
 
 export interface NewComment {
@@ -57,6 +65,11 @@ export interface TrackerStatus {
   // The column of the tracker's own board it sits in, which is what people there know it by;
   // left out when it sits in none, or the tracker has no board.
   column?: string
+  // Other names it goes by, e.g. the one before the tracker translated it (D224).
+  aliases?: string[]
+  // The kinds of item that can never be in it, by name, when the tracker gives some a workflow
+  // of their own (D225).
+  missingOn?: string[]
 }
 
 // The engine running rules on the project, written every poll round (D66).
@@ -119,6 +132,9 @@ export interface TrackerPort {
   // Between the item's tasks. Same freshness as children.
   dependencies(item: Ref): Promise<Dependency[]>
   createItem(item: NewItem): Promise<WorkUnit>
+  // New units can bring a ref of their own; InvalidInput when it is one the tracker might give
+  // out itself. Left out by a tracker that numbers everything, as Jira does.
+  readonly takesRefs?: true
   // Throws NotFound when item is not an item, InvalidInput when a blockedBy ref is not one
   // of its tasks. The task and its dependencies are separate writes (D47).
   createTask(item: Ref, task: NewTask): Promise<WorkUnit>
@@ -129,7 +145,7 @@ export interface TrackerPort {
   // version alone. Throws NotFound when either is not an item.
   rank(ref: Ref, place: RankPlace): Promise<void>
   // Throws EditConflict when the unit is no longer at expectedVersion. Fields left out
-  // of the patch are not written at all.
+  // of the patch are not written at all. Throws InvalidInput for a section it does not have.
   updateItem(ref: Ref, expectedVersion: string, patch: ItemPatch): Promise<WorkUnit>
   // Removes the task with its dependencies either way, comments and attachments; a task that
   // waited for it no longer does. Its ref is never handed out again. Throws NotFound when ref
@@ -174,7 +190,20 @@ export interface TrackerPort {
   // Whose items the engine takes: an assignee id. Unset: everyone's (D133). Whose cards the
   // board shows is the viewer's own filter (D144).
   readonly assignee?: string
-  // Left out, with people, by a tracker with no assignees. undefined unassigns. Does not
+  // Set by a tracker with text fields of its own beside the body, whichever a person picked to
+  // read (D153). Left out, core can keep the acceptance criteria instead (withLocalCriteria).
+  readonly keepsSections?: true
+  // The day an item is due, or none. Left out by a tracker without due dates, whose items get
+  // them in the store (D228). Leaves the version alone.
+  setDueDate?(ref: Ref, day: string | undefined): Promise<WorkUnit>
+  // How big an item is, in points, or undefined for not estimated. Left out by a tracker without
+  // estimates, whose items get them in the store (D236). Leaves the version alone.
+  setEstimate?(ref: Ref, points: number | undefined): Promise<WorkUnit>
+  // Whether the board takes estimates now, for a tracker where that is a setting of the board, as
+  // in Jira. Left out when it always does.
+  estimates?(): Promise<boolean>
+  // Left out, with people, by a tracker with no assignees, which core then gives souzu's
+  // accounts (withLocalAssignees, D218). undefined unassigns. Does not
   // touch the version. Throws NotFound when ref is not an item.
   assign?(ref: Ref, assignee: string | undefined): Promise<WorkUnit>
   // Who items can be assigned to.
@@ -182,11 +211,15 @@ export interface TrackerPort {
   // The open epics an item can go under; left out, with setEpic, by a tracker without them
   // (D184).
   epics?(): Promise<Epic[]>
+  // Every item under any of these epics in any of the statuses, whichever sprint it is or was
+  // in, closed ones too (D221). Left out by a tracker without epics, or one that cannot tell.
+  itemsUnder?(epics: readonly Ref[], statuses: readonly string[]): Promise<WorkUnit[]>
   // undefined takes the item out of its epic. Does not touch the version. Throws NotFound when
   // ref is not an item.
   setEpic?(ref: Ref, epic: Ref | undefined): Promise<WorkUnit>
-  // Epics souzu keeps itself (D207), left out by a tracker whose epics live over there, as
-  // Jira's. Throws InvalidInput on a blank title.
+  // Making epics, in the tracker where it has them, as Jira (D233), else in souzu (D207). Left
+  // out, with the two after it, by one whose epics can only be read. Throws InvalidInput on a
+  // blank title.
   createEpic?(title: string): Promise<Epic>
   // Throws NotFound for an unknown epic, InvalidInput on a blank title.
   renameEpic?(ref: Ref, title: string): Promise<Epic>
@@ -249,4 +282,8 @@ export interface TrackerPort {
   // Every item a sprint held, closed or not, in rank order. Jira counts an item carried over
   // from it as held too. Throws NotFound for an unknown sprint.
   sprintItems?(id: string): Promise<WorkUnit[]>
+  // When each item that was in any of these sprints went in and out of sprints, oldest first
+  // (D235), the ones since taken out or carried on included. since: when the first of them
+  // started, for a tracker that has to look for those.
+  sprintMoves?(ids: readonly string[], since: string): Promise<Record<Ref, SprintMove[]>>
 }

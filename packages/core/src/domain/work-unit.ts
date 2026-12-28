@@ -49,14 +49,22 @@ export interface WorkUnit {
   // in souzu (sqlite, postgres).
   url?: string
   // More text the tracker keeps beside the body, each under its own name, as Jira's paragraph
-  // fields (D153). Read-only here: an edit writes the body alone.
-  sections?: { name: string; body: string }[]
+  // fields (D153). One with an id can be edited by it, and is there while empty (D232); one
+  // without, as an issue's comments, is only read.
+  sections?: { id?: string; name: string; body: string }[]
   status: string
   // What the tracker calls the status, set only when status is the tracker's own key because
   // no station or task status is keyed to it (D153).
   statusName?: string
+  // The statuses of the flow it can never be in: the tracker gives items like it a workflow
+  // without them (D225). A rule that may need one leaves it alone.
+  lacks?: string[]
+  // Items only: the day it is due, as 2026-12-31 (D228).
+  dueDate?: string
+  // Items only: how big it is, in points (D236).
+  estimate?: number
   // The tracker's id for the person it is assigned to, and their name. Unset when nobody is,
-  // or the tracker has no assignees (sqlite, postgres).
+  // or the tracker has no assignees. On a local tracker, a souzu account (D218).
   assignee?: string
   assigneeName?: string
   // Everyone it is assigned to, where a tracker takes several, as an issue does (D158); assignee
@@ -65,7 +73,7 @@ export interface WorkUnit {
   labels: string[]
   // Tasks only.
   origin?: Origin
-  // Opaque; changes when title, body or status does, not on comments or attachments.
+  // Opaque; changes when title, body, an editable section or status does, not on comments or attachments.
   // An edit carries the version it started from (EditConflict).
   version: string
   // When the tracker last changed it, on the tracker's own clock. Unset by a tracker that

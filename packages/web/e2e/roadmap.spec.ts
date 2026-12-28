@@ -415,7 +415,7 @@ test('an item opened from the roadmap off the board is edited and moved where it
   await dialog.getByRole('button', { name: 'More actions' }).click()
   await page.getByRole('menuitem', { name: 'Move to' }).click()
   await page.getByRole('menuitem', { name: 'Refining', exact: true }).click()
-  await expect(page.getByText(`${item.ref} moved to Refining`)).toBeVisible()
+  await expect(page.getByText(`${item.ref} moved to Refining`, { exact: true })).toBeVisible()
   const moved = (await (await request.get(`/api/boards/main/items/${item.ref}`)).json()) as {
     item: { status: string; title: string }
   }
@@ -426,4 +426,32 @@ test('an item opened from the roadmap off the board is edited and moved where it
   await page.getByRole('menuitemcheckbox', { name: 'Board' }).click()
   await expect(page.getByRole('region', { name: /^Refining/ })).toBeVisible()
   await expect(page.getByRole('article', { name: `Renamed ${stamp}` })).toHaveCount(0)
+})
+
+// D221: finished items are counted on their epic and its category.
+test('an epic and its category say how many of their items are done', async ({ page, request }) => {
+  test.skip(test.info().project.name !== 'sqlite', 'makes epics of its own (D207)')
+  const stamp = Date.now()
+  const epic = await send<{ ref: string }>(request, 'post', '/epics', { title: `Count ${stamp}` })
+  const category = await send<{ id: string }>(request, 'post', '/roadmap/categories', {
+    name: `Counted ${stamp}`,
+  })
+  await send(request, 'patch', `/roadmap/epics/${epic.ref}`, { category: category.id })
+  for (const title of ['one', 'two', 'three']) {
+    const item = await send<{ ref: string }>(request, 'post', '/items', {
+      title: `${title} ${stamp}`,
+      body: '',
+    })
+    await send(request, 'put', `/items/${item.ref}/epic`, { epic: epic.ref })
+    if (title === 'one')
+      await send(request, 'post', `/items/${item.ref}/transition`, { from: 'to-do', to: 'done' })
+  }
+  await page.goto('/?view=roadmap')
+  const group = page.getByRole('group', { name: `Counted ${stamp}` })
+  await expect(
+    group.getByRole('img', { name: `1 of 3 items done in Counted ${stamp}` }),
+  ).toHaveText('1/3')
+  await expect(group.getByRole('img', { name: `1 of 3 items done in Count ${stamp}` })).toHaveText(
+    '1/3',
+  )
 })

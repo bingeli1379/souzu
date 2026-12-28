@@ -12,12 +12,13 @@ import {
   type Outcome,
   type Run,
   type SettingsVersion,
+  movesByRef,
   type Sprint,
   type StorePort,
   type Verdict,
 } from '@souzu/core'
 // Fields left unset are stored as null, so a filter on null matches them exactly.
-import { later, optional } from '@souzu/store-rows'
+import { historyOf, later, optional } from '@souzu/store-rows'
 import type { Document } from 'mongodb'
 import { randomUUID } from 'node:crypto'
 import { isDuplicate, next, transaction, type ByString, type Mongo } from './database'
@@ -127,6 +128,12 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
   const sprintItems = db.collection<ByString>('sprint_items')
   const epicDocs = db.collection<ByString>('epics')
   const epicItems = db.collection<ByString>('epic_items')
+  const assigneeDocs = db.collection<ByString>('item_assignees')
+  const dueDocs = db.collection<ByString>('item_due_dates')
+  const criteriaDocs = db.collection<ByString>('item_criteria')
+  const estimateDocs = db.collection<ByString>('item_estimates')
+  const moveDocs = db.collection<Document>('sprint_moves')
+  const changeDocs = db.collection<Document>('status_changes')
   const phaseDocs = db.collection<ByString>('roadmap_phases')
   const placementDocs = db.collection<ByString>('roadmap_epics')
   const archived = db.collection<ByString>('archived_items')
@@ -268,6 +275,14 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
     async runsFor(target) {
       return (await runs.find({ target }).sort(NEWEST_FIRST).toArray()).map(toRun)
     },
+    async runsSince(at) {
+      return (
+        await runs
+          .find({ startedAt: { $gte: at } })
+          .sort(NEWEST_FIRST)
+          .toArray()
+      ).map(toRun)
+    },
     async latestRunsEndedIn(outcome) {
       return (
         await runs
@@ -365,6 +380,7 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
         state: String(d['state']) as Sprint['state'],
         ...optional('startDate', d['startDate']),
         ...optional('endDate', d['endDate']),
+        ...optional('startedAt', d['startedAt']),
         ...optional('completedAt', d['completedAt']),
       }))
     },
@@ -378,6 +394,7 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
             state: s.state,
             startDate: s.startDate ?? null,
             endDate: s.endDate ?? null,
+            startedAt: s.startedAt ?? null,
             completedAt: s.completedAt ?? null,
           },
           $setOnInsert: { seq: await next(db, 'sprint') },
@@ -425,6 +442,65 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
             updateOne: { filter: { _id: ref }, update: { $set: { epic } }, upsert: true },
           })),
         )
+    },
+    async itemAssignees(refs) {
+      if (refs.length === 0) return {}
+      const found = await assigneeDocs.find({ _id: { $in: [...refs] } }).toArray()
+      return Object.fromEntries(found.map((d) => [String(d['_id']), String(d['userId'])]))
+    },
+    async setItemAssignee(ref, userId) {
+      if (userId === undefined) await assigneeDocs.deleteOne({ _id: ref })
+      else await assigneeDocs.updateOne({ _id: ref }, { $set: { userId } }, { upsert: true })
+    },
+    async itemDueDates(refs) {
+      if (refs.length === 0) return {}
+      const found = await dueDocs.find({ _id: { $in: [...refs] } }).toArray()
+      return Object.fromEntries(found.map((d) => [String(d['_id']), String(d['day'])]))
+    },
+    async setItemDueDate(ref, day) {
+      if (day === undefined) await dueDocs.deleteOne({ _id: ref })
+      else await dueDocs.updateOne({ _id: ref }, { $set: { day } }, { upsert: true })
+    },
+    async itemEstimates(refs) {
+      if (refs.length === 0) return {}
+      const found = await estimateDocs.find({ _id: { $in: [...refs] } }).toArray()
+      return Object.fromEntries(found.map((d) => [String(d['_id']), Number(d['points'])]))
+    },
+    async setItemEstimate(ref, points) {
+      if (points === undefined) await estimateDocs.deleteOne({ _id: ref })
+      else await estimateDocs.updateOne({ _id: ref }, { $set: { points } }, { upsert: true })
+    },
+    async itemCriteria(refs) {
+      if (refs.length === 0) return {}
+      const found = await criteriaDocs.find({ _id: { $in: [...refs] } }).toArray()
+      return Object.fromEntries(found.map((d) => [String(d['_id']), String(d['body'])]))
+    },
+    async setItemCriteria(ref, text) {
+      if (text === undefined) await criteriaDocs.deleteOne({ _id: ref })
+      else await criteriaDocs.updateOne({ _id: ref }, { $set: { body: text } }, { upsert: true })
+    },
+    async statusHistory(refs) {
+      if (refs.length === 0) return {}
+      const found = await changeDocs
+        .find({ ref: { $in: [...refs] } })
+        .sort({ seq: 1 })
+        .toArray()
+      return historyOf(found)
+    },
+    async everyStatusHistory() {
+      return historyOf(await changeDocs.find({}).sort({ seq: 1 }).toArray())
+    },
+    async addStatusChange(ref, change) {
+      await changeDocs.insertOne({ ref, ...change, seq: await next(db, 'status_change') })
+    },
+    async setStatusHistory(ref, changes) {
+      const docs: Document[] = []
+      for (const c of changes)
+        docs.push({ ref, status: c.status, at: c.at, seq: await next(db, 'status_change') })
+      await transaction(client, async (session) => {
+        await changeDocs.deleteMany({ ref }, { session })
+        if (docs.length > 0) await changeDocs.insertMany(docs, { session })
+      })
     },
     async roadmapPhases() {
       return (await phaseDocs.find({}).sort({ seq: 1 }).toArray()).map((d) => ({
@@ -483,15 +559,39 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
           })),
         )
     },
-    async setItemSprint(refs, sprint) {
+    async everySprintMove() {
+      const found = await moveDocs.find<Record<string, unknown>>({}).sort({ seq: 1 }).toArray()
+      return movesByRef(found)
+    },
+    async forgetItemSprint(ref) {
+      await transaction(client, async (session) => {
+        await sprintItems.deleteOne({ _id: ref }, { session })
+        await moveDocs.deleteMany({ ref }, { session })
+      })
+    },
+    async setItemSprint(refs, sprint, at) {
       if (refs.length === 0) return
-      if (sprint === undefined) await sprintItems.deleteMany({ _id: { $in: [...refs] } })
-      else
-        await sprintItems.bulkWrite(
-          refs.map((ref) => ({
-            updateOne: { filter: { _id: ref }, update: { $set: { sprint } }, upsert: true },
-          })),
-        )
+      const seqs = new Map<string, number>()
+      for (const ref of refs) seqs.set(ref, await next(db, 'sprint_move'))
+      await transaction(client, async (session) => {
+        const found = await sprintItems.find({ _id: { $in: [...refs] } }, { session }).toArray()
+        const held = new Map(found.map((d) => [String(d['_id']), String(d['sprint'])]))
+        const moved = refs.filter((r) => held.get(r) !== sprint)
+        if (moved.length > 0)
+          await moveDocs.insertMany(
+            moved.map((ref) => ({ ref, sprint: sprint ?? null, at, seq: seqs.get(ref) })),
+            { session },
+          )
+        if (sprint === undefined)
+          await sprintItems.deleteMany({ _id: { $in: [...refs] } }, { session })
+        else
+          await sprintItems.bulkWrite(
+            refs.map((ref) => ({
+              updateOne: { filter: { _id: ref }, update: { $set: { sprint } }, upsert: true },
+            })),
+            { session },
+          )
+      })
     },
     // Each case is one write, so two engines setting the same ref cannot both win.
     async setUnitStatus(ref, expected, entry) {

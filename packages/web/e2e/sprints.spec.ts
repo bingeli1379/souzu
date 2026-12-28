@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { addBoard, removeBoard } from './own-board'
 
 const day = (offset: number): string => {
   const d = new Date()
@@ -18,7 +19,7 @@ const moveTo = async (page: Page, region: string, title: string, place: string) 
 
 // Back from the Backlog page to the board, a page each.
 // The page picked from the View menu in the header: Board, Backlog or History.
-const show = async (page: Page, name: 'Board' | 'Backlog' | 'History') => {
+const show = async (page: Page, name: 'Board' | 'Backlog' | 'History' | 'Statistics') => {
   await page.getByRole('button', { name: 'View' }).click()
   await page.getByRole('menuitemcheckbox', { name }).click()
 }
@@ -35,20 +36,7 @@ test('a local board keeps a backlog, turns to sprints keeping its cards, and sta
 }) => {
   test.skip(test.info().project.name !== 'sqlite', 'the backlog and sprints of souzu’s own')
   test.setTimeout(90_000)
-  const before = (await (await request.get('/api/boards')).json()) as {
-    version?: number
-    boards: { id: string; name: string }[]
-  }
-  // A new board gets its id from its name; one a removed board had is never given again.
-  const name = `Sprints ${Date.now()}`
-  const added = await request.put('/api/boards', {
-    data: { version: before.version, boards: [...before.boards, { name }] },
-  })
-  expect(added.ok()).toBe(true)
-  const after = (await (await request.get('/api/boards')).json()) as {
-    boards: { id: string; name: string }[]
-  }
-  const board = after.boards.find((b) => b.name === name)?.id ?? ''
+  const board = await addBoard(request, 'Sprints')
   // A sprint's first and last day as saved, on this machine's calendar.
   const daysOf = async (sprint: string): Promise<string[]> => {
     const { sprints } = (await (await request.get(`/api/boards/${board}/sprints`)).json()) as {
@@ -105,6 +93,22 @@ test('a local board keeps a backlog, turns to sprints keeping its cards, and sta
     await page.reload()
     await expect.poll(order).toEqual(['Reports', 'Docs'])
 
+    // A row opens its card, off the board as it is, and what is changed there shows on it.
+    const detail = page.getByRole('dialog')
+    for (const [from, to] of [
+      ['Docs', 'Docs page'],
+      ['Docs page', 'Docs'],
+    ] as const) {
+      await backlog.getByRole('button', { name: from, exact: true }).click()
+      await detail.getByRole('button', { name: 'Edit', exact: true }).click()
+      await detail.getByRole('textbox', { name: 'Title' }).fill(to)
+      await detail.getByRole('button', { name: 'Save' }).click()
+      await expect(detail.getByRole('heading', { name: to, exact: true })).toBeVisible()
+      await detail.getByRole('button', { name: 'Close' }).click()
+      await expect(detail).toHaveCount(0)
+      await expect(backlog.getByRole('button', { name: to, exact: true })).toBeVisible()
+    }
+
     // A search keeps what matches by title or ref, in any case, and clearing it brings all back.
     await plan.getByLabel('Search the backlog').fill('rep')
     await expect.poll(order).toEqual(['Reports'])
@@ -122,12 +126,12 @@ test('a local board keeps a backlog, turns to sprints keeping its cards, and sta
 
     // Turned to sprints: Sprint 1 holds what the board did.
     await page.getByRole('button', { name: 'Settings' }).click()
-    await page.getByRole('menuitem', { name: 'Tracker' }).click()
-    const tracker = page.getByRole('dialog', { name: 'Tracker' })
-    await tracker.getByRole('combobox', { name: 'Sprints' }).click()
+    await page.getByRole('menuitem', { name: 'Planning' }).click()
+    const planning = page.getByRole('dialog', { name: 'Planning' })
+    await planning.getByRole('combobox', { name: 'Sprints' }).click()
     await page.getByRole('option', { name: '1 week' }).click()
-    await tracker.getByRole('button', { name: 'Save' }).click()
-    await expect(tracker).toBeHidden()
+    await planning.getByRole('button', { name: 'Save' }).click()
+    await expect(planning).toBeHidden()
     await expect(page.getByText('Sprint 1', { exact: true })).toBeVisible()
     await expect(toDo.getByRole('article', { name: 'Login page' })).toBeVisible()
     await expect(toDo.getByRole('article', { name: 'Reports' })).toHaveCount(0)
@@ -138,35 +142,47 @@ test('a local board keeps a backlog, turns to sprints keeping its cards, and sta
     await plan.getByRole('button', { name: 'New sprint' }).click()
     const fresh = page.getByRole('dialog', { name: 'New sprint' })
     await expect(fresh.getByLabel('Name')).toHaveValue('Sprint 2')
-    await expect(fresh.getByRole('button', { name: 'Sprint days' })).toContainText('7 days')
+    // From the working day after Sprint 1's end to a Friday (D234).
+    const [, ends] = await daysOf('Sprint 1')
+    const offered = (await (
+      await request.get(`/api/boards/${board}/sprints/days?after=${ends}`)
+    ).json()) as { start: string; end: string }
+    expect(new Date(`${offered.end}T00:00`).getDay()).toBe(5)
     await fresh.getByRole('button', { name: 'Save' }).click()
     const next = plan.getByRole('region', { name: 'Sprint 2' })
     await expect(next).toBeVisible()
-    expect(await daysOf('Sprint 2')).toEqual([day(8), day(14)])
+    expect(await daysOf('Sprint 2')).toEqual([offered.start, offered.end])
     await moveTo(page, 'Backlog', 'Reports', 'Sprint 2')
     await expect(next.getByText('Reports')).toBeVisible()
     await closeBacklog(page)
 
-    // Completing carries what is not done to Sprint 2; with none under way the board is empty.
+    // Completing carries what is not done to Sprint 2; with none under way the board
+    // shows it, for people to look over before it starts (D234).
     await page.getByRole('button', { name: 'Complete sprint' }).click()
     const complete = page.getByRole('dialog', { name: 'Complete Sprint 1' })
     await expect(complete.getByRole('combobox')).toHaveText('Sprint 2')
     await complete.getByRole('button', { name: 'Complete sprint' }).click()
-    await expect(page.getByText('No sprint is under way')).toBeVisible()
+    await expect(page.getByText('Not started')).toBeVisible()
+    await expect(toDo.getByRole('article', { name: 'Login page' })).toBeVisible()
+    await expect(toDo.getByRole('article', { name: 'Reports' })).toBeVisible()
 
     // Started two days late after a holiday, and run two weeks though sprints here run one:
     // the first day, then the last, on the calendar.
-    await page.getByRole('button', { name: 'Open the backlog' }).click()
-    await next.getByRole('button', { name: 'Start' }).click()
+    await page.getByRole('button', { name: 'Start sprint' }).click()
     const starting = page.getByRole('dialog', { name: 'Start Sprint 2' })
+    const fromToday = (await (
+      await request.get(`/api/boards/${board}/sprints/days?from=${day(0)}`)
+    ).json()) as { end: string }
+    expect(new Date(`${fromToday.end}T00:00`).getDay()).toBe(5)
     await starting.getByRole('button', { name: 'Sprint days' }).click()
     const cell = (d: string) => page.locator(`[data-value="${d}"]:not([data-outside-view])`)
     await cell(day(10)).click()
     await cell(day(23)).click()
     await expect(starting.getByRole('button', { name: 'Sprint days' })).toContainText('14 days')
-    await starting.getByRole('heading', { name: 'Start Sprint 2' }).click()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog', { name: 'Sprint days' })).toHaveCount(0)
     await starting.getByRole('button', { name: 'Start sprint' }).click()
-    await closeBacklog(page)
+    await expect(page.getByText('Not started')).toHaveCount(0)
     await expect(page.getByText('Sprint 2', { exact: true })).toBeVisible()
     await expect(toDo.getByRole('article', { name: 'Login page' })).toBeVisible()
     await expect(toDo.getByRole('article', { name: 'Reports' })).toBeVisible()
@@ -177,7 +193,16 @@ test('a local board keeps a backlog, turns to sprints keeping its cards, and sta
     await request.post(`/api/boards/${board}/items/${login}/transition`, {
       data: { from: 'to-do', to: 'done' },
     })
-    await request.post(`/api/boards/${board}/sprints/2/complete`, { data: { to: 'backlog' } })
+    // None is planned after Sprint 2, so the dialog offers to make one for what is not done.
+    await page.reload()
+    await page.getByRole('button', { name: 'Complete sprint' }).click()
+    const last = page.getByRole('dialog', { name: 'Complete Sprint 2' })
+    await expect(last.getByRole('combobox')).toHaveText('Sprint 3 (new)')
+    await last.getByRole('button', { name: 'Complete sprint' }).click()
+    await expect(page.getByText('1 unfinished item went to Sprint 3.').first()).toBeVisible()
+    await show(page, 'Backlog')
+    const made = plan.getByRole('region', { name: 'Sprint 3' })
+    await expect(made.getByText('Reports')).toBeVisible()
     await show(page, 'History')
     await expect(page).toHaveURL(/view=history/)
     const history = page.getByRole('main')
@@ -185,6 +210,12 @@ test('a local board keeps a backlog, turns to sprints keeping its cards, and sta
     await done2.getByRole('button', { name: 'Sprint 2' }).click()
     await expect(done2.getByText('Login page')).toBeVisible()
     await expect(history.getByRole('region', { name: 'Sprint 1' })).toBeVisible()
+    // A finished card opens too.
+    await done2.getByRole('button', { name: 'Login page', exact: true }).click()
+    await expect(
+      page.getByRole('dialog').getByRole('heading', { name: 'Login page' }),
+    ).toBeVisible()
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
     await done2.getByRole('button', { name: `Archive ${login}` }).click()
     await expect(done2.getByText('Login page')).toHaveCount(0)
     const shelf = history.getByRole('region', { name: 'Archived' })
@@ -199,11 +230,11 @@ test('a local board keeps a backlog, turns to sprints keeping its cards, and sta
     // be started any more, and History lists what is in done.
     await show(page, 'Backlog')
     await page.getByRole('button', { name: 'Settings' }).click()
-    await page.getByRole('menuitem', { name: 'Tracker' }).click()
-    await tracker.getByRole('combobox', { name: 'Sprints' }).click()
+    await page.getByRole('menuitem', { name: 'Planning' }).click()
+    await planning.getByRole('combobox', { name: 'Sprints' }).click()
     await page.getByRole('option', { name: 'No sprints, a backlog only' }).click()
-    await tracker.getByRole('button', { name: 'Save' }).click()
-    await expect(tracker).toBeHidden()
+    await planning.getByRole('button', { name: 'Save' }).click()
+    await expect(planning).toBeHidden()
     await expect(plan.getByRole('region', { name: 'Sprint 3' })).toHaveCount(0)
     await expect(plan.getByRole('button', { name: 'Start' })).toHaveCount(0)
     await expect(plan.getByRole('region', { name: 'Board' })).toBeVisible()
@@ -214,7 +245,6 @@ test('a local board keeps a backlog, turns to sprints keeping its cards, and sta
     await request.post(`/api/boards/${board}/items`, { data: { title: 'Stale idea', body: '' } })
     await show(page, 'Board')
     await toDo.getByRole('button', { name: 'Stale idea', exact: true }).click()
-    const detail = page.getByRole('dialog')
     await detail.getByRole('button', { name: 'More actions' }).click()
     await page.getByRole('menuitem', { name: 'Archive' }).click()
     await expect(toDo.getByRole('article', { name: 'Stale idea' })).toHaveCount(0)
@@ -222,10 +252,93 @@ test('a local board keeps a backlog, turns to sprints keeping its cards, and sta
     await history.getByRole('button', { name: 'Archived' }).click()
     await expect(shelf.getByText('Stale idea')).toBeVisible()
   } finally {
-    const latest = (await (await request.get('/api/boards')).json()) as { version?: number }
-    await request.put('/api/boards', {
-      data: { version: latest.version, boards: before.boards },
+    await removeBoard(request, board)
+  }
+})
+
+// D235, D236: cards estimated in the backlog, by a scale of sizes, add up in the statistics of
+// the sprint they were planned in, beside the one that came in after it started.
+test('cards are estimated in sizes, and the statistics say what became of the sprint', async ({
+  page,
+  request,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'the sprints and estimates of souzu’s own')
+  const board = await addBoard(request, 'Estimates')
+  const at = `/api/boards/${board}`
+  const post = async <T>(path: string, data: unknown): Promise<T> => {
+    const res = await request.post(at + path, { data })
+    expect(res.ok()).toBe(true)
+    return (await res.json()) as T
+  }
+  try {
+    const { version } = (await (await request.get(`${at}/planning`)).json()) as { version?: number }
+    const saved = await request.put(`${at}/planning`, {
+      data: { version, sprintWeeks: 1 },
     })
+    expect(saved.ok()).toBe(true)
+    // Turning sprints on starts Sprint 1 empty: Sprint 2 is the one planned here.
+    const one = (
+      (await (await request.get(`${at}/sprints`)).json()) as { sprints: { id: string }[] }
+    ).sprints[0]
+    const two = await post<{ id: string }>('/sprints', {})
+    const refs: string[] = []
+    for (const title of ['Login page', 'Reports'])
+      refs.push((await post<{ ref: string }>('/items', { title, backlog: true })).ref)
+    await post('/sprints/move', { refs, sprint: two.id })
+    await post(`/sprints/${one?.id}/complete`, { to: 'backlog' })
+
+    await page.goto(`/?board=${board}&view=backlog`)
+    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('menuitem', { name: 'Planning' }).click()
+    const planning = page.getByRole('dialog', { name: 'Planning' })
+    await planning.getByRole('combobox', { name: 'Estimates' }).click()
+    await page.getByRole('option', { name: 'XS, S, M, L, XL' }).click()
+    await planning.getByRole('button', { name: 'Save' }).click()
+    await expect(planning).toBeHidden()
+
+    // From its row, then from the card itself: 3 and 5 points.
+    const plan = page.getByRole('main').getByRole('region', { name: 'Sprint 2' })
+    await plan.getByRole('button', { name: `Estimate of ${refs[0]}` }).click()
+    await page.getByRole('menuitemcheckbox', { name: /^M/ }).click()
+    await expect(plan.getByText('2 items, 3 points')).toBeVisible()
+    await plan.getByRole('button', { name: 'Reports', exact: true }).click()
+    const detail = page.getByRole('dialog')
+    await detail.getByRole('button', { name: `Estimate of ${refs[1]}` }).click()
+    await page.getByRole('menuitemcheckbox', { name: /^L/ }).click()
+    await expect(
+      detail
+        .getByRole('button', { name: `Estimate of ${refs[1]}` })
+        .getByText('L', { exact: true }),
+    ).toBeVisible()
+    await detail.getByRole('button', { name: 'Close' }).click()
+    await expect(plan.getByText('2 items, 8 points')).toBeVisible()
+
+    await post(`/sprints/${two.id}/start`, {})
+    await post('/items', { title: 'Urgent fix' })
+    await post(`/items/${refs[0]}/transition`, { from: 'to-do', to: 'done' })
+    await show(page, 'Board')
+    await expect(page.getByRole('article', { name: 'Reports' }).getByText('L')).toBeVisible()
+
+    await show(page, 'Statistics')
+    const cards = page.getByRole('region', { name: 'Cards', exact: true })
+    await expect(cards.getByRole('list', { name: 'Done' })).toContainText('Login page')
+    const open = cards.getByRole('list', { name: 'Still open' })
+    await expect(open).toContainText('Reports')
+    await expect(open.getByRole('listitem').filter({ hasText: 'Urgent fix' })).toContainText(
+      'Added mid-sprint',
+    )
+    const chart = page.getByRole('region', { name: 'Planned and done' })
+    await expect(
+      chart.getByRole('button', { name: 'Sprint 2: 2 planned, 1 added mid-sprint, 1 card done' }),
+    ).toBeVisible()
+    await chart.getByRole('tab', { name: 'Points' }).click()
+    await expect(
+      chart.getByRole('button', { name: 'Sprint 2: 8 planned, 0 added mid-sprint, 3 points done' }),
+    ).toBeVisible()
+    await cards.getByRole('button', { name: /Reports/ }).click()
+    await expect(detail.getByRole('heading', { name: 'Reports' })).toBeVisible()
+  } finally {
+    await removeBoard(request, board)
   }
 })
 

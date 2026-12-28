@@ -146,5 +146,20 @@ export function withSharedStatuses(
     // A move inside a group is not a move in the tracker.
     wrapped.doctor = async (transitions) =>
       (await tracker.doctor?.(transitions.filter((t) => !sameKey(t.kind, t.from, t.to)))) ?? []
+  if (tracker.itemsUnder !== undefined)
+    wrapped.itemsUnder = async (epics, wanted) =>
+      (await resolve((await tracker.itemsUnder?.(epics, wanted)) ?? [])).filter((u) =>
+        wanted.includes(u.status),
+      )
+  if (tracker.sprintItems !== undefined)
+    wrapped.sprintItems = async (id) => resolve((await tracker.sprintItems?.(id)) ?? [])
+  if (tracker.plan !== undefined)
+    wrapped.plan = async (done) =>
+      Promise.all(
+        ((await tracker.plan?.(done)) ?? []).map(async (g) => ({
+          ...g,
+          items: await resolve(g.items),
+        })),
+      )
   return Object.assign(Object.create(tracker) as TrackerPort, wrapped)
 }

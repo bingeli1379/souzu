@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { parseTime } from '@internationalized/date'
 import { runReport, TASK_STATUS_DISPLAY, type StationColour } from '@souzu/core'
+import { durationText, localInput, timeInStatus } from '../status-time'
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { epicColour, stationColour } from '../palette'
 import { avatarOf, faceByName, UNASSIGNED_AVATAR, type Person } from '../person'
@@ -19,22 +21,20 @@ import {
   type ItemDetail,
   type Run,
 } from '../api'
-import {
-  AttachmentImage,
-  EDITOR_PROPS,
-  NEW_TASK_PROPS,
-  EDITOR_TOOLBAR,
-  Embed,
-  MARKDOWN_OPTIONS,
-  ITEM_COMMENT_PROPS,
-  toStoredMarkdown,
-  withImageUpload,
-} from '../editor'
+import { changedSections, draftSections, toStoredMarkdown, type SectionDraft } from '../editor'
 import { clickedImage, renderMarkdown } from '../markdown'
 import { TASK_COLOR } from '../task-status'
 import ActivityLine from './ActivityLine.vue'
 import CommentCard from './CommentCard.vue'
 import ImageLightbox from './ImageLightbox.vue'
+import DayPicker from './DayPicker.vue'
+import DueBadge from './DueBadge.vue'
+import EstimatePicker from './EstimatePicker.vue'
+import MarkdownEditor from './MarkdownEditor.vue'
+import StaleBadge from './StaleBadge.vue'
+import TextSections from './TextSections.vue'
+import { estimates } from '../estimates'
+import { mayChange } from '../viewer'
 import TaskDetail from './TaskDetail.vue'
 
 const props = defineProps<{
@@ -53,6 +53,10 @@ const props = defineProps<{
   // Who it can be assigned to, as the board read them; nobody when the tracker has no
   // assignees (D133).
   people: Person[]
+  // Working days it has sat where it is, once that is as long as its station allows (D219).
+  staleDays?: number | undefined
+  // Where items are finished: past its due day one is then no longer late.
+  doneStatus?: string | undefined
 }>()
 const emit = defineEmits<{
   updated: [item: Item]
@@ -64,6 +68,10 @@ const emit = defineEmits<{
   // An archive undone from its toast.
   restored: [ref: string]
   answered: []
+  // From whom to whom, so the board can take it back with Undo (D222).
+  assigned: [ref: string, was: string | undefined, now: string | undefined]
+  // When it entered a status was corrected: how long it has sat there may have changed.
+  retimed: []
 }>()
 const open = defineModel<boolean>('open', { required: true })
 
@@ -72,6 +80,7 @@ const error = ref('')
 const editing = ref(false)
 const draftTitle = ref('')
 const draftBody = ref('')
+const draftTexts = ref<SectionDraft[]>([])
 const saving = ref(false)
 const commentDraft = ref('')
 // The comment whose delete waits for a second click.
@@ -119,27 +128,8 @@ function showImage(e: MouseEvent): void {
   if (image) preview.value = image
 }
 
-// Passed to UEditor once: a new object on each render makes it rebuild the editor and
-// register its plugins twice ("Adding different instances of a keyed plugin").
-const extensions = [Embed, AttachmentImage.configure({ itemRef: props.itemRef })]
-// On the editable element itself, not the wrapper: padding and height on the wrapper are
-// blank space a click does not reach the editor through.
-const editorUi = {
-  content:
-    'markdown numbered h-auto [&_.ProseMirror]:min-h-[60vh] [&_.ProseMirror]:px-3 [&_.ProseMirror]:py-2',
-}
-// What a person types is what the comment shows: a plain box saved as markdown turned a typed
-// ">=22" into a quote.
-const commentExtensions = [Embed, AttachmentImage.configure({ itemRef: props.itemRef })]
-// The task does not exist yet, so an image has nothing to be attached to.
-const newTaskExtensions = [Embed]
-const bodyProps = withImageUpload(EDITOR_PROPS, attach)
-const commentProps = withImageUpload(ITEM_COMMENT_PROPS, attach)
-const commentUi = {
-  content: 'markdown h-auto [&_.ProseMirror]:min-h-24 [&_.ProseMirror]:px-3 [&_.ProseMirror]:py-2',
-}
-
 const item = computed(() => detail.value?.item ?? props.initial)
+const done = computed(() => item.value !== undefined && item.value.status === props.doneStatus)
 // A select item cannot carry an empty value, so unassigned has one of its own.
 const UNASSIGNED = '-'
 const assignable = computed(() => [
@@ -175,6 +165,44 @@ const epicChoices = computed(() => {
     ...all.map((e) => ({ label: e.title, value: e.ref, suffix: e.ref })),
   ]
 })
+
+// Counted when the detail is read, which it is again whenever the item moves.
+const times = computed(() => timeInStatus(detail.value?.statusHistory ?? [], new Date()))
+// Correcting when it entered each status (D223): one line per entry, not per status, since it
+// may have been in one more than once.
+const timing = ref<{ status: string; was: string; shown: string; at: string }[]>()
+const savingTimes = ref(false)
+const clock = ({ hour, minute }: { hour: number; minute: number }): string =>
+  `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
+function editTimes(): void {
+  timing.value = (detail.value?.statusHistory ?? []).map((h) => ({
+    status: h.status,
+    was: h.at,
+    shown: localInput(h.at),
+    at: localInput(h.at),
+  }))
+}
+async function saveTimes(): Promise<void> {
+  // Only those changed: the input drops the seconds the others have.
+  const edits = (timing.value ?? [])
+    .filter((t) => t.at !== t.shown && t.at !== '')
+    .map((t) => ({ status: t.status, was: t.was, at: new Date(t.at).toISOString() }))
+  if (edits.length === 0) return void (timing.value = undefined)
+  savingTimes.value = true
+  try {
+    await call(
+      `/api/items/${encodeURIComponent(props.itemRef)}/status-history`,
+      sendJson('PATCH', { edits }),
+    )
+    timing.value = undefined
+    emit('retimed')
+    await load()
+  } catch (e) {
+    toast.add({ title: messageOf(e), color: 'error' })
+  } finally {
+    savingTimes.value = false
+  }
+}
 
 async function putUnder(epic: string): Promise<void> {
   const current = detail.value
@@ -212,8 +240,29 @@ async function assign(to: string): Promise<void> {
       `/api/items/${encodeURIComponent(current.item.ref)}/assignee`,
       sendJson('PUT', { assignee: to === UNASSIGNED ? null : to }),
     )
+    const was = current.item.assignee
     current.item = assigned
     emit('updated', assigned)
+    emit('assigned', assigned.ref, was, assigned.assignee)
+  } catch (e) {
+    toast.add({ title: messageOf(e), color: 'error' })
+  }
+}
+function estimated(now: Item): void {
+  const current = detail.value
+  if (current?.item.ref === now.ref) current.item = now
+  emit('updated', now)
+}
+async function setDue(day: string): Promise<void> {
+  const current = detail.value
+  if (!current || day === (current.item.dueDate ?? '')) return
+  try {
+    const due = await call<Item>(
+      `/api/items/${encodeURIComponent(current.item.ref)}/due`,
+      sendJson('PUT', { dueDate: day === '' ? null : day }),
+    )
+    current.item = due
+    emit('updated', due)
   } catch (e) {
     toast.add({ title: messageOf(e), color: 'error' })
   }
@@ -250,13 +299,6 @@ const more = computed(() => [
   },
 ])
 
-const body = computed(() => (item.value ? renderMarkdown(item.value.body, item.value.ref) : ''))
-const sections = computed(() =>
-  (item.value?.sections ?? []).map((s) => ({
-    name: s.name,
-    html: renderMarkdown(s.body, props.itemRef),
-  })),
-)
 // Newest first on screen. The API keeps them oldest first, the order agents read them in.
 // What people and agents said; the records of what happened are under Activity.
 const comments = computed(() =>
@@ -318,6 +360,7 @@ watch(
     detail.value = undefined
     editing.value = false
     commentDraft.value = ''
+    timing.value = undefined
     confirmingDelete.value = false
     error.value = ''
     await load()
@@ -346,18 +389,21 @@ function startEdit(): void {
   if (!item.value) return
   draftTitle.value = item.value.title
   draftBody.value = item.value.body
+  draftTexts.value = draftSections(item.value.sections)
   editing.value = true
 }
 
 async function save(): Promise<void> {
   const current = detail.value
   if (!current) return
-  const changes: { title?: string; body?: string } = {}
+  const changes: { title?: string; body?: string; sections?: Record<string, string> } = {}
   if (draftTitle.value !== current.item.title) changes.title = draftTitle.value
   // An untouched body is not sent: rewriting it could only lose formatting.
   const body = toStoredMarkdown(draftBody.value)
   if (body !== current.item.body) changes.body = body
-  if (changes.title === undefined && changes.body === undefined) {
+  const texts = changedSections(draftTexts.value, current.item.sections)
+  if (texts !== undefined) changes.sections = texts
+  if (Object.keys(changes).length === 0) {
     editing.value = false
     return
   }
@@ -528,11 +574,7 @@ async function upload(event: Event): Promise<void> {
 }
 
 function insert(attachment: Attachment): void {
-  bodyEditor.value?.editor
-    ?.chain()
-    .focus()
-    .setImage({ src: `attachment:${attachment.id}`, alt: attachment.filename })
-    .run()
+  bodyEditor.value?.insertImage(attachment)
 }
 
 // Stop and hold leave the status alone; reading again shows the Run winding down.
@@ -748,45 +790,10 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
           size="sm"
           :class="statusColour(item.status)"
         />
-        <USelectMenu
-          v-if="item && (epics.length > 0 || item.epic || makesEpics)"
-          :model-value="item.epic?.ref ?? NO_EPIC"
-          :disabled="!detail"
-          :items="epicChoices"
-          value-key="value"
-          :create-item="makesEpics"
-          :search-input="{ placeholder: makesEpics ? 'Search or add an epic' : 'Search epics' }"
-          :content="{ align: 'end' }"
-          variant="none"
-          aria-label="Epic"
-          :ui="{ base: 'p-0', trailing: 'hidden', content: 'min-w-64' }"
-          @update:model-value="(v) => putUnder(String(v))"
-          @create="makeEpic"
-        >
-          <!-- The card's tag, colour and all, so the two read as one epic (D176). -->
-          <UBadge
-            :label="item.epic?.title ?? 'No epic'"
-            color="neutral"
-            variant="outline"
-            size="sm"
-            trailing-icon="i-lucide-chevron-down"
-            :class="item.epic ? epicColour(item.epic.ref) : 'text-dimmed'"
-          />
-        </USelectMenu>
-        <USelectMenu
-          v-if="item && people.length > 0"
-          :model-value="item.assignee ?? UNASSIGNED"
-          :disabled="!detail"
-          :items="assignable"
-          value-key="value"
-          :avatar="assigneeAvatar"
-          :search-input="{ placeholder: 'Search people' }"
-          :content="{ align: 'end' }"
-          size="xs"
-          variant="ghost"
-          aria-label="Assignee"
-          :ui="{ base: 'font-medium', trailingIcon: 'size-3', content: 'min-w-48' }"
-          @update:model-value="(v) => assign(String(v))"
+        <StaleBadge
+          v-if="item && staleDays !== undefined"
+          :days="staleDays"
+          :status="statusName(item.status)"
         />
       </span>
     </template>
@@ -825,7 +832,7 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                   class="ms-1 align-middle"
                 />
               </h2>
-              <span class="ms-auto flex shrink-0 flex-wrap justify-end gap-2">
+              <span v-if="mayChange" class="ms-auto flex shrink-0 flex-wrap justify-end gap-2">
                 <UButton
                   v-if="stoppable"
                   label="Stop"
@@ -866,19 +873,13 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                 </UDropdownMenu>
               </span>
             </div>
-            <!-- eslint-disable-next-line vue/no-v-html -- markdown-it with html disabled -->
-            <div v-if="item.body" class="markdown" v-html="body" />
-            <p v-else class="text-sm text-muted">No description.</p>
-            <section
-              v-for="s in sections"
-              :key="s.name"
-              class="flex flex-col gap-1"
-              :aria-label="s.name"
-            >
-              <h3 class="text-sm font-semibold text-highlighted">{{ s.name }}</h3>
-              <!-- eslint-disable-next-line vue/no-v-html -- markdown-it with html disabled -->
-              <div class="markdown" v-html="s.html" />
-            </section>
+            <TextSections
+              :body="item.body"
+              :sections="item.sections"
+              :owner="item.ref"
+              :editable="mayChange && detail !== undefined"
+              @edit="startEdit"
+            />
           </section>
 
           <!-- Not a <form>: the editor toolbar buttons would submit it. -->
@@ -886,30 +887,30 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
             <UFormField label="Title" required>
               <UInput v-model="draftTitle" required class="w-full" />
             </UFormField>
+            <div v-for="t in draftTexts" :key="t.id" class="flex flex-col gap-1">
+              <span class="text-sm font-medium">{{ t.name }}</span>
+              <MarkdownEditor
+                v-model="t.text"
+                :label="t.name"
+                :owner="itemRef"
+                :attach="attach"
+                size="medium"
+              />
+            </div>
             <div class="flex flex-col gap-1">
-              <span class="text-sm font-medium">Body</span>
-              <UEditor
+              <span class="text-sm font-medium">Description</span>
+              <MarkdownEditor
                 ref="bodyEditor"
-                v-slot="{ editor }"
                 v-model="draftBody"
-                content-type="markdown"
-                :markdown="MARKDOWN_OPTIONS"
-                :image="false"
-                :mention="false"
-                :extensions="extensions"
-                :editor-props="bodyProps"
-                class="rounded-md border border-default"
-                :ui="editorUi"
-              >
-                <UEditorToolbar
-                  :editor="editor"
-                  :items="EDITOR_TOOLBAR"
-                  class="flex-wrap border-b border-default px-2 py-1"
-                />
-              </UEditor>
+                label="Description"
+                :owner="itemRef"
+                :attach="attach"
+                :size="draftTexts.length > 0 ? 'large' : 'page'"
+                numbered
+              />
             </div>
             <div class="flex justify-end gap-2">
-              <UButton label="Cancel" color="neutral" variant="outline" @click="editing = false" />
+              <UButton label="Cancel" color="neutral" variant="ghost" @click="editing = false" />
               <UButton label="Save" :loading="saving" @click="save" />
             </div>
           </div>
@@ -923,14 +924,113 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
         <template v-if="detail">
           <!-- Work on the left, what came with it on the right, so a row never stretches across
                the whole dialog. -->
-          <div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_16rem]">
-            <div class="flex min-w-0 flex-col gap-8">
+          <div
+            class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_16rem] lg:grid-rows-[auto_1fr] lg:gap-y-0"
+          >
+            <!-- First on a phone, on top of the side column beside the text. -->
+            <section
+              v-if="item"
+              aria-label="Details"
+              class="min-w-0 lg:col-start-2 lg:border-l lg:border-default lg:pb-8 lg:pl-6"
+            >
+              <dl class="flex flex-col gap-2 text-sm">
+                <div
+                  v-if="epics.length > 0 || item.epic || makesEpics"
+                  class="flex min-h-7 items-center justify-between gap-3"
+                >
+                  <dt class="text-muted">Epic</dt>
+                  <dd class="min-w-0">
+                    <USelectMenu
+                      :model-value="item.epic?.ref ?? NO_EPIC"
+                      :disabled="!mayChange"
+                      :items="epicChoices"
+                      value-key="value"
+                      :create-item="makesEpics"
+                      :search-input="{
+                        placeholder: makesEpics ? 'Search or add an epic' : 'Search epics',
+                      }"
+                      :content="{ align: 'end' }"
+                      variant="none"
+                      aria-label="Epic"
+                      :ui="{ base: 'p-0', trailing: 'hidden', content: 'min-w-64' }"
+                      @update:model-value="(v) => putUnder(String(v))"
+                      @create="makeEpic"
+                    >
+                      <!-- The card's tag, colour and all, so the two read as one epic (D176). -->
+                      <UBadge
+                        :label="item.epic?.title ?? 'No epic'"
+                        color="neutral"
+                        variant="outline"
+                        size="sm"
+                        trailing-icon="i-lucide-chevron-down"
+                        :class="item.epic ? epicColour(item.epic.ref) : 'text-dimmed'"
+                      />
+                    </USelectMenu>
+                  </dd>
+                </div>
+                <div
+                  v-if="people.length > 0"
+                  class="flex min-h-7 items-center justify-between gap-3"
+                >
+                  <dt class="text-muted">Assignee</dt>
+                  <dd class="min-w-0">
+                    <USelectMenu
+                      :model-value="item.assignee ?? UNASSIGNED"
+                      :disabled="!mayChange"
+                      :items="assignable"
+                      value-key="value"
+                      :avatar="assigneeAvatar"
+                      :search-input="{ placeholder: 'Search people' }"
+                      :content="{ align: 'end' }"
+                      size="xs"
+                      variant="ghost"
+                      class="-me-2"
+                      aria-label="Assignee"
+                      :ui="{ base: 'font-medium', trailingIcon: 'size-3', content: 'min-w-48' }"
+                      @update:model-value="(v) => assign(String(v))"
+                    />
+                  </dd>
+                </div>
+                <div
+                  v-if="estimates.length > 0"
+                  class="flex min-h-7 items-center justify-between gap-3"
+                >
+                  <dt class="text-muted">Estimate</dt>
+                  <dd class="min-w-0" :class="mayChange ? '-me-2' : ''">
+                    <EstimatePicker :item="item" @updated="estimated">
+                      <template #none><span class="text-dimmed">None</span></template>
+                    </EstimatePicker>
+                  </dd>
+                </div>
+                <div class="flex min-h-7 items-center justify-between gap-3">
+                  <dt class="text-muted">Due</dt>
+                  <dd class="min-w-0">
+                    <DayPicker
+                      v-if="mayChange"
+                      :model-value="item.dueDate ?? ''"
+                      name="Due date"
+                      clearable
+                      size="xs"
+                      variant="ghost"
+                      class="-me-2"
+                      @update:model-value="setDue"
+                    >
+                      <DueBadge v-if="item.dueDate" :day="item.dueDate" :done="done" />
+                      <span v-else class="font-normal text-dimmed">None</span>
+                    </DayPicker>
+                    <DueBadge v-else-if="item.dueDate" :day="item.dueDate" :done="done" />
+                    <span v-else class="text-dimmed">None</span>
+                  </dd>
+                </div>
+              </dl>
+            </section>
+            <div class="flex min-w-0 flex-col gap-8 lg:col-start-1 lg:row-span-2 lg:row-start-1">
               <section aria-labelledby="tasks-heading" class="flex flex-col gap-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <h3 id="tasks-heading" class="text-sm font-semibold text-highlighted">Tasks</h3>
                   <!-- Like editing a task: not while an agent works on the item (D86, D181). -->
                   <UTooltip
-                    v-if="!taskDraft"
+                    v-if="mayChange && !taskDraft"
                     text="Stop the agent first"
                     :disabled="detail.runs[0]?.state !== 'running'"
                   >
@@ -945,7 +1045,10 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                     />
                   </UTooltip>
                   <!-- The last outcome is the way forward, so it is the solid one. -->
-                  <span v-if="outcomes.length > 0" class="ms-auto flex flex-wrap justify-end gap-2">
+                  <span
+                    v-if="mayChange && outcomes.length > 0"
+                    class="ms-auto flex flex-wrap justify-end gap-2"
+                  >
                     <UButton
                       v-for="({ to, label }, i) in outcomes"
                       :key="to"
@@ -978,30 +1081,17 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                   </div>
                   <div class="flex flex-col gap-1">
                     <span id="new-task-details" class="text-sm font-medium">Details</span>
-                    <UEditor
-                      v-slot="{ editor }"
+                    <MarkdownEditor
                       v-model="taskDraft.body"
-                      content-type="markdown"
-                      :markdown="MARKDOWN_OPTIONS"
-                      :image="false"
-                      :mention="false"
-                      :extensions="newTaskExtensions"
-                      :editor-props="NEW_TASK_PROPS"
-                      class="rounded-md border border-default"
-                      :ui="commentUi"
-                    >
-                      <UEditorToolbar
-                        :editor="editor"
-                        :items="EDITOR_TOOLBAR"
-                        class="flex-wrap border-b border-default px-2 py-1"
-                      />
-                    </UEditor>
+                      labelledby="new-task-details"
+                      size="small"
+                    />
                   </div>
                   <div class="flex justify-end gap-2">
                     <UButton
                       label="Cancel"
                       color="neutral"
-                      variant="outline"
+                      variant="ghost"
                       @click="taskDraft = undefined"
                     />
                     <UButton
@@ -1053,7 +1143,7 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                   Comments
                 </h3>
                 <!-- Not a <form>: the editor toolbar buttons would submit it. -->
-                <div class="flex flex-col gap-2">
+                <div v-if="mayChange" class="flex flex-col gap-2">
                   <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                     <span id="item-comment-label" class="text-sm font-medium">{{
                       answerTo ? 'Answer the agent' : 'Add a comment'
@@ -1062,24 +1152,13 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                       >its run goes on from {{ statusName(answerTo) }}</span
                     >
                   </div>
-                  <UEditor
-                    v-slot="{ editor }"
+                  <MarkdownEditor
                     v-model="commentDraft"
-                    content-type="markdown"
-                    :markdown="MARKDOWN_OPTIONS"
-                    :image="false"
-                    :mention="false"
-                    :extensions="commentExtensions"
-                    :editor-props="commentProps"
-                    class="rounded-md border border-default"
-                    :ui="commentUi"
-                  >
-                    <UEditorToolbar
-                      :editor="editor"
-                      :items="EDITOR_TOOLBAR"
-                      class="flex-wrap border-b border-default px-2 py-1"
-                    />
-                  </UEditor>
+                    labelledby="item-comment-label"
+                    :owner="itemRef"
+                    :attach="attach"
+                    size="small"
+                  />
                   <span class="flex gap-2 self-end">
                     <UButton
                       label="Comment"
@@ -1130,7 +1209,9 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                 </div>
               </section>
             </div>
-            <aside class="flex min-w-0 flex-col gap-8 lg:border-l lg:border-default lg:pl-6">
+            <aside
+              class="flex min-w-0 flex-col gap-8 lg:col-start-2 lg:border-l lg:border-default lg:pl-6"
+            >
               <section aria-labelledby="attachments-heading" class="flex flex-col gap-2">
                 <div class="flex items-center justify-between">
                   <h3 id="attachments-heading" class="text-sm font-semibold text-highlighted">
@@ -1148,6 +1229,7 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                     @change="upload"
                   />
                   <UButton
+                    v-if="mayChange"
                     label="Attach"
                     icon="i-lucide-paperclip"
                     color="neutral"
@@ -1197,7 +1279,7 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                       </a>
                       <span class="text-xs text-muted">{{ size(a.size) }}</span>
                     </span>
-                    <span class="ml-auto flex shrink-0 items-center gap-1">
+                    <span v-if="mayChange" class="ml-auto flex shrink-0 items-center gap-1">
                       <UButton
                         v-if="editing && isImage(a)"
                         label="Insert"
@@ -1258,9 +1340,9 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                 >
                   <p class="min-w-0 break-words">
                     <code class="font-mono">{{ a.agent }}</code> asks to use
-                    <code class="font-mono break-words" :title="a.tool">{{
-                      toolOf(a.tool).name
-                    }}</code>
+                    <UTooltip :text="a.tool" :delay-duration="100">
+                      <code class="font-mono break-words">{{ toolOf(a.tool).name }}</code>
+                    </UTooltip>
                     <template v-if="toolOf(a.tool).server !== undefined">
                       from the MCP server
                       <code class="font-mono break-words">{{ toolOf(a.tool).server }}</code>
@@ -1272,7 +1354,7 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                       class="max-h-32 overflow-auto rounded bg-default p-2 font-mono text-xs break-all whitespace-pre-wrap"
                       >{{ callText(a.input) }}</pre>
                   </template>
-                  <span class="flex flex-wrap gap-2">
+                  <span v-if="mayChange" class="flex flex-wrap gap-2">
                     <UButton
                       label="Approve"
                       size="sm"
@@ -1298,6 +1380,91 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                     />
                   </span>
                 </div>
+              </section>
+
+              <section
+                v-if="times.length > 0"
+                aria-labelledby="times-heading"
+                class="flex flex-col gap-2"
+              >
+                <div class="flex items-center justify-between">
+                  <h3 id="times-heading" class="text-sm font-semibold text-highlighted">
+                    Time in status
+                  </h3>
+                  <UButton
+                    v-if="mayChange && !timing"
+                    icon="i-lucide-pencil"
+                    aria-label="Correct the times"
+                    color="neutral"
+                    variant="ghost"
+                    size="xs"
+                    @click="editTimes"
+                  />
+                </div>
+                <form v-if="timing" class="flex flex-col gap-3" @submit.prevent="saveTimes">
+                  <p class="text-sm text-muted">When it entered each status.</p>
+                  <div v-for="t in timing" :key="t.was + t.status" class="flex flex-col gap-1">
+                    <UBadge
+                      :label="statusName(t.status)"
+                      color="neutral"
+                      variant="soft"
+                      size="sm"
+                      :class="['w-fit', statusColour(t.status)]"
+                    />
+                    <span
+                      role="group"
+                      :aria-label="`Entered ${statusName(t.status)}`"
+                      class="flex gap-2"
+                    >
+                      <DayPicker
+                        :model-value="t.at.slice(0, 10)"
+                        name="Day"
+                        size="sm"
+                        :max="localInput(new Date().toISOString()).slice(0, 10)"
+                        class="min-w-0 flex-1"
+                        @update:model-value="(day) => (t.at = `${day}T${t.at.slice(11)}`)"
+                      />
+                      <UInputTime
+                        :model-value="parseTime(t.at.slice(11))"
+                        :hour-cycle="24"
+                        size="sm"
+                        aria-label="Time"
+                        @update:model-value="
+                          (time) =>
+                            time && 'hour' in time && (t.at = `${t.at.slice(0, 11)}${clock(time)}`)
+                        "
+                      />
+                    </span>
+                  </div>
+                  <span class="flex justify-end gap-2">
+                    <UButton
+                      label="Cancel"
+                      color="neutral"
+                      variant="ghost"
+                      size="sm"
+                      @click="timing = undefined"
+                    />
+                    <UButton type="submit" label="Save" size="sm" :loading="savingTimes" />
+                  </span>
+                </form>
+                <ul v-else class="flex flex-col gap-1.5">
+                  <li
+                    v-for="t in times"
+                    :key="t.status"
+                    class="flex items-center justify-between gap-2 text-sm"
+                  >
+                    <UBadge
+                      :label="statusName(t.status)"
+                      color="neutral"
+                      variant="soft"
+                      size="sm"
+                      :class="statusColour(t.status)"
+                    />
+                    <span :class="t.current ? 'font-medium' : 'text-muted'">{{
+                      durationText(t.ms)
+                    }}</span>
+                  </li>
+                </ul>
               </section>
 
               <section aria-labelledby="activity-heading" class="flex flex-col gap-2">

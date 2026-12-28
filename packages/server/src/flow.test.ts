@@ -59,6 +59,7 @@ describe('parseFlow', () => {
       id: 'in-review',
       name: 'In Review',
       handledBy: 'person',
+      staleAfterDays: 3,
       colour: 'orange',
       outcomes: ['in-progress', 'done'],
     })
@@ -78,6 +79,7 @@ describe('parseFlow', () => {
             name: 'AI Review',
             handledBy: 'person',
             colour: 'red',
+            staleAfterDays: 2,
             outcomes: ['shipped'],
           },
           { id: 'shipped' },
@@ -95,6 +97,7 @@ describe('parseFlow', () => {
           name: 'AI Review',
           handledBy: 'person',
           colour: 'red',
+          staleAfterDays: 2,
           outcomes: ['shipped'],
         },
         { id: 'shipped', name: 'Shipped', colour: 'lime', outcomes: [] },
@@ -172,6 +175,10 @@ describe('parseFlow', () => {
     [
       { workflow: { ...stations(['a', 'b']), statuses: [{ id: 'a', outcomes: ['b', 'b'] }] } },
       'workflow.statuses[0] (a).outcomes lists a status twice',
+    ],
+    [
+      { workflow: { ...stations(['a']), statuses: [{ id: 'a', staleAfterDays: 0 }] } },
+      'workflow.statuses[0] (a).staleAfterDays must be a whole number of at least 1',
     ],
     [
       { workflow: { ...stations(['a']), statuses: [{ id: 'a', colour: 'beige' }] } },

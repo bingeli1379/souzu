@@ -13,7 +13,7 @@ import {
   type TrackerPort,
   type WorkUnit,
 } from '@souzu/core'
-import { rankNextTo } from '@souzu/store-rows'
+import { rankNextTo, refFor } from '@souzu/store-rows'
 import { Binary, type Document } from 'mongodb'
 import { next, transaction, type ByNumber, type ByString, type Mongo } from './database'
 
@@ -122,6 +122,7 @@ export function createMongoTracker(
   }
 
   return {
+    takesRefs: true,
     async list(kind, statuses) {
       const keys = statuses.map((s) => ctx.statuses.toTracker(kind, s))
       return (
@@ -151,7 +152,7 @@ export function createMongoTracker(
         )
     },
     async createItem(item) {
-      const ref = await nextRef()
+      const ref = await refFor(item.ref, refPrefix, nextRef)
       const last = await units.findOne({ kind: 'item' }, { sort: { rank: -1 } })
       const at = now()
       await units.insertOne({
@@ -179,7 +180,7 @@ export function createMongoTracker(
       const foreign = task.blockedBy.filter((ref) => !siblings.has(ref))
       if (foreign.length > 0)
         throw new InvalidInput(`${foreign.join(', ')} is not a task of ${item}`)
-      const ref = await nextRef()
+      const ref = await refFor(task.ref, refPrefix, nextRef)
       const at = now()
       await units.insertOne({
         _id: ref,

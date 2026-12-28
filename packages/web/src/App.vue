@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  onUnmounted,
+  ref,
+  useTemplateRef,
+  watch,
+} from 'vue'
 import {
   ApiError,
   boardLink,
@@ -15,6 +24,7 @@ import {
   type Item,
 } from './api'
 import AccountMenu from './components/AccountMenu.vue'
+import BoardFilter from './components/BoardFilter.vue'
 import Boards from './components/Boards.vue'
 import Accounts from './components/Accounts.vue'
 import Agents from './components/Agents.vue'
@@ -25,21 +35,38 @@ import ExportSettings from './components/ExportSettings.vue'
 import ImportSettings from './components/ImportSettings.vue'
 import Repositories from './components/Repositories.vue'
 import Store from './components/Store.vue'
+import StaleBadge from './components/StaleBadge.vue'
+import DueBadge from './components/DueBadge.vue'
+import EstimateBadge from './components/EstimateBadge.vue'
+import ImportJira from './components/ImportJira.vue'
 import Tracker from './components/Tracker.vue'
+import Planning from './components/Planning.vue'
 import ItemDetail from './components/ItemDetail.vue'
 import Settings from './components/Settings.vue'
 import Backlog from './components/Backlog.vue'
 import History from './components/History.vue'
+import MarkdownEditor from './components/MarkdownEditor.vue'
 import Roadmap from './components/Roadmap.vue'
+import StartSprint from './components/StartSprint.vue'
+import Statistics from './components/Statistics.vue'
 import CompleteSprint from './components/CompleteSprint.vue'
 import { timeLeft, type Sprint } from './sprint'
 import SignIn from './components/SignIn.vue'
 import SouzuMark from './components/SouzuMark.vue'
-import { EDITOR_PROPS, EDITOR_TOOLBAR, MARKDOWN_OPTIONS, toStoredMarkdown } from './editor'
+import { toStoredMarkdown } from './editor'
 import { epicColour, stationColour } from './palette'
 import { avatarOf, UNASSIGNED_AVATAR, type Person } from './person'
 import { copyCode } from './markdown'
-import type { StationColour } from '@souzu/core'
+import { isTyping, undoKey, undoSteps } from './undo'
+import { estimates } from './estimates'
+import { mayChange } from './viewer'
+import {
+  passesFilter,
+  type CardFilter,
+  type EstimateStep,
+  type PlacedEpics,
+  type StationColour,
+} from '@souzu/core'
 
 interface Column {
   status: string
@@ -115,15 +142,33 @@ const cardPerson = (item: Item): string =>
 // the viewer may be looking at one person's cards.
 async function assignCard(item: Item, to: string): Promise<void> {
   if (to === (item.assignee ?? UNASSIGNED)) return
+  const now = to === UNASSIGNED ? undefined : to
+  await steps.record(
+    assignTo(item.ref, now).then((ok) =>
+      ok ? reassigning(item.ref, item.assignee, now) : undefined,
+    ),
+  )
+}
+async function assignTo(ref: string, to: string | undefined): Promise<boolean> {
   try {
-    await call(
-      `/api/items/${encodeURIComponent(item.ref)}/assignee`,
-      sendJson('PUT', { assignee: to === UNASSIGNED ? null : to }),
+    const item = await call<Item>(
+      `/api/items/${encodeURIComponent(ref)}/assignee`,
+      sendJson('PUT', { assignee: to ?? null }),
     )
+    updated(item)
     await load()
+    return true
   } catch (e) {
     toast.add({ title: messageOf(e), color: 'error' })
+    return false
   }
+}
+const reassigning = (ref: string, was: string | undefined, now: string | undefined) => ({
+  undo: () => assignTo(ref, was),
+  redo: () => assignTo(ref, now),
+})
+function assignedInDetail(ref: string, was: string | undefined, now: string | undefined): void {
+  void steps.record(Promise.resolve(reassigning(ref, was, now)))
 }
 // Until the people are read, the saved pick is trusted, so the board's first read is already
 // the viewer's own cards rather than everyone's. Once read, one picked who is no longer on the
@@ -167,6 +212,13 @@ const blockedAgents = ref<string[]>([])
 // Statuses keyed to something the tracker lacks: the engine starts nothing until they are
 // mapped on the settings page (D91).
 const unmatched = ref<string[]>([])
+const imports = ref(false)
+const importJiraOpen = ref(false)
+const unmatchedNames = computed(() =>
+  unmatched.value
+    .map((s) => (s.startsWith('task ') ? `task status ${s.slice(5)}` : statusName(s)))
+    .join(', '),
+)
 const settingsOpen = ref(false)
 const generalOpen = ref(false)
 const boardsOpen = ref(false)
@@ -185,6 +237,7 @@ const boardItems = computed(() =>
 )
 const reposOpen = ref(false)
 const trackerOpen = ref(false)
+const planningOpen = ref(false)
 const storeOpen = ref(false)
 const agentsOpen = ref(false)
 const assistantOpen = ref(false)
@@ -192,8 +245,10 @@ const accountsOpen = ref(false)
 const editsFlow = computed(
   () =>
     auth.value?.mode === 'none' ||
-    (auth.value?.me !== undefined && auth.value.me.access !== 'member'),
+    auth.value?.me?.access === 'admin' ||
+    auth.value?.me?.access === 'maintainer',
 )
+watch(auth, (now) => (mayChange.value = now?.me?.access !== 'viewer'), { immediate: true })
 // The gear holds what is the instance's, each item for whoever may change it; what is your
 // own stays under your name (D105).
 const isAdmin = computed(() => auth.value?.mode === 'none' || auth.value?.me?.access === 'admin')
@@ -208,21 +263,34 @@ const settingsItems = computed(() =>
           : []),
         ...(isAdmin.value
           ? [
-              { label: 'Agents', onSelect: () => (agentsOpen.value = true) },
-              { label: 'Assistant', onSelect: () => (assistantOpen.value = true) },
+              { label: 'Planning', onSelect: () => (planningOpen.value = true) },
               { label: 'Repositories', onSelect: () => (reposOpen.value = true) },
             ]
           : []),
       ],
     },
     {
-      label: 'Data',
+      label: 'AI',
       items: isAdmin.value
         ? [
-            { label: 'Tracker', onSelect: () => (trackerOpen.value = true) },
-            { label: 'Store', onSelect: () => (storeOpen.value = true) },
+            { label: 'Agents', onSelect: () => (agentsOpen.value = true) },
+            { label: 'Assistant', onSelect: () => (assistantOpen.value = true) },
           ]
         : [],
+    },
+    {
+      label: 'Data',
+      items: [
+        ...(isAdmin.value
+          ? [
+              { label: 'Tracker', onSelect: () => (trackerOpen.value = true) },
+              { label: 'Store', onSelect: () => (storeOpen.value = true) },
+            ]
+          : []),
+        ...(editsFlow.value && imports.value
+          ? [{ label: 'Import from Jira', onSelect: () => (importJiraOpen.value = true) }]
+          : []),
+      ],
     },
     {
       label: 'Engine',
@@ -256,6 +324,8 @@ const settingsItems = computed(() =>
     .map((g) => [{ label: g.label, type: 'label' as const }, ...g.items]),
 )
 const tasks = ref<Record<string, { done: number; total: number }>>({})
+// Items that have sat in their column too long, and for how many working days (D219).
+const stale = ref<Record<string, number>>({})
 // Items a Run sent off on failing or giving up, while they are still where it put them.
 const failed = ref<
   Record<string, { outcome: 'failed' | 'max_attempts'; rule: string; attempts: number }>
@@ -282,17 +352,27 @@ const target = computed(() =>
   dragging.value && over.value !== dragging.value.status ? over.value : undefined,
 )
 const toast = useToast()
-// A constant, not a literal in the template: a new object each render rebuilds the editor.
-// Height and padding go on the editable element, so all of the box takes a click.
-const newItemEditorUi = {
-  content:
-    'markdown numbered h-auto [&_.ProseMirror]:min-h-40 [&_.ProseMirror]:px-3 [&_.ProseMirror]:py-2',
-}
 const detailOpen = ref(false)
 const detailRef = ref('')
 const boardEl = useTemplateRef('boardEl')
+// The page with a list of its own, when one is open: what the detail changes shows there too.
+const backlogPage = useTemplateRef('backlogPage')
+const historyPage = useTemplateRef('historyPage')
+const lists = () => [backlogPage.value, historyPage.value].filter((p) => p !== null)
 
 const allItems = computed(() => columns.value.flatMap((c) => c.items))
+// Narrows the cards drawn and nothing else (D220): moves, notifications and the detail still
+// work on the whole board. Done here rather than by the server so typing answers at once.
+const cardFilter = ref<Required<CardFilter>>({ text: '', epics: [], categories: [], tags: [] })
+const places = ref<PlacedEpics>({ epics: [], tags: [], categories: [] })
+async function loadPlaces(): Promise<void> {
+  places.value = await call<PlacedEpics>('/api/epics').catch(() => places.value)
+}
+const placeOf = computed(() => new Map(places.value.epics.map((e) => [e.ref, e])))
+const shows = (item: Item): boolean => passesFilter(item, cardFilter.value, placeOf.value)
+const shownColumns = computed(() =>
+  columns.value.map((c) => ({ ...c, total: c.items.length, items: c.items.filter(shows) })),
+)
 const detailItem = computed(() => allItems.value.find((i) => i.ref === detailRef.value))
 // What the board knows about the open item; the detail reads itself again when it changes.
 const detailSeen = computed(() => {
@@ -308,13 +388,16 @@ const detailSeen = computed(() => {
 // moment. `before` is what the board showed then: once it lists anything else, it is newer
 // than us, the engine's move included, and wins.
 const recent = new Map<string, { item: Item | null; before: string | undefined; at: number }>()
+// The assignee and the due day too: on a local board they change without a new version.
 const stateOf = (i: Item | undefined): string | undefined =>
-  i === undefined ? undefined : `${i.status}|${i.version}`
+  i === undefined
+    ? undefined
+    : `${i.status}|${i.version}|${i.assignee ?? ''}|${i.dueDate ?? ''}|${i.estimate ?? ''}`
 function remember(item: Item | null, ref: string, before: Item | undefined): void {
   recent.set(ref, { item, before: stateOf(before), at: Date.now() })
 }
 
-function openDetail(item: Item): void {
+function openDetail(item: Pick<Item, 'ref'>): void {
   detailRef.value = item.ref
   detailOpen.value = true
 }
@@ -440,6 +523,9 @@ const cleared = ref(0)
 // On a board with sprints, the ones under way: what the columns hold (D201). Unset on a board
 // without sprints.
 const sprints = ref<Sprint[]>()
+// While none is, the next one planned, whose items the columns hold instead (D234).
+const upcoming = ref<Sprint>()
+const startOpen = ref(false)
 // Whether the board keeps items off it to plan: sprints, or a backlog alone.
 const planning = ref<'sprints' | 'backlog'>()
 // Neither sprints nor a backlog, on a tracker an admin can turn its own backlog on in (D214).
@@ -459,17 +545,18 @@ async function turnOnBacklog(): Promise<void> {
     turningOn.value = false
   }
 }
-// The Backlog, History or Roadmap page in place of the board, named in the address as ?view=
-// (D201, D203, D208).
-type View = 'board' | 'backlog' | 'history' | 'roadmap'
+// The Backlog, History, Roadmap or Statistics page in place of the board, named in the address
+// as ?view= (D201, D203, D208, D231).
+type View = 'board' | 'backlog' | 'history' | 'roadmap' | 'statistics'
 const VIEWS = {
   board: { label: 'Board', icon: 'i-lucide-kanban' },
   backlog: { label: 'Backlog', icon: 'i-lucide-list-todo' },
   history: { label: 'History', icon: 'i-lucide-history' },
   roadmap: { label: 'Roadmap', icon: 'i-lucide-gantt-chart' },
+  statistics: { label: 'Statistics', icon: 'i-lucide-chart-column' },
 } as const
 const view = ref<View>(
-  ((v) => (v === 'backlog' || v === 'history' || v === 'roadmap' ? v : 'board'))(
+  ((v) => (v !== null && Object.hasOwn(VIEWS, v) ? (v as View) : 'board'))(
     new URLSearchParams(globalThis.location?.search ?? '').get('view'),
   ),
 )
@@ -481,14 +568,16 @@ function showView(next: View): void {
   history.replaceState(history.state, '', url)
 }
 const onBacklog = computed(() => view.value === 'backlog' && planning.value !== undefined)
-const onHistory = computed(() => view.value === 'history')
-const onRoadmap = computed(() => view.value === 'roadmap')
 // The page shown now, and the others to switch to.
 const shownView = computed<View>(() =>
-  onBacklog.value ? 'backlog' : onHistory.value ? 'history' : onRoadmap.value ? 'roadmap' : 'board',
+  view.value === 'backlog' && !onBacklog.value ? 'board' : view.value,
 )
+// The roadmap is where tags and categories change.
+watch(shownView, (now) => {
+  if (now === 'board') void loadPlaces()
+})
 const viewItems = computed(() => [
-  (['board', 'backlog', 'history', 'roadmap'] as const)
+  (['board', 'backlog', 'history', 'roadmap', 'statistics'] as const)
     .filter((v) => v !== 'backlog' || planning.value !== undefined)
     .map((v) => ({
       label: VIEWS[v].label,
@@ -511,7 +600,7 @@ const viewItems = computed(() => [
 ])
 // Read the Backlog page again from scratch, after a sprint was completed above it.
 const backlogRound = ref(0)
-const completing = ref<Sprint>()
+const completing = ref<{ sprint: Sprint; unfinished: string[]; working: string[] }>()
 const completeOpen = computed({
   get: () => completing.value !== undefined,
   set: (v) => {
@@ -521,11 +610,33 @@ const completeOpen = computed({
 const stationNames = computed(() =>
   Object.fromEntries(columns.value.map((c) => [c.status, c.displayName])),
 )
-const unfinished = computed(() =>
-  columns.value
-    .filter((c) => c.status !== doneStatus.value)
-    .flatMap((c) => c.items.map((i) => i.ref)),
-)
+// The dialog says how many are not done and which agents stop: read off the whole board when
+// this one shows only some people's cards.
+const asking = ref(false)
+async function askToComplete(sprint: Sprint): Promise<void> {
+  asking.value = true
+  try {
+    const board =
+      shownFor.value.length === 0
+        ? { columns: columns.value, running: running.value }
+        : await call<{ columns: Column[]; running: string[] }>('/api/board')
+    completing.value = {
+      sprint,
+      unfinished: board.columns
+        .filter((c) => c.status !== doneStatus.value)
+        .flatMap((c) => c.items.map((i) => i.ref)),
+      working: board.running,
+    }
+  } catch (e) {
+    toast.add({ title: messageOf(e), color: 'error' })
+  } finally {
+    asking.value = false
+  }
+}
+function completed(): void {
+  void load()
+  backlogRound.value++
+}
 const clearOpen = ref(false)
 async function clearDone(show: boolean): Promise<void> {
   try {
@@ -545,18 +656,22 @@ async function load(): Promise<void> {
       running: string[]
       stopping: string[]
       tasks: Record<string, { done: number; total: number }>
+      stale: Record<string, number>
       holdLabel: string
       paused: boolean
       roles: { entry: string; done?: string }
       cleared: number
       sourced: boolean
+      estimates: EstimateStep[]
       unmatched: string[]
+      imports: boolean
       failed: Record<string, { outcome: 'failed' | 'max_attempts'; rule: string; attempts: number }>
       approvals: Approval[]
       blockedAgents: string[]
       assignee?: string
       planning?: 'sprints' | 'backlog'
       sprints?: Sprint[]
+      upcoming?: Sprint
       backlogOff?: boolean
     }>(url)
     // A read for a pick since changed is older than the one now on its way.
@@ -588,14 +703,18 @@ async function load(): Promise<void> {
     doneStatus.value = board.roles.done
     entryStatus.value = board.roles.entry
     sourced.value = board.sourced
+    estimates.value = board.estimates
     cleared.value = board.cleared
     planning.value = board.planning
     backlogOff.value = board.backlogOff === true
     sprints.value = board.sprints
+    upcoming.value = board.upcoming
     blockedAgents.value = board.blockedAgents
     unmatched.value = board.unmatched
+    imports.value = board.imports
     failed.value = board.failed
     tasks.value = board.tasks
+    stale.value = board.stale
     error.value = ''
   } catch (e) {
     error.value = messageOf(e)
@@ -668,6 +787,8 @@ async function create(): Promise<void> {
     body.value = ''
     error.value = ''
     open.value = false
+    if (!shows(item))
+      toast.add({ title: `${item.ref} was created, but your filter hides it`, color: 'info' })
   } catch (e) {
     toast.add({ title: messageOf(e), color: 'error' })
   } finally {
@@ -698,8 +819,67 @@ function closeIssue(): void {
   void move(asked.item, asked.to, asked.text)
 }
 
-async function move(item: Item, to: string, chosen?: string): Promise<void> {
-  if (item.status === to || pending.value.includes(item.ref)) return
+// Undo and Redo on the board (D222): moves, order and assignees, until the page is read again.
+// Not a move that closed an issue: what was left on it stays.
+const steps = undoSteps(async (task) => (await task()) !== false)
+// Where a card is: its column, and the card it sits next to there.
+interface Spot {
+  status: string
+  place?: { before: string } | { after: string }
+}
+function spotOf(ref: string): Spot | undefined {
+  for (const { status, items } of columns.value) {
+    const at = items.findIndex((i) => i.ref === ref)
+    if (at < 0) continue
+    const [next, last] = [items[at + 1], items[at - 1]]
+    if (next) return { status, place: { before: next.ref } }
+    return last ? { status, place: { after: last.ref } } : { status }
+  }
+  return undefined
+}
+async function sendTo(ref: string, from: Spot, to: Spot): Promise<boolean> {
+  const item = allItems.value.find((i) => i.ref === ref)
+  if (item?.status !== from.status) {
+    toast.add({ title: `${ref} has moved since, so it was left where it is`, color: 'warning' })
+    return false
+  }
+  if (item.status !== to.status && !(await move(item, to.status))) return false
+  // The card it sat next to may be gone by now: then the column is what counts.
+  if (to.place) await rank(item, to.place)
+  return true
+}
+function undoable(ref: string, act: () => Promise<boolean>): Promise<void> {
+  const from = spotOf(ref)
+  return steps.record(
+    act().then((ok) => {
+      const to = spotOf(ref)
+      return ok && from && to
+        ? { undo: () => sendTo(ref, to, from), redo: () => sendTo(ref, from, to) }
+        : undefined
+    }),
+  )
+}
+function onKey(e: KeyboardEvent): void {
+  const which = undoKey(e)
+  // A dialog over the board has the keys; the assistant beside it does not.
+  const covered = document.querySelector('[role="dialog"][data-state="open"]') !== null
+  if (
+    which === undefined ||
+    !mayChange.value ||
+    shownView.value !== 'board' ||
+    isTyping(e) ||
+    covered
+  )
+    return
+  e.preventDefault()
+  void steps[which]()
+}
+onMounted(() => window.addEventListener('keydown', onKey))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+
+// Whether it went through.
+async function move(item: Item, to: string, chosen?: string): Promise<boolean> {
+  if (item.status === to || pending.value.includes(item.ref)) return false
   if (sourced.value && to === doneStatus.value && chosen === undefined) {
     try {
       const found = await call<{ issue: { name: string; url: string }; draft: string }>(
@@ -708,16 +888,16 @@ async function move(item: Item, to: string, chosen?: string): Promise<void> {
       // The detail's overlay would sit over this one; the decision is made, as an Accept is.
       detailOpen.value = false
       closing.value = { item, to, issue: found.issue, text: found.draft }
-      return
+      return false
     } catch (e) {
       // 404: a card made on the board, with no issue to close.
       if (!(e instanceof ApiError && e.status === 404)) {
         toast.add({ title: messageOf(e), color: 'error' })
-        return
+        return false
       }
     }
   }
-  // Opened from the roadmap off the board, e.g. in the backlog: moved where it is, not put on
+  // Opened from another page and off the board, e.g. in the backlog: moved where it is, not put on
   // the board, which the next read would only take off again.
   if (!allItems.value.some((i) => i.ref === item.ref)) {
     try {
@@ -732,12 +912,15 @@ async function move(item: Item, to: string, chosen?: string): Promise<void> {
       detailOpen.value = false
       toast.add({ title: `${item.ref} moved to ${statusName(to)}`, color: 'success' })
       wrote()
+      return true
     } catch (e) {
       toast.add({ title: messageOf(e), color: 'error' })
+      return false
     }
-    return
   }
   pending.value.push(item.ref)
+  // The days were spent where it was, not where it goes.
+  delete stale.value[item.ref]
   // Moved right away: a Jira move takes a few seconds and the card should not sit still.
   place({ ...item, status: to })
   try {
@@ -753,6 +936,7 @@ async function move(item: Item, to: string, chosen?: string): Promise<void> {
     place(moved)
     remember(moved, item.ref, item)
     error.value = ''
+    return true
   } catch (e) {
     if (e instanceof ApiError && e.status === 409 && e.data.item) {
       const now = e.data.item
@@ -765,10 +949,11 @@ async function move(item: Item, to: string, chosen?: string): Promise<void> {
           : `Its status is ${now.status}, which is not on this board.`,
         color: 'warning',
       })
-      return
+      return false
     }
     place(item)
     toast.add({ title: messageOf(e), color: 'error' })
+    return false
   } finally {
     pending.value = pending.value.filter((r) => r !== item.ref)
     wrote()
@@ -779,37 +964,40 @@ function drop(to: string): void {
   const item = dragging.value
   const at = slot.value
   const place = at && { [at.side]: at.ref }
-  if (item && item.status === to && place) void rank(item, place)
+  if (item && item.status === to && place) void undoable(item.ref, () => rank(item, place))
   else if (item && item.status !== to)
     // Started before dragging is cleared: move places the card before its first await, and a
     // card still in hand does not fly.
-    void (async () => {
-      await move(item, to)
+    void undoable(item.ref, async () => {
+      const moved = await move(item, to)
       // Moved, it went to the bottom of the column; then where it was dropped.
       if (place && columnOf(columns.value).get(item.ref) === to) await rank(item, place)
-    })()
+      return moved
+    })
   dragging.value = undefined
   over.value = undefined
   slot.value = undefined
 }
 
 // The card goes there on the board at once, then the tracker is told (D115).
-async function rank(item: Item, place: { before?: string; after?: string }): Promise<void> {
+async function rank(item: Item, place: { before?: string; after?: string }): Promise<boolean> {
   const anchor = place.before ?? place.after
   const column = columns.value.find((c) => c.items.some((i) => i.ref === item.ref))
-  if (!column || anchor === undefined || anchor === item.ref) return
+  if (!column || anchor === undefined || anchor === item.ref) return false
   const card = column.items.find((i) => i.ref === item.ref)
   const rest = column.items.filter((i) => i.ref !== item.ref)
   const at = rest.findIndex((i) => i.ref === anchor)
-  if (!card || at < 0) return
+  if (!card || at < 0) return false
   rest.splice(place.before !== undefined ? at : at + 1, 0, card)
   column.items = rest
   pending.value.push(item.ref)
   try {
     await call(`/api/items/${item.ref}/rank`, sendJson('POST', place))
+    return true
   } catch (e) {
     toast.add({ title: messageOf(e), color: 'error' })
     void load()
+    return false
   } finally {
     pending.value = pending.value.filter((r) => r !== item.ref)
     wrote()
@@ -826,8 +1014,9 @@ function edgeScroll(e: DragEvent): void {
 }
 
 function updated(item: Item): void {
+  for (const page of lists()) page.follow(item.ref, item)
   const before = allItems.value.find((i) => i.ref === item.ref)
-  // Edited from the roadmap off the board: it stays off it.
+  // Edited from another page while off the board: it stays off it.
   if (before !== undefined) {
     remember(item, item.ref, before)
     place(item)
@@ -836,6 +1025,7 @@ function updated(item: Item): void {
 }
 
 function deleted(ref: string): void {
+  for (const page of lists()) page.follow(ref, undefined)
   remember(
     null,
     ref,
@@ -919,7 +1109,7 @@ async function openBoard(): Promise<void> {
   }
   showBoard(boards.value.some((b) => b.id === currentBoard()) ? currentBoard() : first.id)
   boardKnown.value = true
-  await Promise.all([load(), loadPeople()])
+  await Promise.all([load(), loadPeople(), loadPlaces()])
 }
 
 function enter(me: Account): void {
@@ -1009,18 +1199,14 @@ onMounted(start)
             <CompleteSprint
               v-if="completing"
               v-model:open="completeOpen"
-              :sprint="completing"
-              :unfinished="unfinished"
-              :working="running"
-              @completed="
-                () => {
-                  void load()
-                  backlogRound++
-                }
-              "
+              :sprint="completing.sprint"
+              :unfinished="completing.unfinished"
+              :working="completing.working"
+              @completed="completed"
             />
+            <UBadge v-if="!mayChange" label="View only" color="neutral" variant="subtle" />
             <UButton
-              v-if="paused"
+              v-else-if="paused"
               label="Resume"
               icon="i-lucide-play"
               color="neutral"
@@ -1083,24 +1269,8 @@ onMounted(start)
                     </UFormField>
                   </form>
                   <div class="flex flex-col gap-1">
-                    <span class="text-sm font-medium">Body</span>
-                    <UEditor
-                      v-slot="{ editor }"
-                      v-model="body"
-                      content-type="markdown"
-                      :markdown="MARKDOWN_OPTIONS"
-                      :image="false"
-                      :mention="false"
-                      :editor-props="EDITOR_PROPS"
-                      class="rounded-md border border-default"
-                      :ui="newItemEditorUi"
-                    >
-                      <UEditorToolbar
-                        :editor="editor"
-                        :items="EDITOR_TOOLBAR"
-                        class="flex-wrap border-b border-default px-2 py-1"
-                      />
-                    </UEditor>
+                    <span class="text-sm font-medium">Description</span>
+                    <MarkdownEditor v-model="body" label="Description" size="medium" numbered />
                   </div>
                   <UButton
                     label="Create"
@@ -1185,6 +1355,18 @@ onMounted(start)
               />
             </UDropdownMenu>
             <Settings v-if="editsFlow" v-model:open="settingsOpen" @saved="load" />
+            <ImportJira
+              v-if="editsFlow"
+              v-model:open="importJiraOpen"
+              :stations="columns.map((c) => ({ id: c.status, name: c.displayName }))"
+              @imported="
+                () => {
+                  void load()
+                  void loadPlaces()
+                  backlogRound++
+                }
+              "
+            />
             <Tracker
               v-if="isAdmin"
               v-model:open="trackerOpen"
@@ -1192,6 +1374,16 @@ onMounted(start)
                 () => {
                   void load()
                   void loadPeople()
+                  backlogRound++
+                }
+              "
+            />
+            <Planning
+              v-if="isAdmin"
+              v-model:open="planningOpen"
+              @saved="
+                () => {
+                  void load()
                   // Sprints turned on or off change what the Backlog page holds (D202).
                   backlogRound++
                 }
@@ -1200,7 +1392,7 @@ onMounted(start)
             <Store v-if="isAdmin" v-model:open="storeOpen" />
             <Agents v-if="isAdmin" v-model:open="agentsOpen" />
             <Assistant v-if="isAdmin" v-model:open="assistantOpen" />
-            <AssistantChat />
+            <AssistantChat v-if="mayChange" />
             <Repositories v-if="isAdmin" v-model:open="reposOpen" />
             <General v-if="isAdmin" v-model:open="generalOpen" />
             <ExportSettings v-if="isAdmin" v-model:open="exportOpen" />
@@ -1242,18 +1434,19 @@ onMounted(start)
             v-if="unmatched.length > 0"
             color="warning"
             variant="subtle"
-            :title="`${unmatched.length} ${unmatched.length === 1 ? 'status is' : 'statuses are'} not matched to the tracker yet, so no agent starts: ${unmatched.join(', ')}.`"
+            :title="`No agent starts yet: ${unmatchedNames} ${unmatched.length === 1 ? 'has' : 'have'} no status in the tracker.`"
+            description="To only follow the cards here, you can leave it so. To let agents work, match each one on the Workflow page."
             :actions="
-              editsFlow ? [{ label: 'Open settings', onClick: () => (settingsOpen = true) }] : []
+              editsFlow ? [{ label: 'Open Workflow', onClick: () => (settingsOpen = true) }] : []
             "
             class="mb-4"
           />
 
           <UAlert
-            v-if="shownView === 'board' && sprints !== undefined && sprints.length === 0"
+            v-if="shownView === 'board' && sprints?.length === 0 && !upcoming"
             color="neutral"
             variant="subtle"
-            title="No sprint is under way, so the board is empty and agents wait."
+            title="No sprint is under way or planned, so the board is empty and agents wait."
             :actions="
               onBacklog ? [] : [{ label: 'Open the backlog', onClick: () => showView('backlog') }]
             "
@@ -1294,24 +1487,64 @@ onMounted(start)
               variant="outline"
               size="sm"
               class="ms-auto"
-              @click="completing = sprint"
+              :loading="asking"
+              @click="askToComplete(sprint)"
             />
           </div>
-          <History v-if="onHistory && boardKnown" :key="backlogRound" @changed="load" />
+          <!-- The next one, whose cards the columns hold while none is under way (D234): dashed, as
+               it is a plan still, with what makes it real at the end. -->
+          <div
+            v-if="shownView === 'board' && upcoming"
+            class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-dashed border-primary/40 px-4 py-2.5"
+          >
+            <UIcon name="i-lucide-flag" class="size-4 shrink-0 text-primary" />
+            <span class="text-[15px] font-semibold text-primary">{{ upcoming.name }}</span>
+            <UBadge label="Not started" color="neutral" variant="subtle" />
+            <span class="text-sm text-muted">Up next. Agents wait until it starts.</span>
+            <UButton
+              v-if="editsFlow"
+              label="Start sprint"
+              size="sm"
+              class="ms-auto"
+              @click="startOpen = true"
+            />
+          </div>
+          <StartSprint
+            v-if="startOpen && upcoming"
+            v-model:open="startOpen"
+            :sprint="upcoming"
+            @started="load"
+          />
+          <History
+            v-if="shownView === 'history' && boardKnown"
+            ref="historyPage"
+            :key="backlogRound"
+            @changed="load"
+            @open="openDetail"
+          />
           <Roadmap
-            v-if="onRoadmap && boardKnown"
+            v-if="shownView === 'roadmap' && boardKnown"
             :names="stationNames"
             :colour="statusColour"
             @open="openDetail"
           />
+          <Statistics
+            v-if="shownView === 'statistics' && boardKnown"
+            :names="stationNames"
+            :colour="statusColour"
+            @open="(ref) => openDetail({ ref })"
+          />
           <Backlog
             v-if="onBacklog"
+            ref="backlogPage"
             :key="backlogRound"
             :plans="editsFlow"
             :names="stationNames"
             :colour="statusColour"
             @changed="load"
-            @complete="(sprint) => (completing = sprint)"
+            :asking="asking"
+            @complete="askToComplete"
+            @open="openDetail"
           />
           <p
             v-if="!loaded && !error && shownView === 'board'"
@@ -1320,6 +1553,12 @@ onMounted(start)
             <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
             Loading the board…
           </p>
+          <BoardFilter
+            v-if="loaded && shownView === 'board'"
+            v-model="cardFilter"
+            :places="places"
+            :items="allItems"
+          />
           <div
             v-show="shownView === 'board'"
             ref="boardEl"
@@ -1327,7 +1566,7 @@ onMounted(start)
             @dragover="edgeScroll"
           >
             <section
-              v-for="column in columns"
+              v-for="column in shownColumns"
               :key="column.status"
               :aria-labelledby="`column-${column.status}`"
               class="flex min-h-0 w-72 shrink-0 flex-col gap-2 overflow-y-auto rounded-2xl px-2.5 pb-2.5 transition-[background-color,box-shadow] duration-200"
@@ -1369,10 +1608,10 @@ onMounted(start)
                   </span>
                   <span class="flex items-center gap-1">
                     <UModal
-                      v-if="column.status === doneStatus && column.items.length > 0"
+                      v-if="mayChange && column.status === doneStatus && column.total > 0"
                       v-model:open="clearOpen"
                       :title="`Clear ${column.displayName}?`"
-                      :description="`The ${column.items.length} cards in it leave the board for everyone. They stay in the tracker, and Show brings them back.`"
+                      :description="`The ${column.total} cards in it leave the board for everyone. They stay in the tracker, and Show brings them back.`"
                     >
                       <UButton
                         icon="i-lucide-eraser"
@@ -1393,12 +1632,16 @@ onMounted(start)
                         </span>
                       </template>
                     </UModal>
-                    <span class="text-sm font-medium text-dimmed">{{ column.items.length }}</span>
+                    <span class="text-sm font-medium text-dimmed">{{
+                      column.items.length === column.total
+                        ? column.total
+                        : `${column.items.length} of ${column.total}`
+                    }}</span>
                   </span>
                 </h2>
                 <!-- The same dashed outline as the Backlog page's add field: a place to add, not a card. -->
                 <UButton
-                  v-if="column.status === entryStatus"
+                  v-if="mayChange && column.status === entryStatus"
                   label="New item"
                   icon="i-lucide-plus"
                   variant="ghost"
@@ -1412,12 +1655,10 @@ onMounted(start)
                   :key="item.ref"
                   :aria-label="item.title"
                   :style="{ viewTransitionName: flightName(item.ref) }"
-                  :draggable="!pending.includes(item.ref)"
-                  class="card-frame rounded-[calc(var(--radius-xl)+1.5px)] p-[1.5px] transition-colors duration-150"
+                  :draggable="mayChange && !pending.includes(item.ref)"
+                  class="card-frame relative rounded-[calc(var(--radius-xl)+1.5px)] p-[1.5px] transition-colors duration-150"
                   :class="{
                     'opacity-60': pending.includes(item.ref),
-                    'drop-before': slot?.ref === item.ref && slot.side === 'before',
-                    'drop-after': slot?.ref === item.ref && slot.side === 'after',
                     'agent-ring': running.includes(item.ref),
                     'agent-ring-stopping': stopping.includes(item.ref),
                     'agent-failed': failed[item.ref] && !running.includes(item.ref),
@@ -1426,12 +1667,22 @@ onMounted(start)
                   @dragover="slotAt($event, item)"
                   @dragend="((dragging = undefined), (over = undefined), (slot = undefined))"
                 >
+                  <!-- Where it lands, in the middle of the gap: below one card is above the next. -->
+                  <span
+                    v-if="slot?.ref === item.ref"
+                    aria-hidden="true"
+                    class="pointer-events-none absolute inset-x-1 h-0.5 rounded-full bg-primary"
+                    :class="slot.side === 'before' ? '-top-[5px]' : '-bottom-[5px]'"
+                  />
                   <div
                     class="relative rounded-xl bg-default p-3 shadow-[0_1px_2px_rgb(22_26_46/0.06)]"
                   >
-                    <div class="flex items-center justify-between">
+                    <!-- With everything on at once the badges drop a line rather than break the ref. -->
+                    <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                       <p class="flex min-h-5 items-center gap-2 text-xs text-muted">
-                        <span class="font-medium text-dimmed">{{ item.ref }}</span>
+                        <span class="font-medium whitespace-nowrap text-dimmed">{{
+                          item.ref
+                        }}</span>
                         <UBadge
                           v-if="waitingOn(item.ref).length > 0"
                           label="Waiting for you"
@@ -1480,6 +1731,18 @@ onMounted(start)
                           size="sm"
                         />
                       </p>
+                      <span class="ms-auto flex shrink-0 items-center gap-1">
+                        <DueBadge
+                          v-if="item.dueDate"
+                          :day="item.dueDate"
+                          :done="item.status === doneStatus"
+                        />
+                        <StaleBadge
+                          v-if="stale[item.ref] !== undefined"
+                          :days="stale[item.ref]!"
+                          :status="column.displayName"
+                        />
+                      </span>
                     </div>
                     <!-- Its ::after covers the whole card, so a click anywhere opens the item while
                      keyboard users still get one focusable button; moving without dragging is
@@ -1492,7 +1755,12 @@ onMounted(start)
                       {{ item.title }}
                     </button>
                     <div
-                      v-if="item.epic || people.length > 0 || item.assignee !== undefined"
+                      v-if="
+                        item.epic ||
+                        people.length > 0 ||
+                        item.assignee !== undefined ||
+                        (item.estimate !== undefined && estimates.length > 0)
+                      "
                       class="mt-2 flex min-h-6 items-center justify-between gap-2"
                     >
                       <UBadge
@@ -1504,39 +1772,49 @@ onMounted(start)
                         :class="['flex w-fit min-w-0', epicColour(item.epic.ref)]"
                       />
                       <span v-else />
-                      <!-- Above the title button's overlay, so a click here picks a person
+                      <span class="flex shrink-0 items-center gap-1.5">
+                        <EstimateBadge
+                          v-if="item.estimate !== undefined && estimates.length > 0"
+                          :points="item.estimate"
+                        />
+                        <!-- Above the title button's overlay, so a click here picks a person
                            instead of opening the item. -->
-                      <UTooltip :text="cardPerson(item)" :delay-duration="100">
-                        <USelectMenu
-                          v-if="people.length > 0"
-                          :model-value="item.assignee ?? UNASSIGNED"
-                          :items="pickable"
-                          value-key="value"
-                          :search-input="{ placeholder: 'Search people' }"
-                          :content="{ align: 'end' }"
-                          variant="none"
-                          :aria-label="`Assignee: ${cardPerson(item)}`"
-                          :ui="{
-                            base: 'p-0 rounded-full',
-                            trailing: 'hidden',
-                            content: 'min-w-48',
-                          }"
-                          class="relative z-10 shrink-0"
-                          @update:model-value="(v) => assignCard(item, String(v))"
+                        <UTooltip
+                          v-if="people.length > 0 || item.assignee !== undefined"
+                          :text="cardPerson(item)"
+                          :delay-duration="100"
                         >
+                          <USelectMenu
+                            v-if="mayChange && people.length > 0"
+                            :model-value="item.assignee ?? UNASSIGNED"
+                            :items="pickable"
+                            value-key="value"
+                            :search-input="{ placeholder: 'Search people' }"
+                            :content="{ align: 'end' }"
+                            variant="none"
+                            :aria-label="`Assignee: ${cardPerson(item)}`"
+                            :ui="{
+                              base: 'p-0 rounded-full',
+                              trailing: 'hidden',
+                              content: 'min-w-48',
+                            }"
+                            class="relative z-10 shrink-0"
+                            @update:model-value="(v) => assignCard(item, String(v))"
+                          >
+                            <UAvatar
+                              v-bind="cardFace(item)"
+                              size="xs"
+                              :class="item.assignee === undefined ? 'opacity-50' : ''"
+                            />
+                          </USelectMenu>
                           <UAvatar
+                            v-else
                             v-bind="cardFace(item)"
                             size="xs"
-                            :class="item.assignee === undefined ? 'opacity-50' : ''"
+                            class="relative z-10 shrink-0"
                           />
-                        </USelectMenu>
-                        <UAvatar
-                          v-else
-                          v-bind="cardFace(item)"
-                          size="xs"
-                          class="relative z-10 shrink-0"
-                        />
-                      </UTooltip>
+                        </UTooltip>
+                      </span>
                     </div>
                   </div>
                 </article>
@@ -1547,6 +1825,7 @@ onMounted(start)
               >
                 {{ cleared }} cleared
                 <UButton
+                  v-if="mayChange"
                   label="Show"
                   color="neutral"
                   variant="link"
@@ -1578,9 +1857,18 @@ onMounted(start)
         :approvals="waitingOn(detailRef)"
         :is-admin="isAdmin"
         :people="people"
+        :stale-days="stale[detailRef]"
+        :done-status="doneStatus"
         @answered="load"
         @updated="updated"
-        @move="(to, item) => move(detailItem ?? item, to)"
+        @assigned="assignedInDetail"
+        @retimed="load"
+        @move="
+          async (to, item) => {
+            await undoable(item.ref, () => move(detailItem ?? item, to))
+            for (const page of lists()) void page.load()
+          }
+        "
         @deleted="deleted"
         @archived="
           (ref) => {

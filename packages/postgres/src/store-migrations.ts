@@ -137,4 +137,49 @@ export const STORE_MIGRATIONS: readonly string[] = [
     category text,
     position integer NOT NULL
   );`,
+  // D218: who an item is assigned to, on a tracker without assignees; no row is nobody.
+  `CREATE TABLE item_assignee (
+    ref     text PRIMARY KEY,
+    user_id text NOT NULL
+  );`,
+  // D219: the statuses each item has entered, in the order written.
+  `CREATE TABLE status_change (
+    seq    bigserial PRIMARY KEY,
+    ref    text NOT NULL,
+    status text NOT NULL,
+    at     text NOT NULL
+  );
+  CREATE INDEX status_change_by_ref ON status_change(ref, seq);`,
+  // D227: viewer joins the access levels.
+  `ALTER TABLE account DROP CONSTRAINT account_access_check;
+  ALTER TABLE account ADD CONSTRAINT account_access_check
+    CHECK (access IN ('admin','maintainer','member','viewer'));`,
+  // D228: the day an item is due, on a tracker without due dates; no row is none.
+  `CREATE TABLE item_due (
+    ref      text PRIMARY KEY,
+    due_date text NOT NULL
+  );`,
+  // D232: an item's acceptance criteria, on a tracker without text fields; no row is none.
+  `CREATE TABLE item_criteria (
+    ref  text PRIMARY KEY,
+    body text NOT NULL
+  );`,
+  // D235: when a sprint was started, and the moves of items between sprints, no sprint being the
+  // backlog. What an open sprint already held counts as having always been there.
+  `ALTER TABLE sprint ADD COLUMN started_at text;
+  CREATE TABLE sprint_move (
+    seq    bigserial PRIMARY KEY,
+    ref    text NOT NULL,
+    sprint text,
+    at     text NOT NULL
+  );
+  CREATE INDEX sprint_move_by_ref ON sprint_move(ref);
+  INSERT INTO sprint_move (ref, sprint, at)
+    SELECT i.ref, i.sprint, '1970-01-01T00:00:00.000Z' FROM sprint_item i
+    JOIN sprint s ON s.id = i.sprint WHERE s.state <> 'closed';`,
+  // D236: how big an item is, on a tracker without estimates; no row is not estimated.
+  `CREATE TABLE item_estimate (
+    ref    text PRIMARY KEY,
+    points double precision NOT NULL
+  );`,
 ]

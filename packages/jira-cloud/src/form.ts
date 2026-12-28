@@ -81,6 +81,7 @@ export const JIRA_FORM: OptionsForm = {
       label: 'Issue types for items',
       type: 'select',
       multiple: true,
+      scopes: true,
       required: true,
       description: 'New items are made as the first one.',
     },
@@ -111,7 +112,8 @@ export const JIRA_FORM: OptionsForm = {
       label: 'More text fields to read',
       type: 'select',
       multiple: true,
-      description: 'Shown under the description and handed to agents with it. Edited in Jira only.',
+      description:
+        'Such as Acceptance criteria. Shown above the description, edited with it, and handed to agents.',
     },
   ],
   choices: lookUp,

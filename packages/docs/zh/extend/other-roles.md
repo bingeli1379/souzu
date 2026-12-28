@@ -204,7 +204,13 @@ source: (ctx, options) => ({
 
 `list()` 回傳所有開著的 issue。它可以比寫入慢幾秒，所以呼叫的人看到它說有變動時，會再用 `get` 確認。`get(key)` 讀的是 issue 本身，不會落後，找不到時回 `undefined`：被刪了、搬走了，或是 token 看不到了。找到時連留言一起回傳，格式是 `{ issue, comments }`，每則留言有 `author`、`createdAt`、`body`。
 
-另外有兩個選用的成員：`assignee` 是 agent 要處理誰的 issue（沒設就是每個人的），`people()` 是 issue 可以指派給誰，給看板的篩選用。
+有些成員是選用的：
+
+- `assignee`：agent 要處理誰的 issue，沒設就是每個人的。
+- `people()`：issue 可以指派給誰，給看板的篩選跟指派選單用。
+- `assign(key, assignees)`：把 issue 指派給這些 id，不多也不少，回傳對方實際收下的人。
+- `retitle(key, title)`：卡片改名時跟著改 issue 的標題。
+- `setDueDate(key, day)`：issue 有到期日時才寫，每個 issue 也要給 `dueDate`。
 
 source 沒有自己的看板，所以表單是 `forms.source`，畫在 Tracker 頁選 tracker 的那個地方。`@souzu/github` 就是一個短的真例子：有必填的 `repo` 跟 `token`，還有一個由 `choices` 填選項、標了 `narrows` 的 `assignee`：
 

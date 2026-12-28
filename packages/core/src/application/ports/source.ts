@@ -15,6 +15,8 @@ export interface SourceIssue {
   closed: boolean
   // Who it is assigned to over there, by the id people() lists them under (D158).
   assignees: readonly string[]
+  // The day it is due, where issues have one, as GitLab's (D233).
+  dueDate?: string
   // Where issues nest, as GitHub's sub-issues (D207): the key of the issue it sits under, and
   // whether others sit under it. Unset: neither.
   parent?: string
@@ -41,10 +43,16 @@ export interface SourcePort {
   comment(key: string, body: string): Promise<void>
   close(key: string): Promise<void>
   reopen(key: string): Promise<void>
-  // An epic as an issue others sit under (D207), all three left out by a source whose issues
-  // do not nest. createIssue opens one with nothing in it; setParent with undefined takes the
-  // child out from under the one it sits under.
-  createIssue?(title: string): Promise<SourceIssue>
+  // What a card changes on its issue (D233), each left out by a source that cannot.
   retitle?(key: string, title: string): Promise<void>
+  // Everyone it is then assigned to, ids of people(); answers who the source took, as one that
+  // allows a single assignee keeps only the first.
+  assign?(key: string, assignees: readonly string[]): Promise<readonly string[]>
+  // undefined takes the day off. Left out by a source whose issues have none, as GitHub's.
+  setDueDate?(key: string, day: string | undefined): Promise<void>
+  // An epic as an issue others sit under (D207), both left out by a source whose issues do not
+  // nest. createIssue opens one with nothing in it; setParent with undefined takes the child
+  // out from under the one it sits under.
+  createIssue?(title: string): Promise<SourceIssue>
   setParent?(child: string, parent: string | undefined): Promise<void>
 }

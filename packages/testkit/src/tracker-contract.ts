@@ -71,6 +71,21 @@ export function describeTrackerContract(name: string, setup: () => Promise<Track
       })
     })
 
+    it('a tracker that takes refs keeps the one a new unit brings, and goes on numbering its own (D229)', async () => {
+      const { tracker } = fixture
+      if (tracker.takesRefs !== true) return
+      const status = 'refining'
+      const given = { title: 'from elsewhere', body: '', status, ref: 'ELSE-7' }
+      expect((await tracker.createItem(given)).ref).toBe('ELSE-7')
+      expect((await tracker.get('ELSE-7')).title).toBe('from elsewhere')
+      await expect(tracker.createItem({ ...given, ref: 'no ref' })).rejects.toThrow(InvalidInput)
+      const own = await tracker.createItem({ title: 'own', body: '', status })
+      const prefix = own.ref.slice(0, own.ref.lastIndexOf('-'))
+      await expect(tracker.createItem({ ...given, ref: `${prefix}-999` })).rejects.toThrow(
+        InvalidInput,
+      )
+    })
+
     // list may lag behind writes (TrackerPort), so wait for the item to appear.
     it('a created item is listed under its status', { timeout: 15_000 }, async () => {
       const item = await fixture.tracker.createItem({

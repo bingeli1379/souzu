@@ -238,6 +238,7 @@ async function boot(
     const tracker = await createLiveTracker(
       {
         store: boardStore,
+        board: () => boards?.all().find((r) => r.board.id === board.id)?.board ?? board,
         flow,
         secrets,
         ctx: { ...base, dataDir, board: board.id, gitAccess },
@@ -341,6 +342,7 @@ async function boot(
   const boardUrl = config.publicUrl ?? (options.webDir === undefined ? undefined : local)
   const server = serve({
     fetch: createApp({
+      clock,
       boards: live,
       store,
       storeSettings,

@@ -16,6 +16,7 @@ import {
   toAttachment,
   toComment,
   type Row,
+  refFor,
 } from '@souzu/store-rows'
 import type pg from 'pg'
 
@@ -65,7 +66,8 @@ export function createPostgresTracker(
   }
 
   // A sequence never hands a number out twice, so a deleted unit's ref is not reused.
-  const nextRef = `'${refPrefix}-' || nextval('work_unit_number')`
+  const nextRef = async (): Promise<string> =>
+    `${refPrefix}-${String((await first("SELECT nextval('work_unit_number') AS n", []))?.['n'])}`
 
   // Removes the units with what hangs off them, in one transaction.
   async function remove(units: string[]): Promise<void> {
@@ -90,6 +92,7 @@ export function createPostgresTracker(
   }
 
   return {
+    takesRefs: true,
     async list(kind, statuses) {
       const keys = statuses.map((s) => ctx.statuses.toTracker(kind, s))
       return (
@@ -120,9 +123,15 @@ export function createPostgresTracker(
       const now = ctx.clock.now().toISOString()
       const row = await first(
         `INSERT INTO work_unit (ref, kind, title, body, status, created_at, updated_at, rank)
-         VALUES (${nextRef}, 'item', $1, $2, $3, $4, $4,
+         VALUES ($5, 'item', $1, $2, $3, $4, $4,
            (SELECT COALESCE(MAX(rank), 0) + 1 FROM work_unit WHERE kind = 'item')) RETURNING *`,
-        [item.title, item.body, ctx.statuses.toTracker('item', item.status), now],
+        [
+          item.title,
+          item.body,
+          ctx.statuses.toTracker('item', item.status),
+          now,
+          await refFor(item.ref, refPrefix, nextRef),
+        ],
       )
       return toWorkUnit(ctx, row as Row)
     },
@@ -139,7 +148,7 @@ export function createPostgresTracker(
       const now = ctx.clock.now().toISOString()
       const row = (await first(
         `INSERT INTO work_unit (ref, kind, parent, title, body, status, origin, created_at, updated_at)
-         VALUES (${nextRef}, 'task', $1, $2, $3, $4, $5, $6, $6) RETURNING *`,
+         VALUES ($7, 'task', $1, $2, $3, $4, $5, $6, $6) RETURNING *`,
         [
           item,
           task.title,
@@ -147,6 +156,7 @@ export function createPostgresTracker(
           ctx.statuses.toTracker('task', task.status),
           task.origin,
           now,
+          await refFor(task.ref, refPrefix, nextRef),
         ],
       )) as Row
       for (const blocker of task.blockedBy)

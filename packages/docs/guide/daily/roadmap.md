@@ -36,7 +36,7 @@ An admin or a maintainer changes the roadmap right on the page; everyone else wh
 - Click a phase to pick it. A bar above the roadmap changes its type or its days, or deletes it. **Delete** or **Backspace** deletes it too, and **Esc** lets it go.
 - Click the tag beside an epic to pick another from the list, or **No tag**.
 - Drag an epic by its handle onto another epic: over the upper half of a row it goes before that one, over the lower half after it, and it joins that row's category. Over a category's name it goes first in that category. A line shows where it will land.
-- **+ Epic** and **+ Category** add one. The **⋯** beside an epic or a category renames or deletes it. Drag a category by its handle onto another one to put it before or after that one, the same way as an epic. On Jira the epics are Jira's, so **+ Epic** and an epic's **⋯** aren't there.
+- **+ Epic** and **+ Category** add one. The **⋯** beside an epic or a category renames or deletes it. Drag a category by its handle onto another one to put it before or after that one, the same way as an epic. On Jira the epics are Jira's: adding, renaming or deleting one does the same in Jira.
 - **Cmd/Ctrl+Z** undoes and **Shift+Cmd/Ctrl+Z** redoes what you changed since the page opened: phases, tags, moving epics or categories, and renames. Adding or deleting an epic or a category isn't undone.
 
 You can also ask your AI client or the [board assistant](/guide/ai/assistant) through the [user MCP](/reference/user-mcp-tools#roadmap), for example "add a Dev phase to SMS from Jan 5 to Jan 23".
@@ -44,6 +44,10 @@ You can also ask your AI client or the [board assistant](/guide/ai/assistant) th
 ## Open an epic
 
 The arrow beside an epic lists the items under it, with their status. Click one to open its card. Items get no bars, so the roadmap stays about the epics.
+
+## How much is done
+
+Next to each epic and category is how many of its items are done. **1/3** means 1 out of 3. Items finished in a sprint that has ended count too, and archived ones don't. Nothing shows for an epic without items, or when the flow has no status for finished items.
 
 ## Export
 

@@ -54,6 +54,13 @@ export function exitFor(rule: Rule, outcome: Outcome): string | undefined {
   return Object.hasOwn(rule.outcomes, outcome) ? rule.outcomes[outcome] : undefined
 }
 
+// Whether an item can go everywhere the rule may send it; else it would get stuck there after
+// the agent did the work (D225).
+export const canRun = (rule: Rule, item: { lacks?: readonly string[] }): boolean =>
+  ![rule.claim, ...Object.values(rule.outcomes)].some(
+    (s) => s !== undefined && item.lacks?.includes(s),
+  )
+
 // What a dispatch worker reports about its one task; the rule's outcomes are the item's.
 export const WORKER_VERDICTS: readonly string[] = ['succeeded', 'needs_input', 'failed']
 

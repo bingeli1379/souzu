@@ -4,7 +4,7 @@ export interface Item {
   title: string
   body: string
   // Read-only text the tracker keeps beside the body, as Jira's paragraph fields (D153).
-  sections?: { name: string; body: string }[]
+  sections?: { id?: string; name: string; body: string }[]
   status: string
   labels: string[]
   version: string
@@ -12,6 +12,10 @@ export interface Item {
   assignee?: string
   assigneeName?: string
   epic?: { ref: string; title: string }
+  // The day it is due, as 2026-12-31 (D228).
+  dueDate?: string
+  // How big it is, in points (D236).
+  estimate?: number
   // Its page outside souzu, as the Jira issue or the GitHub issue it came from.
   url?: string
 }
@@ -104,7 +108,7 @@ export interface TaskDetail {
   task: Task & {
     parent: string
     body: string
-    sections?: { name: string; body: string }[]
+    sections?: { id?: string; name: string; body: string }[]
     version: string
   }
   // Oldest first; the engine's say why it or an agent moved the task.
@@ -115,6 +119,8 @@ export interface TaskDetail {
 
 export interface ItemDetail {
   item: Item
+  // The statuses it has entered and when, oldest first (D219).
+  statusHistory: { status: string; at: string }[]
   comments: Comment[]
   // Where answering sends it, when an agent stopped on it with questions.
   answerTo?: string
@@ -125,7 +131,7 @@ export interface ItemDetail {
   runs: Run[]
 }
 
-export type Access = 'admin' | 'maintainer' | 'member'
+export type Access = 'admin' | 'maintainer' | 'member' | 'viewer'
 
 export interface Account {
   userId: string
@@ -188,7 +194,7 @@ export const boardLink = (id: string): string => {
 }
 
 const OWNED =
-  /^\/api\/(flow|tracker|board|backlog|items|tasks|people|epics|roadmap|sprints|completed|archived)(?=[/?]|$)/
+  /^\/api\/(flow|tracker|planning|board|backlog|items|import\/jira|tasks|people|epics|roadmap|sprints|completed|archived|statistics)(?=[/?]|$)/
 const onBoard = (path: string): string =>
   path.replace(
     OWNED,

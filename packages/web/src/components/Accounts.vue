@@ -9,6 +9,7 @@ const ACCESS: { value: Access; label: string; hint: string }[] = [
   { value: 'admin', label: 'Admin', hint: 'Manages accounts and settings' },
   { value: 'maintainer', label: 'Maintainer', hint: 'Changes settings' },
   { value: 'member', label: 'Member', hint: 'Uses the board' },
+  { value: 'viewer', label: 'Viewer', hint: 'Looks, changes nothing' },
 ]
 
 const accounts = ref<Account[]>([])
@@ -201,7 +202,7 @@ async function reset(): Promise<void> {
                   <UButton
                     :icon="a.disabled ? 'i-lucide-user-check' : 'i-lucide-user-x'"
                     :aria-label="`${a.disabled ? 'Enable' : 'Disable'} ${a.username}`"
-                    :color="a.disabled ? 'neutral' : 'error'"
+                    color="neutral"
                     variant="ghost"
                     size="sm"
                     :disabled="a.userId === props.me.userId"
@@ -212,7 +213,7 @@ async function reset(): Promise<void> {
                   <UButton
                     icon="i-lucide-trash-2"
                     :aria-label="`Delete ${a.username}`"
-                    color="error"
+                    color="neutral"
                     variant="ghost"
                     size="sm"
                     :disabled="a.userId === props.me.userId"
@@ -319,8 +320,11 @@ async function reset(): Promise<void> {
           <UButton
             v-else
             label="Add people"
-            variant="outline"
-            class="self-start"
+            icon="i-lucide-plus"
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            class="-ms-2 self-start"
             @click="startAdding"
           />
         </template>
@@ -375,8 +379,11 @@ async function reset(): Promise<void> {
           <UButton
             v-else
             label="Add account"
-            variant="outline"
-            class="self-start"
+            icon="i-lucide-plus"
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            class="-ms-2 self-start"
             @click="startAdding"
           />
         </template>

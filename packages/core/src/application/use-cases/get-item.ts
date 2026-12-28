@@ -2,6 +2,7 @@ import type { Rule } from '../../domain/rule'
 import type { Attachment } from '../../domain/attachment'
 import type { Comment } from '../../domain/comment'
 import type { Run } from '../../domain/run'
+import type { StatusChange } from '../../domain/status-history'
 import type { Ref, WorkUnit } from '../../domain/work-unit'
 import type { StorePort } from '../ports/store'
 import type { TrackerPort } from '../ports/tracker'
@@ -16,6 +17,8 @@ export interface ItemDetail {
   tasks: TaskEntry[]
   // Newest first, with the live Runs on its tasks in front when a dispatch rule runs them.
   runs: Run[]
+  // The statuses it has entered and when, oldest first (D219).
+  statusHistory: StatusChange[]
   // Where answering sends it, when an agent stopped on it with questions.
   answerTo?: string
 }
@@ -28,12 +31,13 @@ export async function getItem(
 ): Promise<ItemDetail> {
   // get first, so a missing ref is one NotFound rather than four.
   const item = await tracker.get(ref)
-  const [comments, attachments, tasks, own, live] = await Promise.all([
+  const [comments, attachments, tasks, own, live, history] = await Promise.all([
     tracker.comments(ref),
     tracker.attachments(ref),
     listTasks(tracker, ref),
     store.runsFor(ref),
     store.liveRuns(),
+    store.statusHistory([ref]),
   ])
   const onTasks = live.filter((r) => r.item === ref && r.target !== ref)
   const answerTo = answerTarget(item.status, own, rules)
@@ -43,6 +47,7 @@ export async function getItem(
     attachments,
     tasks,
     runs: [...onTasks, ...own],
+    statusHistory: history[ref] ?? [],
     ...(answerTo === undefined ? {} : { answerTo }),
   }
 }

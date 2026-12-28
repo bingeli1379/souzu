@@ -98,6 +98,40 @@ export function describeSourceContract(name: string, setup: () => Promise<Source
       expect((await f.source.get(key))?.issue.closed).toBe(true)
     })
 
+    // What a card changes on its issue (D233), each skipped by a source that cannot.
+    it('takes a new title and leaves the rest', async (ctx) => {
+      if (f.source.retitle === undefined) return ctx.skip()
+      const key = await open('Contract: old name', 'b')
+      await f.source.retitle(key, 'Contract: new name')
+      expect((await f.source.get(key))?.issue).toMatchObject({
+        title: 'Contract: new name',
+        body: 'b',
+        closed: false,
+      })
+    })
+
+    it('assigns someone it can be assigned to, and then nobody', async (ctx) => {
+      const { source } = f
+      const who = (await source.people?.())?.[0]?.id
+      if (source.assign === undefined || who === undefined) return ctx.skip()
+      const key = await open('Contract: assigned', 'b')
+      expect(await source.assign(key, [who])).toEqual([who])
+      expect((await source.get(key))?.issue.assignees).toEqual([who])
+      expect(await source.assign(key, [])).toEqual([])
+      expect((await source.get(key))?.issue.assignees).toEqual([])
+    })
+
+    it('is due on the day set, until on none', async (ctx) => {
+      const { source } = f
+      if (source.setDueDate === undefined) return ctx.skip()
+      const key = await open('Contract: due', 'b')
+      expect((await source.get(key))?.issue.dueDate).toBeUndefined()
+      await source.setDueDate(key, '2027-01-15')
+      expect((await source.get(key))?.issue.dueDate).toBe('2027-01-15')
+      await source.setDueDate(key, undefined)
+      expect((await source.get(key))?.issue.dueDate).toBeUndefined()
+    })
+
     // Where issues nest, as GitHub's sub-issues (D207); a source whose issues do not skips it.
     it('opens an issue to nest others under, moves one between two and takes it out', async (ctx) => {
       const { source } = f

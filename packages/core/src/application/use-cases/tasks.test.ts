@@ -157,6 +157,7 @@ describe('listBoard', () => {
       ['to-do', 'done'],
       [],
       'hold',
+      new Date(),
     )
     expect(board.columns[0]?.items).toEqual([item])
     expect(board.tasks).toEqual({ 'X-1': { done: 1, total: 2 }, 'Y-1': { done: 0, total: 1 } })
@@ -188,6 +189,7 @@ describe('listBoard', () => {
       ['to-do'],
       [],
       'hold',
+      new Date(),
     )
     expect(board.running).toEqual([])
   })
@@ -236,8 +238,64 @@ describe('listBoard', () => {
       ['to-do'],
       [split],
       'hold',
+      new Date(),
     )
     expect(board.running).toEqual(['X-1', 'X-2'])
+  })
+
+  it('says how long an item sat in its column once that is too long, holidays off (D219)', async () => {
+    const item = (ref: string, status: string): WorkUnit => {
+      const u = unit(ref, { kind: 'item', status })
+      delete u.parent
+      return u
+    }
+    const entered = (status: string, day: number) => [
+      { status, at: new Date(2026, 11, day, 9).toISOString() },
+    ]
+    const board = await listBoard(
+      trackerStub({
+        list: async (kind) =>
+          kind === 'item'
+            ? [
+                item('X-1', 'in-review'),
+                item('X-2', 'in-review'),
+                item('X-3', 'to-do'),
+                item('X-4', 'in-review'),
+              ]
+            : [],
+      }),
+      storeStub({
+        latestSettings: async (doc) =>
+          doc === 'roadmap'
+            ? {
+                version: 1,
+                savedBy: '',
+                savedAt: '',
+                value: { holidays: [{ name: 'Off', start: '2026-12-25', end: '2026-12-25' }] },
+              }
+            : undefined,
+        liveRuns: async () => [],
+        isPaused: async () => false,
+        latestRunsEndedIn: async () => [],
+        statusHistory: async (refs) => {
+          // Only the columns with a limit are asked about.
+          expect(refs).toEqual(['X-1', 'X-2', 'X-4'])
+          return {
+            'X-1': entered('in-review', 22),
+            'X-2': entered('in-review', 24),
+            // Moved on the tracker, not caught up with yet.
+            'X-4': entered('to-do', 1),
+          }
+        },
+      }),
+      workflow({ id: 'in-review', staleAfterDays: 3 }, { id: 'to-do' }),
+      [],
+      [],
+      'hold',
+      // The Monday after; the 25th is a holiday, the 26th and 27th a weekend.
+      new Date(2026, 11, 28, 9),
+    )
+    expect(board.stale).toEqual({ 'X-1': 3 })
   })
 
   it('marks the columns a rule watches for the engine and the ones that wait for a person', async () => {
@@ -269,6 +327,7 @@ describe('listBoard', () => {
       // A rule on a status that waits for a person: the engine picks it up, so it wins.
       [watch('ready-to-split'), watch('blocked')],
       'hold',
+      new Date(),
     )
     expect(board.columns.map((c) => [c.status, c.handledBy])).toEqual([
       ['refining', undefined],

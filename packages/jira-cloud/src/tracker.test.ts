@@ -1,4 +1,10 @@
-import { createStatusMap, InvalidInput, NotFound, type TrackerPort } from '@souzu/core'
+import {
+  createStatusMap,
+  EditConflict,
+  InvalidInput,
+  NotFound,
+  type TrackerPort,
+} from '@souzu/core'
 import { describeTrackerContract } from '@souzu/testkit'
 import { existsSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vite-plus/test'
@@ -12,6 +18,28 @@ import {
 import { JIRA_FORM } from './form'
 import { parseOptions } from './options'
 import { allowsMove, createJiraTracker } from './tracker'
+
+// A tracker of project S over a fake Jira.
+const trackerOn = (jira: JiraRequest) => ({
+  tracker: createJiraTracker(
+    {
+      clock: { now: () => new Date(0) },
+      configDir: '',
+      dataDir: '',
+      statuses: createStatusMap({ item: { todo: '1', done: '3' }, task: { 'to-do': '1' } }),
+    },
+    parseOptions({
+      baseUrl: 'https://x.atlassian.net',
+      email: 'e',
+      apiToken: 't',
+      project: 'S',
+      issueTypes: { items: ['10'], task: '11' },
+      dependencyLinkType: '1',
+    }),
+    jira,
+    (() => Promise.reject(new Error('not used'))) as JiraFetch,
+  ),
+})
 
 describe('jira-cloud allowsMove', () => {
   const workflow = {
@@ -109,17 +137,18 @@ describe('jira-cloud reads on the way to a start', () => {
     expect(findings).toEqual([
       {
         level: 'error',
-        message: 'task to-do → to-do: workflow "w" has no transition from status 2 to 2',
+        message:
+          'Jira does not let a task go from to-do to to-do, which a rule does: the agent\'s work would end with the card stuck. Add a transition from status 2 to 2 in the workflow "w"',
       },
       {
         level: 'warning',
         message:
-          'board "S board" has no column for task status to-do (2): those cards do not show on it',
+          'cards in task status to-do do not show on the Jira board "S board", though agents still work on them: no column there holds status 2. Add it to a column if people follow that board',
       },
       {
         level: 'warning',
         message:
-          'board "Other" has no column for task status to-do (2): those cards do not show on it',
+          'cards in task status to-do do not show on the Jira board "Other", though agents still work on them: no column there holds status 2. Add it to a column if people follow that board',
       },
     ])
   })
@@ -187,7 +216,7 @@ describe('jira-cloud doctor on the board order (D159)', () => {
       {
         level: 'warning',
         message:
-          'board "S board" does not show the statuses in their order (todo › doing › done): its columns are To Do › Done › Doing',
+          'the Jira board "S board" has its columns in another order than here (todo › doing › done): there they are To Do › Done › Doing. Nothing stops working',
         pushFixes: true,
       },
     ])
@@ -268,6 +297,7 @@ describe('jira-cloud on a board with sprints (D140)', () => {
         if (active === 'none') throw new JiraHttpError('此看板不支援衝刺', 400)
         return { values: active.map((id) => ({ id, name: `S${id}`, state: 'active' })) }
       }
+      if (path === '/rest/agile/1.0/board/7/configuration') return { columnConfig: { columns: [] } }
       if (path === '/rest/agile/1.0/board/7/features')
         return { features: [{ feature: 'jsw.agility.backlog', state: 'DISABLED' }] }
       if (path === '/search/jql') {
@@ -524,6 +554,132 @@ describe('jira-cloud sprints from souzu (D201)', () => {
     await expect(tracker.sprintItems?.('nope')).rejects.toBeInstanceOf(NotFound)
   })
 
+  // The answers seen on a real board: one planned then carried over, and one made in the sprint,
+  // which Jira keeps no entry of.
+  it('reads when items went in and out of sprints from their history (D235)', async () => {
+    const asked: { path: string; body?: unknown }[] = []
+    const jira = (async (_: string, path: string, body?: unknown) => {
+      asked.push({ path, body })
+      if (path === '/field')
+        return [
+          {
+            id: 'customfield_1',
+            name: '衝刺',
+            schema: { custom: 'com.pyxis.greenhopper.jira:gh-sprint' },
+          },
+        ]
+      if (path === '/search/jql')
+        return {
+          issues: [
+            {
+              id: '1',
+              key: 'S-1',
+              fields: { created: '2026-12-20T08:00:00.000+0800', customfield_1: [] },
+            },
+            {
+              id: '2',
+              key: 'S-2',
+              fields: { created: '2026-12-23T08:00:00.000+0800', customfield_1: [{ id: 35 }] },
+            },
+            // Changed meanwhile, but never in the sprint.
+            {
+              id: '3',
+              key: 'S-3',
+              fields: { created: '2026-12-22T08:00:00.000+0800', customfield_1: null },
+            },
+          ],
+        }
+      if (path === '/changelog/bulkfetch')
+        return {
+          issueChangeLogs: [
+            {
+              issueId: '1',
+              changeHistories: [
+                {
+                  created: Date.parse('2026-12-25T00:00:00Z'),
+                  items: [{ from: '35', to: '35, 36' }],
+                },
+                { created: Date.parse('2026-12-21T00:00:00Z'), items: [{ from: '', to: '35' }] },
+              ],
+            },
+          ],
+        }
+      throw new Error(`unexpected ${path}`)
+    }) as JiraRequest
+    const { tracker } = trackerOn(jira)
+    expect(await tracker.sprintMoves?.(['35', 'nope'], '2026-12-21T00:00:00Z')).toEqual({
+      'S-1': [
+        { at: '2026-12-21T00:00:00.000Z', sprints: ['35'] },
+        { at: '2026-12-25T00:00:00.000Z', sprints: ['35', '36'] },
+      ],
+      'S-2': [{ at: '2026-12-23T00:00:00.000Z', sprints: ['35'] }],
+    })
+    expect(asked[1]?.body).toMatchObject({
+      jql: 'project = "S" AND issuetype in (10) AND (sprint in (35) OR updated >= "2026-12-20")',
+    })
+    expect(await tracker.sprintMoves?.([], '2026-12-21T00:00:00Z')).toEqual({})
+  })
+
+  describe('estimates (D236)', () => {
+    const board = (estimation: unknown) => {
+      let points: number | null = 3
+      const calls: { method: string; path: string; body?: unknown }[] = []
+      const jira = (async (method: string, path: string, body?: unknown) => {
+        calls.push({ method, path, body })
+        if (path.startsWith('/rest/agile/1.0/board?')) return { values: [{ id: 7, name: 'S' }] }
+        if (path === '/rest/agile/1.0/board/7/configuration')
+          return { columnConfig: { columns: [] }, estimation }
+        if (path === '/rest/agile/1.0/issue/S-1/estimation?boardId=7') {
+          const { value } = body as { value: string | null }
+          points = value === null ? null : Number(value)
+          return {}
+        }
+        if (path.startsWith('/issue/S-1?'))
+          return {
+            key: 'S-1',
+            fields: {
+              summary: 's',
+              description: null,
+              status: { id: '1' },
+              labels: [],
+              issuetype: { id: '10' },
+              project: { key: 'S' },
+              attachment: [],
+              customfield_9: points,
+            },
+          }
+        throw new Error(`unexpected ${method} ${path}`)
+      }) as JiraRequest
+      return { ...trackerOn(jira), calls }
+    }
+
+    it('reads and writes the field the board estimates in, asking for the board once', async () => {
+      const { tracker, calls } = board({ type: 'field', field: { fieldId: 'customfield_9' } })
+      expect(await tracker.estimates?.()).toBe(true)
+      expect((await tracker.get('S-1')).estimate).toBe(3)
+      expect((await tracker.setEstimate?.('S-1', 0.5))?.estimate).toBe(0.5)
+      expect(await tracker.setEstimate?.('S-1', undefined)).not.toHaveProperty('estimate')
+      expect(calls.filter((c) => c.method === 'PUT').map((c) => c.body)).toEqual([
+        { value: '0.5' },
+        { value: null },
+      ])
+      expect(calls.filter((c) => c.path.endsWith('/configuration'))).toHaveLength(1)
+    })
+
+    it('has none where the board does not estimate, or does in hours', async () => {
+      for (const off of [
+        null,
+        undefined,
+        { type: 'field', field: { fieldId: 'timeoriginalestimate' } },
+      ]) {
+        const { tracker, calls } = board(off)
+        expect(await tracker.estimates?.()).toBe(false)
+        expect(await tracker.get('S-1')).not.toHaveProperty('estimate')
+        expect(calls.at(-1)?.path).not.toContain('customfield')
+      }
+    })
+  })
+
   it('archives and restores in Jira, saying what it could not (D203)', async () => {
     const { tracker, writes } = fake([S41])
     await tracker.archive?.(['S-1', 'S-2'])
@@ -673,6 +829,7 @@ describe('jira-cloud after people changed things in Jira (D153)', () => {
   // project, and nothing else.
   const fake = (active: number[], sprintOf: number | null, paragraphFields?: string[]) => {
     const asked: string[] = []
+    const edited: Record<string, unknown> = {}
     const issue = (key: string, project: string) => ({
       key,
       fields: {
@@ -684,10 +841,20 @@ describe('jira-cloud after people changed things in Jira (D153)', () => {
         project: { key: project },
         customfield_1: adf('done when it ships'),
         customfield_2: null,
+        ...edited,
       },
     })
-    const jira = (async (method: string, path: string) => {
+    const jira = (async (method: string, path: string, body?: unknown) => {
       asked.push(`${method} ${path}`)
+      if (method === 'PUT' && path === '/issue/S-1') {
+        const { fields } = body as { fields: Record<string, unknown> }
+        if ('customfield_2' in fields)
+          throw new JiraHttpError(
+            `400 {"errors":{"customfield_2":"Field 'customfield_2' cannot be set. It is not on the appropriate screen, or unknown."}}`,
+            400,
+          )
+        return void Object.assign(edited, fields)
+      }
       if (path.startsWith('/rest/agile/1.0/board?')) return { values: [{ id: 7 }] }
       if (path.startsWith('/rest/agile/1.0/board/7/sprint'))
         return { values: active.map((id) => ({ id, name: `S${id}`, state: 'active' })) }
@@ -756,11 +923,14 @@ describe('jira-cloud after people changed things in Jira (D153)', () => {
     expect(unit.statusName).toBe('審核中')
   })
 
-  it('reads the paragraph fields picked under their names, leaving empty ones out', async () => {
+  it('reads the paragraph fields picked under their names, an empty one to fill in', async () => {
     const { tracker, asked } = fake([], null, ['customfield_1', 'customfield_2'])
     const unit = await tracker.get('S-1')
     expect(unit.body).toBe('body')
-    expect(unit.sections).toEqual([{ name: 'Acceptance criteria', body: 'done when it ships' }])
+    expect(unit.sections).toEqual([
+      { id: 'customfield_1', name: 'Acceptance criteria', body: 'done when it ships' },
+      { id: 'customfield_2', name: 'Notes', body: '' },
+    ])
     expect(asked.find((a) => a.startsWith('GET /issue/S-1?'))).toContain(
       'customfield_1,customfield_2',
     )
@@ -770,6 +940,29 @@ describe('jira-cloud after people changed things in Jira (D153)', () => {
     const plain = fake([], null)
     expect((await plain.tracker.get('S-1')).sections).toBeUndefined()
     expect(plain.asked).not.toContain('GET /field')
+  })
+
+  it('writes a paragraph field back, unless it changed meanwhile or is not one picked (D232)', async () => {
+    // The third is a field the issue's type does not have.
+    const { tracker, asked } = fake([], null, ['customfield_1', 'customfield_2', 'customfield_3'])
+    const before = await tracker.get('S-1')
+    expect(before.sections?.map((s) => s.id)).toEqual(['customfield_1', 'customfield_2'])
+    const edit = (version: string, sections: Record<string, string>) =>
+      tracker.updateItem('S-1', version, { sections })
+    const after = await edit(before.version, { customfield_1: '- **fast**' })
+    expect(after.body).toBe('body')
+    expect(after.sections?.[0]?.body).toBe('- **fast**')
+    await expect(edit(before.version, { customfield_1: 'late' })).rejects.toBeInstanceOf(
+      EditConflict,
+    )
+    await expect(edit(after.version, { customfield_3: 'x' })).rejects.toThrow(
+      'has no text field customfield_3',
+    )
+    await expect(edit(after.version, { customfield_2: 'x' })).rejects.toThrow(
+      "Notes has to be on the screen of S-1's issue type",
+    )
+    expect(asked.filter((a) => a.startsWith('PUT'))).toHaveLength(2)
+    expect((await edit(after.version, { customfield_1: '' })).sections?.[0]?.body).toBe('')
   })
 })
 
@@ -923,6 +1116,20 @@ if (configured && env['SOUZU_TEST_JIRA'] === '1') {
         expect((await tracker.roadmapDoctor?.(true))?.filter((f) => f.level === 'error')).toEqual(
           [],
         )
+        const item = await tracker.createItem({ title: 'under it', body: '', status: 'refining' })
+        try {
+          await tracker.setEpic?.(item.ref, made.key)
+          await vi.waitFor(
+            async () =>
+              expect(
+                (await tracker.itemsUnder?.([made.key], ['refining']))?.map((i) => i.ref),
+              ).toEqual([item.ref]),
+            { timeout: 20_000, interval: 1_000 },
+          )
+          expect(await tracker.itemsUnder?.(['NOPE-1'], ['refining'])).toEqual([])
+        } finally {
+          await jira('DELETE', `/issue/${item.ref}`)
+        }
       } finally {
         await tracker.deleteComponent?.(component).catch(() => undefined)
         await jira('DELETE', `/issue/${made.key}`)
@@ -1038,6 +1245,84 @@ if (configured && env['SOUZU_TEST_JIRA'] === '1') {
   })
 }
 
+describe('jira-cloud making epics (D233)', () => {
+  const fake = (types = [{ id: '5', hierarchyLevel: 1 }]) => {
+    let now = 0
+    const epics = new Map<string, string>()
+    // What the search has caught up with; the issues themselves are never behind.
+    let searchable = new Map<string, string>()
+    const read = (key: string, summary: string, type = '5') => ({
+      key,
+      fields: { summary, issuetype: { id: type }, project: { key: 'S' } },
+    })
+    const jira = (async (method: string, path: string, body?: unknown) => {
+      if (path === '/project/S') return { issueTypes: types }
+      if (path === '/field') return []
+      if (path === '/search/jql')
+        return { issues: [...searchable].map(([key, summary]) => read(key, summary)) }
+      const { summary } = (body as { fields?: { summary: string } } | undefined)?.fields ?? {}
+      if (method === 'POST') {
+        const key = `S-${epics.size + 1}`
+        epics.set(key, summary ?? '')
+        return { key }
+      }
+      const key = /^\/issue\/([^?]+)/.exec(path)?.[1] ?? ''
+      if (key === 'S-90') return read(key, 'a story', '10')
+      if (!epics.has(key)) throw new JiraHttpError('gone', 404)
+      if (method === 'PUT') return void epics.set(key, summary ?? '')
+      if (method === 'DELETE') return void epics.delete(key)
+      return read(key, epics.get(key) ?? '')
+    }) as JiraRequest
+    const tracker = createJiraTracker(
+      {
+        clock: { now: () => new Date(now) },
+        configDir: '',
+        dataDir: '',
+        statuses: createStatusMap({ item: { todo: '1' }, task: { 'to-do': '2' } }),
+      },
+      parseOptions({
+        baseUrl: 'https://x.atlassian.net',
+        email: 'e',
+        apiToken: 't',
+        project: 'S',
+        issueTypes: { items: ['10'], task: '11' },
+        dependencyLinkType: '1',
+      }),
+      jira,
+      (() => Promise.reject(new Error('not used'))) as JiraFetch,
+    )
+    const listed = async () => (await tracker.epics?.())?.map((e) => [e.ref, e.title])
+    return {
+      tracker,
+      listed,
+      later: () => {
+        now += 61_000
+        searchable = new Map(epics)
+      },
+    }
+  }
+
+  it('makes, renames and deletes one, seen at once though the search lags', async () => {
+    const { tracker, listed, later } = fake()
+    expect(await tracker.createEpic?.(' Billing ')).toEqual({ ref: 'S-1', title: 'Billing' })
+    expect(await listed()).toEqual([['S-1', 'Billing']])
+    later()
+    expect(await listed()).toEqual([['S-1', 'Billing']])
+    await tracker.renameEpic?.('S-1', 'Money')
+    expect(await listed()).toEqual([['S-1', 'Money']])
+    await tracker.deleteEpic?.('S-1')
+    expect(await listed()).toEqual([])
+  })
+
+  it('refuses a blank name, an issue that is no epic, and a project without epics', async () => {
+    const { tracker } = fake()
+    await expect(tracker.createEpic?.(' ')).rejects.toThrow('an epic needs a title')
+    await expect(tracker.deleteEpic?.('S-90')).rejects.toBeInstanceOf(NotFound)
+    await expect(tracker.renameEpic?.('S-91', 'x')).rejects.toBeInstanceOf(NotFound)
+    await expect(fake([]).tracker.createEpic?.('x')).rejects.toThrow('has no epic issue type')
+  })
+})
+
 describe('jira-cloud with several issue types for items (D152)', () => {
   // Story (10) and Task (12) are items; Subtask (11) and Spike (13) are sub-task types.
   const fake = (workflows = 1) => {
@@ -1077,12 +1362,13 @@ describe('jira-cloud with several issue types for items (D152)', () => {
         return [
           {
             id: '10',
+            name: 'Story',
             statuses: [
               { id: '1', name: 'To Do' },
-              { id: '2', name: 'Review' },
+              { id: '2', name: '審核中', untranslatedName: 'In Review' },
             ],
           },
-          { id: '12', statuses: [{ id: '1', name: 'To Do' }] },
+          { id: '12', name: 'Task', statuses: [{ id: '1', name: 'To Do' }] },
           { id: '11', statuses: [{ id: '1', name: 'To Do' }] },
         ]
       if (path.startsWith('/rest/agile/1.0/board')) return { values: [] }
@@ -1152,6 +1438,7 @@ describe('jira-cloud with several issue types for items (D152)', () => {
         posted.push({ path, body })
         return { key: 'S-1' }
       }
+      if (/^\/issue\/S-\d+\/transitions$/.test(path)) return { transitions: [] }
       const key = /^\/issue\/(S-\d+)/.exec(path)?.[1]
       if (method === 'GET' && key !== undefined && issues[key]) return issues[key]
       throw new Error(`unexpected ${method} ${path}`)
@@ -1161,7 +1448,7 @@ describe('jira-cloud with several issue types for items (D152)', () => {
         clock: { now: () => new Date(0) },
         configDir: '',
         dataDir: '',
-        statuses: createStatusMap({ item: { todo: '1' }, task: { 'to-do': '1' } }),
+        statuses: createStatusMap({ item: { todo: '1', review: '2' }, task: { 'to-do': '1' } }),
       },
       parseOptions({
         baseUrl: 'https://x.atlassian.net',
@@ -1203,6 +1490,16 @@ describe('jira-cloud with several issue types for items (D152)', () => {
     expect(searched.at(-1)).toBe(
       'project = "S" AND issuetype in (5) AND statusCategory != Done ORDER BY created DESC',
     )
+  })
+
+  it('finds every item under epics in one search, and nothing but keys goes into it (D221)', async () => {
+    const { tracker, searched } = fake()
+    await tracker.itemsUnder?.(['S-8', 'S-9', 'S-1) OR project = "X'], ['todo'])
+    expect(searched).toEqual([
+      'project = "S" AND issuetype in (10, 12) AND parent in (S-8, S-9) AND status in (1) ORDER BY Rank ASC',
+    ])
+    expect(await tracker.itemsUnder?.([], ['todo'])).toEqual([])
+    expect(searched).toHaveLength(1)
   })
 
   it("reads an epic's plan, finding Start date by its untranslated name (R4)", async () => {
@@ -1299,11 +1596,22 @@ describe('jira-cloud with several issue types for items (D152)', () => {
     await expect(tracker.get('S-3')).rejects.toThrow()
   })
 
-  it('offers only the statuses every item type has, and makes a new item as the first type', async () => {
+  it('offers every status an item type has, saying which types lack it, and makes a new item as the first type', async () => {
     const { tracker, posted } = fake()
-    expect((await tracker.listStatuses?.('item'))?.map((s) => s.key)).toEqual(['1'])
+    expect(await tracker.listStatuses?.('item')).toEqual([
+      { key: '1', name: 'To Do' },
+      { key: '2', name: '審核中', aliases: ['In Review'], missingOn: ['Task'] },
+    ])
     await tracker.createItem({ title: 's', body: '', status: 'todo' })
     expect(posted[0]?.body).toMatchObject({ fields: { issuetype: { id: '10' } } })
+  })
+
+  it('says which statuses an item can never be in, and refuses the move in words (D225)', async () => {
+    const { tracker } = fake()
+    expect((await tracker.get('S-1')).lacks).toEqual(['review'])
+    await expect(tracker.transition('S-1', 'todo', 'review')).rejects.toThrow(
+      "S-1 is a Task, and Jira's workflow for Task has no 審核中",
+    )
   })
 
   it('will not push when the item types use workflows of their own', async () => {

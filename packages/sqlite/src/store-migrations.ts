@@ -228,4 +228,52 @@ export const STORE_MIGRATIONS: readonly string[] = [
     category TEXT,
     position INTEGER NOT NULL
   );`,
+  // D218: who an item is assigned to, on a tracker without assignees; no row is nobody.
+  `CREATE TABLE item_assignee (
+    ref     TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL
+  );`,
+  // D219: the statuses each item has entered, in the order written.
+  `CREATE TABLE status_change (
+    seq    INTEGER PRIMARY KEY AUTOINCREMENT,
+    ref    TEXT NOT NULL,
+    status TEXT NOT NULL,
+    at     TEXT NOT NULL
+  );
+  CREATE INDEX status_change_by_ref ON status_change(ref, seq);`,
+  // D227: viewer joins the access levels. SQLite cannot change a CHECK, so the column is made
+  // again; rebuilding the table would break the sessions and tokens that point at it.
+  `ALTER TABLE account ADD COLUMN level TEXT NOT NULL DEFAULT 'member'
+    CHECK (level IN ('admin','maintainer','member','viewer'));
+  UPDATE account SET level = access;
+  ALTER TABLE account DROP COLUMN access;
+  ALTER TABLE account RENAME COLUMN level TO access;`,
+  // D228: the day an item is due, on a tracker without due dates; no row is none.
+  `CREATE TABLE item_due (
+    ref      TEXT PRIMARY KEY,
+    due_date TEXT NOT NULL
+  );`,
+  // D232: an item's acceptance criteria, on a tracker without text fields; no row is none.
+  `CREATE TABLE item_criteria (
+    ref  TEXT PRIMARY KEY,
+    body TEXT NOT NULL
+  );`,
+  // D235: when a sprint was started, and the moves of items between sprints, no sprint being the
+  // backlog. What an open sprint already held counts as having always been there.
+  `ALTER TABLE sprint ADD COLUMN started_at TEXT;
+  CREATE TABLE sprint_move (
+    seq    INTEGER PRIMARY KEY AUTOINCREMENT,
+    ref    TEXT NOT NULL,
+    sprint TEXT,
+    at     TEXT NOT NULL
+  );
+  CREATE INDEX sprint_move_by_ref ON sprint_move(ref);
+  INSERT INTO sprint_move (ref, sprint, at)
+    SELECT i.ref, i.sprint, '1970-01-01T00:00:00.000Z' FROM sprint_item i
+    JOIN sprint s ON s.id = i.sprint WHERE s.state <> 'closed';`,
+  // D236: how big an item is, on a tracker without estimates; no row is not estimated.
+  `CREATE TABLE item_estimate (
+    ref    TEXT PRIMARY KEY,
+    points REAL NOT NULL
+  );`,
 ]

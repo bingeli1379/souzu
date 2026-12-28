@@ -6,6 +6,7 @@
 |---|---|
 | item | 一張工作單。Jira 的一般 issue，sqlite 的一列。status 用 item 那一組。 |
 | epic | tracker 把 item 歸在哪一組底下，例如 Jira 的 epic。只顯示在卡片上，不參與流程（D172）。Jira 用它自己的；其他 tracker 由 souzu 存在 store，ref 是 `EPIC-<n>`，接 GitHub 時同時是一張底下有 sub-issue 的 issue（D207）。 |
+| status history | item 進到每一站的時間，一筆一次，存在 store（D219）。最後一筆是它現在在哪一站。停留天數從這裡算。時間可以由人改（D223），一分鐘內移回去的不留（D222）。 |
 | task | item 底下的子單，只有一層。Jira 的 Sub-task。status 用 task 那一組。 |
 | work unit | item 與 task 的共同型別，欄位 `kind` 區分。 |
 | ref | tracker 內的 opaque key，例如 `PROJ-123`。domain 不解析它的格式。 |
@@ -14,7 +15,7 @@
 | workflow | 流程設定的 `workflow`：item 的 status 清單（順序就是看板的欄）、角色、task status 的對照（D81）。 |
 | 流程設定 / 實例設定 / 啟動設定 | 流程設定是 status、角色、task status 對照、規則與 prompt、hold label，存在 store、在 Workflow 頁上改、下一輪 poll 生效；從沒存過時用預設流程。實例設定是 tracker（Tracker 頁）、poll 與 limits（General 頁），存在 store、只有 `admin` 改、存了馬上生效（D105）。啟動設定是 config 檔或環境變數裡的部分（dataDir、server、store、auth，還沒搬走的 agent），由部署的人改，改了要重啟（D91、D105）。 |
 | role | 程式需要點名某一站時認的用途，由 `workflow.roles` 指定：`entry`（新 item 從這裡開始）、`failure`（規則失敗的預設去處）、`done`（完成的 item，工作目錄會被刪，D120）。 |
-| source | issue 來源，plugin 的第五個角色，例如 GitHub、GitLab Issues。卡片放在本地的 tracker，issue 只在拉進來與做完時進出；issue 與卡片的對應記在 store（D154）。 |
+| source | issue 來源，plugin 的第五個角色，例如 GitHub、GitLab Issues。卡片放在本地的 tracker，issue 在拉進來與做完時進出，指派、標題、到期日兩邊同步（D233）；issue 與卡片的對應記在 store（D154）。 |
 | 版子 | 一個 tracker 或 source、一套流程與它的看板。一台 engine 可以帶好幾個，同時跑；每個有 id（網址與 store 用，不會變）與名字，可以指定誰看得到（D155）。程式裡叫 board；看板本身的畫面（欄與卡片）叫 board view。 |
 | 設定匯出檔 | 一份 JSON，帶匯出時勾的那幾塊：實例設定、agents、repo 清單、版子清單、每個版子的流程與 tracker，不帶 secret、帳號與卡片；用來把設定分享給別人或換到另一種 store，匯入時勾的那幾塊整塊蓋掉，版子的流程與 tracker 可以寫進別的版子（D167、D196、D197）。程式裡叫 settings export。 |
 | handledBy | 一站誰處理：`engine`（有規則 watch，從規則算）或 `person`（流程設定寫的）。看板分別標雷達與眼睛。 |
@@ -37,7 +38,9 @@
 | backlog | 不在看板上的 item：看板不列、engine 不碰，status 不變。跑 sprint 時是不在進行中 sprint 裡的；本地的版子不跑 sprint 時是不在看板上的（D201、D202）。 |
 | History 頁 | 回顧做完的工作：關掉的 sprint 一段一段，沒有 sprint 的版子是完成那站的卡，可以搜尋與封存（D203）。 |
 | 封存 | 把 item 從看板、backlog 與 History 拿掉、engine 不碰，之後可以還原。Jira 的版子同時在 Jira 封存；souzu 在 store 記封存了哪些（D203）。 |
-| sprint 週期 | 本地的版子在 Tracker 頁設的 sprint 長度，以週為單位，是開始 sprint 時預設的長度。空著是不跑 sprint、只有 backlog（D201、D202）。 |
+| sprint 週期 | 本地的版子在 Planning 頁設的 sprint 長度，以週為單位，是開始 sprint 時預設的長度。空著是不跑 sprint、只有 backlog（D201、D202）。 |
+| 估點 | 一張卡有多大，存成點數。`estimates` 是版子的量尺，決定選單有哪些、每個點數叫什麼，例如 M 是 3（D236）。 |
+| planned／added | 一張卡怎麼進到 sprint：開始那一刻就在裡面，或開始之後才加進來（D235）。 |
 | blocked | item 的 status，預設流程裡 `failure` 角色那站，系統發現卡住了。跟 hold 不同，hold 是人叫 AI 別碰。 |
 | split-review | item 的 status，預設流程裡拆完 task 之後等人檢查的關卡。 |
 | gate | 規則之間需要人放行的點。目前只有 split-review，可在流程設定裡略過。 |

@@ -1,4 +1,4 @@
-import type { Account } from '../../domain/account'
+import { plansWork, type Account } from '../../domain/account'
 import type { Epic, Ref } from '../../domain/work-unit'
 import { Forbidden } from '../forbidden'
 import { InvalidInput } from '../invalid-input'
@@ -11,7 +11,7 @@ type Epics = Required<Pick<TrackerPort, 'createEpic' | 'renameEpic' | 'deleteEpi
 // on next, as sprints do, so it is an admin's or a maintainer's (D206, D207). Putting an item
 // under one stays everyday work (setEpic).
 function planning(tracker: TrackerPort, actor: Account): Epics {
-  if (actor.access === 'member')
+  if (!plansWork(actor))
     throw new Forbidden('only an admin or a maintainer creates, renames and deletes epics')
   if (tracker.createEpic === undefined)
     throw new InvalidInput("this tracker's epics are made in the tracker itself")

@@ -1,4 +1,4 @@
-import type { Account } from '../../domain/account'
+import { plansWork, type Account } from '../../domain/account'
 import type { Kind } from '../../domain/work-unit'
 import { Forbidden } from '../forbidden'
 import { InvalidInput } from '../invalid-input'
@@ -9,7 +9,7 @@ import type { StatusMapping } from '../status-map'
 const KINDS: readonly Kind[] = ['item', 'task']
 
 export function assertEditsFlow(actor: Account): void {
-  if (actor.access === 'member') throw new Forbidden('only an admin or a maintainer edits the flow')
+  if (!plansWork(actor)) throw new Forbidden('only an admin or a maintainer edits the flow')
 }
 
 // Per kind, the statuses keyed to something the tracker does not hold. A tracker that takes

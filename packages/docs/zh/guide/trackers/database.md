@@ -11,7 +11,7 @@
 
 SQLite 是內建的，不用帳號、不用 token，`souzu init` 跑完就是用它。另外四種是 plugin，要先裝。
 
-這幾種都沒有指派人這個欄位。要照人分卡，得用 [Jira Cloud](/zh/guide/trackers/jira)，或是從 [GitHub](/zh/guide/trackers/github)、[GitLab](/zh/guide/trackers/gitlab) 的 issue 拉卡。
+開了登入的話，卡片可以指派給看得到這個看板的 Souzu 帳號。指派只用來標記誰負責，AI 不管卡片指派給誰都會接。想讓 AI 只接某個人的卡，得用 [Jira Cloud](/zh/guide/trackers/jira)，或是從 [GitHub](/zh/guide/trackers/github)、[GitLab](/zh/guide/trackers/gitlab) 的 issue 拉卡。沒開登入就沒有人可以選，看板上不會出現指派人。
 
 ## SQLite
 
@@ -52,9 +52,13 @@ MongoDB 要是 replica set，單一節點就夠。
 
 要是把 [store](/zh/guide/advanced/stores) 換成這四種之一，看板會改用那顆資料庫自己的 tracker，裡面沒有卡片。
 
+## 驗收條件
+
+在 Planning 頁打開 **Acceptance criteria**，每張卡的描述上面就會多一欄專門寫驗收條件，AI 也會讀到。見[驗收條件](/zh/guide/daily/board#驗收條件)。
+
 ## Sprint
 
-這幾種 tracker 一定有 backlog，看板只放你放上去的卡，其他的收在 backlog。想跑 sprint 的話，在 Tracker 頁的 **Sprints** 選一到四週，看板就改成只放進行中的 sprint。怎麼用看 [Sprint 與 backlog](/zh/guide/daily/sprints)。
+這幾種 tracker 一定有 backlog，看板只放你放上去的卡，其他的收在 backlog。想跑 sprint 的話，在 Planning 頁的 **Sprints** 選一到四週，看板就改成只放進行中的 sprint。怎麼用看 [Sprint 與 backlog](/zh/guide/daily/sprints)。
 
 ## Epic
 

@@ -145,4 +145,58 @@ export const STORE_MIGRATIONS: readonly ((s: string) => string)[] = [
       category ${KEY} NULL,
       position INT NOT NULL
     );`,
+  // D218: who an item is assigned to, on a tracker without assignees; no row is nobody.
+  (s) => `
+    CREATE TABLE ${s}.item_assignee (
+      ref     ${KEY} PRIMARY KEY,
+      user_id ${KEY} NOT NULL
+    );`,
+  // D219: the statuses each item has entered, in the order written.
+  (s) => `
+    CREATE TABLE ${s}.status_change (
+      seq    BIGINT IDENTITY(1, 1) PRIMARY KEY,
+      ref    ${KEY} NOT NULL,
+      status ${KEY} NOT NULL,
+      at     ${TIME} NOT NULL,
+      INDEX status_change_by_ref (ref, seq)
+    );`,
+  // D227: viewer joins the access levels. SQL Server named the old CHECK itself, the only one on
+  // the table; it is turned off rather than looked up and dropped, since reading the catalog
+  // here deadlocks with another migration on the same database.
+  (s) => `
+    ALTER TABLE ${s}.account NOCHECK CONSTRAINT ALL;
+    ALTER TABLE ${s}.account ADD CONSTRAINT account_access
+      CHECK (access IN ('admin','maintainer','member','viewer'));`,
+  // D228: the day an item is due, on a tracker without due dates; no row is none.
+  (s) => `
+    CREATE TABLE ${s}.item_due (
+      ref      ${KEY} PRIMARY KEY,
+      due_date ${KEY} NOT NULL
+    );`,
+  // D232: an item's acceptance criteria, on a tracker without text fields; no row is none.
+  (s) => `
+    CREATE TABLE ${s}.item_criteria (
+      ref  ${KEY} PRIMARY KEY,
+      body nvarchar(max) NOT NULL
+    );`,
+  // D235: when a sprint was started, and the moves of items between sprints, no sprint being the
+  // backlog. What an open sprint already held counts as having always been there.
+  (s) => `
+    ALTER TABLE ${s}.sprint ADD started_at ${TIME} NULL;
+    CREATE TABLE ${s}.sprint_move (
+      seq    BIGINT IDENTITY(1, 1) PRIMARY KEY,
+      ref    ${KEY} NOT NULL,
+      sprint ${KEY} NULL,
+      at     ${TIME} NOT NULL,
+      INDEX sprint_move_by_ref (ref)
+    );
+    INSERT INTO ${s}.sprint_move (ref, sprint, at)
+    SELECT i.ref, i.sprint, '1970-01-01T00:00:00.000Z' FROM ${s}.sprint_item i
+    JOIN ${s}.sprint p ON p.id = i.sprint WHERE p.state <> 'closed';`,
+  // D236: how big an item is, on a tracker without estimates; no row is not estimated.
+  (s) => `
+    CREATE TABLE ${s}.item_estimate (
+      ref    ${KEY} PRIMARY KEY,
+      points FLOAT NOT NULL
+    );`,
 ]

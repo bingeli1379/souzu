@@ -1,4 +1,4 @@
-import { exitFor, type Rule } from '../../domain/rule'
+import { canRun, exitFor, type Rule } from '../../domain/rule'
 import { nextAttempt, type Run } from '../../domain/run'
 import type { StatusNames } from '../../domain/workflow'
 import { RunConflict } from '../run-conflict'
@@ -47,6 +47,7 @@ export async function claimItems(
   for (const rule of rules) {
     for (const item of waiting.filter((i) => i.status === rule.watch)) {
       if (slots <= 0) return claimed
+      if (!canRun(rule, item)) continue
       if (rule.dispatch) {
         if (busy.has(item.ref) || item.labels.includes(limits.holdLabel)) continue
         // A person wrote since the item's last Run: an agent reads the whole item and turns

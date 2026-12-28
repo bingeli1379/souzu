@@ -135,8 +135,9 @@ async function save(): Promise<void> {
           label="Add board"
           icon="i-lucide-plus"
           color="neutral"
-          variant="outline"
-          class="self-start"
+          variant="ghost"
+          size="sm"
+          class="-ms-2 self-start"
           @click="rows.push({ name: '', people: [] })"
         />
       </form>

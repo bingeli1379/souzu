@@ -8,6 +8,8 @@ export interface UpdateItemInput {
   expectedVersion: string
   title?: string
   body?: string
+  // Editable sections by their id (D232).
+  sections?: Record<string, string>
 }
 
 export async function updateItem(tracker: TrackerPort, input: UpdateItemInput): Promise<WorkUnit> {
@@ -17,7 +19,9 @@ export async function updateItem(tracker: TrackerPort, input: UpdateItemInput): 
     if (patch.title === '') throw new InvalidInput('title is required')
   }
   if (input.body !== undefined) patch.body = input.body
-  if (patch.title === undefined && patch.body === undefined)
-    throw new InvalidInput('nothing to update: give title or body')
+  if (input.sections !== undefined && Object.keys(input.sections).length > 0)
+    patch.sections = input.sections
+  if (patch.title === undefined && patch.body === undefined && patch.sections === undefined)
+    throw new InvalidInput('nothing to update: give title, body or sections')
   return tracker.updateItem(input.ref, input.expectedVersion, patch)
 }

@@ -11,22 +11,16 @@ import {
   type Task,
   type TaskDetail,
 } from '../api'
-import {
-  AttachmentImage,
-  EDITOR_PROPS,
-  EDITOR_TOOLBAR,
-  Embed,
-  MARKDOWN_OPTIONS,
-  TASK_COMMENT_PROPS,
-  toStoredMarkdown,
-  withImageUpload,
-} from '../editor'
+import { changedSections, draftSections, toStoredMarkdown, type SectionDraft } from '../editor'
 import { clickedImage, renderMarkdown } from '../markdown'
 import { faceByName, type Person } from '../person'
 import ActivityLine from './ActivityLine.vue'
+import MarkdownEditor from './MarkdownEditor.vue'
+import TextSections from './TextSections.vue'
 import CommentCard from './CommentCard.vue'
 import ImageLightbox from './ImageLightbox.vue'
 import { TASK_COLOR } from '../task-status'
+import { mayChange } from '../viewer'
 
 const props = defineProps<{
   taskRef: string
@@ -49,6 +43,7 @@ const busy = ref(false)
 const editing = ref(false)
 const draftTitle = ref('')
 const draftBody = ref('')
+const draftTexts = ref<SectionDraft[]>([])
 const confirmingDelete = ref(false)
 const commentDraft = ref('')
 // The comment whose delete waits for a second click.
@@ -59,15 +54,6 @@ function showImage(e: MouseEvent): void {
   const image = clickedImage(e)
   if (image) preview.value = image
 }
-
-const extensions = [Embed, AttachmentImage.configure({ itemRef: props.taskRef })]
-const editorUi = {
-  content:
-    'markdown h-auto [&_.ProseMirror]:min-h-[30vh] [&_.ProseMirror]:px-3 [&_.ProseMirror]:py-2',
-}
-const commentExtensions = [Embed, AttachmentImage.configure({ itemRef: props.taskRef })]
-const bodyProps = withImageUpload(EDITOR_PROPS, attach)
-const commentProps = withImageUpload(TASK_COMMENT_PROPS, attach)
 
 async function attach(file: File): Promise<Attachment | undefined> {
   try {
@@ -82,19 +68,6 @@ async function attach(file: File): Promise<Attachment | undefined> {
     return undefined
   }
 }
-const commentUi = {
-  content: 'markdown h-auto [&_.ProseMirror]:min-h-20 [&_.ProseMirror]:px-3 [&_.ProseMirror]:py-2',
-}
-
-const body = computed(() =>
-  detail.value ? renderMarkdown(detail.value.task.body, detail.value.task.ref) : '',
-)
-const sections = computed(() =>
-  (detail.value?.task.sections ?? []).map((s) => ({
-    name: s.name,
-    html: renderMarkdown(s.body, props.taskRef),
-  })),
-)
 // Newest first on screen. The API keeps them oldest first, the order agents read them in.
 // What people and agents said; the lines buttons and moves leave go to the activity.
 const comments = computed(() =>
@@ -230,6 +203,7 @@ function startEdit(): void {
   if (!detail.value) return
   draftTitle.value = detail.value.task.title
   draftBody.value = detail.value.task.body
+  draftTexts.value = draftSections(detail.value.task.sections)
   editing.value = true
 }
 
@@ -237,11 +211,13 @@ const save = (): Promise<boolean> =>
   act(async () => {
     const current = detail.value
     if (!current) return
-    const changes: { title?: string; body?: string } = {}
+    const changes: { title?: string; body?: string; sections?: Record<string, string> } = {}
     if (draftTitle.value !== current.task.title) changes.title = draftTitle.value
     const stored = toStoredMarkdown(draftBody.value)
     if (stored !== current.task.body) changes.body = stored
-    if (changes.title !== undefined || changes.body !== undefined) {
+    const texts = changedSections(draftTexts.value, current.task.sections)
+    if (texts !== undefined) changes.sections = texts
+    if (Object.keys(changes).length > 0) {
       const edited = await call<TaskDetail['task']>(
         `/api/tasks/${encodeURIComponent(current.task.ref)}`,
         sendJson('PATCH', { expectedVersion: current.task.version, ...changes }),
@@ -364,7 +340,7 @@ async function addComment(): Promise<void> {
             <!-- The buttons drop under a long title rather than squeeze it. -->
             <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
               <h2 class="min-w-64 flex-1 text-xl font-semibold">{{ detail.task.title }}</h2>
-              <span class="ms-auto flex shrink-0 flex-wrap justify-end gap-2">
+              <span v-if="mayChange" class="ms-auto flex shrink-0 flex-wrap justify-end gap-2">
                 <UButton
                   v-if="stoppable"
                   label="Stop"
@@ -421,19 +397,13 @@ async function addComment(): Promise<void> {
                 }}
               </span>
             </p>
-            <!-- eslint-disable-next-line vue/no-v-html -- markdown-it with html disabled -->
-            <div v-if="detail.task.body" class="markdown" v-html="body" />
-            <p v-else class="text-sm text-muted">No description.</p>
-            <section
-              v-for="s in sections"
-              :key="s.name"
-              class="flex flex-col gap-1"
-              :aria-label="s.name"
-            >
-              <h3 class="text-sm font-semibold text-highlighted">{{ s.name }}</h3>
-              <!-- eslint-disable-next-line vue/no-v-html -- markdown-it with html disabled -->
-              <div class="markdown" v-html="s.html" />
-            </section>
+            <TextSections
+              :body="detail.task.body"
+              :sections="detail.task.sections"
+              :owner="detail.task.ref"
+              :editable="mayChange && !agentWorking"
+              @edit="startEdit"
+            />
           </section>
 
           <!-- Not a <form>: the editor toolbar buttons would submit it. -->
@@ -441,35 +411,29 @@ async function addComment(): Promise<void> {
             <UFormField label="Title" required>
               <UInput v-model="draftTitle" required class="w-full" />
             </UFormField>
+            <div v-for="t in draftTexts" :key="t.id" class="flex flex-col gap-1">
+              <span class="text-sm font-medium">{{ t.name }}</span>
+              <MarkdownEditor
+                v-model="t.text"
+                :label="t.name"
+                :owner="taskRef"
+                :attach="attach"
+                size="medium"
+              />
+            </div>
             <div class="flex flex-col gap-1">
-              <span class="text-sm font-medium">Body</span>
-              <UEditor
-                v-slot="{ editor }"
+              <span class="text-sm font-medium">Description</span>
+              <MarkdownEditor
                 v-model="draftBody"
-                content-type="markdown"
-                :markdown="MARKDOWN_OPTIONS"
-                :image="false"
-                :mention="false"
-                :extensions="extensions"
-                :editor-props="bodyProps"
-                class="rounded-md border border-default"
-                :ui="editorUi"
-              >
-                <UEditorToolbar
-                  :editor="editor"
-                  :items="EDITOR_TOOLBAR"
-                  class="flex-wrap border-b border-default px-2 py-1"
-                />
-              </UEditor>
+                label="Description"
+                :owner="taskRef"
+                :attach="attach"
+                size="large"
+              />
             </div>
             <div class="flex items-center justify-end gap-2">
               <span class="flex gap-2">
-                <UButton
-                  label="Cancel"
-                  color="neutral"
-                  variant="outline"
-                  @click="editing = false"
-                />
+                <UButton label="Cancel" color="neutral" variant="ghost" @click="editing = false" />
                 <UButton label="Save" :loading="busy" @click="save" />
               </span>
             </div>
@@ -478,26 +442,15 @@ async function addComment(): Promise<void> {
           <section aria-labelledby="task-comments-heading" class="flex flex-col gap-3">
             <h3 id="task-comments-heading" class="text-sm font-medium">Comments</h3>
             <!-- Not a <form>: the editor toolbar buttons would submit it. -->
-            <div class="flex flex-col gap-2">
+            <div v-if="mayChange" class="flex flex-col gap-2">
               <span id="task-comment-label" class="text-sm font-medium">Add a comment</span>
-              <UEditor
-                v-slot="{ editor }"
+              <MarkdownEditor
                 v-model="commentDraft"
-                content-type="markdown"
-                :markdown="MARKDOWN_OPTIONS"
-                :image="false"
-                :mention="false"
-                :extensions="commentExtensions"
-                :editor-props="commentProps"
-                class="rounded-md border border-default"
-                :ui="commentUi"
-              >
-                <UEditorToolbar
-                  :editor="editor"
-                  :items="EDITOR_TOOLBAR"
-                  class="flex-wrap border-b border-default px-2 py-1"
-                />
-              </UEditor>
+                labelledby="task-comment-label"
+                :owner="taskRef"
+                :attach="attach"
+                size="small"
+              />
               <UButton
                 label="Comment"
                 :loading="busy"

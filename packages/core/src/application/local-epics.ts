@@ -70,6 +70,10 @@ export function withLocalEpics(
       await store.setItemEpic([ref], undefined)
     },
     epics: async () => (await store.epics()).map(shown),
+    itemsUnder: async (epics: readonly Ref[], statuses: readonly string[]) =>
+      (await withEpics(await tracker.list('item', statuses))).filter(
+        (i) => i.epic !== undefined && epics.includes(i.epic.ref),
+      ),
     async setEpic(ref: Ref, epic: Ref | undefined) {
       const item = await tracker.get(ref)
       if (item.kind !== 'item') throw new NotFound(`${ref} is not an item`)

@@ -18,18 +18,9 @@ interface TrackerView {
   secretsSet: string[]
   fields: Field[]
   lookup: boolean
-  sprintWeeks?: number
-  // Whether the board can run sprints of souzu's own (D201).
-  localSprints: boolean
 }
 
 const OTHER = '_other'
-// How long a sprint runs; off runs none and the board shows every item (D201).
-const NO_SPRINTS = 'off'
-const SPRINT_LENGTHS = [
-  { label: 'No sprints, a backlog only', value: NO_SPRINTS },
-  ...[1, 2, 3, 4].map((n) => ({ label: `${n} ${n === 1 ? 'week' : 'weeks'}`, value: String(n) })),
-]
 
 // The official plugins, each with whether this engine has it installed (D146).
 interface Offered {
@@ -61,7 +52,6 @@ const looking = ref(false)
 // What the last lookup that worked was read from.
 let lookedUpWith = ''
 const saving = ref(false)
-const sprintWeeks = ref(NO_SPRINTS)
 const toast = useToast()
 
 const plugin = computed(() => (kind.value === OTHER ? otherPlugin.value.trim() : kind.value))
@@ -127,7 +117,6 @@ async function load(): Promise<void> {
       call<Offered[]>('/api/tracker/plugins'),
     ])
     loaded.value = res
-    sprintWeeks.value = res.sprintWeeks === undefined ? NO_SPRINTS : String(res.sprintWeeks)
     offered.value = plugins
     const builtIn = plugins.some((p) => p.package === res.plugin)
     kind.value = builtIn ? res.plugin : OTHER
@@ -207,18 +196,25 @@ async function save(): Promise<void> {
   saving.value = true
   try {
     const version = loaded.value?.version
-    await call(
+    const { unmatched, paused } = await call<{ unmatched: string[]; paused: boolean }>(
       '/api/tracker',
       sendJson('PUT', {
         ...(version === undefined ? {} : { version }),
         plugin: plugin.value,
         options: toOptions(fields.value, values.value, switched.value ? {} : loaded.value?.options),
-        ...(switched.value || sprintWeeks.value === NO_SPRINTS
-          ? {}
-          : { sprintWeeks: Number(sprintWeeks.value) }),
       }),
     )
-    toast.add({ title: 'Saved: the engine runs on it now', color: 'success' })
+    toast.add({
+      title: 'Saved: the engine runs on it now',
+      ...(unmatched.length > 0
+        ? {
+            description: 'Its cards are on the board. Match the other statuses to let agents work.',
+          }
+        : paused
+          ? { description: 'The engine is paused. Look over the workflow, then press Resume.' }
+          : {}),
+      color: 'success',
+    })
     open.value = false
     emit('saved')
   } catch (e) {
@@ -241,7 +237,7 @@ async function save(): Promise<void> {
     v-model:open="open"
     title="Tracker"
     :dismissible="false"
-    description="Where the items live. Changing it needs an empty board and no agent running."
+    description="Where the items live. Moving to another one needs an empty board and no agent running."
     :ui="{ content: 'sm:max-w-2xl', description: 'pe-8' }"
   >
     <template #body>
@@ -280,13 +276,6 @@ async function save(): Promise<void> {
           :lookup="lookup"
           :looking="looking"
         />
-        <UFormField
-          v-if="loaded.localSprints && !switched"
-          label="Sprints"
-          description="Without sprints, the board shows what you put on it and the rest waits in the backlog. With them, the board shows the sprint under way, and the length is what a start offers. Either way the cards on the board stay when you switch."
-        >
-          <USelect v-model="sprintWeeks" :items="SPRINT_LENGTHS" class="w-full" />
-        </UFormField>
       </form>
     </template>
     <template #footer>

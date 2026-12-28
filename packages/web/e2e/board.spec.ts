@@ -49,7 +49,7 @@ test('a new item shows up in To Do and is still there after a reload', async ({
   const dialog = page.getByRole('dialog', { name: 'New item' })
   await dialog.getByLabel('Title').fill(title)
   // The same editor as in the item detail, so formatting is markdown from the start.
-  const editor = dialog.getByLabel('Body')
+  const editor = dialog.getByRole('textbox', { name: 'Description' })
   // Anywhere in the box, not only its first line, puts the cursor in the editor.
   await editor.click({ position: { x: 20, y: 140 } })
   await expect(editor).toBeFocused()
@@ -150,6 +150,8 @@ test("a card shows its person's face and its epic, and only its column scrolls",
           { ref: 'TSK-8', title: 'Billing' },
           { ref: 'TSK-9', title: 'Onboarding' },
         ],
+        tags: [],
+        categories: [],
         makes: false,
       },
     }),
@@ -353,6 +355,29 @@ test('a card moved to a column goes to its bottom, and a drag inside one reorder
     await Promise.all([page.waitForResponse('**/api/boards/*/board'), page.reload()])
     expect(await order()).toEqual([y, x, z])
   }).toPass({ timeout: 20_000 })
+
+  // The gap between y and x shows one line in one place, whichever of the two is pointed at.
+  const card = async (name: string) =>
+    (await refining.getByRole('article', { name }).boundingBox())!
+  const [above, below, held] = [await card(y), await card(x), await card(z)]
+  const line = refining.locator('article > span[aria-hidden]')
+  const middle = async (): Promise<number> => {
+    await expect(line).toHaveCount(1)
+    const box = (await line.boundingBox())!
+    return box.y + box.height / 2
+  }
+  const gap = (above.y + above.height + below.y) / 2
+  await page.mouse.move(held.x + 40, held.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(above.x + 40, above.y + above.height - 8, { steps: 5 })
+  await expect.poll(middle).toBeCloseTo(gap, 0)
+  await page.mouse.move(below.x + 40, below.y + 8, { steps: 5 })
+  await expect.poll(middle).toBeCloseTo(gap, 0)
+  // Let go where it was picked up: nothing moves.
+  await page.mouse.move(held.x + 40, held.y + 20, { steps: 5 })
+  await expect(line).toHaveCount(0)
+  await page.mouse.up()
+  expect(await order()).toEqual([y, x, z])
 
   // z dropped on the top half of y goes just before it.
   await refining
@@ -616,7 +641,7 @@ test('open an item, edit it in markdown with an image, comment, and find it all 
   ).toBeVisible()
 
   await dialog.getByRole('button', { name: 'Edit' }).click()
-  const editor = dialog.getByLabel('Body')
+  const editor = dialog.getByRole('textbox', { name: 'Description' })
   // A toolbar button hands focus back to the editor a frame later; wait before typing on.
   const bold = async (): Promise<void> => {
     // The body's toolbar, above the comment box's own.
@@ -1254,6 +1279,293 @@ test('a person adds an epic from the detail, and the card carries it', async ({
   expect(epics.epics.map((e) => e.title)).toContain(epic)
 })
 
+// D220: the cards shown narrow to what is typed or picked, and nothing else changes.
+test('cards narrow by words, epic, category and tag, and come back when cleared', async ({
+  page,
+  request,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'makes epics of its own (D207)')
+  const stamp = Date.now()
+  const api = async <T>(method: 'post' | 'patch' | 'put', path: string, data: object) => {
+    const res = await request[method](`/api/boards/main${path}`, { data })
+    expect(res.ok(), await res.text()).toBe(true)
+    return (await res.json()) as T
+  }
+  const epic = await api<{ ref: string }>('post', '/epics', { title: `Money ${stamp}` })
+  const category = await api<{ id: string }>('post', '/roadmap/categories', {
+    name: `Journey ${stamp}`,
+  })
+  await api('patch', `/roadmap/epics/${epic.ref}`, { tag: 'MMP', category: category.id })
+  const invoice = `Invoice ${stamp}`
+  const login = `Login ${stamp}`
+  await api('put', `/items/${await createThroughApi(request, invoice)}/epic`, { epic: epic.ref })
+  await createThroughApi(request, login)
+
+  await page.goto('/')
+  const first = page.getByRole('article', { name: invoice })
+  const second = page.getByRole('article', { name: login })
+  await reloadUntilVisible(page, first)
+  await expect(second).toBeVisible()
+  const search = page.getByRole('textbox', { name: 'Search cards' })
+  await search.fill(`${stamp} LOGIN`)
+  await expect(first).toHaveCount(0)
+  await expect(second).toBeVisible()
+  await expect(page.getByRole('region', { name: /^To Do/ }).getByText(/^1 of \d+$/)).toBeVisible()
+
+  const bar = page.getByRole('search', { name: 'Filter cards' })
+  for (const [label, option] of [
+    ['Epic', `Money ${stamp}`],
+    ['Category', `Journey ${stamp}`],
+    ['Tag', 'MMP'],
+  ] as const) {
+    await bar.getByRole('button', { name: 'Clear filters' }).click()
+    await expect(second).toBeVisible()
+    await bar.getByRole('button', { name: label, exact: true }).click()
+    await page.getByRole('option', { name: option }).click()
+    await page.keyboard.press('Escape')
+    await expect(first).toBeVisible()
+    await expect(second).toHaveCount(0)
+  }
+})
+
+// D219: how long a card sat somewhere shows on it once that is too long, and in its detail.
+test('a card too long in its column says so, and its detail how long it was in each', async ({
+  page,
+  request,
+}) => {
+  const title = `Slow ${Date.now()}`
+  const ref = await createThroughApi(request, title)
+  const moved = await request.post(`/api/boards/main/items/${ref}/transition`, {
+    data: { from: 'to-do', to: 'refining' },
+  })
+  expect(moved.ok()).toBe(true)
+  // Days cannot pass in a test; which cards are late is the server's to say.
+  await page.route('**/api/boards/*/board', async (route) => {
+    const res = await route.fetch()
+    await route.fulfill({
+      response: res,
+      json: { ...((await res.json()) as object), stale: { [ref]: 4 } },
+    })
+  })
+  await page.goto('/')
+  const card = page.getByRole('article', { name: title })
+  await reloadUntilVisible(page, card)
+  await card.getByText('4d', { exact: true }).hover()
+  await expect(page.getByRole('tooltip')).toContainText('In Refining for 4 working days')
+  await card.getByRole('button', { name: title, exact: true }).click()
+  const times = page.getByRole('dialog').getByRole('region', { name: 'Time in status' })
+  await expect(times.getByRole('listitem')).toHaveText([/^\s*To Do/, /^\s*Refining/])
+  await page.mouse.move(0, 0)
+  await expect(page.getByRole('tooltip')).toHaveCount(0)
+  await page.getByRole('dialog').getByText('4d', { exact: true }).hover()
+  await expect(page.getByRole('tooltip')).toContainText('In Refining for 4 working days')
+})
+
+// D231: the board's numbers, down to the cards behind them.
+test('the statistics count a finished card, and the week it was done in opens it', async ({
+  page,
+  request,
+}) => {
+  const title = `Counted ${Date.now()}`
+  const ref = await createThroughApi(request, title)
+  for (const [from, to] of [
+    ['to-do', 'refining'],
+    ['refining', 'done'],
+  ]) {
+    const moved = await request.post(`/api/boards/main/items/${ref}/transition`, {
+      data: { from, to },
+    })
+    expect(moved.ok()).toBe(true)
+  }
+  await page.goto('/')
+  await page.getByRole('button', { name: 'View' }).click()
+  await page.getByRole('menuitemcheckbox', { name: 'Statistics' }).click()
+  await expect(page.getByRole('heading', { name: 'Statistics' })).toBeVisible()
+  const weeks = page.getByRole('region', { name: 'Done per week' })
+  await weeks.getByRole('button', { name: /done$/ }).last().click()
+  await weeks.getByRole('button', { name: new RegExp(title) }).click()
+  await expect(page.getByRole('dialog').getByText(title).first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(
+    page.getByRole('region', { name: 'Time in each status' }).getByText('Refining'),
+  ).toBeVisible()
+  // The page is in the address, so it opens straight from it.
+  await page.reload()
+  await expect(weeks).toBeVisible()
+})
+
+// D222: a slip is taken back with the keyboard, and leaves nothing behind.
+test('Undo puts a dragged card back where it was, and Redo sends it again', async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now()
+  const [first, second] = [`Slip a ${stamp}`, `Slip b ${stamp}`]
+  const ref = await createThroughApi(request, first)
+  await createThroughApi(request, second)
+  await page.goto('/')
+  const toDo = page.getByRole('region', { name: /^To Do/ })
+  const refining = page.getByRole('region', { name: /^Refining/ })
+  await reloadUntilVisible(page, toDo.getByRole('article', { name: second }))
+  const ours = async (): Promise<string[]> =>
+    (
+      await toDo
+        .getByRole('article')
+        .evaluateAll((cards) => cards.map((c) => c.getAttribute('aria-label') ?? ''))
+    ).filter((t) => [first, second].includes(t))
+  const detail = async () =>
+    (await (await request.get(`/api/boards/main/items/${ref}`)).json()) as {
+      item: { status: string }
+      comments: unknown[]
+      statusHistory: { status: string }[]
+    }
+  const before = await detail()
+
+  await toDo.getByRole('article', { name: first }).dragTo(refining)
+  await expect.poll(async () => (await detail()).comments.length).toBe(before.comments.length + 1)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(ours).toEqual([first, second])
+  await expect.poll(detail).toMatchObject({
+    item: { status: 'to-do' },
+    comments: before.comments,
+    statusHistory: before.statusHistory,
+  })
+
+  await page.keyboard.press('ControlOrMeta+Shift+z')
+  await expect(refining.getByRole('article', { name: first })).toBeVisible()
+  await expect.poll(async () => (await detail()).item.status).toBe('refining')
+})
+
+// D223: work began before anyone moved the card.
+test('when an item entered a status can be corrected in its detail', async ({ page, request }) => {
+  const title = `Began earlier ${Date.now()}`
+  await createThroughApi(request, title)
+  await page.goto('/')
+  const card = page.getByRole('button', { name: title, exact: true })
+  await reloadUntilVisible(page, card)
+  await card.click()
+  const times = page.getByRole('dialog').getByRole('region', { name: 'Time in status' })
+  await expect(times.getByRole('listitem')).toHaveText(/<1m/)
+  await times.getByRole('button', { name: 'Correct the times' }).click()
+  // A day of last month: always in the past, and on the calendar one page back.
+  const entered = times.getByRole('group', { name: 'Entered To Do' })
+  await entered.getByRole('button', { name: /^Day/ }).click()
+  await page.getByRole('button', { name: /previous month|previous page/i }).click()
+  await page.locator('[data-reka-calendar-cell-trigger]:not([data-outside-view])').first().click()
+  await times.getByRole('button', { name: 'Save' }).click()
+  await expect(times.getByRole('listitem')).toHaveText(/\d+d/)
+})
+
+// D232: a board that keeps acceptance criteria apart from the description, turned on for it.
+test('a card gets acceptance criteria of its own once the board has them on', async ({
+  page,
+  request,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'a tracker with text fields has its own')
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('menuitem', { name: 'Planning' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('switch', { name: 'Acceptance criteria' }).click()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toHaveCount(0)
+  const title = `Agreed ${Date.now()}`
+  await createThroughApi(request, title)
+  const card = page.getByRole('article', { name: title })
+  await reloadUntilVisible(page, card)
+  await card.getByRole('button', { name: title, exact: true }).click()
+  await dialog.getByRole('button', { name: 'Add acceptance criteria' }).click()
+  await dialog.getByRole('textbox', { name: 'Acceptance criteria' }).fill('Loads in a second')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  const criteria = dialog.getByRole('region', { name: 'Acceptance criteria' })
+  await expect(criteria).toContainText('Loads in a second')
+  // Above the description, so what is agreed on is read first (D237).
+  const above = await criteria.boundingBox()
+  const below = await dialog.getByRole('region', { name: 'Description' }).boundingBox()
+  expect(above?.y).toBeLessThan(below?.y ?? 0)
+  await page.reload()
+  await card.getByRole('button', { name: title, exact: true }).click()
+  await expect(criteria).toContainText('Loads in a second')
+  // Off again, as the other tests have it.
+  const { version } = (await (await request.get('/api/boards/main/planning')).json()) as {
+    version: number
+  }
+  const off = await request.put('/api/boards/main/planning', {
+    data: { version, acceptanceCriteria: false },
+  })
+  expect(off.ok(), await off.text()).toBe(true)
+})
+
+// D228: a day it is due on the card, red once past.
+test('a card is given a due date in its detail, and wears it on the board', async ({
+  page,
+  request,
+}) => {
+  const title = `Due ${Date.now()}`
+  await createThroughApi(request, title)
+  await page.goto('/')
+  const card = page.getByRole('article', { name: title })
+  await reloadUntilVisible(page, card)
+  await card.getByRole('button', { name: title, exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Due date' }).click()
+  await page.getByRole('button', { name: /previous year/i }).click()
+  await page.locator('[data-reka-calendar-cell-trigger]:not([data-outside-view])').first().click()
+  const due = dialog.getByRole('button', { name: /^Due date: \d{4}-\d{2}-01$/ })
+  await expect(due).toBeVisible()
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await card.getByText(/ 1, \d{4}$/).hover()
+  await expect(page.getByRole('tooltip')).toContainText('Was due')
+
+  // Taken off again.
+  await card.getByRole('button', { name: title, exact: true }).click()
+  await due.click()
+  await page.getByRole('button', { name: 'Clear', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: 'Due date', exact: true })).toBeVisible()
+})
+
+// D229: what a Chinese Jira account exports, looked over and brought in.
+test('the cards of a Jira export come in with their refs, after a look at what is what', async ({
+  page,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'a board that keeps its own cards')
+  const n = Date.now() % 1_000_000
+  const csv = [
+    '摘要,議題索引鍵,議題類型,狀態,狀態類別,截止日期,標籤,標籤,描述,自訂欄位 (驗收條件),父系索引鍵',
+    `帳務 ${n},CDPP-${n}1,大型工作,待辦事項,待辦事項,,,,,,`,
+    `"發票, 寄信",CDPP-${n}2,故事,驗證中,進行中,31/十二月/30 12:00 上午,MVP,web,h2. 目標,* 手機可用,CDPP-${n}1`,
+  ].join('\n')
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('menuitem', { name: 'Import from Jira' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Import from Jira' })
+  await dialog
+    .getByLabel('Jira export')
+    .setInputFiles({ name: 'Jira.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
+  await expect(dialog.getByRole('combobox', { name: '大型工作 comes in as' })).toHaveText('Epic')
+  await expect(dialog.getByRole('checkbox', { name: /驗收條件/ })).toBeChecked()
+  const status = dialog.getByRole('combobox', { name: '驗證中 goes to' })
+  await expect(status).toHaveText('In Progress')
+  await status.click()
+  await page.getByRole('option', { name: 'Refining' }).click()
+  await dialog.getByRole('button', { name: 'Import', exact: true }).click()
+  await expect(dialog.getByRole('status')).toContainText(
+    'Brought in 1 card, 0 tasks and 1 new epic.',
+  )
+  await dialog
+    .getByRole('contentinfo')
+    .or(dialog)
+    .getByRole('button', { name: 'Close' })
+    .last()
+    .click()
+  const card = page
+    .getByRole('region', { name: /^Refining/ })
+    .getByRole('article', { name: '發票, 寄信' })
+    .filter({ hasText: `CDPP-${n}2` })
+  await expect(card).toContainText(`帳務 ${n}`)
+  await expect(card).toContainText('Dec 31, 2030')
+})
+
 // D181: a person adds a task to an item by hand, for an agent (To Do) or for a person (Manual).
 test('a person adds tasks to an item by hand', async ({ page, request }) => {
   const title = `Hand tasks ${Date.now()}`
@@ -1376,9 +1688,9 @@ test("an image pasted or dropped into an item's or a task's editor is attached a
 
   // Dropped into the body while editing, the same.
   await dialog.getByRole('button', { name: 'Edit' }).click()
-  await putImage(dialog.getByLabel('Body'), 'drop', 'dropped.png')
+  await putImage(dialog.getByRole('textbox', { name: 'Description' }), 'drop', 'dropped.png')
   await expect(attachments.getByRole('link', { name: 'dropped.png' })).toBeVisible()
-  await expect(dialog.getByLabel('Body').locator('img')).toHaveCount(1)
+  await expect(dialog.getByRole('textbox', { name: 'Description' }).locator('img')).toHaveCount(1)
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog.getByRole('button', { name: 'Edit' })).toBeVisible()
   await loaded(dialog.locator('.markdown img').first())
@@ -1402,9 +1714,9 @@ test("an image pasted or dropped into an item's or a task's editor is attached a
   await expect(taskFull).toBeHidden()
   await expect(task).toBeVisible()
   await task.getByRole('button', { name: 'Edit' }).click()
-  await task.getByLabel('Body').click()
-  await putImage(task.getByLabel('Body'), 'paste', 'task-body.png')
-  await expect(task.getByLabel('Body').locator('img')).toHaveCount(1)
+  await task.getByRole('textbox', { name: 'Description' }).click()
+  await putImage(task.getByRole('textbox', { name: 'Description' }), 'paste', 'task-body.png')
+  await expect(task.getByRole('textbox', { name: 'Description' }).locator('img')).toHaveCount(1)
   await task.getByRole('button', { name: 'Save' }).click()
   await expect(task.getByRole('button', { name: 'Edit' })).toBeVisible()
   await loaded(task.locator('.markdown img').first())
@@ -1426,7 +1738,7 @@ test('an image keeps its proportions and can be dragged to a size that is saved'
   await card.click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Edit' }).click()
-  const body = dialog.getByLabel('Body')
+  const body = dialog.getByRole('textbox', { name: 'Description' })
   await body.click()
   await body.evaluate((el) => {
     const canvas = document.createElement('canvas')

@@ -154,4 +154,63 @@ export const STORE_MIGRATIONS: readonly (readonly string[])[] = [
       position INT NOT NULL
     ) ${TABLE}`,
   ],
+  // D218: who an item is assigned to, on a tracker without assignees; no row is nobody.
+  [
+    `CREATE TABLE item_assignee (
+      ref     VARCHAR(255) PRIMARY KEY,
+      user_id VARCHAR(255) NOT NULL
+    ) ${TABLE}`,
+  ],
+  // D219: the statuses each item has entered, in the order written.
+  [
+    `CREATE TABLE status_change (
+      seq    BIGINT AUTO_INCREMENT PRIMARY KEY,
+      ref    VARCHAR(255) NOT NULL,
+      status VARCHAR(255) NOT NULL,
+      at     VARCHAR(32) NOT NULL,
+      INDEX status_change_by_ref (ref, seq)
+    ) ${TABLE}`,
+  ],
+  // D227: viewer joins the access levels. MySQL named the first CHECK of the table itself.
+  [
+    `ALTER TABLE account DROP CHECK account_chk_1`,
+    `ALTER TABLE account ADD CONSTRAINT account_access
+      CHECK (access IN ('admin','maintainer','member','viewer'))`,
+  ],
+  // D228: the day an item is due, on a tracker without due dates; no row is none.
+  [
+    `CREATE TABLE item_due (
+      ref      VARCHAR(255) PRIMARY KEY,
+      due_date VARCHAR(10) NOT NULL
+    ) ${TABLE}`,
+  ],
+  // D232: an item's acceptance criteria, on a tracker without text fields; no row is none.
+  [
+    `CREATE TABLE item_criteria (
+      ref  VARCHAR(255) PRIMARY KEY,
+      body MEDIUMTEXT NOT NULL
+    ) ${TABLE}`,
+  ],
+  // D235: when a sprint was started, and the moves of items between sprints, no sprint being the
+  // backlog. What an open sprint already held counts as having always been there.
+  [
+    `ALTER TABLE sprint ADD COLUMN started_at VARCHAR(32)`,
+    `CREATE TABLE sprint_move (
+      seq    BIGINT AUTO_INCREMENT PRIMARY KEY,
+      ref    VARCHAR(255) NOT NULL,
+      sprint VARCHAR(255),
+      at     VARCHAR(32) NOT NULL,
+      INDEX sprint_move_by_ref (ref)
+    ) ${TABLE}`,
+    `INSERT INTO sprint_move (ref, sprint, at)
+    SELECT i.ref, i.sprint, '1970-01-01T00:00:00.000Z' FROM sprint_item i
+    JOIN sprint s ON s.id = i.sprint WHERE s.state <> 'closed'`,
+  ],
+  // D236: how big an item is, on a tracker without estimates; no row is not estimated.
+  [
+    `CREATE TABLE item_estimate (
+      ref    VARCHAR(255) PRIMARY KEY,
+      points DOUBLE NOT NULL
+    ) ${TABLE}`,
+  ],
 ]

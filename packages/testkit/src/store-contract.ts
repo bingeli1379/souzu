@@ -213,6 +213,22 @@ export function describeStoreContract(
       expect((await store.latestRunsEndedIn('blocked_manual')).map((r) => r.id)).toEqual([a1.id])
     })
 
+    it('runsSince answers every Run started from then on, newest first (D231)', async () => {
+      const early = await store.createRun(newRun('T-1'))
+      await store.finishRun(early.id, 'succeeded')
+      now += 1000
+      const late = await store.createRun(newRun('T-1'))
+      now += 1000
+      const last = await store.createRun(newRun('T-2'))
+      expect((await store.runsSince(early.startedAt)).map((r) => r.id)).toEqual([
+        last.id,
+        late.id,
+        early.id,
+      ])
+      expect((await store.runsSince(late.startedAt)).map((r) => r.id)).toEqual([last.id, late.id])
+      expect(await store.runsSince(at(now + 1000))).toEqual([])
+    })
+
     it('the pause starts on and can be set and cleared any number of times (D114)', async () => {
       expect(await store.isPaused()).toBe(true)
       await store.setPaused(false)
@@ -378,6 +394,7 @@ export function describeStoreContract(
         state: 'closed',
         startDate: '2026-12-10T08:00:00.000Z',
         endDate: '2026-12-24T08:00:00.000Z',
+        startedAt: '2026-12-10T09:30:00.000Z',
         completedAt: '2026-12-24T09:00:00.000Z',
       })
       expect(await store.sprints()).toEqual([
@@ -388,6 +405,7 @@ export function describeStoreContract(
           state: 'closed',
           startDate: '2026-12-10T08:00:00.000Z',
           endDate: '2026-12-24T08:00:00.000Z',
+          startedAt: '2026-12-10T09:30:00.000Z',
           completedAt: '2026-12-24T09:00:00.000Z',
         },
         {
@@ -402,21 +420,55 @@ export function describeStoreContract(
     })
 
     it('an item is in the sprint last set, comes back only when in one, and leaves with undefined (D201)', async () => {
+      const MOVED = [
+        '2026-12-21T08:00:00.000Z',
+        '2026-12-22T08:00:00.000Z',
+        '2026-12-23T08:00:00.000Z',
+      ] as const
       await store.saveSprint({ id: 'a/1', name: 'Sprint 1', goal: '', state: 'active' })
       await store.saveSprint({ id: 'a/2', name: 'Sprint 2', goal: '', state: 'future' })
       expect(await store.itemSprints([])).toEqual({})
-      await store.setItemSprint(['a/TSK-1', 'a/TSK-2'], 'a/1')
-      await store.setItemSprint(['a/TSK-2', 'a/TSK-3'], 'a/2')
+      await store.setItemSprint(['a/TSK-1', 'a/TSK-2'], 'a/1', MOVED[0])
+      await store.setItemSprint(['a/TSK-2', 'a/TSK-3'], 'a/2', MOVED[1])
       expect(await store.itemSprints(['a/TSK-1', 'a/TSK-2', 'a/TSK-3', 'a/TSK-4'])).toEqual({
         'a/TSK-1': 'a/1',
         'a/TSK-2': 'a/2',
         'a/TSK-3': 'a/2',
       })
-      await store.setItemSprint(['a/TSK-2', 'a/TSK-4'], undefined)
-      await store.setItemSprint([], 'a/1')
+      await store.setItemSprint(['a/TSK-2', 'a/TSK-4'], undefined, MOVED[2])
+      await store.setItemSprint([], 'a/1', MOVED[2])
       expect(await store.itemSprints(['a/TSK-1', 'a/TSK-2', 'a/TSK-4'])).toEqual({
         'a/TSK-1': 'a/1',
       })
+      // Where it already was is no move, nor is leaving a sprint it was never in (D235).
+      await store.setItemSprint(['a/TSK-1'], 'a/1', MOVED[2])
+      expect(await store.everySprintMove()).toEqual({
+        'a/TSK-1': [{ at: MOVED[0], sprints: ['a/1'] }],
+        'a/TSK-2': [
+          { at: MOVED[0], sprints: ['a/1'] },
+          { at: MOVED[1], sprints: ['a/2'] },
+          { at: MOVED[2], sprints: [] },
+        ],
+        'a/TSK-3': [{ at: MOVED[1], sprints: ['a/2'] }],
+      })
+      await store.forgetItemSprint('a/TSK-1')
+      await store.forgetItemSprint('a/TSK-2')
+      expect(await store.itemSprints(['a/TSK-1', 'a/TSK-3'])).toEqual({ 'a/TSK-3': 'a/2' })
+      expect(Object.keys(await store.everySprintMove())).toEqual(['a/TSK-3'])
+    })
+
+    it('an item is as big as it was last estimated, until it is not (D236)', async () => {
+      expect(await store.itemEstimates([])).toEqual({})
+      await store.setItemEstimate('a/TSK-1', 3)
+      await store.setItemEstimate('a/TSK-1', 0.5)
+      await store.setItemEstimate('a/TSK-2', 0)
+      expect(await store.itemEstimates(['a/TSK-1', 'a/TSK-2', 'a/TSK-9'])).toEqual({
+        'a/TSK-1': 0.5,
+        'a/TSK-2': 0,
+      })
+      await store.setItemEstimate('a/TSK-1', undefined)
+      await store.setItemEstimate('a/TSK-9', undefined)
+      expect(await store.itemEstimates(['a/TSK-1', 'a/TSK-2'])).toEqual({ 'a/TSK-2': 0 })
     })
 
     it('epics keep their first order, an item is under the epic last set, and deleting an epic empties it (D207)', async () => {
@@ -444,6 +496,79 @@ export function describeStoreContract(
         { ref: 'a/EPIC-1', title: 'Search', issue: 'https://x.test/2' },
       ])
       expect(await store.itemEpics(['a/TSK-1', 'a/TSK-2', 'b/TSK-1'])).toEqual({})
+    })
+
+    it('an item is assigned to whoever was set last, until nobody is (D218)', async () => {
+      expect(await store.itemAssignees([])).toEqual({})
+      await store.setItemAssignee('a/TSK-1', 'eli')
+      await store.setItemAssignee('a/TSK-1', 'amy')
+      await store.setItemAssignee('b/TSK-1', 'eli')
+      expect(await store.itemAssignees(['a/TSK-1', 'b/TSK-1', 'a/TSK-9'])).toEqual({
+        'a/TSK-1': 'amy',
+        'b/TSK-1': 'eli',
+      })
+      await store.setItemAssignee('a/TSK-1', undefined)
+      await store.setItemAssignee('a/TSK-9', undefined)
+      expect(await store.itemAssignees(['a/TSK-1', 'b/TSK-1'])).toEqual({ 'b/TSK-1': 'eli' })
+    })
+
+    it('an item is due on the day set last, until on none (D228)', async () => {
+      expect(await store.itemDueDates([])).toEqual({})
+      await store.setItemDueDate('a/TSK-1', '2026-12-30')
+      await store.setItemDueDate('a/TSK-1', '2026-12-31')
+      expect(await store.itemDueDates(['a/TSK-1', 'b/TSK-1'])).toEqual({ 'a/TSK-1': '2026-12-31' })
+      await store.setItemDueDate('a/TSK-1', undefined)
+      await store.setItemDueDate('a/TSK-9', undefined)
+      expect(await store.itemDueDates(['a/TSK-1'])).toEqual({})
+    })
+
+    it('keeps the acceptance criteria written last, until cleared (D232)', async () => {
+      expect(await store.itemCriteria([])).toEqual({})
+      const long = `- 驗收 ${'x'.repeat(70_000)}\n`
+      await store.setItemCriteria('a/TSK-1', 'first')
+      await store.setItemCriteria('a/TSK-1', long)
+      expect(await store.itemCriteria(['a/TSK-1', 'b/TSK-1'])).toEqual({ 'a/TSK-1': long })
+      await store.setItemCriteria('a/TSK-1', undefined)
+      await store.setItemCriteria('a/TSK-9', undefined)
+      expect(await store.itemCriteria(['a/TSK-1'])).toEqual({})
+    })
+
+    it("keeps each item's statuses in the order written, until cleared (D219)", async () => {
+      const at = '2026-12-28T04:00:00.000Z'
+      expect(await store.statusHistory([])).toEqual({})
+      await store.addStatusChange('a/TSK-1', { status: 'to-do', at })
+      await store.addStatusChange('b/TSK-1', { status: 'done', at })
+      // The same moment: the order written still tells.
+      await store.addStatusChange('a/TSK-1', { status: 'in-progress', at })
+      await store.addStatusChange('a/TSK-1', { status: 'to-do', at })
+      expect(await store.statusHistory(['a/TSK-1', 'b/TSK-1', 'a/TSK-9'])).toEqual({
+        'a/TSK-1': [
+          { status: 'to-do', at },
+          { status: 'in-progress', at },
+          { status: 'to-do', at },
+        ],
+        'b/TSK-1': [{ status: 'done', at }],
+      })
+      expect(Object.keys(await store.everyStatusHistory()).sort()).toEqual(['a/TSK-1', 'b/TSK-1'])
+      expect((await store.everyStatusHistory())['a/TSK-1']).toHaveLength(3)
+      const later = '2026-12-24T08:00:00.000Z'
+      await store.setStatusHistory('a/TSK-1', [
+        { status: 'to-do', at },
+        { status: 'done', at: later },
+      ])
+      await store.addStatusChange('a/TSK-1', { status: 'to-do', at: later })
+      expect(await store.statusHistory(['a/TSK-1'])).toEqual({
+        'a/TSK-1': [
+          { status: 'to-do', at },
+          { status: 'done', at: later },
+          { status: 'to-do', at: later },
+        ],
+      })
+      await store.setStatusHistory('a/TSK-1', [])
+      await store.setStatusHistory('a/TSK-9', [])
+      expect(await store.statusHistory(['a/TSK-1', 'b/TSK-1'])).toEqual({
+        'b/TSK-1': [{ status: 'done', at }],
+      })
     })
 
     it("keeps the roadmap's phases in first order and each epic's placement, and forgets an epic whole (D208)", async () => {
@@ -541,6 +666,9 @@ export function describeStoreContract(
 
     it('updateAccount changes only what it is given, and NotFound for an unknown one', async () => {
       await store.createAccount(newAccount('u1'))
+      expect(await store.updateAccount('u1', { access: 'viewer' })).toMatchObject({
+        access: 'viewer',
+      })
       expect(await store.updateAccount('u1', { access: 'maintainer' })).toMatchObject({
         access: 'maintainer',
         displayName: 'Name of u1',

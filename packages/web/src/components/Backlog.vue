@@ -1,9 +1,15 @@
 <script setup lang="ts">
+import { mentions } from '@souzu/core'
 import { computed, onMounted, ref, watch } from 'vue'
 import { call, messageOf, sendJson, type Item } from '../api'
-import { dayAfter, dayOf, lastDay, sprintDates, type Sprint } from '../sprint'
+import { dayOf, sprintDates, type Sprint } from '../sprint'
 import { epicColour } from '../palette'
+import EstimatePicker from './EstimatePicker.vue'
+import RowTitle from './RowTitle.vue'
 import SprintDates from './SprintDates.vue'
+import StartSprint from './StartSprint.vue'
+import { estimates } from '../estimates'
+import { mayChange } from '../viewer'
 
 // The sprints not closed and the backlog (D201): plan what the next sprint holds, start one,
 // and send items between them. The board shows only the sprint under way; a local board
@@ -14,11 +20,14 @@ const props = defineProps<{
   // A station's display name by its id.
   names: Record<string, string>
   colour: (status: string) => string
+  // The board is about to ask where the unfinished items go.
+  asking: boolean
 }>()
 const emit = defineEmits<{
   changed: []
   // Complete the sprint under way, which the board asks about first.
   complete: [sprint: Sprint]
+  open: [item: Item]
 }>()
 
 interface Group {
@@ -34,8 +43,6 @@ const toast = useToast()
 const running = computed(() => sprints.value.find((s) => s.state === 'active'))
 // A local board without sprints: a backlog alone.
 const backlogOnly = computed(() => sprints.value.some((s) => s.board === true))
-// How long the start offers a sprint to run.
-const weeks = ref(2)
 // What a new sprint is called unless renamed: the next number.
 const nextName = ref('')
 const labelOf = (s: Sprint): string => (s.board === true ? 'Board' : s.name)
@@ -48,13 +55,11 @@ async function load(): Promise<void> {
     const plan = await call<{
       sprints: Sprint[]
       groups: Group[]
-      weeks: number
       nextName?: string
     }>('/api/sprints')
     nextName.value = plan.nextName ?? ''
     sprints.value = plan.sprints
     groups.value = plan.groups
-    weeks.value = plan.weeks
     loaded.value = true
     error.value = ''
   } catch (e) {
@@ -62,6 +67,15 @@ async function load(): Promise<void> {
   }
 }
 onMounted(load)
+// The item was changed or, left out, deleted in its detail. Shown from what the change returned
+// rather than read again: a tracker's search can lag behind it (D54).
+function follow(ref: string, item: Item | undefined): void {
+  for (const group of groups.value)
+    group.items = group.items.flatMap((i) =>
+      i.ref !== ref ? [i] : item === undefined ? [] : [item],
+    )
+}
+defineExpose({ load, follow })
 
 // What else an item can go to from where it is.
 const placesFor = (ref: string, from: string | undefined) => [
@@ -191,7 +205,7 @@ const editingDays = computed({
 })
 // A new sprint is offered the days after the last one planned, as long as the board's weeks,
 // so the next few can be laid out ahead; clearing them leaves it to the start.
-function edit(sprint?: Sprint): void {
+async function edit(sprint?: Sprint): Promise<void> {
   if (sprint !== undefined) {
     editing.value = {
       id: sprint.id,
@@ -206,8 +220,17 @@ function edit(sprint?: Sprint): void {
     s.board === true || s.endDate === undefined ? [] : [dayOf(s.endDate)],
   )
   const last = ends.sort().at(-1)
-  const start = last === undefined ? dayOf(new Date().toISOString()) : dayAfter(last)
-  editing.value = { name: nextName.value, goal: '', start, end: lastDay(start, weeks.value) }
+  const today = dayOf(new Date().toISOString())
+  try {
+    const days = await call<{ start: string; end: string }>(
+      last === undefined || last < today
+        ? `/api/sprints/days?from=${today}`
+        : `/api/sprints/days?after=${last}`,
+    )
+    editing.value = { name: nextName.value, goal: '', ...days }
+  } catch (e) {
+    toast.add({ title: messageOf(e), color: 'error' })
+  }
 }
 async function saveSprint(): Promise<void> {
   const e = editing.value
@@ -230,44 +253,16 @@ async function saveSprint(): Promise<void> {
   }
 }
 
-// Starting asks when it starts and how long it runs, as Jira's start does: a sprint after a
-// holiday starts later, two short ones run as one long one.
-const starting = ref<{ sprint: Sprint; days: { start: string; end: string } }>()
+const starting = ref<Sprint>()
 const startOpen = computed({
   get: () => starting.value !== undefined,
   set: (v) => {
     if (!v) starting.value = undefined
   },
 })
-// Offered the sprint's own days, or from today as long as the board's weeks.
-function start(sprint: Sprint): void {
-  const begin = dayOf(sprint.startDate ?? new Date().toISOString())
-  starting.value = {
-    sprint,
-    days: {
-      start: begin,
-      end: sprint.endDate === undefined ? lastDay(begin, weeks.value) : dayOf(sprint.endDate),
-    },
-  }
-}
-async function confirmStart(): Promise<void> {
-  const s = starting.value
-  if (s === undefined) return
-  saving.value = true
-  try {
-    await call(
-      `/api/sprints/${encodeURIComponent(s.sprint.id)}/start`,
-      sendJson('POST', sprintDates(s.days.start, s.days.end)),
-    )
-    toast.add({ title: `${s.sprint.name} started: the board shows it now`, color: 'success' })
-    starting.value = undefined
-    await load()
-    emit('changed')
-  } catch (e) {
-    toast.add({ title: messageOf(e), color: 'error' })
-  } finally {
-    saving.value = false
-  }
+async function started(): Promise<void> {
+  await load()
+  emit('changed')
 }
 
 // A new item straight into the backlog.
@@ -289,14 +284,7 @@ const span = (s: Sprint): string =>
     : `${new Date(s.startDate).toLocaleDateString()} – ${new Date(s.endDate).toLocaleDateString()}`
 // What the search keeps: items whose ref or title holds every word typed, in any case.
 const query = ref('')
-const matches = (item: Item): boolean => {
-  const words = query.value
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((w) => w !== '')
-  const text = `${item.ref} ${item.title}`.toLowerCase()
-  return words.every((w) => text.includes(w))
-}
+const matches = (item: Item): boolean => mentions(item, query.value)
 const sections = computed(() =>
   [
     ...sprints.value.map((s) => ({
@@ -307,6 +295,17 @@ const sections = computed(() =>
     { key: '', sprint: undefined, all: backlog.value },
   ].map((s) => ({ ...s, items: s.all.filter(matches) })),
 )
+// The points of a section, once anything in it is estimated: what a sprint is planned by (D236).
+const pointsOf = (items: readonly Item[]): string => {
+  if (estimates.value.length === 0 || items.every((i) => i.estimate === undefined)) return ''
+  const sum = Math.round(items.reduce((n, i) => n + (i.estimate ?? 0), 0) * 100) / 100
+  return `, ${sum} ${sum === 1 ? 'point' : 'points'}`
+}
+// The board shows the item too, so it hears of the change.
+function estimated(item: Item): void {
+  follow(item.ref, item)
+  emit('changed')
+}
 const searching = computed(() => query.value.trim() !== '')
 </script>
 
@@ -378,7 +377,7 @@ const searching = computed(() => query.value.trim() !== '')
             {{
               searching ? `${section.items.length} of ${section.all.length}` : section.items.length
             }}
-            {{ section.all.length === 1 ? 'item' : 'items' }}
+            {{ section.all.length === 1 ? 'item' : 'items' }}{{ pointsOf(section.items) }}
           </span>
           <span v-if="section.sprint && !section.sprint.board && plans" class="ms-auto flex gap-1">
             <UButton
@@ -391,9 +390,11 @@ const searching = computed(() => query.value.trim() !== '')
             <UButton
               v-if="section.sprint.state === 'active'"
               label="Complete sprint"
+              icon="i-lucide-flag"
               color="neutral"
               variant="outline"
               size="sm"
+              :loading="props.asking"
               @click="emit('complete', section.sprint)"
             />
             <UButton
@@ -401,7 +402,7 @@ const searching = computed(() => query.value.trim() !== '')
               label="Start"
               size="sm"
               :disabled="running !== undefined"
-              @click="start(section.sprint)"
+              @click="starting = section.sprint"
             />
           </span>
         </header>
@@ -410,8 +411,8 @@ const searching = computed(() => query.value.trim() !== '')
           <li
             v-for="item in section.items"
             :key="item.ref"
-            draggable="true"
-            class="relative flex cursor-grab items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm select-none active:cursor-grabbing"
+            :draggable="mayChange"
+            class="relative flex cursor-grab items-center gap-2 max-sm:flex-wrap rounded-lg bg-default px-3 py-2 text-sm select-none active:cursor-grabbing"
             @dragstart="startDrag($event, item.ref, section.sprint?.id)"
             @dragover.prevent="rowOver($event, item.ref)"
             @dragend="
@@ -429,35 +430,43 @@ const searching = computed(() => query.value.trim() !== '')
               class="pointer-events-none absolute inset-x-1 h-0.5 rounded-full bg-primary"
               :class="overRow.place === 'before' ? '-top-[3px]' : '-bottom-[3px]'"
             />
-            <span class="font-mono text-xs text-dimmed">{{ item.ref }}</span>
+            <span class="font-mono text-xs whitespace-nowrap text-dimmed">{{ item.ref }}</span>
             <UBadge
               v-if="item.epic"
               :label="item.epic.title"
               color="neutral"
               variant="outline"
               size="sm"
-              :class="['max-w-48', epicColour(item.epic.ref)]"
+              :class="['max-w-48 max-sm:order-1', epicColour(item.epic.ref)]"
             />
-            <span class="min-w-0 flex-1 truncate">{{ item.title }}</span>
-            <UBadge
-              :label="props.names[item.status] ?? item.status"
-              color="neutral"
-              variant="soft"
-              size="sm"
-              :class="props.colour(item.status)"
-            />
-            <UDropdownMenu
-              :items="placesFor(item.ref, section.sprint?.id)"
-              :content="{ align: 'end' }"
-            >
-              <UButton
-                icon="i-lucide-arrow-right-left"
-                :aria-label="`Move ${item.ref}`"
+            <RowTitle :title="item.title" @open="emit('open', item)" />
+            <span class="flex shrink-0 items-center gap-2 max-sm:order-1 max-sm:ms-auto">
+              <UBadge
+                :label="props.names[item.status] ?? item.status"
                 color="neutral"
-                variant="ghost"
-                size="xs"
+                variant="soft"
+                size="sm"
+                :class="props.colour(item.status)"
               />
-            </UDropdownMenu>
+              <EstimatePicker v-if="estimates.length > 0" :item="item" @updated="estimated">
+                <!-- The same circle, still empty. -->
+                <span class="size-5 rounded-full border border-dashed border-accented" />
+              </EstimatePicker>
+              <UDropdownMenu
+                v-if="mayChange"
+                :items="placesFor(item.ref, section.sprint?.id)"
+                :content="{ align: 'end' }"
+              >
+                <UButton
+                  icon="i-lucide-arrow-right-left"
+                  :aria-label="`Move ${item.ref}`"
+                  color="neutral"
+                  variant="ghost"
+                  size="xs"
+                  class="relative z-10"
+                />
+              </UDropdownMenu>
+            </span>
           </li>
           <li v-if="section.items.length === 0" class="px-3 py-2 text-sm text-dimmed">
             {{
@@ -472,7 +481,7 @@ const searching = computed(() => query.value.trim() !== '')
         <!-- A dashed outline with a plus: plain enough not to pass for one more item, and still
              plainly a place to add one. -->
         <form
-          v-if="!section.sprint"
+          v-if="mayChange && !section.sprint"
           class="flex items-center gap-2 rounded-lg border border-dashed border-primary/40 px-1 py-0.5 transition-colors focus-within:border-primary hover:border-primary/70"
           @submit.prevent="add"
         >
@@ -515,26 +524,11 @@ const searching = computed(() => query.value.trim() !== '')
       </span>
     </template>
   </UModal>
-  <UModal
+  <StartSprint
+    v-if="starting"
+    :key="starting.id"
     v-model:open="startOpen"
-    :title="`Start ${starting?.sprint.name ?? ''}`"
-    :dismissible="false"
-  >
-    <template #body>
-      <form v-if="starting" class="flex flex-col gap-4" @submit.prevent="confirmStart">
-        <UFormField
-          label="Days"
-          description="As long as the board's sprints unless you pick others."
-        >
-          <SprintDates v-model="starting.days" />
-        </UFormField>
-      </form>
-    </template>
-    <template #footer>
-      <span class="ms-auto flex gap-2">
-        <UButton label="Cancel" color="neutral" variant="ghost" @click="startOpen = false" />
-        <UButton label="Start sprint" :loading="saving" @click="confirmStart" />
-      </span>
-    </template>
-  </UModal>
+    :sprint="starting"
+    @started="started"
+  />
 </template>

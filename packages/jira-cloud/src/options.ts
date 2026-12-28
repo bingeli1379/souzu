@@ -11,7 +11,7 @@ export interface JiraOptions {
   dependencyLinkType: string
   // The account id whose items the engine takes; unset: everyone's (D133).
   assignee?: string
-  // Field ids of paragraph (rich text) fields read beside the description, read-only (D153).
+  // Field ids of paragraph (rich text) fields read and written beside the description (D153, D232).
   paragraphFields?: string[]
 }
 

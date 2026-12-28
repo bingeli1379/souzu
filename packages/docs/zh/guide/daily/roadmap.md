@@ -36,7 +36,7 @@ admin 或 maintainer 可以直接在這頁上改，其他看得到這個版子�
 - 點一下色塊會選起來，roadmap 上面會出現一條工具列，可以改種類、改日期或刪掉。按 **Delete** 或 **Backspace** 也會刪，按 **Esc** 取消選取。
 - 點 epic 旁邊的 tag，從清單裡挑一個，或選 **No tag** 拿掉。
 - 抓著 epic 左邊的把手拖到另一個 epic 上：滑過那列的上半部會放在它前面，下半部放在它後面，category 也跟著換。拖到 category 的名字上，就放在那個 category 的第一個。拖的時候會有一條線標出放開會落在哪。
-- **+ Epic** 跟 **+ Category** 用來新增。epic 或 category 旁邊的 **⋯** 可以改名或刪除。category 名字左邊也有把手，拖到別的 category 上就能換順序，跟拖 epic 一樣。接 Jira 的版子 epic 是 Jira 的，所以不會有 **+ Epic**，epic 旁邊也沒有 **⋯**。
+- **+ Epic** 跟 **+ Category** 用來新增。epic 或 category 旁邊的 **⋯** 可以改名或刪除。category 名字左邊也有把手，拖到別的 category 上就能換順序，跟拖 epic 一樣。接 Jira 的版子 epic 是 Jira 的，新增、改名、刪除都會改到 Jira。
 - 按 **Cmd/Ctrl+Z** 還原、**Shift+Cmd/Ctrl+Z** 重做，對象是打開這頁之後改過的東西：phase、tag、移動 epic 或 category，還有改名。新增或刪除 epic、category 不能還原。
 
 也可以透過[使用者 MCP](/zh/reference/user-mcp-tools#roadmap)，請你的 AI 工具或[看板上的助理](/zh/guide/ai/assistant)幫忙排，例如「幫 SMS 加一段 Dev，從 1/5 到 1/23」。
@@ -44,6 +44,10 @@ admin 或 maintainer 可以直接在這頁上改，其他看得到這個版子�
 ## 展開 epic
 
 點 epic 旁邊的箭頭，會列出掛在它底下的 item 跟它們的 status，點一張就會打開那張卡。item 不畫色塊，這頁只看 epic 的排程。
+
+## 完成幾張
+
+Epic 跟 category 的名字旁邊會寫底下的 item 完成幾張，例如 **1/3** 是 3 張裡完成了 1 張。已經結束的 sprint 裡做完的也算，封存的不算。底下沒有 item 的不會寫，流程沒有設定完成的 status 時也不會寫。
 
 ## 匯出
 

@@ -5,8 +5,18 @@ import {
   createStatusMap,
   withArchive,
   withLocalSprints,
+  withLocalAssignees,
+  withLocalDueDates,
+  withLocalCriteria,
+  withStatusHistory,
   withLocalEpics,
+  MAIN_BOARD,
+  withLocalEstimates,
+  type SprintDetail,
+  type Statistics,
+  type StatusChange,
   type StatusMapping,
+  type StorePort,
   type TrackerPort,
   type WorkUnit,
   type Workflow,
@@ -49,6 +59,7 @@ import { oneBoard } from './testing/one-board'
 
 const mapping: StatusMapping = {
   item: { refining: 'Refining', 'ready-to-split': 'Ready to Split', done: 'Done' },
+  task: { 'to-do': 'To Do', manual: 'Manual', done: 'Done' },
 }
 const statuses = createStatusMap(mapping)
 const workflow: Workflow = {
@@ -90,7 +101,7 @@ const appWith = (
   sprintWeeks?: number,
   agentSettings: LiveAgents = AGENTS,
   // A tracker of its own made of the board's, e.g. one with a backlog to turn on.
-  wrap: (tracker: TrackerPort) => TrackerPort = (t) => t,
+  wrap: (tracker: TrackerPort, store: StorePort) => TrackerPort = (t) => t,
 ): ReturnType<typeof createApp> => {
   const store = memoryStore()
   const clock = { now: () => new Date() }
@@ -103,8 +114,10 @@ const appWith = (
       store,
       clock,
     ),
+    store,
   )
   return createApp({
+    clock: { now: () => new Date() },
     boards: oneBoard({ tracker, store, flow: liveFlow(mapping), trackerSettings: PINNED }),
     store: memoryStore(),
     instance: createLiveInstance({ pollSeconds: 5 }),
@@ -225,7 +238,16 @@ describe('sprints and the backlog (D201)', () => {
         )
       ).status,
     ).toBe(200)
-    expect(await titles(app)).toEqual([])
+    // Not under way yet, but up next: the board shows it (D234).
+    const before = (await (await app.request('/api/boards/main/board')).json()) as {
+      sprints: unknown[]
+      upcoming?: { id: string }
+    }
+    expect(before).toMatchObject({ sprints: [], upcoming: { id: sprint.id } })
+    expect(await titles(app)).toEqual(['Login page'])
+    const days = await app.request('/api/boards/main/sprints/days?from=2026-12-28')
+    expect(await days.json()).toEqual({ start: '2026-12-28', end: '2027-01-08' })
+    expect((await app.request('/api/boards/main/sprints/days')).status).toBe(400)
     await app.request(
       `/api/boards/main/sprints/${sprint.id}/start`,
       json({ startDate: '2026-12-24T00:00:00Z', endDate: '2027-01-07T00:00:00Z' }),
@@ -303,6 +325,8 @@ describe("epics of souzu's own (D207)", () => {
       })
     expect(await (await app.request('/api/boards/main/epics')).json()).toEqual({
       epics: [],
+      tags: ['MVP', 'MMP'],
+      categories: [],
       makes: true,
     })
     const made = await send('POST', '/epics', { title: 'Billing' })
@@ -624,6 +648,7 @@ describe('tasks', () => {
     )
     const store = memoryStore()
     const app = createApp({
+      clock: { now: () => new Date() },
       boards: oneBoard({
         tracker: tracker,
         store: store,
@@ -744,6 +769,7 @@ describe("MCP for the user's AI client", () => {
       'archive_items',
       'restore_items',
       'list_archived',
+      'get_statistics',
       'enable_backlog',
       'create_sprint',
       'update_sprint',
@@ -751,6 +777,10 @@ describe("MCP for the user's AI client", () => {
       'complete_sprint',
       'move_to_sprint',
       'move_item',
+      'import_jira',
+      'set_due_date',
+      'set_estimate',
+      'correct_status_times',
       'rank_item',
       'answer_item',
       'hold_item',
@@ -800,6 +830,8 @@ describe("MCP for the user's AI client", () => {
       'update_general',
       'get_tracker',
       'update_tracker',
+      'get_planning',
+      'update_planning',
       'get_store',
       'update_store',
       'get_agents',
@@ -990,6 +1022,331 @@ describe("MCP for the user's AI client", () => {
     expect(await titles({ people: ['amy'] })).toEqual([])
   })
 
+  it('sets the day an item is due and takes it off, and refuses what is no day (D57, D228)', async () => {
+    const client = await connect(appWith(undefined, AGENTS, withLocalDueDates))
+    const call = (name: string, args: Record<string, unknown>) =>
+      client.callTool({ name, arguments: args })
+    const { ref } = JSON.parse(text(await call('create_item', { title: 'Ship', body: '' }))) as {
+      ref: string
+    }
+    const due = async () =>
+      (JSON.parse(text(await call('get_item', { ref }))) as { item: WorkUnit }).item.dueDate
+    await call('set_due_date', { ref, due: '2026-12-31' })
+    expect(await due()).toBe('2026-12-31')
+    const bad = await call('set_due_date', { ref, due: '2026-02-30' })
+    expect(bad.isError).toBe(true)
+    expect(text(bad)).toContain('is not a day')
+    await call('set_due_date', { ref })
+    expect(await due()).toBeUndefined()
+  })
+
+  it("writes an item's acceptance criteria by the id of their section (D57, D232)", async () => {
+    const app = appWith(undefined, AGENTS, withLocalCriteria)
+    const client = await connect(app)
+    const call = (name: string, args: Record<string, unknown>) =>
+      client.callTool({ name, arguments: args })
+    const { ref } = JSON.parse(text(await call('create_item', { title: 'Ship', body: '' }))) as {
+      ref: string
+    }
+    const read = async () =>
+      (JSON.parse(text(await call('get_item', { ref }))) as { item: WorkUnit }).item
+    const before = await read()
+    const id = before.sections?.[0]?.id ?? ''
+    await call('update_item', { ref, version: before.version, sections: { [id]: '- on time' } })
+    const after = await read()
+    expect(after.sections).toEqual([{ id, name: 'Acceptance criteria', body: '- on time' }])
+    const bad = await call('update_item', { ref, version: after.version, sections: { nope: 'x' } })
+    expect(bad.isError).toBe(true)
+    expect(text(bad)).toContain('has no text field nope')
+    const patch = (sections: unknown) =>
+      app.request(`/api/boards/main/items/${ref}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ expectedVersion: after.version, sections }),
+      })
+    expect((await patch(['x'])).status).toBe(400)
+    expect((await patch({ [id]: '' })).status).toBe(200)
+    expect((await read()).sections?.[0]?.body).toBe('')
+  })
+
+  it('puts the acceptance criteria of a Jira export in their own field where there is one (D232)', async () => {
+    const client = await connect(appWith(undefined, AGENTS, withLocalCriteria))
+    const csv = [
+      'Summary,Issue key,Issue Type,Status,Status Category,Description,Custom field (Acceptance Criteria),Custom field (Notes)',
+      'Invoice,CDPP-2,Story,To Do,To Do,Send it,* on time,by mail',
+    ].join('\n')
+    const fields = ['Acceptance Criteria', 'Notes']
+    await client.callTool({ name: 'import_jira', arguments: { csv, fields, apply: true } })
+    const { item } = JSON.parse(
+      text(await client.callTool({ name: 'get_item', arguments: { ref: 'CDPP-2' } })),
+    ) as { item: WorkUnit }
+    expect(item.body).toBe('Send it\n\n## Notes\n\nby mail')
+    expect(item.sections?.[0]?.body).toBe('- on time')
+  })
+
+  it('brings a Jira export in after a look at the plan, and leaves alone what is here (D57, D229)', async () => {
+    const client = await connect(appWith(undefined, AGENTS, withLocalDueDates))
+    const call = async <T>(name: string, args: Record<string, unknown>): Promise<T> =>
+      JSON.parse(text(await client.callTool({ name, arguments: args }))) as T
+    const csv = [
+      'Summary,Issue key,Issue Type,Status,Status Category,Due date,Labels,Labels,Description,Custom field (Acceptance Criteria),Custom field (Rank),Comment,Assignee,Parent key',
+      'Billing,CDPP-1,Epic,To Do,To Do,,,,,,,,,',
+      'Invoice,CDPP-2,Story,Shipped,Done,31/Dec/26 12:00 AM,MVP,web,Send *it*,* on time,0|i,28/Dec/26 4:55 PM;u1;Looks good,Zoe,CDPP-1',
+      'Draft,CDPP-3,Sub-task,To Do,To Do,,,,,,,,,CDPP-2',
+      'Lost,CDPP-4,Sub-task,To Do,To Do,,,,,,,,,CDPP-9',
+    ].join('\n')
+    const plan = await call<Record<string, unknown>>('import_jira', { csv })
+    expect(plan).toEqual({
+      types: [
+        { name: 'Epic', count: 1, as: 'epic' },
+        { name: 'Story', count: 1, as: 'item' },
+        { name: 'Sub-task', count: 2, as: 'task' },
+      ],
+      statuses: [
+        { name: 'Shipped', count: 1, to: 'done' },
+        { name: 'To Do', count: 2, to: 'refining' },
+      ],
+      fields: [{ name: 'Acceptance Criteria', count: 1, picked: true }],
+      existing: [],
+      unread: 0,
+    })
+    const first = await call<Record<string, unknown>>('import_jira', { csv, apply: true })
+    expect(first).toMatchObject({
+      epics: 1,
+      items: ['CDPP-2'],
+      tasks: ['CDPP-3'],
+      failed: [{ ref: 'CDPP-4' }],
+      unknown: ['Zoe'],
+    })
+    const read = await call<{
+      item: WorkUnit
+      comments: { body: string }[]
+      tasks: { ref: string }[]
+    }>('get_item', { ref: 'CDPP-2' })
+    expect(read.item).toMatchObject({
+      status: 'done',
+      dueDate: '2026-12-31',
+      labels: ['MVP', 'web'],
+      body: 'Send **it**\n\n## Acceptance Criteria\n\n- on time',
+      epic: { title: 'Billing' },
+    })
+    expect(read.comments.map((c) => c.body)).toEqual(['*From Jira: 2026-12-28*\n\nLooks good'])
+    expect(read.tasks.map((t) => t.ref)).toEqual(['CDPP-3'])
+
+    const again = await call<Record<string, unknown>>('import_jira', { csv, apply: true })
+    expect(again).toMatchObject({ epics: 0, items: [], tasks: [], existing: ['CDPP-2', 'CDPP-3'] })
+    // Its own numbers go on as before.
+    expect((await call<WorkUnit>('create_item', { title: 'New', body: '' })).ref).toMatch(/^M-/)
+    const bad = await client.callTool({
+      name: 'import_jira',
+      arguments: { csv, statuses: { Shipped: 'gone' }, apply: true },
+    })
+    expect(text(bad)).toContain('status "gone" is not on the board')
+    const none = await client.callTool({ name: 'import_jira', arguments: { csv: 'a,b\n1,2' } })
+    expect(text(none)).toContain('no column Issue key')
+  })
+
+  it('corrects when an item entered a status, and says which times it refuses (D57, D223)', async () => {
+    const clock = { now: () => new Date() }
+    const client = await connect(
+      appWith(undefined, AGENTS, (t, store) => withStatusHistory(t, store, clock)),
+    )
+    const call = async (name: string, args: Record<string, unknown>) =>
+      client.callTool({ name, arguments: args })
+    const read = async <T>(name: string, args: Record<string, unknown>): Promise<T> =>
+      JSON.parse(text(await call(name, args))) as T
+    type History = { status: string; at: string }[]
+    const { ref } = await read<{ ref: string }>('create_item', { title: 'Late', body: '' })
+    const history = async (): Promise<History> =>
+      (await read<{ statusHistory: History }>('get_item', { ref })).statusHistory
+    const [entry] = await history()
+    const edit = { status: entry?.status, was: entry?.at }
+    await call('correct_status_times', {
+      ref,
+      edits: [{ ...edit, at: '2026-01-05T09:00:00+08:00' }],
+    })
+    const corrected = [{ status: entry?.status, at: '2026-01-05T01:00:00.000Z' }]
+    expect(await history()).toEqual(corrected)
+    // The entry as it was is gone, so the same call again is refused.
+    const again = await call('correct_status_times', {
+      ref,
+      edits: [{ ...edit, at: '2026-01-06T09:00:00+08:00' }],
+    })
+    expect(again.isError).toBe(true)
+    expect(text(again)).toContain('read it again')
+    expect(await history()).toEqual(corrected)
+  })
+
+  it('counts what is under way, what is stuck and what got done (D57, D231)', async () => {
+    const clock = { now: () => new Date() }
+    const app = appWith(undefined, AGENTS, (t, store) => withStatusHistory(t, store, clock))
+    const client = await connect(app)
+    const call = async <T>(name: string, args: Record<string, unknown> = {}): Promise<T> =>
+      JSON.parse(text(await client.callTool({ name, arguments: args }))) as T
+    const tenDaysAgo = new Date(Date.now() - 10 * 86_400_000).toISOString()
+    const start = async (title: string): Promise<string> => {
+      const { ref } = await call<{ ref: string }>('create_item', { title, body: '' })
+      await call('move_item', { ref, from: 'refining', to: 'ready-to-split' })
+      const { statusHistory } = await call<{ statusHistory: StatusChange[] }>('get_item', { ref })
+      await call('correct_status_times', {
+        ref,
+        edits: statusHistory.map((h) => ({ status: h.status, was: h.at, at: tenDaysAgo })),
+      })
+      return ref
+    }
+    const stuck = await start('Stuck')
+    const finished = await start('Finished')
+    await call('move_item', { ref: finished, from: 'ready-to-split', to: 'done' })
+    const stats = await call<Statistics>('get_statistics')
+    expect(stats.sprints).toBeUndefined()
+    expect(stats.stuck).toMatchObject([{ ref: stuck, title: 'Stuck', status: 'ready-to-split' }])
+    // Ten days hold at least one weekend, and at most two.
+    expect(stats.stuck[0]?.days).toBeGreaterThanOrEqual(6)
+    expect(stats.stuck[0]?.days).toBeLessThanOrEqual(8)
+    expect(stats.weeks.at(-1)?.refs).toEqual([finished])
+    expect(stats.stays.map((s) => [s.status, s.stays])).toEqual([['ready-to-split', 1]])
+    expect(stats.toDone.items).toBe(1)
+    const week = stats.weeks.at(-1)?.week
+    const done = await app.request(`/api/boards/main/statistics/done/${week}`)
+    expect(((await done.json()) as WorkUnit[]).map((i) => i.title)).toEqual(['Finished'])
+    expect((await app.request('/api/boards/main/statistics/done/2020-01-06')).status).toBe(400)
+  })
+
+  it('says what became of each sprint, in cards and points (D57, D235, D236)', async () => {
+    let now = new Date('2026-12-21T02:00:00.000Z')
+    const clock = { now: () => now }
+    const app = appWith(undefined, AGENTS, (t, store) =>
+      withStatusHistory(
+        withLocalSprints(withLocalEstimates(t, store), store, clock, true, () => [
+          'refining',
+          'ready-to-split',
+          'done',
+        ]),
+        store,
+        clock,
+      ),
+    )
+    const client = await connect(app)
+    const call = async <T>(name: string, args: Record<string, unknown> = {}): Promise<T> => {
+      const res = await client.callTool({ name, arguments: args })
+      if (res.isError) throw new Error(text(res))
+      return JSON.parse(text(res)) as T
+    }
+    const make = async (title: string, estimate?: number | string): Promise<string> => {
+      const { ref } = await call<WorkUnit>('create_item', { title })
+      if (estimate !== undefined) await call('set_estimate', { ref, estimate })
+      return ref
+    }
+    const done = (ref: string) => call('move_item', { ref, from: 'refining', to: 'done' })
+    const first = await call<{ id: string }>('create_sprint')
+    const shipped = await make('Shipped', 5)
+    const late = await make('Late', '3')
+    await call('move_to_sprint', { refs: [shipped, late], sprint: first.id })
+    await call('start_sprint', { id: first.id })
+    now = new Date('2026-12-23T02:00:00.000Z')
+    const urgent = await make('Urgent')
+    await done(shipped)
+    await done(urgent)
+    now = new Date('2026-12-25T02:00:00.000Z')
+    await call('complete_sprint', { id: first.id, to: 'new' })
+    const second = (await call<{ sprints: { id: string }[] }>('list_sprints')).sprints[0]
+    now = new Date('2026-12-28T02:00:00.000Z')
+    await call('start_sprint', { id: second?.id })
+    now = new Date('2026-12-29T02:00:00.000Z')
+
+    const { sprints } = await call<Statistics>('get_statistics')
+    expect(sprints).toMatchObject([
+      {
+        name: 'Sprint 1',
+        state: 'closed',
+        planned: { items: 2, points: 8 },
+        added: { items: 1, points: 0 },
+        done: { items: 2, points: 5 },
+        unfinished: { items: 1, points: 3 },
+        unestimated: 1,
+      },
+      { state: 'active', planned: { items: 1, points: 3 }, done: { items: 0 } },
+    ])
+    const before = await call<SprintDetail>('get_statistics', { sprint: first.id })
+    expect(before.cards.map((c) => [c.title, c.addedAt])).toEqual([
+      ['Shipped', undefined],
+      ['Late', undefined],
+      ['Urgent', '2026-12-23T02:00:00.000Z'],
+    ])
+    const detail = await call<SprintDetail>('get_statistics', { sprint: second?.id })
+    expect(detail.cards).toEqual([
+      {
+        ref: late,
+        title: 'Late',
+        status: 'refining',
+        estimate: 3,
+        came: 'planned',
+        outcome: 'unfinished',
+        carried: 1,
+      },
+    ])
+    await expect(call('get_statistics', { sprint: '99' })).rejects.toThrow('no statistics')
+    await expect(call('set_estimate', { ref: late, estimate: 'huge' })).rejects.toThrow('1, 2, 3')
+    expect(await call<WorkUnit>('set_estimate', { ref: late })).not.toHaveProperty('estimate')
+    expect((await call<{ estimates: unknown[] }>('list_board')).estimates).toHaveLength(6)
+  })
+
+  it('narrows by words, epic, category and tag, and counts what is done (D57, D220, D221)', async () => {
+    const client = await connect()
+    const call = async <T>(name: string, args: Record<string, unknown> = {}): Promise<T> =>
+      JSON.parse(text(await client.callTool({ name, arguments: args }))) as T
+    const billing = await call<{ ref: string }>('create_epic', { title: 'Billing' })
+    const items: WorkUnit[] = []
+    for (const title of ['Invoice email', 'Refunds', 'Login'])
+      items.push(await call<WorkUnit>('create_item', { title }))
+    for (const { ref } of items.slice(0, 2)) await call('set_epic', { ref, epic: billing.ref })
+    const category = await call<{ id: string }>('create_category', { name: 'Money' })
+    await call('update_epic', { ref: billing.ref, tag: 'MVP', category: category.id })
+    expect(await call('list_epics')).toEqual([
+      { ref: billing.ref, title: 'Billing', tag: 'MVP', category: category.id },
+    ])
+
+    const titles = async (args: Record<string, unknown>) =>
+      (await call<{ columns: { items: WorkUnit[] }[] }>('list_board', args)).columns.flatMap((c) =>
+        c.items.map((i) => i.title),
+      )
+    expect(await titles({ text: 'EMAIL' })).toEqual(['Invoice email'])
+    expect(await titles({ epics: ['none'] })).toEqual(['Login'])
+    expect(await titles({ tags: ['MVP'] })).toEqual(['Invoice email', 'Refunds'])
+    expect(await titles({ categories: [category.id], text: 'refunds' })).toEqual(['Refunds'])
+
+    await call('move_item', { ref: items[0]?.ref, from: 'refining', to: 'done' })
+    const map = await call<{ progress: unknown }>('list_roadmap')
+    expect(map.progress).toEqual({ [billing.ref]: { done: 1, total: 2 } })
+  })
+
+  it('assigns an item to an account of a local board, and refuses one it lacks (D57, D218)', async () => {
+    const accounts = memoryStore()
+    const amy = await accounts.createAccount({
+      username: 'amy',
+      displayName: 'Amy',
+      access: 'member',
+    })
+    const client = await connect(
+      appWith(undefined, AGENTS, (t) => withLocalAssignees(t, accounts, () => MAIN_BOARD)),
+    )
+    const call = async (name: string, args: Record<string, unknown> = {}) =>
+      client.callTool({ name, arguments: args })
+    const people = JSON.parse(text(await call('list_people'))) as { id: string }[]
+    expect(people).toEqual([{ id: amy.userId, name: 'Amy' }])
+    const { ref } = JSON.parse(
+      text(await call('create_item', { title: 'Hers', body: '' })),
+    ) as WorkUnit
+    await call('assign_item', { ref, assignee: amy.userId })
+    const read = JSON.parse(text(await call('get_item', { ref }))) as { item: WorkUnit }
+    expect(read.item).toMatchObject({ assignee: amy.userId, assigneeName: 'Amy' })
+    const refused = await call('assign_item', { ref, assignee: 'nobody' })
+    expect(refused.isError).toBe(true)
+    expect(text(refused)).toContain('nobody is not someone who sees this board')
+    await call('assign_item', { ref })
+    const after = JSON.parse(text(await call('get_item', { ref }))) as { item: WorkUnit }
+    expect(after.item.assignee).toBeUndefined()
+  })
+
   it('clears the done column and brings it back, as the board page does (D57, D150)', async () => {
     const client = await connect()
     const made = JSON.parse(
@@ -1141,6 +1498,7 @@ describe('the flow settings (D91)', () => {
       'M',
     )
     const app = createApp({
+      clock: { now: () => new Date() },
       boards: oneBoard({ tracker: tracker, store: store, flow: flow, trackerSettings: PINNED }),
       store,
       instance: createLiveInstance({ pollSeconds: 5 }),
@@ -1204,6 +1562,7 @@ describe('the flow settings (D91)', () => {
     const store = memoryStore()
     const flow = await loadFlow(store, { agents: ['fake'], defaultMaxAttempts: 3 })
     const app = createApp({
+      clock: { now: () => new Date() },
       boards: oneBoard({
         tracker: Object.assign(Object.create(tracker) as typeof tracker, {
           doctor: async () => [{ level: 'warning' as const, message: 'no column for to-do' }],
@@ -1299,6 +1658,7 @@ describe('the built board', () => {
     writeFileSync(join(webDir, 'index.html'), '<div id="app"></div>')
     writeFileSync(join(webDir, 'assets', 'app.js'), 'export {}')
     const app = createApp({
+      clock: { now: () => new Date() },
       boards: oneBoard({
         tracker: memoryTracker(),
         store: memoryStore(),
@@ -1333,6 +1693,7 @@ describe('instance settings (D105)', () => {
     const flow = await loadFlow(store, { agents: ['fake'], defaultMaxAttempts: 3 })
     const instance = createLiveInstance({ pollSeconds: 5 })
     const app = createApp({
+      clock: { now: () => new Date() },
       boards: oneBoard({
         tracker: memoryTracker(),
         store: store,
@@ -1431,6 +1792,7 @@ describe('the settings export (D167)', () => {
   } as unknown as SettingsIO
   const app = () =>
     createApp({
+      clock: { now: () => new Date() },
       boards: oneBoard({
         tracker: memoryTracker(),
         store: memoryStore(),

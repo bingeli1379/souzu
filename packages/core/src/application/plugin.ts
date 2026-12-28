@@ -79,6 +79,9 @@ export interface OptionField {
   // Only narrows which of the tracker's items the engine takes, e.g. an assignee: changing it
   // moves no item off the board, so it needs no empty board (D133).
   narrows?: boolean
+  // Which of the tracker's items are on the board, e.g. issue types: it changes with items
+  // there as long as each of them stays (D226).
+  scopes?: boolean
 }
 
 export interface OptionChoice {

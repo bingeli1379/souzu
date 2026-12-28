@@ -71,6 +71,7 @@ describe('only one person’s items (D133)', () => {
         ['to-do'],
         [],
         'hold',
+        new Date(),
         filter,
       )
     // The engine taking only eli's items does not narrow what is shown.

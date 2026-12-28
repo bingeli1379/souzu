@@ -1,4 +1,5 @@
 import type { Run } from '../domain/run'
+import type { StatusChange } from '../domain/status-history'
 import type { Ref } from '../domain/work-unit'
 import type { BoardDoc, SettingsDoc, StorePort } from './ports/store'
 
@@ -23,6 +24,8 @@ export function scopedStore(store: StorePort, board: string): StorePort {
     getRun: async (id: string) => run(await store.getRun(id)),
     liveRuns: async () => (await store.liveRuns()).filter((r) => mine(r.target)).map(run),
     runsFor: async (target: Ref) => (await store.runsFor(into(target))).map(run),
+    runsSince: async (at: string) =>
+      (await store.runsSince(at)).filter((r) => mine(r.target)).map(run),
     latestRunsEndedIn: async (outcome: string) =>
       (await store.latestRunsEndedIn(outcome)).filter((r) => mine(r.target)).map(run),
     latestSettings: (d: SettingsDoc) => store.latestSettings(doc(d)),
@@ -62,6 +65,35 @@ export function scopedStore(store: StorePort, board: string): StorePort {
       ),
     setItemEpic: (refs: readonly Ref[], epic: Ref | undefined) =>
       store.setItemEpic(refs.map(into), epic === undefined ? undefined : into(epic)),
+    itemAssignees: async (refs: readonly Ref[]) =>
+      Object.fromEntries(
+        Object.entries(await store.itemAssignees(refs.map(into))).map(([r, a]) => [out(r), a]),
+      ),
+    setItemAssignee: (ref: Ref, userId: string | undefined) =>
+      store.setItemAssignee(into(ref), userId),
+    itemDueDates: async (refs: readonly Ref[]) =>
+      Object.fromEntries(
+        Object.entries(await store.itemDueDates(refs.map(into))).map(([r, d]) => [out(r), d]),
+      ),
+    itemCriteria: async (refs: readonly Ref[]) =>
+      Object.fromEntries(
+        Object.entries(await store.itemCriteria(refs.map(into))).map(([r, t]) => [out(r), t]),
+      ),
+    setItemCriteria: (ref: Ref, text: string | undefined) => store.setItemCriteria(into(ref), text),
+    setItemDueDate: (ref: Ref, day: string | undefined) => store.setItemDueDate(into(ref), day),
+    statusHistory: async (refs: readonly Ref[]) =>
+      Object.fromEntries(
+        Object.entries(await store.statusHistory(refs.map(into))).map(([r, h]) => [out(r), h]),
+      ),
+    everyStatusHistory: async () =>
+      Object.fromEntries(
+        Object.entries(await store.everyStatusHistory())
+          .filter(([r]) => mine(r))
+          .map(([r, h]) => [out(r), h]),
+      ),
+    addStatusChange: (ref: Ref, change: StatusChange) => store.addStatusChange(into(ref), change),
+    setStatusHistory: (ref: Ref, changes: readonly StatusChange[]) =>
+      store.setStatusHistory(into(ref), changes),
     roadmapPhases: async () =>
       (await store.roadmapPhases())
         .filter((p) => mine(p.id))
@@ -82,7 +114,20 @@ export function scopedStore(store: StorePort, board: string): StorePort {
         .map((a) => ({ ...a, ref: out(a.ref) })),
     setArchived: (refs: readonly Ref[], at: string | undefined) =>
       store.setArchived(refs.map(into), at),
-    setItemSprint: (refs: readonly Ref[], sprint: string | undefined) =>
-      store.setItemSprint(refs.map(into), sprint === undefined ? undefined : into(sprint)),
+    setItemSprint: (refs: readonly Ref[], sprint: string | undefined, at: string) =>
+      store.setItemSprint(refs.map(into), sprint === undefined ? undefined : into(sprint), at),
+    everySprintMove: async () =>
+      Object.fromEntries(
+        Object.entries(await store.everySprintMove())
+          .filter(([r]) => mine(r))
+          .map(([r, moves]) => [out(r), moves.map((m) => ({ ...m, sprints: m.sprints.map(out) }))]),
+      ),
+    forgetItemSprint: (ref: Ref) => store.forgetItemSprint(into(ref)),
+    itemEstimates: async (refs: readonly Ref[]) =>
+      Object.fromEntries(
+        Object.entries(await store.itemEstimates(refs.map(into))).map(([r, e]) => [out(r), e]),
+      ),
+    setItemEstimate: (ref: Ref, points: number | undefined) =>
+      store.setItemEstimate(into(ref), points),
   } satisfies Partial<StorePort>)
 }

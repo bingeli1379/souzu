@@ -38,7 +38,10 @@ export interface SettingsDeps {
     // The General page's save, with what follows it on the boards.
     save(actor: Account, expected: number | undefined, raw: unknown): Promise<number | undefined>
   }
-  trackerSettings: Pick<LiveTracker, 'view' | 'plugins' | 'form' | 'save' | 'choices'>
+  trackerSettings: Pick<
+    LiveTracker,
+    'view' | 'plugins' | 'form' | 'save' | 'planning' | 'savePlanning' | 'choices'
+  >
   // What the Workflow page lists against the tracker: statuses it lacks, moves it refuses.
   checkFlow: (actor: Account) => Promise<unknown>
   // Every saved version of this board's flow, newest first, with what each changed.
@@ -61,6 +64,7 @@ export const SETTINGS_READS: readonly string[] = [
   'list_choices',
   'get_general',
   'get_tracker',
+  'get_planning',
   'get_store',
   'get_agents',
   'get_repos',
@@ -74,6 +78,7 @@ export const SETTINGS_WRITES: ReadonlySet<string> = new Set([
   'update_flow',
   'update_general',
   'update_tracker',
+  'update_planning',
   'update_store',
   'update_agents',
   'update_repos',
@@ -129,12 +134,16 @@ export function registerSettingsTools(
     {
       description:
         "Replace this board's flow: the whole flow as get_flow returns it under flow, with " +
-        'your changes in it. Only an admin or a maintainer. Returns the version saved.',
+        'your changes in it. On a tracker with statuses of its own, give every station a key ' +
+        'from trackerStatuses of get_flow; one left out is keyed by its id, which such a ' +
+        'tracker does not know. Several stations may share a key. Only an admin or a ' +
+        'maintainer. Returns the version saved, and unmatched: what is still keyed to nothing ' +
+        'there, so that no agent starts.',
       inputSchema: { flow: options.describe('The whole flow: workflow and rules'), version },
     },
     async ({ flow: raw, version: expected }) => {
       const saved = await flow.save({ tracker, store }, actor, expected, raw)
-      return json({ version: saved.version })
+      return json({ version: saved.version, unmatched: flow.unmatched })
     },
   )
   server.registerTool(
@@ -228,7 +237,7 @@ export function registerSettingsTools(
     'get_tracker',
     {
       description:
-        "This board's tracker: its plugin, options, the fields of its form, sprintWeeks, " +
+        "This board's tracker: its plugin, options, the fields of its form, " +
         `version, and the tracker plugins there are. ${SECRETS_NOTE} Only an admin.`,
       inputSchema: {},
     },
@@ -242,21 +251,80 @@ export function registerSettingsTools(
     {
       description:
         "Change this board's tracker: the plugin and all its options, as get_tracker returns " +
-        `them with your changes. ${SECRETS_NOTE} Only an admin. Returns the version saved.`,
+        `them with your changes. Another tracker or project needs an empty board; which issue ` +
+        'types are items can change while every item on the board stays on it. Stations are ' +
+        'then matched to its statuses by name: unmatched is what was left, which update_flow ' +
+        'keys, and paused says whether the engine waits for resume_engine, as it does when all ' +
+        `matched. ${SECRETS_NOTE} Only an admin. Returns the version saved with both.`,
       inputSchema: {
         plugin: z.string(),
         options,
-        sprintWeeks: z.number().optional().describe("The length of souzu's own sprints"),
         version,
       },
     },
-    async ({ plugin, options: given, sprintWeeks, version: expected }) => {
+    async ({ plugin, options: given, version: expected }) => {
       assertEditsInstance(actor)
       refuseSecrets((await trackerSettings.form(plugin)).fields, given, '', 'Tracker')
       return json({
-        version: await trackerSettings.save(actor, expected, plugin, given, sprintWeeks),
+        version: await trackerSettings.save(actor, expected, plugin, given),
+        unmatched: flow.unmatched,
+        paused: await store.isPaused(),
       })
     },
+  )
+
+  server.registerTool(
+    'get_planning',
+    {
+      description:
+        'How this board plans its items: sprintWeeks, how long a sprint is offered to run, left ' +
+        'out when it runs none; estimates, the scale items are estimated on; acceptanceCriteria; ' +
+        "and version. localSprints and localCriteria say whether those two are souzu's to set: " +
+        'Jira runs its own sprints, and its text fields are picked in update_tracker’s ' +
+        'options.paragraphFields. takesEstimates is false when the Jira board has estimation ' +
+        'off. Only an admin.',
+      inputSchema: {},
+    },
+    async () => {
+      assertEditsInstance(actor)
+      return json(await trackerSettings.planning())
+    },
+  )
+  server.registerTool(
+    'update_planning',
+    {
+      description:
+        'Change how this board plans its items. Only what is given changes. The cards stay ' +
+        'where they are when sprints go on or off. Only an admin. Returns the version saved.',
+      inputSchema: {
+        sprintWeeks: z
+          .number()
+          .nullable()
+          .optional()
+          .describe("The length of souzu's own sprints, 1 to 8; null runs none, a backlog only"),
+        acceptanceCriteria: z
+          .boolean()
+          .optional()
+          .describe(
+            'Items get acceptance criteria apart from the body. Turned off, what was written ' +
+              'stays kept',
+          ),
+        estimates: z
+          .union([
+            z.enum(['points', 'sizes', 'off']),
+            z.array(z.object({ label: z.string(), points: z.number() })),
+          ])
+          .optional()
+          .describe(
+            'points is 1, 2, 3, 5, 8, 13, the default; sizes is XS=1, S=2, M=3, L=5, XL=8; a ' +
+              'list is a scale of your own; off hides them. Points are what is kept, and what ' +
+              'Jira gets, so changing the scale loses nothing',
+          ),
+        version,
+      },
+    },
+    async ({ version: expected, ...changes }) =>
+      json({ version: await trackerSettings.savePlanning(actor, expected, changes) }),
   )
 
   server.registerTool(

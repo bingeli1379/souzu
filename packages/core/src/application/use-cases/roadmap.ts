@@ -1,4 +1,4 @@
-import type { Account } from '../../domain/account'
+import { plansWork, type Account } from '../../domain/account'
 import {
   calendarDay,
   CATEGORY_PREFIX,
@@ -12,6 +12,7 @@ import {
   type Phase,
   type RoadmapSettings,
 } from '../../domain/roadmap'
+import type { EpicPlace } from '../../domain/card-filter'
 import type { Workflow } from '../../domain/workflow'
 import type { Epic, EpicPlan, EpicPlanChange, Ref, WorkUnit } from '../../domain/work-unit'
 import { Forbidden } from '../forbidden'
@@ -54,8 +55,7 @@ const SYNC_AUTHOR = 'souzu'
 
 // Planning the roadmap decides what the team works on next, as sprints do (D206).
 function assertPlans(actor: Account): void {
-  if (actor.access === 'member')
-    throw new Forbidden('only an admin or a maintainer changes the roadmap')
+  if (!plansWork(actor)) throw new Forbidden('only an admin or a maintainer changes the roadmap')
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -266,6 +266,50 @@ async function syncFromTracker(
   }
 }
 
+// Which tag and category an epic has. A tracker that plans epics holds them itself; the store
+// then keeps only the epics' order.
+function placesOf(settings: RoadmapSettings, placed: ReadonlyMap<Ref, EpicPlacement>) {
+  const marks = marksOf(settings)
+  return (e: Epic): Omit<EpicPlace, 'ref'> => {
+    const { plan } = e
+    const kept = placed.get(e.ref)
+    const marked = plan === undefined ? [] : marks.on(plan)
+    const tag = settings.tags.find((t) =>
+      plan === undefined ? t === kept?.tag : plan.labels.includes(labelOf(t)),
+    )
+    const category = settings.categories.find((c) =>
+      plan === undefined ? c.id === kept?.category : marked.includes(marks.mark(c.name)),
+    )?.id
+    return {
+      ...(tag === undefined ? {} : { tag }),
+      ...(category === undefined ? {} : { category }),
+    }
+  }
+}
+
+export interface PlacedEpics {
+  epics: (Epic & EpicPlace)[]
+  // What the roadmap can tag an epic with and group it under, for narrowing the board (D220).
+  tags: string[]
+  categories: Category[]
+}
+
+// The open epics with where the roadmap has them. Unlike readRoadmap, brings nothing in from
+// the tracker and writes nothing back.
+export async function placedEpics(tracker: TrackerPort, store: StorePort): Promise<PlacedEpics> {
+  const [epics, placements, { settings }] = await Promise.all([
+    tracker.epics?.() ?? Promise.resolve([]),
+    store.epicPlacements(),
+    settingsOf(store),
+  ])
+  const placeOf = placesOf(settings, new Map(placements.map((p) => [p.epic, p])))
+  return {
+    epics: epics.map((e) => ({ ...e, ...placeOf(e) })),
+    tags: settings.tags,
+    categories: settings.categories,
+  }
+}
+
 export async function readRoadmap(tracker: TrackerPort, store: StorePort): Promise<Roadmap> {
   const synced = tracker.planEpic !== undefined
   const [epics, placements, read] = await Promise.all([
@@ -279,20 +323,10 @@ export async function readRoadmap(tracker: TrackerPort, store: StorePort): Promi
       : { phases: read[0], ...read[1], unsynced: undefined }
   const placed = new Map(placements.map((p) => [p.epic, p]))
   const order = new Map(settings.categories.map((c, i) => [c.id, i]))
-  const marks = marksOf(settings)
+  const placeOf = placesOf(settings, placed)
   const rows = epics.map((e, listed) => {
     const p = placed.get(e.ref)
-    // A tracker that plans epics holds their tag and category; the store only their order.
-    const tag =
-      e.plan === undefined
-        ? p?.tag
-        : settings.tags.find((t) => e.plan?.labels.includes(labelOf(t)) === true)
-    const marked = e.plan === undefined ? [] : marks.on(e.plan)
-    const placedIn =
-      e.plan === undefined
-        ? p?.category
-        : settings.categories.find((c) => marked.includes(marks.mark(c.name)))?.id
-    const category = placedIn !== undefined && order.has(placedIn) ? placedIn : undefined
+    const { tag, category } = placeOf(e)
     const own = phases
       .filter((ph) => ph.epic === e.ref)
       .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end))
@@ -301,7 +335,7 @@ export async function readRoadmap(tracker: TrackerPort, store: StorePort): Promi
     const row: RoadmapEpic = {
       ref: e.ref,
       title: e.title,
-      ...(tag !== undefined && settings.tags.includes(tag) ? { tag } : {}),
+      ...(tag === undefined ? {} : { tag }),
       ...(category === undefined ? {} : { category }),
       phases: own,
       ...(own.length === 0 && from !== undefined && to !== undefined
@@ -700,22 +734,54 @@ export async function deletePhase(deps: Deps, actor: Account, id: string): Promi
   await store.deletePhase(id)
 }
 
-// The items under an epic, for opening its row (D209): those on the board, and with a backlog
-// those waiting in it or planned into a sprint. Done items in a closed sprint are left out.
-export async function epicItems(
+// The items under epics, finished ones included, whichever sprint they were done in. A tracker
+// that cannot tell gives those on the board, and with a backlog those waiting in it or planned
+// into a sprint: done items in a closed sprint are then left out.
+async function itemsUnder(
   tracker: TrackerPort,
   workflow: Workflow,
-  ref: Ref,
+  epics: readonly Ref[],
 ): Promise<WorkUnit[]> {
+  const stations = workflow.statuses.map((s) => s.id)
+  if (tracker.itemsUnder !== undefined)
+    return epics.length === 0 ? [] : tracker.itemsUnder(epics, stations)
   const [listed, plan] = await Promise.all([
-    tracker.list(
-      'item',
-      workflow.statuses.map((s) => s.id),
-    ),
+    tracker.list('item', stations),
     tracker.plan?.(workflow.roles.done),
   ])
   const found = new Map<Ref, WorkUnit>()
   for (const item of [...listed, ...(plan ?? []).flatMap((g) => g.items)])
-    if (item.epic?.ref === ref) found.set(item.ref, item)
+    if (item.epic !== undefined && epics.includes(item.epic.ref)) found.set(item.ref, item)
   return [...found.values()]
+}
+
+// For opening an epic's row (D209).
+export const epicItems = (
+  tracker: TrackerPort,
+  workflow: Workflow,
+  ref: Ref,
+): Promise<WorkUnit[]> => itemsUnder(tracker, workflow, [ref])
+
+export interface EpicProgress {
+  done: number
+  total: number
+}
+
+// How many of each epic's items are done (D221); an epic without items is left out, and with
+// no station for finished items there is nothing to count.
+export async function epicProgress(
+  tracker: TrackerPort,
+  workflow: Workflow,
+): Promise<Record<Ref, EpicProgress>> {
+  const { done } = workflow.roles
+  if (done === undefined) return {}
+  const epics = ((await tracker.epics?.()) ?? []).map((e) => e.ref)
+  const progress: Record<Ref, EpicProgress> = {}
+  for (const item of await itemsUnder(tracker, workflow, epics)) {
+    if (item.epic === undefined) continue
+    const count = (progress[item.epic.ref] ??= { done: 0, total: 0 })
+    count.total++
+    if (item.status === done) count.done++
+  }
+  return progress
 }

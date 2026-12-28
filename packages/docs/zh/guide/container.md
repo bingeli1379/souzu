@@ -45,3 +45,7 @@ docker run -d --name souzu -p 127.0.0.1:8787:8787 \
 ```sh
 docker compose -f docker/compose.yaml up --build
 ```
+
+## 時區
+
+Container 預設用 UTC。卡片停了幾個工作天是照 container 的時區算的，要照台灣時間換日，在 `docker run` 加上 `-e TZ=Asia/Taipei`。

@@ -4,6 +4,8 @@ import type { Epic, Ref } from '../../domain/work-unit'
 import type { SourceLink } from '../../domain/source-link'
 import type { EpicPlacement, Phase } from '../../domain/roadmap'
 import type { Sprint } from '../../domain/sprint'
+import type { SprintMove } from '../../domain/sprint-report'
+import type { StatusChange } from '../../domain/status-history'
 
 export interface NewRun {
   target: Ref
@@ -122,6 +124,8 @@ export interface StorePort {
   liveRuns(): Promise<Run[]>
   // Newest first.
   runsFor(target: Ref): Promise<Run[]>
+  // Every Run started at or after this time, newest first (D231).
+  runsSince(at: string): Promise<Run[]>
   // The global pause (stop-and-recovery.md). Survives a restart; a new store starts paused,
   // so nothing runs until someone turns the engine on (D114).
   isPaused(): Promise<boolean>
@@ -167,8 +171,12 @@ export interface StorePort {
   // Which sprint each item is in; an item with none is in the backlog. Only refs that have
   // one come back.
   itemSprints(refs: readonly Ref[]): Promise<Record<Ref, string>>
-  // undefined takes them out of any sprint.
-  setItemSprint(refs: readonly Ref[], sprint: string | undefined): Promise<void>
+  // undefined takes them out of any sprint. Keeps the move of each item it changes (D235).
+  setItemSprint(refs: readonly Ref[], sprint: string | undefined, at: string): Promise<void>
+  // Every item's moves between sprints, in the order written.
+  everySprintMove(): Promise<Record<Ref, SprintMove[]>>
+  // Drops the item's sprint and its moves, as when the item is deleted.
+  forgetItemSprint(ref: Ref): Promise<void>
 
   // A local tracker's epics (D207), in the order first saved; core keeps them for trackers
   // without epics of their own.
@@ -181,6 +189,33 @@ export interface StorePort {
   itemEpics(refs: readonly Ref[]): Promise<Record<Ref, Ref>>
   // undefined takes them out of any epic.
   setItemEpic(refs: readonly Ref[], epic: Ref | undefined): Promise<void>
+
+  // The account each item is assigned to (D218); core keeps it for trackers without assignees
+  // of their own. Only refs that have one come back.
+  itemAssignees(refs: readonly Ref[]): Promise<Record<Ref, string>>
+  // undefined unassigns.
+  setItemAssignee(ref: Ref, userId: string | undefined): Promise<void>
+
+  // The day each item is due (D228); undefined takes it off. Only refs that have one come back.
+  itemDueDates(refs: readonly Ref[]): Promise<Record<Ref, string>>
+  setItemDueDate(ref: Ref, day: string | undefined): Promise<void>
+  // How big each item is, in points (D236); undefined takes it off. Only refs that have one come
+  // back.
+  itemEstimates(refs: readonly Ref[]): Promise<Record<Ref, number>>
+  setItemEstimate(ref: Ref, points: number | undefined): Promise<void>
+  // Acceptance criteria on a tracker without text fields of its own (D232), only of the items
+  // that have any. undefined clears them.
+  itemCriteria(refs: readonly Ref[]): Promise<Record<Ref, string>>
+  setItemCriteria(ref: Ref, text: string | undefined): Promise<void>
+
+  // The statuses each item has entered (D219), in the order written. Only refs that have any
+  // come back.
+  statusHistory(refs: readonly Ref[]): Promise<Record<Ref, StatusChange[]>>
+  // Every item's, for counting over the whole board (D231).
+  everyStatusHistory(): Promise<Record<Ref, StatusChange[]>>
+  addStatusChange(ref: Ref, change: StatusChange): Promise<void>
+  // Replaces all the item has, in this order; empty forgets it. All or nothing.
+  setStatusHistory(ref: Ref, changes: readonly StatusChange[]): Promise<void>
 
   // A board's roadmap (D206, D208): the phases of its epics, oldest first, and where each epic
   // sits. Keyed by epic ref, whether the epic is the tracker's or souzu's.

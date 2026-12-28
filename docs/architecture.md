@@ -73,11 +73,15 @@ TrackerPort 的每個方法各自生效，兩次呼叫之間沒有 transaction�
 
 tracker 上有 status 沒對到任何一站的 item 時（D134），最裡面再包一層（`withUnkeyedItems`）：把它們讀成流程 `roles.unmapped` 那站（沒設是 `entry`），從那站移走時照 item 真正的 status 去轉。
 
-Tracker 頁選的是 source（GitHub、GitLab Issues，D154）時，最裡面那層不是 source 的 plugin，是 store 那個 plugin 的 tracker 角色，options 全部留空（store 的 plugin 沒有 tracker 時用內建的 sqlite）。core 先包一層 `withSourcedItems`：`get` 一張拉進來的 item 時現場讀它的 issue，issue 內文與每則留言各變成一段 `sections`，`url` 是 issue 的網址（D194）；`list` 不讀 source，只從 store 的同步紀錄套上 issue 的指派人（本地的 tracker 沒有人可以指派），engine 照 source 的 `assignee` 認領，看板照它篩人（D158）。上面那幾層照舊包在外面。每輪 poll 開頭（狀態都對上之後、復原之前）engine 跑一次 `syncSource`，走最外層包好的 tracker：拉進新的 open issue、抄下每張的指派人、進 `done` 的關 issue（只留人移進 `done` 時選的那段字，沒選就不留，D158）、issue 那邊關或重開時移卡。source 的 `list` 跟 Jira 一樣會落後寫入幾秒（GitHub 實測新 issue 約 5 秒才列出、關掉的約 3 秒才消失），所以 `list` 暗示的變化都先用 `get` 讀過 issue 本身才動。
+Tracker 頁選的是 source（GitHub、GitLab Issues，D154）時，最裡面那層不是 source 的 plugin，是 store 那個 plugin 的 tracker 角色，options 全部留空（store 的 plugin 沒有 tracker 時用內建的 sqlite）。core 先包一層 `withSourcedItems`：`get` 一張拉進來的 item 時現場讀它的 issue，issue 內文與每則留言各變成一段 `sections`，`url` 是 issue 的網址（D194）；`list` 不讀 source，只從 store 的同步紀錄套上 issue 的指派人（本地的 tracker 沒有人可以指派），engine 照 source 的 `assignee` 認領，看板照它篩人（D158）。在卡片上改指派、標題、到期日會先寫到 issue，issue 上改的由每輪的同步帶回來（D233）。上面那幾層照舊包在外面。每輪 poll 開頭（狀態都對上之後、復原之前）engine 跑一次 `syncSource`，走最外層包好的 tracker：拉進新的 open issue、抄下每張的指派人、進 `done` 的關 issue（只留人移進 `done` 時選的那段字，沒選就不留，D158）、issue 那邊關或重開時移卡。source 的 `list` 跟 Jira 一樣會落後寫入幾秒（GitHub 實測新 issue 約 5 秒才列出、關掉的約 3 秒才消失），所以 `list` 暗示的變化都先用 `get` 讀過 issue 本身才動。
 
-版子開了 sprint 時（D201），範圍由 sprint 決定。Jira 的 tracker 自己做：`list` 只撈進行中的 sprint（D140），sprint 方法打 agile API。本地的 tracker 沒有 sprint，core 一律在最裡面那層外面包 `withLocalSprints`（不跑 sprint 時看板是一個看不見的 `board` sprint，D202）：sprint 與「哪張卡在哪個 sprint」讀寫 store，`list` 濾掉不在進行中 sprint 裡的 item（task 跟著 item），`inScope` 照同一份回答；沒有 sprint 在跑時 `list` 是空的。GitHub、GitLab 的版子卡片也放在本地的 tracker，一樣包（D204）；source 的同步拿的是同樣幾層、但沒包 `withLocalSprints` 的那條，backlog 的卡也對得到 issue，新拉進來的卡不會上看板。use case（`listSprints`、`createSprint`、`startSprint`、`completeSprint`、`moveToSprint`）只看 port，兩種一樣走。封存（D203）由 core 的 `withArchive` 包在每個版子 tracker 的最裡面幾層：store 記封存了哪些，tracker 自己會封存的（Jira）交給它，不會的由這層從 `list`、`plan`、`sprintItems` 濾掉。
+版子開了 sprint 時（D201），範圍由 sprint 決定。沒有 sprint 在跑時 `list` 是空的，engine 不動；只有看板的 `listBoard` 改讀下一個 sprint 的 `sprintItems` 給人看（D234）。Jira 的 tracker 自己做：`list` 只撈進行中的 sprint（D140），sprint 方法打 agile API。本地的 tracker 沒有 sprint，core 一律在最裡面那層外面包 `withLocalSprints`（不跑 sprint 時看板是一個看不見的 `board` sprint，D202）：sprint 與「哪張卡在哪個 sprint」讀寫 store，`list` 濾掉不在進行中 sprint 裡的 item（task 跟著 item），`inScope` 照同一份回答；沒有 sprint 在跑時 `list` 是空的。GitHub、GitLab 的版子卡片也放在本地的 tracker，一樣包（D204）；source 的同步拿的是同樣幾層、但沒包 `withLocalSprints` 的那條，backlog 的卡也對得到 issue，新拉進來的卡不會上看板。use case（`listSprints`、`createSprint`、`startSprint`、`completeSprint`、`moveToSprint`）只看 port，兩種一樣走。封存（D203）由 core 的 `withArchive` 包在每個版子 tracker 的最裡面幾層：store 記封存了哪些，tracker 自己會封存的（Jira）交給它，不會的由這層從 `list`、`plan`、`sprintItems` 濾掉。
 
 epic 也一樣（D207）：tracker 沒有 `epics` 的（本地、GitHub、GitLab），core 在最裡面那層外面、`withLocalSprints` 裡面包 `withLocalEpics`。epic 與「哪張卡在哪個 epic」讀寫 store，回傳 item 的每個方法都把 `epic` 套上去，所以 `plan`、`sprintItems` 跟著有；`createEpic`、`renameEpic`、`deleteEpic` 也是這層的。source 的 issue 會巢狀的（GitHub 的 sub-issue，source 有 `setParent`），每個 epic 也是一張 issue：這層先寫 source（開 issue、改標題、關掉、掛 parent）再寫 store，寫失敗 souzu 不動；`syncSource` 把底下有 sub-issue 的 open issue 當 epic 收下、不拉成卡片，並讓 item 跟著它的 issue 在哪個 parent 底下。`list` 暗示的變化一樣先用 `get` 讀過才動，剛在 souzu 改的名字、刪的 epic、換的 parent 不會被落後的清單蓋回去。GitLab 的 epic 要付費版，source 不實作那三個方法，epic 只存 store。
+
+指派人也一樣（D218）：tracker 沒有 `assign`、版子也不是接 source 的，core 在 `withLocalEpics` 裡面包 `withLocalAssignees`。可以指派的人是看得到這個版子、沒停用的 souzu 帳號，指派給誰讀寫 store，回傳 item 的每個方法都套上 `assignee` 與 `assigneeName`。這層不設 tracker 的 `assignee`，所以只標記誰負責，engine 照樣接每個人的卡。
+
+最外面一層是 `withStatusHistory`（D219）：item 建立、換站成功後，把進到哪一站、什麼時候記進 store 的 `status_change`。記的是看板上的站，不是 tracker 的 status，所以要包在 `withSharedStatuses` 外面。不經過 souzu 的移動（人直接在 Jira 拖）由 engine 每輪最後的 `observeStatuses` 補：列一次 item，跟最後一筆對不上的才 `get` 確認再寫，一輪最多 20 張。時間用 tracker 的 `lastStatusChange`，tracker 不知道就用發現的時間。
 
 tracker 設了 assignee 時（D133），engine 認領與接回 item 用的是再包一層的 tracker（`assignedOnly`），每次 `list` 都照當下的 assignee 濾掉不是那個人的 item，task 不濾；看板、REST、使用者 MCP 拿到的是沒濾的那個，自己決定列哪些。
 
@@ -120,6 +124,8 @@ interface TrackerPort {
   startSprint?(id: string): Promise<Sprint>     // future -> active; needs both dates
   completeSprint?(id: string): Promise<void>    // active -> closed; the caller moves the unfinished items out first
   moveToSprint?(refs: readonly Ref[], sprint: string | undefined): Promise<void>  // undefined is the backlog; Jira takes 50 a call
+  // D221. Optional: every item under these epics, whatever sprint it is or was in.
+  itemsUnder?(epics: readonly Ref[], statuses: readonly string[]): Promise<WorkUnit[]>
   // D207. Optional: epics souzu keeps (withLocalEpics); Jira's are made in Jira.
   createEpic?(title: string): Promise<Epic>
   renameEpic?(ref: Ref, title: string): Promise<Epic>
@@ -175,6 +181,27 @@ interface StorePort {
   deleteEpic(ref: Ref): Promise<void>          // takes every item out of it too
   itemEpics(refs: readonly Ref[]): Promise<Record<Ref, Ref>>
   setItemEpic(refs: readonly Ref[], epic: Ref | undefined): Promise<void>
+  // D218: the account each item is assigned to, on a tracker without assignees.
+  itemAssignees(refs: readonly Ref[]): Promise<Record<Ref, string>>
+  setItemAssignee(ref: Ref, userId: string | undefined): Promise<void>
+  // D228: the day each item is due, on a tracker without due dates.
+  itemDueDates(refs: readonly Ref[]): Promise<Record<Ref, string>>
+  setItemDueDate(ref: Ref, day: string | undefined): Promise<void>
+  // D236: points, on a tracker without estimates of its own.
+  itemEstimates(refs: readonly Ref[]): Promise<Record<Ref, number>>
+  setItemEstimate(ref: Ref, points: number | undefined): Promise<void>
+  // D235: every move of an item between sprints; setItemSprint writes them.
+  everySprintMove(): Promise<Record<Ref, SprintMove[]>>
+  // D232: acceptance criteria, on a tracker without text fields of its own.
+  itemCriteria(refs: readonly Ref[]): Promise<Record<Ref, string>>
+  setItemCriteria(ref: Ref, text: string | undefined): Promise<void>
+  // D231: every Run started from then on, and every item's statuses, for the statistics.
+  runsSince(at: string): Promise<Run[]>
+  everyStatusHistory(): Promise<Record<Ref, StatusChange[]>>
+  // D219: the statuses each item entered, in the order written.
+  statusHistory(refs: readonly Ref[]): Promise<Record<Ref, StatusChange[]>>
+  addStatusChange(ref: Ref, change: StatusChange): Promise<void>
+  setStatusHistory(ref: Ref, changes: readonly StatusChange[]): Promise<void>
   // D208: the roadmap's phases, oldest first, and where each epic sits; keyed by epic ref.
   roadmapPhases(): Promise<Phase[]>
   savePhase(p: Phase): Promise<void>
