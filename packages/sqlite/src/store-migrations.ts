@@ -233,4 +233,12 @@ export const STORE_MIGRATIONS: readonly string[] = [
     ref     TEXT PRIMARY KEY,
     user_id TEXT NOT NULL
   );`,
+  // D219: the statuses each item has entered, in the order written.
+  `CREATE TABLE status_change (
+    seq    INTEGER PRIMARY KEY AUTOINCREMENT,
+    ref    TEXT NOT NULL,
+    status TEXT NOT NULL,
+    at     TEXT NOT NULL
+  );
+  CREATE INDEX status_change_by_ref ON status_change(ref, seq);`,
 ]

@@ -115,6 +115,8 @@ export interface TaskDetail {
 
 export interface ItemDetail {
   item: Item
+  // The statuses it has entered and when, oldest first (D219).
+  statusHistory: { status: string; at: string }[]
   comments: Comment[]
   // Where answering sends it, when an agent stopped on it with questions.
   answerTo?: string

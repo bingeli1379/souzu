@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { mentions } from '@souzu/core'
 import { computed, onMounted, ref, watch } from 'vue'
 import { call, messageOf, sendJson, type Item } from '../api'
 import { epicColour } from '../palette'
@@ -25,14 +26,7 @@ const error = ref('')
 const toast = useToast()
 const query = ref('')
 const searching = computed(() => query.value.trim() !== '')
-const matches = (item: Item): boolean => {
-  const words = query.value
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((w) => w !== '')
-  const text = `${item.ref} ${item.title}`.toLowerCase()
-  return words.every((w) => text.includes(w))
-}
+const matches = (item: Item): boolean => mentions(item, query.value)
 
 async function load(): Promise<void> {
   try {

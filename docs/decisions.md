@@ -2710,3 +2710,32 @@
   - 接 GitHub、GitLab issue 的版子不包，照 D158 指派在那邊改。
 - 沒選的：寫進各 tracker 的 `work_unit.assignee` 欄位，要改五個 plugin，而且 tracker 不認得 souzu 的帳號，名字與版子權限還是得由 core 查；本地也能設定 engine 只接某個人的卡，本地看板通常一個 engine 大家一起用，還沒有人要。
 - 重新檢視：有人要本地的 engine 只接某個人的卡時；task 也要各自指派時；接 issue 的版子要從 souzu 改指派時。
+
+## D219 記下 item 進到每一站的時間，每站可以設幾個工作天後標記
+
+- 背景：2026-12-28 作者拿同事做的看板比功能，挑了四項先做：status 的時間、篩選、停留天數、roadmap 的完成數。souzu 原本只有留言裡一行「Moved A → B」，沒辦法直接拿來算。這份資料補不回來，所以排第一。
+- 決定：
+  - store 多 `status_change`，一次進站一筆（`ref`、站、時間）。只記 item，不記 task。不能人工改時間，改得動，之後的統計就不能信。
+  - 經過 souzu 的移動由最外層的 `withStatusHistory` 記。人直接在 Jira 移的由 engine 每輪補（`observeStatuses`）。清單會落後寫入（D54），所以清單只當暗示，`get` 確認過才寫。時間用 Jira 的 changelog，不是看到的那一刻。
+  - 紀錄開始前就在的卡：Jira 用 changelog 最後一次換 status 的時間；本地的 tracker 沒有這個時間，從 souzu 第一次看到它開始算。更早的歷史不回補。
+  - 站多選填的 `staleAfterDays`。停滿這麼多個工作天就標在卡片上，扣週末與 roadmap 設定的假日。每站各自設，因為站是人自己定的；沒寫死 In Progress，等人處理的站更容易卡住。預設流程在 In Progress 與四個等人的站設 3 天，已經存過的流程不會自動多出來，要自己填。
+  - 天數由 server 算，看板與使用者 MCP 看到的一樣。一天從哪裡切照 engine 的時區，container 預設是 UTC，要對台灣時間就設 `TZ=Asia/Taipei`。
+  - 詳情頁多一段 Time in status，列每一站總共待多久，用實際經過的時間，不扣假日。蝸牛在卡片右上角，詳情頁在標題列的 status 後面，兩邊同一顆、同一個數字；不放在 Time in status 那行，工作天跟實際經過的時間並排會讓人以為有一個算錯。
+- 代價：engine 每輪對 tracker 多一次列 item（Jira 是一次搜尋，有 status 沒對到站時再一次），排在派完 agent 之後，不讓 agent 等；第一次看到的卡每張多一兩次讀取，一輪最多 20 張。
+- 重新檢視：做統計頁時（平均停留、每週完成數）；有人覺得 hold 住的卡不該算時；Jira 上每輪多的那次搜尋撞到 rate limit 時。
+
+## D220 看板篩選在瀏覽器做，epic 的 tag 與 category 另外讀
+
+- 決定：看板上方一排搜尋框與 Epic、Category、Tag 選單。同一格選多個是任一個就算，不同格要同時符合。篩選只影響畫面上列哪些卡，移卡、通知、清 Done 都照整個看板算，欄位數字顯示「1 of 7」。重新整理就清掉，不記在瀏覽器，免得忘了開著以為卡不見。
+- 在瀏覽器篩，打字馬上有反應；送回 server 的話，接 Jira 每個字都是一次搜尋。判斷寫在 core 的 `passesFilter`，看板與使用者 MCP 的 `list_board` 用同一份。Backlog、History 的搜尋也換成同一個 `mentions`。
+- epic 的 tag 與 category 走 `GET /api/boards/<id>/epics`，進看板與從別頁切回看板時讀一次，不放進每 5 秒讀一次的看板：Jira 的在 epic 的 label 上，要多打一次 Jira。跟 `readRoadmap` 不同，它只讀，不同步也不寫回。
+- 選人的下拉照舊由 server 篩（D144）。
+- 重新檢視：看板大到瀏覽器篩會卡時；有人要把篩選跟著網址分享時。
+
+## D221 Roadmap 的完成數要算到關掉的 sprint 裡
+
+- 決定：epic 與 category 旁邊顯示「完成／全部」。TrackerPort 多選用的 `itemsUnder(epics, statuses)`，列出這些 epic 底下所有的 item，不管在哪個 sprint。本地由 `withLocalEpics` 提供，Jira 是一次 `parent in (…)` 的搜尋。
+- 理由：展開 epic 原本列的是看板加 backlog，做完、sprint 又關掉的卡不在裡面，拿它數的話，完成數會在關 sprint 那天變少。展開的清單也改用同一份，兩邊對得起來，所以現在也會列出關掉的 sprint 裡的卡。
+- 封存的卡不算，跟其他頁一樣。流程沒有設完成的站時不顯示。
+- 跟 roadmap 分開讀（`GET /api/boards/<id>/roadmap/progress`），畫面不等它，讀不到就不顯示。
+- 重新檢視：封存做完的卡讓數字變少，有人覺得怪時。

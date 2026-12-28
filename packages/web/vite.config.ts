@@ -54,6 +54,7 @@ export default defineConfig({
             'i-lucide-gantt-chart',
             'i-lucide-pencil',
             'i-lucide-settings-2',
+            'i-lucide-snail',
             'i-lucide-grip-vertical',
             'i-lucide-file-spreadsheet',
             'i-lucide-clipboard-copy',

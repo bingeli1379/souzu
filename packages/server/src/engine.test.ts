@@ -206,6 +206,7 @@ function setup(
   const tokens = createRunTokens()
   const approvals = createApprovals(clock, async () => {})
   const app = createApp({
+    clock: { now: () => new Date() },
     boards: oneBoard({
       tracker: tracker,
       store: store,

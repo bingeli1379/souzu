@@ -342,6 +342,7 @@ async function boot(
   const boardUrl = config.publicUrl ?? (options.webDir === undefined ? undefined : local)
   const server = serve({
     fetch: createApp({
+      clock,
       boards: live,
       store,
       storeSettings,

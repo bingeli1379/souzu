@@ -150,6 +150,8 @@ test("a card shows its person's face and its epic, and only its column scrolls",
           { ref: 'TSK-8', title: 'Billing' },
           { ref: 'TSK-9', title: 'Onboarding' },
         ],
+        tags: [],
+        categories: [],
         makes: false,
       },
     }),
@@ -1275,6 +1277,88 @@ test('a person adds an epic from the detail, and the card carries it', async ({
     epics: { title: string }[]
   }
   expect(epics.epics.map((e) => e.title)).toContain(epic)
+})
+
+// D220: the cards shown narrow to what is typed or picked, and nothing else changes.
+test('cards narrow by words, epic, category and tag, and come back when cleared', async ({
+  page,
+  request,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'makes epics of its own (D207)')
+  const stamp = Date.now()
+  const api = async <T>(method: 'post' | 'patch' | 'put', path: string, data: object) => {
+    const res = await request[method](`/api/boards/main${path}`, { data })
+    expect(res.ok(), await res.text()).toBe(true)
+    return (await res.json()) as T
+  }
+  const epic = await api<{ ref: string }>('post', '/epics', { title: `Money ${stamp}` })
+  const category = await api<{ id: string }>('post', '/roadmap/categories', {
+    name: `Journey ${stamp}`,
+  })
+  await api('patch', `/roadmap/epics/${epic.ref}`, { tag: 'MMP', category: category.id })
+  const invoice = `Invoice ${stamp}`
+  const login = `Login ${stamp}`
+  await api('put', `/items/${await createThroughApi(request, invoice)}/epic`, { epic: epic.ref })
+  await createThroughApi(request, login)
+
+  await page.goto('/')
+  const first = page.getByRole('article', { name: invoice })
+  const second = page.getByRole('article', { name: login })
+  await reloadUntilVisible(page, first)
+  await expect(second).toBeVisible()
+  const search = page.getByRole('textbox', { name: 'Search cards' })
+  await search.fill(`${stamp} LOGIN`)
+  await expect(first).toHaveCount(0)
+  await expect(second).toBeVisible()
+  await expect(page.getByRole('region', { name: /^To Do/ }).getByText(/^1 of \d+$/)).toBeVisible()
+
+  const bar = page.getByRole('search', { name: 'Filter cards' })
+  for (const [label, option] of [
+    ['Epic', `Money ${stamp}`],
+    ['Category', `Journey ${stamp}`],
+    ['Tag', 'MMP'],
+  ] as const) {
+    await bar.getByRole('button', { name: 'Clear filters' }).click()
+    await expect(second).toBeVisible()
+    await bar.getByRole('button', { name: label, exact: true }).click()
+    await page.getByRole('option', { name: option }).click()
+    await page.keyboard.press('Escape')
+    await expect(first).toBeVisible()
+    await expect(second).toHaveCount(0)
+  }
+})
+
+// D219: how long a card sat somewhere shows on it once that is too long, and in its detail.
+test('a card too long in its column says so, and its detail how long it was in each', async ({
+  page,
+  request,
+}) => {
+  const title = `Slow ${Date.now()}`
+  const ref = await createThroughApi(request, title)
+  const moved = await request.post(`/api/boards/main/items/${ref}/transition`, {
+    data: { from: 'to-do', to: 'refining' },
+  })
+  expect(moved.ok()).toBe(true)
+  // Days cannot pass in a test; which cards are late is the server's to say.
+  await page.route('**/api/boards/*/board', async (route) => {
+    const res = await route.fetch()
+    await route.fulfill({
+      response: res,
+      json: { ...((await res.json()) as object), stale: { [ref]: 4 } },
+    })
+  })
+  await page.goto('/')
+  const card = page.getByRole('article', { name: title })
+  await reloadUntilVisible(page, card)
+  await card.getByText('4d', { exact: true }).hover()
+  await expect(page.getByRole('tooltip')).toContainText('In Refining for 4 working days')
+  await card.getByRole('button', { name: title, exact: true }).click()
+  const times = page.getByRole('dialog').getByRole('region', { name: 'Time in status' })
+  await expect(times.getByRole('listitem')).toHaveText([/^\s*To Do/, /^\s*Refining/])
+  await page.mouse.move(0, 0)
+  await expect(page.getByRole('tooltip')).toHaveCount(0)
+  await page.getByRole('dialog').getByText('4d', { exact: true }).hover()
+  await expect(page.getByRole('tooltip')).toContainText('In Refining for 4 working days')
 })
 
 // D181: a person adds a task to an item by hand, for an agent (To Do) or for a person (Manual).

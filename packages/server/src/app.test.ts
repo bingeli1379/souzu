@@ -107,6 +107,7 @@ const appWith = (
     ),
   )
   return createApp({
+    clock: { now: () => new Date() },
     boards: oneBoard({ tracker, store, flow: liveFlow(mapping), trackerSettings: PINNED }),
     store: memoryStore(),
     instance: createLiveInstance({ pollSeconds: 5 }),
@@ -305,6 +306,8 @@ describe("epics of souzu's own (D207)", () => {
       })
     expect(await (await app.request('/api/boards/main/epics')).json()).toEqual({
       epics: [],
+      tags: ['MVP', 'MMP'],
+      categories: [],
       makes: true,
     })
     const made = await send('POST', '/epics', { title: 'Billing' })
@@ -626,6 +629,7 @@ describe('tasks', () => {
     )
     const store = memoryStore()
     const app = createApp({
+      clock: { now: () => new Date() },
       boards: oneBoard({
         tracker: tracker,
         store: store,
@@ -992,6 +996,35 @@ describe("MCP for the user's AI client", () => {
     expect(await titles({ people: ['amy'] })).toEqual([])
   })
 
+  it('narrows by words, epic, category and tag, and counts what is done (D57, D220, D221)', async () => {
+    const client = await connect()
+    const call = async <T>(name: string, args: Record<string, unknown> = {}): Promise<T> =>
+      JSON.parse(text(await client.callTool({ name, arguments: args }))) as T
+    const billing = await call<{ ref: string }>('create_epic', { title: 'Billing' })
+    const items: WorkUnit[] = []
+    for (const title of ['Invoice email', 'Refunds', 'Login'])
+      items.push(await call<WorkUnit>('create_item', { title }))
+    for (const { ref } of items.slice(0, 2)) await call('set_epic', { ref, epic: billing.ref })
+    const category = await call<{ id: string }>('create_category', { name: 'Money' })
+    await call('update_epic', { ref: billing.ref, tag: 'MVP', category: category.id })
+    expect(await call('list_epics')).toEqual([
+      { ref: billing.ref, title: 'Billing', tag: 'MVP', category: category.id },
+    ])
+
+    const titles = async (args: Record<string, unknown>) =>
+      (await call<{ columns: { items: WorkUnit[] }[] }>('list_board', args)).columns.flatMap((c) =>
+        c.items.map((i) => i.title),
+      )
+    expect(await titles({ text: 'EMAIL' })).toEqual(['Invoice email'])
+    expect(await titles({ epics: ['none'] })).toEqual(['Login'])
+    expect(await titles({ tags: ['MVP'] })).toEqual(['Invoice email', 'Refunds'])
+    expect(await titles({ categories: [category.id], text: 'refunds' })).toEqual(['Refunds'])
+
+    await call('move_item', { ref: items[0]?.ref, from: 'refining', to: 'done' })
+    const map = await call<{ progress: unknown }>('list_roadmap')
+    expect(map.progress).toEqual({ [billing.ref]: { done: 1, total: 2 } })
+  })
+
   it('assigns an item to an account of a local board, and refuses one it lacks (D57, D218)', async () => {
     const accounts = memoryStore()
     const amy = await accounts.createAccount({
@@ -1171,6 +1204,7 @@ describe('the flow settings (D91)', () => {
       'M',
     )
     const app = createApp({
+      clock: { now: () => new Date() },
       boards: oneBoard({ tracker: tracker, store: store, flow: flow, trackerSettings: PINNED }),
       store,
       instance: createLiveInstance({ pollSeconds: 5 }),
@@ -1234,6 +1268,7 @@ describe('the flow settings (D91)', () => {
     const store = memoryStore()
     const flow = await loadFlow(store, { agents: ['fake'], defaultMaxAttempts: 3 })
     const app = createApp({
+      clock: { now: () => new Date() },
       boards: oneBoard({
         tracker: Object.assign(Object.create(tracker) as typeof tracker, {
           doctor: async () => [{ level: 'warning' as const, message: 'no column for to-do' }],
@@ -1329,6 +1364,7 @@ describe('the built board', () => {
     writeFileSync(join(webDir, 'index.html'), '<div id="app"></div>')
     writeFileSync(join(webDir, 'assets', 'app.js'), 'export {}')
     const app = createApp({
+      clock: { now: () => new Date() },
       boards: oneBoard({
         tracker: memoryTracker(),
         store: memoryStore(),
@@ -1363,6 +1399,7 @@ describe('instance settings (D105)', () => {
     const flow = await loadFlow(store, { agents: ['fake'], defaultMaxAttempts: 3 })
     const instance = createLiveInstance({ pollSeconds: 5 })
     const app = createApp({
+      clock: { now: () => new Date() },
       boards: oneBoard({
         tracker: memoryTracker(),
         store: store,
@@ -1461,6 +1498,7 @@ describe('the settings export (D167)', () => {
   } as unknown as SettingsIO
   const app = () =>
     createApp({
+      clock: { now: () => new Date() },
       boards: oneBoard({
         tracker: memoryTracker(),
         store: memoryStore(),

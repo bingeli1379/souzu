@@ -32,6 +32,39 @@ test('a status added on the settings page shows on the board once saved', async 
   await expect(page.getByRole('region', { name: new RegExp(`^${name}`) })).toBeVisible()
 })
 
+// D219: how long a card may sit in a status is set on it, and emptied for never.
+test('the days before a status flags its cards are kept, and cleared for never', async ({
+  page,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'adds a status of its own')
+  const name = `Spec Late ${Date.now()}`
+  await page.goto('/')
+  const dialog = page.getByRole('dialog', { name: 'Workflow' })
+  const days = dialog.getByRole('listitem', { name }).getByLabel('Flag after')
+  const open = async () => {
+    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('menuitem', { name: 'Workflow' }).click()
+  }
+  const save = async () => {
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(dialog).toBeHidden()
+  }
+  await open()
+  await dialog.getByRole('button', { name: 'Add a status' }).click()
+  await dialog.getByRole('listitem', { name: 'New status' }).getByLabel('Name').fill(name)
+  await expect(days).toHaveValue('')
+  await days.fill('5')
+  await days.blur()
+  await save()
+  await open()
+  await expect(days).toHaveValue('5')
+  await days.fill('')
+  await days.blur()
+  await save()
+  await open()
+  await expect(days).toHaveValue('')
+})
+
 test('an ID already taken is flagged as typed, and a new ID carries what points at it', async ({
   page,
 }) => {

@@ -11,6 +11,7 @@ import {
   type StorePort,
 } from '@souzu/core'
 import {
+  historyOf,
   later,
   optional,
   toAccount,
@@ -327,6 +328,24 @@ export function createMysqlStore(pool: mysql.Pool, clock: Clock): StorePort {
           'INSERT INTO item_assignee (ref, user_id) VALUES (?, ?) ON DUPLICATE KEY UPDATE user_id = VALUES(user_id)',
           [ref, userId],
         )
+    },
+    async statusHistory(refs) {
+      if (refs.length === 0) return {}
+      return historyOf(
+        await rows('SELECT ref, status, at FROM status_change WHERE ref IN (?) ORDER BY seq', [
+          [...refs],
+        ]),
+      )
+    },
+    async addStatusChange(ref, change) {
+      await rows('INSERT INTO status_change (ref, status, at) VALUES (?, ?, ?)', [
+        ref,
+        change.status,
+        change.at,
+      ])
+    },
+    async clearStatusHistory(ref) {
+      await rows('DELETE FROM status_change WHERE ref = ?', [ref])
     },
     async roadmapPhases() {
       return (

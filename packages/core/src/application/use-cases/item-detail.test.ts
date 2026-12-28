@@ -59,6 +59,7 @@ describe('getItem', () => {
       storeStub({
         runsFor: () => Promise.resolve([]),
         liveRuns: () => Promise.resolve([onTask, { ...onTask, target: 'Y-2', item: 'Y-1' }]),
+        statusHistory: () => Promise.resolve({ 'X-1': [{ status: 'refining', at: 'then' }] }),
       }),
       'X-1',
       [],
@@ -73,6 +74,7 @@ describe('getItem', () => {
       ],
       // A dispatch rule's live Run on one of its tasks shows with the item's own (D102).
       runs: [onTask],
+      statusHistory: [{ status: 'refining', at: 'then' }],
     })
   })
 

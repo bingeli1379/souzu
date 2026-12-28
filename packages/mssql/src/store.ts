@@ -10,7 +10,15 @@ import {
   type Sprint,
   type StorePort,
 } from '@souzu/core'
-import { later, optional, toAccount, toApiToken, toRun, toSettings } from '@souzu/store-rows'
+import {
+  historyOf,
+  later,
+  optional,
+  toAccount,
+  toApiToken,
+  toRun,
+  toSettings,
+} from '@souzu/store-rows'
 import type sql from 'mssql'
 import { randomUUID } from 'node:crypto'
 import { isDuplicate, run, transaction, type Row } from './database'
@@ -377,6 +385,26 @@ export function createMssqlStore(
            WHEN NOT MATCHED THEN INSERT (ref, user_id) VALUES (n.ref, @userId);`,
           { ref, userId },
         )
+    },
+    async statusHistory(refs) {
+      if (refs.length === 0) return {}
+      return historyOf(
+        await rows(
+          `SELECT ref, status, at FROM ${s}.status_change
+           WHERE ref IN (SELECT value FROM OPENJSON(@refs)) ORDER BY seq`,
+          { refs: JSON.stringify(refs) },
+        ),
+      )
+    },
+    async addStatusChange(ref, change) {
+      await rows(`INSERT INTO ${s}.status_change (ref, status, at) VALUES (@ref, @status, @at)`, {
+        ref,
+        status: change.status,
+        at: change.at,
+      })
+    },
+    async clearStatusHistory(ref) {
+      await rows(`DELETE FROM ${s}.status_change WHERE ref = @ref`, { ref })
     },
     async roadmapPhases() {
       return (

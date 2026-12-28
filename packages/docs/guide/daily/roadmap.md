@@ -45,6 +45,10 @@ You can also ask your AI client or the [board assistant](/guide/ai/assistant) th
 
 The arrow beside an epic lists the items under it, with their status. Click one to open its card. Items get no bars, so the roadmap stays about the epics.
 
+## How much is done
+
+Next to each epic and category is how many of its items are done. **1/3** means 1 out of 3. Items finished in a sprint that has ended count too, and archived ones don't. Nothing shows for an epic without items, or when the flow has no status for finished items.
+
 ## Export
 
 **Export** at the top right takes the roadmap elsewhere. Anyone who sees the board can use it.

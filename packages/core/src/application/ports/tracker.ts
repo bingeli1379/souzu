@@ -183,6 +183,9 @@ export interface TrackerPort {
   // The open epics an item can go under; left out, with setEpic, by a tracker without them
   // (D184).
   epics?(): Promise<Epic[]>
+  // Every item under any of these epics in any of the statuses, whichever sprint it is or was
+  // in, closed ones too (D221). Left out by a tracker without epics, or one that cannot tell.
+  itemsUnder?(epics: readonly Ref[], statuses: readonly string[]): Promise<WorkUnit[]>
   // undefined takes the item out of its epic. Does not touch the version. Throws NotFound when
   // ref is not an item.
   setEpic?(ref: Ref, epic: Ref | undefined): Promise<WorkUnit>

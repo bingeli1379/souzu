@@ -923,6 +923,20 @@ if (configured && env['SOUZU_TEST_JIRA'] === '1') {
         expect((await tracker.roadmapDoctor?.(true))?.filter((f) => f.level === 'error')).toEqual(
           [],
         )
+        const item = await tracker.createItem({ title: 'under it', body: '', status: 'refining' })
+        try {
+          await tracker.setEpic?.(item.ref, made.key)
+          await vi.waitFor(
+            async () =>
+              expect(
+                (await tracker.itemsUnder?.([made.key], ['refining']))?.map((i) => i.ref),
+              ).toEqual([item.ref]),
+            { timeout: 20_000, interval: 1_000 },
+          )
+          expect(await tracker.itemsUnder?.(['NOPE-1'], ['refining'])).toEqual([])
+        } finally {
+          await jira('DELETE', `/issue/${item.ref}`)
+        }
       } finally {
         await tracker.deleteComponent?.(component).catch(() => undefined)
         await jira('DELETE', `/issue/${made.key}`)
@@ -1203,6 +1217,16 @@ describe('jira-cloud with several issue types for items (D152)', () => {
     expect(searched.at(-1)).toBe(
       'project = "S" AND issuetype in (5) AND statusCategory != Done ORDER BY created DESC',
     )
+  })
+
+  it('finds every item under epics in one search, and nothing but keys goes into it (D221)', async () => {
+    const { tracker, searched } = fake()
+    await tracker.itemsUnder?.(['S-8', 'S-9', 'S-1) OR project = "X'], ['todo'])
+    expect(searched).toEqual([
+      'project = "S" AND issuetype in (10, 12) AND parent in (S-8, S-9) AND status in (1) ORDER BY Rank ASC',
+    ])
+    expect(await tracker.itemsUnder?.([], ['todo'])).toEqual([])
+    expect(searched).toHaveLength(1)
   })
 
   it("reads an epic's plan, finding Start date by its untranslated name (R4)", async () => {

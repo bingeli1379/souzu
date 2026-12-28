@@ -100,11 +100,12 @@ export const defaultFlow = (agent?: string): Readonly<Record<string, unknown>> =
   workflow: {
     statuses: DEFAULT_WORKFLOW.statuses
       .filter((s) => s.id !== 'splitting')
-      .map(({ id, name, handledBy, colour, outcomes }) => ({
+      .map(({ id, name, handledBy, colour, staleAfterDays, outcomes }) => ({
         id,
         name,
         ...(handledBy === undefined ? {} : { handledBy }),
         colour,
+        ...(staleAfterDays === undefined ? {} : { staleAfterDays }),
         outcomes: [...outcomes],
       })),
     roles: { ...DEFAULT_WORKFLOW.roles },
@@ -145,6 +146,8 @@ function parseWorkflow(value: unknown): { workflow: Workflow; statuses: StatusMa
     const colour = raw['colour']
     if (colour !== undefined && !STATION_COLOURS.includes(colour as never))
       fail(`${path} (${id}).colour must be one of ${STATION_COLOURS.join(', ')}`)
+    const stale = raw['staleAfterDays']
+    if (stale !== undefined) positive(raw, 'staleAfterDays', 1, `${path} (${id})`)
     const outcomes: unknown = raw['outcomes'] ?? []
     if (!Array.isArray(outcomes) || outcomes.some((to) => typeof to !== 'string'))
       return fail(`${path} (${id}).outcomes must list statuses`)
@@ -155,6 +158,7 @@ function parseWorkflow(value: unknown): { workflow: Workflow; statuses: StatusMa
       name: name as string,
       ...(handledBy === undefined ? {} : { handledBy: 'person' as const }),
       ...(colour === undefined ? {} : { colour: colour as string }),
+      ...(stale === undefined ? {} : { staleAfterDays: stale as number }),
       outcomes: outcomes as string[],
     }
   })

@@ -161,4 +161,14 @@ export const STORE_MIGRATIONS: readonly (readonly string[])[] = [
       user_id VARCHAR(255) NOT NULL
     ) ${TABLE}`,
   ],
+  // D219: the statuses each item has entered, in the order written.
+  [
+    `CREATE TABLE status_change (
+      seq    BIGINT AUTO_INCREMENT PRIMARY KEY,
+      ref    VARCHAR(255) NOT NULL,
+      status VARCHAR(255) NOT NULL,
+      at     VARCHAR(32) NOT NULL,
+      INDEX status_change_by_ref (ref, seq)
+    ) ${TABLE}`,
+  ],
 ]

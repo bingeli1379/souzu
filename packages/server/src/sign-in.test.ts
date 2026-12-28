@@ -85,6 +85,7 @@ function engine(
   const dir = shared?.dir ?? mkdtempSync(join(tmpdir(), 'souzu-auth-'))
   const setup = createSetupToken(dir, shared === undefined)
   const app = createApp({
+    clock: { now: () => new Date() },
     boards: oneBoard({
       tracker: tracker,
       store: store,

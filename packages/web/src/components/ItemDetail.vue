@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { runReport, TASK_STATUS_DISPLAY, type StationColour } from '@souzu/core'
+import { durationText, timeInStatus } from '../status-time'
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { epicColour, stationColour } from '../palette'
 import { avatarOf, faceByName, UNASSIGNED_AVATAR, type Person } from '../person'
@@ -35,6 +36,7 @@ import { TASK_COLOR } from '../task-status'
 import ActivityLine from './ActivityLine.vue'
 import CommentCard from './CommentCard.vue'
 import ImageLightbox from './ImageLightbox.vue'
+import StaleBadge from './StaleBadge.vue'
 import TaskDetail from './TaskDetail.vue'
 
 const props = defineProps<{
@@ -53,6 +55,8 @@ const props = defineProps<{
   // Who it can be assigned to, as the board read them; nobody when the tracker has no
   // assignees (D133).
   people: Person[]
+  // Working days it has sat where it is, once that is as long as its station allows (D219).
+  staleDays?: number | undefined
 }>()
 const emit = defineEmits<{
   updated: [item: Item]
@@ -175,6 +179,9 @@ const epicChoices = computed(() => {
     ...all.map((e) => ({ label: e.title, value: e.ref, suffix: e.ref })),
   ]
 })
+
+// Counted when the detail is read, which it is again whenever the item moves.
+const times = computed(() => timeInStatus(detail.value?.statusHistory ?? [], new Date()))
 
 async function putUnder(epic: string): Promise<void> {
   const current = detail.value
@@ -748,6 +755,11 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
           size="sm"
           :class="statusColour(item.status)"
         />
+        <StaleBadge
+          v-if="item && staleDays !== undefined"
+          :days="staleDays"
+          :status="statusName(item.status)"
+        />
         <USelectMenu
           v-if="item && (epics.length > 0 || item.epic || makesEpics)"
           :model-value="item.epic?.ref ?? NO_EPIC"
@@ -1298,6 +1310,34 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                     />
                   </span>
                 </div>
+              </section>
+
+              <section
+                v-if="times.length > 0"
+                aria-labelledby="times-heading"
+                class="flex flex-col gap-2"
+              >
+                <h3 id="times-heading" class="text-sm font-semibold text-highlighted">
+                  Time in status
+                </h3>
+                <ul class="flex flex-col gap-1.5">
+                  <li
+                    v-for="t in times"
+                    :key="t.status"
+                    class="flex items-center justify-between gap-2 text-sm"
+                  >
+                    <UBadge
+                      :label="statusName(t.status)"
+                      color="neutral"
+                      variant="soft"
+                      size="sm"
+                      :class="statusColour(t.status)"
+                    />
+                    <span :class="t.current ? 'font-medium' : 'text-muted'">{{
+                      durationText(t.ms)
+                    }}</span>
+                  </li>
+                </ul>
               </section>
 
               <section aria-labelledby="activity-heading" class="flex flex-col gap-2">

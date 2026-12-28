@@ -379,6 +379,26 @@ describe('epics of souzu’s own (D207)', () => {
   })
 })
 
+describe('what a closed sprint held (D219, D221)', () => {
+  it('still counts under its epic, and every move of it is kept', async () => {
+    const { live, store } = await setup()
+    await live.save(admin, undefined, '@souzu/sqlite', {}, 2)
+    const epic = await live.port.createEpic!('Billing')
+    const made = await live.port.createItem({ title: 'Invoice', body: '', status: 'to-do' })
+    await live.port.setEpic!(made.ref, epic.ref)
+    await live.port.transition(made.ref, 'to-do', 'done')
+    const [sprint] = (await live.port.sprints!()) ?? []
+    await live.port.completeSprint!(sprint?.id ?? '')
+    expect(await live.port.list('item', ['done'])).toEqual([])
+    const under = await live.port.itemsUnder!([epic.ref], ['to-do', 'done'])
+    expect(under.map((i) => [i.ref, i.status])).toEqual([[made.ref, 'done']])
+    const history = (await store.statusHistory([made.ref]))[made.ref]
+    expect(history?.map((h) => h.status)).toEqual(['to-do', 'done'])
+    await live.port.archive!([made.ref])
+    expect(await live.port.itemsUnder!([epic.ref], ['done'])).toEqual([])
+  })
+})
+
 describe('assignees of souzu’s own (D218)', () => {
   it('a local board hands items to its accounts, and they carry it with their epic', async () => {
     const { live, store } = await setup()

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { mentions } from '@souzu/core'
 import { computed, onMounted, ref, watch } from 'vue'
 import { call, messageOf, sendJson, type Item } from '../api'
 import { dayAfter, dayOf, lastDay, sprintDates, type Sprint } from '../sprint'
@@ -289,14 +290,7 @@ const span = (s: Sprint): string =>
     : `${new Date(s.startDate).toLocaleDateString()} – ${new Date(s.endDate).toLocaleDateString()}`
 // What the search keeps: items whose ref or title holds every word typed, in any case.
 const query = ref('')
-const matches = (item: Item): boolean => {
-  const words = query.value
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((w) => w !== '')
-  const text = `${item.ref} ${item.title}`.toLowerCase()
-  return words.every((w) => text.includes(w))
-}
+const matches = (item: Item): boolean => mentions(item, query.value)
 const sections = computed(() =>
   [
     ...sprints.value.map((s) => ({

@@ -81,6 +81,8 @@ epic 也一樣（D207）：tracker 沒有 `epics` 的（本地、GitHub、GitLab
 
 指派人也一樣（D218）：tracker 沒有 `assign`、版子也不是接 source 的，core 在 `withLocalEpics` 裡面包 `withLocalAssignees`。可以指派的人是看得到這個版子、沒停用的 souzu 帳號，指派給誰讀寫 store，回傳 item 的每個方法都套上 `assignee` 與 `assigneeName`。這層不設 tracker 的 `assignee`，所以只標記誰負責，engine 照樣接每個人的卡。
 
+最外面一層是 `withStatusHistory`（D219）：item 建立、換站成功後，把進到哪一站、什麼時候記進 store 的 `status_change`。記的是看板上的站，不是 tracker 的 status，所以要包在 `withSharedStatuses` 外面。不經過 souzu 的移動（人直接在 Jira 拖）由 engine 每輪最後的 `observeStatuses` 補：列一次 item，跟最後一筆對不上的才 `get` 確認再寫，一輪最多 20 張。時間用 tracker 的 `lastStatusChange`，tracker 不知道就用發現的時間。
+
 tracker 設了 assignee 時（D133），engine 認領與接回 item 用的是再包一層的 tracker（`assignedOnly`），每次 `list` 都照當下的 assignee 濾掉不是那個人的 item，task 不濾；看板、REST、使用者 MCP 拿到的是沒濾的那個，自己決定列哪些。
 
 ```ts
@@ -122,6 +124,8 @@ interface TrackerPort {
   startSprint?(id: string): Promise<Sprint>     // future -> active; needs both dates
   completeSprint?(id: string): Promise<void>    // active -> closed; the caller moves the unfinished items out first
   moveToSprint?(refs: readonly Ref[], sprint: string | undefined): Promise<void>  // undefined is the backlog; Jira takes 50 a call
+  // D221. Optional: every item under these epics, whatever sprint it is or was in.
+  itemsUnder?(epics: readonly Ref[], statuses: readonly string[]): Promise<WorkUnit[]>
   // D207. Optional: epics souzu keeps (withLocalEpics); Jira's are made in Jira.
   createEpic?(title: string): Promise<Epic>
   renameEpic?(ref: Ref, title: string): Promise<Epic>
@@ -180,6 +184,10 @@ interface StorePort {
   // D218: the account each item is assigned to, on a tracker without assignees.
   itemAssignees(refs: readonly Ref[]): Promise<Record<Ref, string>>
   setItemAssignee(ref: Ref, userId: string | undefined): Promise<void>
+  // D219: the statuses each item entered, in the order written.
+  statusHistory(refs: readonly Ref[]): Promise<Record<Ref, StatusChange[]>>
+  addStatusChange(ref: Ref, change: StatusChange): Promise<void>
+  clearStatusHistory(ref: Ref): Promise<void>
   // D208: the roadmap's phases, oldest first, and where each epic sits; keyed by epic ref.
   roadmapPhases(): Promise<Phase[]>
   savePhase(p: Phase): Promise<void>

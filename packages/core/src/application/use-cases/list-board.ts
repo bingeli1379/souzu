@@ -1,5 +1,7 @@
 import { runningStatus, type Rule } from '../../domain/rule'
+import type { RoadmapSettings } from '../../domain/roadmap'
 import type { Sprint } from '../../domain/sprint'
+import { workingDaysSince } from '../../domain/status-history'
 import type { Roles, StationColour, Workflow } from '../../domain/workflow'
 import type { Ref, WorkUnit } from '../../domain/work-unit'
 import type { StorePort } from '../ports/store'
@@ -29,6 +31,9 @@ export interface BoardView {
   failed: Record<Ref, { outcome: 'failed' | 'max_attempts'; rule: string; attempts: number }>
   // Per item that has tasks, how many are done.
   tasks: Record<Ref, { done: number; total: number }>
+  // Items that have sat in their column for as many working days as it allows, or more, and how
+  // many (D219). The roadmap's holidays are no working days.
+  stale: Record<Ref, number>
   // An item with this among its labels is on hold.
   holdLabel: string
   // The engine starts no new Run while paused.
@@ -49,10 +54,41 @@ export interface BoardView {
 }
 
 // Whose items a board lists (D144): the given people's, and with `unassigned` the ones nobody
-// has. Left out, everyone's. It narrows what is shown, never what the engine takes.
+// has; both left out, everyone's. match narrows it further, by what is on the card (D220). It
+// narrows what is shown, never what the engine takes.
 export interface BoardFilter {
-  people: readonly string[]
-  unassigned: boolean
+  people?: readonly string[]
+  unassigned?: boolean
+  match?: (item: WorkUnit) => boolean
+}
+
+async function staleItems(
+  store: StorePort,
+  workflow: Workflow,
+  items: readonly WorkUnit[],
+  now: Date,
+): Promise<Record<Ref, number>> {
+  const limits = new Map(
+    workflow.statuses.flatMap((s) =>
+      s.staleAfterDays === undefined ? [] : [[s.id, s.staleAfterDays] as const],
+    ),
+  )
+  const timed = items.filter((i) => limits.has(i.status))
+  if (timed.length === 0) return {}
+  const [history, roadmap] = await Promise.all([
+    store.statusHistory(timed.map((i) => i.ref)),
+    store.latestSettings('roadmap'),
+  ])
+  const holidays = (roadmap?.value as RoadmapSettings | undefined)?.holidays ?? []
+  const stale: Record<Ref, number> = {}
+  for (const item of timed) {
+    const last = history[item.ref]?.at(-1)
+    // Moved on the tracker and not caught up with yet: the entry is about where it was.
+    if (last?.status !== item.status) continue
+    const days = workingDaysSince(new Date(last.at), now, holidays)
+    if (days >= (limits.get(item.status) ?? Infinity)) stale[item.ref] = days
+  }
+  return stale
 }
 
 // One column per station, in the order the workflow lists them. Tasks come from one more
@@ -64,7 +100,8 @@ export async function listBoard(
   taskStatuses: readonly string[],
   rules: readonly Rule[],
   holdLabel: string,
-  filter?: BoardFilter,
+  now: Date,
+  filter: BoardFilter = {},
 ): Promise<BoardView> {
   const { assignee } = tracker
   const [all, tasks, sprints] = await Promise.all([
@@ -75,22 +112,25 @@ export async function listBoard(
     tracker.list('task', taskStatuses),
     tracker.sprints?.(),
   ])
-  const items =
-    filter === undefined
-      ? all
-      : all.filter((i) =>
-          i.assignee === undefined
-            ? filter.unassigned
-            : (i.assignees ?? [i.assignee]).some((p) => filter.people.includes(p)),
-        )
+  const { people, unassigned, match } = filter
+  const byPerson = people !== undefined || unassigned !== undefined
+  const items = all.filter(
+    (i) =>
+      (!byPerson ||
+        (i.assignee === undefined
+          ? unassigned === true
+          : (i.assignees ?? [i.assignee]).some((p) => people?.includes(p) === true))) &&
+      (match === undefined || match(i)),
+  )
   // After the tracker, which takes seconds on Jira: read alongside it, a Run that ended
   // meanwhile shows as Running on a card already in its outcome's column.
-  const [live, paused, failedRuns, gaveUp, clearedOff] = await Promise.all([
+  const [live, paused, failedRuns, gaveUp, clearedOff, stale] = await Promise.all([
     store.liveRuns(),
     store.isPaused(),
     store.latestRunsEndedIn('failed'),
     store.latestRunsEndedIn('max_attempts'),
     clearedRefs(store),
+    staleItems(store, workflow, items, now),
   ])
   const done = workflow.roles.done
   const hidden = (i: WorkUnit) => i.status === done && clearedOff.has(i.ref)
@@ -143,6 +183,7 @@ export async function listBoard(
       ...new Set(working.filter((r) => r.cancelRequestedAt !== undefined).map((r) => r.item)),
     ],
     tasks: counts,
+    stale,
     holdLabel,
     paused,
     roles: workflow.roles,

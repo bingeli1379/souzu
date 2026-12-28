@@ -15,6 +15,7 @@ import {
   type Item,
 } from './api'
 import AccountMenu from './components/AccountMenu.vue'
+import BoardFilter from './components/BoardFilter.vue'
 import Boards from './components/Boards.vue'
 import Accounts from './components/Accounts.vue'
 import Agents from './components/Agents.vue'
@@ -25,6 +26,7 @@ import ExportSettings from './components/ExportSettings.vue'
 import ImportSettings from './components/ImportSettings.vue'
 import Repositories from './components/Repositories.vue'
 import Store from './components/Store.vue'
+import StaleBadge from './components/StaleBadge.vue'
 import Tracker from './components/Tracker.vue'
 import ItemDetail from './components/ItemDetail.vue'
 import Settings from './components/Settings.vue'
@@ -39,7 +41,7 @@ import { EDITOR_PROPS, EDITOR_TOOLBAR, MARKDOWN_OPTIONS, toStoredMarkdown } from
 import { epicColour, stationColour } from './palette'
 import { avatarOf, UNASSIGNED_AVATAR, type Person } from './person'
 import { copyCode } from './markdown'
-import type { StationColour } from '@souzu/core'
+import { passesFilter, type CardFilter, type PlacedEpics, type StationColour } from '@souzu/core'
 
 interface Column {
   status: string
@@ -256,6 +258,8 @@ const settingsItems = computed(() =>
     .map((g) => [{ label: g.label, type: 'label' as const }, ...g.items]),
 )
 const tasks = ref<Record<string, { done: number; total: number }>>({})
+// Items that have sat in their column too long, and for how many working days (D219).
+const stale = ref<Record<string, number>>({})
 // Items a Run sent off on failing or giving up, while they are still where it put them.
 const failed = ref<
   Record<string, { outcome: 'failed' | 'max_attempts'; rule: string; attempts: number }>
@@ -293,6 +297,18 @@ const detailRef = ref('')
 const boardEl = useTemplateRef('boardEl')
 
 const allItems = computed(() => columns.value.flatMap((c) => c.items))
+// Narrows the cards drawn and nothing else (D220): moves, notifications and the detail still
+// work on the whole board. Done here rather than by the server so typing answers at once.
+const cardFilter = ref<Required<CardFilter>>({ text: '', epics: [], categories: [], tags: [] })
+const places = ref<PlacedEpics>({ epics: [], tags: [], categories: [] })
+async function loadPlaces(): Promise<void> {
+  places.value = await call<PlacedEpics>('/api/epics').catch(() => places.value)
+}
+const placeOf = computed(() => new Map(places.value.epics.map((e) => [e.ref, e])))
+const shows = (item: Item): boolean => passesFilter(item, cardFilter.value, placeOf.value)
+const shownColumns = computed(() =>
+  columns.value.map((c) => ({ ...c, total: c.items.length, items: c.items.filter(shows) })),
+)
 const detailItem = computed(() => allItems.value.find((i) => i.ref === detailRef.value))
 // What the board knows about the open item; the detail reads itself again when it changes.
 const detailSeen = computed(() => {
@@ -487,6 +503,10 @@ const onRoadmap = computed(() => view.value === 'roadmap')
 const shownView = computed<View>(() =>
   onBacklog.value ? 'backlog' : onHistory.value ? 'history' : onRoadmap.value ? 'roadmap' : 'board',
 )
+// The roadmap is where tags and categories change.
+watch(shownView, (now) => {
+  if (now === 'board') void loadPlaces()
+})
 const viewItems = computed(() => [
   (['board', 'backlog', 'history', 'roadmap'] as const)
     .filter((v) => v !== 'backlog' || planning.value !== undefined)
@@ -545,6 +565,7 @@ async function load(): Promise<void> {
       running: string[]
       stopping: string[]
       tasks: Record<string, { done: number; total: number }>
+      stale: Record<string, number>
       holdLabel: string
       paused: boolean
       roles: { entry: string; done?: string }
@@ -596,6 +617,7 @@ async function load(): Promise<void> {
     unmatched.value = board.unmatched
     failed.value = board.failed
     tasks.value = board.tasks
+    stale.value = board.stale
     error.value = ''
   } catch (e) {
     error.value = messageOf(e)
@@ -668,6 +690,8 @@ async function create(): Promise<void> {
     body.value = ''
     error.value = ''
     open.value = false
+    if (!shows(item))
+      toast.add({ title: `${item.ref} was created, but your filter hides it`, color: 'info' })
   } catch (e) {
     toast.add({ title: messageOf(e), color: 'error' })
   } finally {
@@ -738,6 +762,8 @@ async function move(item: Item, to: string, chosen?: string): Promise<void> {
     return
   }
   pending.value.push(item.ref)
+  // The days were spent where it was, not where it goes.
+  delete stale.value[item.ref]
   // Moved right away: a Jira move takes a few seconds and the card should not sit still.
   place({ ...item, status: to })
   try {
@@ -919,7 +945,7 @@ async function openBoard(): Promise<void> {
   }
   showBoard(boards.value.some((b) => b.id === currentBoard()) ? currentBoard() : first.id)
   boardKnown.value = true
-  await Promise.all([load(), loadPeople()])
+  await Promise.all([load(), loadPeople(), loadPlaces()])
 }
 
 function enter(me: Account): void {
@@ -1320,6 +1346,12 @@ onMounted(start)
             <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
             Loading the board…
           </p>
+          <BoardFilter
+            v-if="loaded && shownView === 'board'"
+            v-model="cardFilter"
+            :places="places"
+            :items="allItems"
+          />
           <div
             v-show="shownView === 'board'"
             ref="boardEl"
@@ -1327,7 +1359,7 @@ onMounted(start)
             @dragover="edgeScroll"
           >
             <section
-              v-for="column in columns"
+              v-for="column in shownColumns"
               :key="column.status"
               :aria-labelledby="`column-${column.status}`"
               class="flex min-h-0 w-72 shrink-0 flex-col gap-2 overflow-y-auto rounded-2xl px-2.5 pb-2.5 transition-[background-color,box-shadow] duration-200"
@@ -1369,10 +1401,10 @@ onMounted(start)
                   </span>
                   <span class="flex items-center gap-1">
                     <UModal
-                      v-if="column.status === doneStatus && column.items.length > 0"
+                      v-if="column.status === doneStatus && column.total > 0"
                       v-model:open="clearOpen"
                       :title="`Clear ${column.displayName}?`"
-                      :description="`The ${column.items.length} cards in it leave the board for everyone. They stay in the tracker, and Show brings them back.`"
+                      :description="`The ${column.total} cards in it leave the board for everyone. They stay in the tracker, and Show brings them back.`"
                     >
                       <UButton
                         icon="i-lucide-eraser"
@@ -1393,7 +1425,11 @@ onMounted(start)
                         </span>
                       </template>
                     </UModal>
-                    <span class="text-sm font-medium text-dimmed">{{ column.items.length }}</span>
+                    <span class="text-sm font-medium text-dimmed">{{
+                      column.items.length === column.total
+                        ? column.total
+                        : `${column.items.length} of ${column.total}`
+                    }}</span>
                   </span>
                 </h2>
                 <!-- The same dashed outline as the Backlog page's add field: a place to add, not a card. -->
@@ -1434,7 +1470,7 @@ onMounted(start)
                   <div
                     class="relative rounded-xl bg-default p-3 shadow-[0_1px_2px_rgb(22_26_46/0.06)]"
                   >
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-2">
                       <p class="flex min-h-5 items-center gap-2 text-xs text-muted">
                         <span class="font-medium text-dimmed">{{ item.ref }}</span>
                         <UBadge
@@ -1485,6 +1521,11 @@ onMounted(start)
                           size="sm"
                         />
                       </p>
+                      <StaleBadge
+                        v-if="stale[item.ref] !== undefined"
+                        :days="stale[item.ref]!"
+                        :status="column.displayName"
+                      />
                     </div>
                     <!-- Its ::after covers the whole card, so a click anywhere opens the item while
                      keyboard users still get one focusable button; moving without dragging is
@@ -1583,6 +1624,7 @@ onMounted(start)
         :approvals="waitingOn(detailRef)"
         :is-admin="isAdmin"
         :people="people"
+        :stale-days="stale[detailRef]"
         @answered="load"
         @updated="updated"
         @move="(to, item) => move(detailItem ?? item, to)"

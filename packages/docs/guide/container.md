@@ -45,3 +45,7 @@ The exported file carries no tokens. Where a token is needed, write `${VARIABLE_
 ```sh
 docker compose -f docker/compose.yaml up --build
 ```
+
+## Time zone
+
+The container runs on UTC by default, and how many working days a card has sat in a column is counted in the container's time zone. To have days turn over at your local midnight, add it to `docker run`, for example `-e TZ=Asia/Taipei`.

@@ -11,6 +11,7 @@ import {
   type StorePort,
 } from '@souzu/core'
 import {
+  historyOf,
   later,
   optional,
   toAccount,
@@ -331,6 +332,24 @@ export function createPostgresStore(pool: pg.Pool, clock: Clock): StorePort {
            ON CONFLICT (ref) DO UPDATE SET user_id = excluded.user_id`,
           [ref, userId],
         )
+    },
+    async statusHistory(refs) {
+      if (refs.length === 0) return {}
+      return historyOf(
+        await rows('SELECT ref, status, at FROM status_change WHERE ref = ANY($1) ORDER BY seq', [
+          [...refs],
+        ]),
+      )
+    },
+    async addStatusChange(ref, change) {
+      await rows('INSERT INTO status_change (ref, status, at) VALUES ($1, $2, $3)', [
+        ref,
+        change.status,
+        change.at,
+      ])
+    },
+    async clearStatusHistory(ref) {
+      await rows('DELETE FROM status_change WHERE ref = $1', [ref])
     },
     async roadmapPhases() {
       return (

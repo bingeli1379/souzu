@@ -9,6 +9,8 @@ export interface Station {
   handledBy?: 'person'
   // What its status badge wears on the board (D217).
   colour: StationColour
+  // Working days an item can sit here before its card says so (D219). Unset: never.
+  staleAfterDays?: number
   // Where a person can send the item from here, one button each, the last the main one. The
   // board labels a button with the station it goes to (D82, D87).
   outcomes: readonly string[]
@@ -86,6 +88,7 @@ export const DEFAULT_WORKFLOW: Workflow = {
       id: 'needs-answers',
       name: 'Needs Answers',
       handledBy: 'person',
+      staleAfterDays: 3,
       colour: 'amber',
       outcomes: [],
     },
@@ -93,19 +96,28 @@ export const DEFAULT_WORKFLOW: Workflow = {
       id: 'split-review',
       name: 'Split Review',
       handledBy: 'person',
+      staleAfterDays: 3,
       colour: 'teal',
       outcomes: ['refining', 'in-progress'],
     },
-    { id: 'in-progress', name: 'In Progress', colour: 'indigo', outcomes: [] },
+    { id: 'in-progress', name: 'In Progress', staleAfterDays: 3, colour: 'indigo', outcomes: [] },
     {
       id: 'in-review',
       name: 'In Review',
       handledBy: 'person',
+      staleAfterDays: 3,
       colour: 'orange',
       outcomes: ['in-progress', 'done'],
     },
     // Auto-resume moves it on once a person has done the manual tasks.
-    { id: 'blocked', name: 'Blocked', handledBy: 'person', colour: 'red', outcomes: [] },
+    {
+      id: 'blocked',
+      name: 'Blocked',
+      handledBy: 'person',
+      staleAfterDays: 3,
+      colour: 'red',
+      outcomes: [],
+    },
     { id: 'done', name: 'Done', colour: 'emerald', outcomes: [] },
   ],
   roles: { entry: 'to-do', failure: 'blocked', done: 'done' },

@@ -173,6 +173,7 @@ tracker 用不到的就不用寫：
 | `doctor(transitions)`              | 只有 plugin 查得到的問題，像是 tracker 自己的 workflow 允不允許規則要做的轉移。回傳的每一筆有 `level`、`message`，還可以有 `fix`。 |
 | `assignee`、`assign`、`people`     | tracker 有指派人。沒有 `assign` 的話，Souzu 會讓人把卡片指派給它自己的帳號，紀錄由它來存。                                         |
 | `epics`、`setEpic`                 | tracker 能把 item 歸在 epic 之類的東西底下。                                                                                       |
+| `itemsUnder(epics, statuses)`      | tracker 有 epic，而且列得出一個 epic 底下所有的 item，包含已經結束的 sprint 裡的。沒有的話，roadmap 上的完成數會少算那些。         |
 | `readHeartbeats`、`writeHeartbeat` | 不只一個 process 打得開同一個 project，才需要用來擋第二個 engine。SQLite 同時只能一個，所以沒有。                                  |
 
 範例一個都沒實作，所以它就是 tracker 最少要做的那些。

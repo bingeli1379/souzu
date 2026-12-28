@@ -18,13 +18,14 @@ A small icon in front of the title tells you who moves cards out of that column.
 
 Each card shows its ref, its title, and a few badges when they apply:
 
-| Badge                                   | What it means                                                                                                                                             |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Waiting for you**                     | An agent asked to run a tool and needs your approval                                                                                                      |
-| **Running**                             | An agent is working on it right now. The card also gets a moving blue outline. **Stopping** replaces it once someone pressed Stop                         |
-| **Failed** or **Gave up after N tries** | The last run ended badly and sent the card here. The outline turns red until you move it or the next run starts. Hover the badge to see which rule did it |
-| **On hold**                             | The hold label is on the card, so no agent touches it                                                                                                     |
-| **2/5 tasks**                           | How many of its tasks are done                                                                                                                            |
+| Badge                                   | What it means                                                                                                                                                                                                   |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Waiting for you**                     | An agent asked to run a tool and needs your approval                                                                                                                                                            |
+| **Running**                             | An agent is working on it right now. The card also gets a moving blue outline. **Stopping** replaces it once someone pressed Stop                                                                               |
+| **Failed** or **Gave up after N tries** | The last run ended badly and sent the card here. The outline turns red until you move it or the next run starts. Hover the badge to see which rule did it                                                       |
+| **On hold**                             | The hold label is on the card, so no agent touches it                                                                                                                                                           |
+| **4d** with a snail, top right          | The card has sat in this column for 4 working days, which is as long as the flow allows there or longer. Weekends and the roadmap's holidays don't count. The open card has it too, after the status at the top |
+| **2/5 tasks**                           | How many of its tasks are done                                                                                                                                                                                  |
 
 A card under an epic also shows its epic. If the board knows people, the avatar at the bottom right is the assignee, and you can click it to change who the card is assigned to.
 
@@ -33,6 +34,8 @@ To move a card, drag it to another column. Drop it between two cards to put it a
 You can also move a card without dragging: open it, click the **⋯** button, and pick **Move to**.
 
 When the board knows people, the header has a person picker (the placeholder says **Everyone**). It only changes which people's cards you see. It doesn't change what the engine picks up. The choice is remembered in your browser.
+
+A row of filters sits above the columns. The search box looks in titles and refs, and next to it you can pick an **Epic**, a **Category** or a **Tag**, the last two as set on the roadmap. Pick several in one menu and a card shows if it matches any of them. Different filters all have to match. While a filter is on, a column's count reads like **1 of 7**. This too only changes what you see, and **Clear filters** or a reload brings everything back.
 
 The column that holds finished items has a small eraser button. **Clear** takes the finished cards off the board for everyone. They stay in the tracker. A line under the column says how many are cleared, and **Show** brings them back.
 
@@ -90,6 +93,8 @@ The two sections are different on purpose.
 When an agent stopped and asked you something, the comment box changes to **Answer the agent**. **Comment** just adds your answer. **Answer and send to** a status adds it and moves the card back to where the agent's rule watches, so the agent picks it up again.
 
 To send work back from review, leave a comment saying what to change and drag the card back to the status the agent watches, or use a decision button. The agent reads the notes written since its last run.
+
+**Time in status**, above Activity, lists how long the card has been in each status in total, with the current one still counting. It's plain elapsed time, weekends included. Time from before Souzu started keeping this isn't filled in, except that a Jira card counts from its last status change.
 
 ### Attachments
 

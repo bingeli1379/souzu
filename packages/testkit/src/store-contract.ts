@@ -460,6 +460,29 @@ export function describeStoreContract(
       expect(await store.itemAssignees(['a/TSK-1', 'b/TSK-1'])).toEqual({ 'b/TSK-1': 'eli' })
     })
 
+    it("keeps each item's statuses in the order written, until cleared (D219)", async () => {
+      const at = '2026-12-28T04:00:00.000Z'
+      expect(await store.statusHistory([])).toEqual({})
+      await store.addStatusChange('a/TSK-1', { status: 'to-do', at })
+      await store.addStatusChange('b/TSK-1', { status: 'done', at })
+      // The same moment: the order written still tells.
+      await store.addStatusChange('a/TSK-1', { status: 'in-progress', at })
+      await store.addStatusChange('a/TSK-1', { status: 'to-do', at })
+      expect(await store.statusHistory(['a/TSK-1', 'b/TSK-1', 'a/TSK-9'])).toEqual({
+        'a/TSK-1': [
+          { status: 'to-do', at },
+          { status: 'in-progress', at },
+          { status: 'to-do', at },
+        ],
+        'b/TSK-1': [{ status: 'done', at }],
+      })
+      await store.clearStatusHistory('a/TSK-1')
+      await store.clearStatusHistory('a/TSK-9')
+      expect(await store.statusHistory(['a/TSK-1', 'b/TSK-1'])).toEqual({
+        'b/TSK-1': [{ status: 'done', at }],
+      })
+    })
+
     it("keeps the roadmap's phases in first order and each epic's placement, and forgets an epic whole (D208)", async () => {
       expect(await store.roadmapPhases()).toEqual([])
       expect(await store.epicPlacements()).toEqual([])

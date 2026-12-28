@@ -34,6 +34,7 @@ import {
   signIn,
   type Access,
   type Account,
+  type Clock,
   type AuthPort,
   deleteAttachment,
   deleteComment,
@@ -78,6 +79,8 @@ import {
   updatePhase,
   deletePhase,
   epicItems,
+  epicProgress,
+  placedEpics,
   pushStatuses,
   updateTask,
   type Comment,
@@ -127,6 +130,7 @@ export interface AppAuth {
 }
 
 export interface AppDeps {
+  clock: Clock
   // Each board's tracker, flow and share of the store (D155); a request under
   // /api/boards/:board works on that one.
   boards: LiveBoards
@@ -242,6 +246,7 @@ function forwarding<T extends object>(get: () => T): T {
 }
 
 export function createApp({
+  clock,
   boards,
   store: wholeStore,
   instance,
@@ -876,6 +881,7 @@ export function createApp({
       flow.statuses.mapped('task'),
       rules,
       holdLabel,
+      clock.now(),
       // ?person=<id> for each person picked, ?unassigned=1 for the ones nobody has (D144).
       c.req.query('person') === undefined && c.req.query('unassigned') === undefined
         ? undefined
@@ -1089,11 +1095,12 @@ export function createApp({
     return c.json(await assignItem(tracker, c.req.param('ref'), body.assignee ?? undefined))
   })
   app.get('/api/boards/:board/people', async (c) => c.json((await tracker.people?.()) ?? []))
-  // Empty when the tracker has no epics, as people is with no assignees (D184). makes: the
+  // Empty when the tracker has no epics, as people is with no assignees (D184), each with its
+  // tag and category on the roadmap, for narrowing the board by them (D220). makes: the
   // person can add one here, which only souzu's own epics take (D207).
   app.get('/api/boards/:board/epics', async (c) =>
     c.json({
-      epics: (await tracker.epics?.()) ?? [],
+      ...(await placedEpics(tracker, store)),
       makes: tracker.createEpic !== undefined && c.var.actor.access !== 'member',
     }),
   )
@@ -1118,6 +1125,10 @@ export function createApp({
       makesEpics: edits && tracker.createEpic !== undefined,
     })
   })
+  // Apart from the roadmap, which is drawn without waiting for it (D221).
+  app.get('/api/boards/:board/roadmap/progress', async (c) =>
+    c.json(await epicProgress(tracker, flow.current().workflow)),
+  )
   app.get('/api/boards/:board/roadmap/epics/:ref/items', async (c) =>
     c.json(await epicItems(tracker, flow.current().workflow, c.req.param('ref'))),
   )
@@ -1348,6 +1359,7 @@ export function createApp({
       const guard = bearer === undefined ? undefined : assistant?.guard(bearer)
       const listed = boards.view(c.var.actor)
       await createMcpServer({
+        clock,
         tracker,
         store,
         flow,

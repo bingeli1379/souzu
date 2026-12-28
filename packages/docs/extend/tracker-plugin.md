@@ -173,6 +173,7 @@ Leave these out when your tracker has no use for them:
 | `doctor(transitions)`              | Something only the plugin can check, such as whether the tracker's own workflow allows a move the rules make. Returns findings with `level`, `message` and an optional `fix`. |
 | `assignee`, `assign`, `people`     | The tracker has assignees. Without `assign`, Souzu lets people assign cards to its own accounts and keeps that itself.                                                        |
 | `epics`, `setEpic`                 | The tracker groups items under something like an epic.                                                                                                                        |
+| `itemsUnder(epics, statuses)`      | The tracker has epics and can list every item under them, those in sprints that have ended included. Without it, the done counts on the roadmap miss those.                   |
 | `readHeartbeats`, `writeHeartbeat` | More than one process can open the same project, so a second engine can be refused. SQLite skips them because only one can.                                                   |
 
 The example implements none of them, so it's the minimum a tracker has to do.

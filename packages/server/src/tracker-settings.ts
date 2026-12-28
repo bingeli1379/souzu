@@ -15,6 +15,7 @@ import {
   withLocalSprints,
   withLocalEpics,
   withLocalAssignees,
+  withStatusHistory,
   withArchive,
   settleLocalSprints,
   unkeyedStation,
@@ -220,14 +221,18 @@ export async function createLiveTracker(
         )
       : own
     const layered = (t: TrackerPort): TrackerPort =>
-      withRanking(
-        withSharedStatuses(
-          withUnkeyedItems(withArchive(t, store, ctx.clock), flow.statuses, () =>
-            unkeyedStation(flow.current().workflow.roles),
+      withStatusHistory(
+        withRanking(
+          withSharedStatuses(
+            withUnkeyedItems(withArchive(t, store, ctx.clock), flow.statuses, () =>
+              unkeyedStation(flow.current().workflow.roles),
+            ),
+            store,
+            flow.statuses,
           ),
-          store,
-          flow.statuses,
         ),
+        store,
+        ctx.clock,
       )
     return {
       ...opened,

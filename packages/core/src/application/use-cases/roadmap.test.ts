@@ -22,6 +22,8 @@ import {
   moveCategory,
   deletePhase,
   epicItems,
+  epicProgress,
+  placedEpics,
   parseRoadmapSettings,
   placeEpic,
   readRoadmap,
@@ -235,6 +237,37 @@ describe('the items under an epic (D209)', () => {
       roles: { entry: 'to-do', failure: 'to-do' },
     }
     expect((await epicItems(tracker, workflow, 'E-1')).map((i) => i.ref)).toEqual(['X-1', 'X-3'])
+  })
+
+  it('counts how many of each epic’s are done, those of a closed sprint too (D221)', async () => {
+    const item = (ref: string, epic: string, status: string) => ({
+      ref,
+      kind: 'item' as const,
+      title: ref,
+      body: '',
+      status,
+      labels: [],
+      version: '1',
+      epic: { ref: epic, title: epic },
+    })
+    const tracker = trackerStub({
+      epics: async () => ['E-1', 'E-2', 'E-3'].map((ref) => ({ ref, title: ref })),
+      itemsUnder: async (epics) => {
+        expect(epics).toEqual(['E-1', 'E-2', 'E-3'])
+        return [item('X-1', 'E-1', 'done'), item('X-2', 'E-1', 'to-do'), item('X-3', 'E-2', 'done')]
+      },
+    })
+    const station = (id: string) => ({ id, name: id, colour: 'red' as const, outcomes: [] })
+    const workflow = {
+      statuses: [station('to-do'), station('done')],
+      roles: { entry: 'to-do', failure: 'to-do', done: 'done' },
+    }
+    expect(await epicProgress(tracker, workflow)).toEqual({
+      'E-1': { done: 1, total: 2 },
+      'E-2': { done: 1, total: 1 },
+    })
+    const undone = { ...workflow, roles: { entry: 'to-do', failure: 'to-do' } }
+    expect(await epicProgress(tracker, undone)).toEqual({})
   })
 })
 

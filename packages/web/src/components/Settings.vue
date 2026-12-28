@@ -25,6 +25,8 @@ interface StationDraft {
   key: string
   person: boolean
   colour: string
+  // Empty: its cards are never flagged (D219).
+  staleAfterDays: number | null
   outcomes: string[]
   // Set while the id still follows the name, which it does until a station is first saved.
   fresh?: boolean
@@ -276,6 +278,7 @@ function fromFlow(res: FlowResponse): void {
         key?: string
         handledBy?: string
         colour?: string
+        staleAfterDays?: number
         outcomes?: string[]
       }[]
       roles: { entry: string; failure: string; done?: string; unmapped?: string }
@@ -303,6 +306,7 @@ function fromFlow(res: FlowResponse): void {
     key: s.key ?? '',
     person: s.handledBy === 'person',
     colour: colours[i] ?? 'red',
+    staleAfterDays: s.staleAfterDays ?? null,
     outcomes: [...(s.outcomes ?? [])],
     linked: s.id,
   }))
@@ -436,6 +440,7 @@ function toFlow(): unknown {
         ...(keyed && s.key !== '' ? { key: s.key } : {}),
         ...(s.person ? { handledBy: 'person' } : {}),
         colour: s.colour,
+        ...(s.staleAfterDays == null ? {} : { staleAfterDays: s.staleAfterDays }),
         outcomes: s.outcomes,
       })),
       roles: {
@@ -530,6 +535,7 @@ function addStation(): void {
     key: '',
     person: false,
     colour: freeColour(stations.value.map((s) => s.colour)),
+    staleAfterDays: null,
     outcomes: [],
     fresh: true,
     linked: '',
@@ -555,6 +561,7 @@ function addFromTracker(): void {
       key: status.key,
       person: false,
       colour: freeColour(stations.value.map((s) => s.colour)),
+      staleAfterDays: null,
       outcomes: [],
       linked: id,
     })
@@ -957,7 +964,7 @@ function dropOutcome(rule: RuleDraft, name: string): void {
                   />
                 </UFormField>
               </div>
-              <div class="grid items-end gap-2 sm:grid-cols-3">
+              <div class="grid items-end gap-2 sm:grid-cols-4">
                 <UFormField label="Buttons" class="sm:col-span-2">
                   <USelectMenu
                     v-model="s.outcomes"
@@ -965,6 +972,14 @@ function dropOutcome(rule: RuleDraft, name: string): void {
                     value-key="value"
                     multiple
                     placeholder="None"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField label="Flag after" hint="working days">
+                  <UInputNumber
+                    v-model="s.staleAfterDays"
+                    :min="1"
+                    placeholder="Never"
                     class="w-full"
                   />
                 </UFormField>

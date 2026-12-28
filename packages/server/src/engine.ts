@@ -1,4 +1,5 @@
 import {
+  observeStatuses,
   assignedOnly,
   beat,
   claimItems,
@@ -140,6 +141,12 @@ export function createEngine(deps: EngineDeps): Engine {
     await deps.repos?.release(dirs)
     for (const d of dirs) await rm(d, { recursive: true, force: true })
   }
+
+  // Apart from the round's own work: a history that fails to catch up holds nothing back.
+  const observe = (stations: readonly string[]): Promise<void> =>
+    observeStatuses({ tracker, store, clock }, stations).catch((e: unknown) =>
+      log(`status history: ${e instanceof Error ? e.message : String(e)}`),
+    )
 
   // Returns once the agent is running. `done` is the rest of its life, settling when its Run
   // is finished; it sits in an object because an async function would flatten it.
@@ -290,7 +297,8 @@ export function createEngine(deps: EngineDeps): Engine {
           log(`cleaning workspaces: ${e instanceof Error ? e.message : String(e)}`),
         )
         // Paused, the round still recovers and resumes: none of that starts a Run.
-        if (await store.isPaused()) return
+        const stations = workflow.statuses.map((s) => s.id)
+        if (await store.isPaused()) return await observe(stations)
         const blocked = deps.blockedAgents?.() ?? new Set<string>()
         const ready = rules.filter((r) => !blocked.has(r.agent))
         const claimed = await claimItems({ tracker: mine, store, named }, ready, {
@@ -305,6 +313,8 @@ export function createEngine(deps: EngineDeps): Engine {
             .finally(() => inFlight.delete(p))
           inFlight.add(p)
         }
+        // Last, so it keeps no agent waiting.
+        await observe(stations)
       } catch (e) {
         log(`poll: ${e instanceof Error ? e.message : String(e)}`)
       } finally {

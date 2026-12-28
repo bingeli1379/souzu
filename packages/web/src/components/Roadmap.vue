@@ -15,6 +15,7 @@ import {
 } from '../timeline'
 import { solidColour, tagColour } from '../palette'
 import { toCsv, toHtml, toTsv } from '../roadmap-export'
+import DoneCount from './DoneCount.vue'
 import RoadmapSettings, { type Settings } from './RoadmapSettings.vue'
 import SprintDates from './SprintDates.vue'
 
@@ -67,7 +68,24 @@ async function load(): Promise<void> {
     error.value = messageOf(e)
   }
 }
-onMounted(load)
+// Read apart, so the roadmap is drawn without waiting for it; one that cannot be read is
+// simply not shown (D221).
+const progress = ref<Record<string, { done: number; total: number }>>({})
+async function loadProgress(): Promise<void> {
+  progress.value = await call<typeof progress.value>('/api/roadmap/progress').catch(() => ({}))
+}
+const doneIn = (epics: readonly Epic[]): { done: number; total: number } =>
+  epics.reduce(
+    (sum, e) => ({
+      done: sum.done + (progress.value[e.ref]?.done ?? 0),
+      total: sum.total + (progress.value[e.ref]?.total ?? 0),
+    }),
+    { done: 0, total: 0 },
+  )
+onMounted(() => {
+  void load()
+  void loadProgress()
+})
 const edits = computed(() => map.value?.edits === true)
 
 // The unit is the reader's own, kept in this browser.
@@ -1013,6 +1031,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                   <UIcon name="i-lucide-grip-vertical" class="size-4" />
                 </span>
                 <span class="min-w-0 flex-1 truncate text-sm font-semibold">{{ group.name }}</span>
+                <DoneCount :of="group.name" v-bind="doneIn(group.epics)" />
                 <UDropdownMenu
                   v-if="edits && group.id !== ''"
                   :items="categoryMenu(group)"
@@ -1093,6 +1112,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                 >
                   {{ epic.title }}
                 </span>
+                <DoneCount :of="epic.title" v-bind="doneIn([epic])" />
                 <UDropdownMenu
                   v-if="edits && (map?.settings.tags.length ?? 0) > 0"
                   :items="tagMenu(epic)"

@@ -177,7 +177,7 @@ describe('sprints (D201)', () => {
   it('a board turned to sprints shows Sprint 1, the one under way', async () => {
     const { tracker, store, settle } = board([unit('X-1', 'to-do'), unit('X-2', 'done')])
     await settle(2)
-    const view = await listBoard(tracker, store, workflow, [], [], 'hold')
+    const view = await listBoard(tracker, store, workflow, [], [], 'hold', new Date())
     expect(view.planning).toBe('sprints')
     expect(view.sprints?.map((s) => s.id)).toEqual(['1'])
     expect(view.columns[0]?.items.map((i) => i.ref)).toEqual(['X-1'])
@@ -187,7 +187,7 @@ describe('sprints (D201)', () => {
   it('a board with a backlog alone moves items between the two, and starts no sprint', async () => {
     const { tracker, store, settle } = board([unit('X-1', 'to-do')], [run('r1', 'X-1')], false)
     await settle(undefined)
-    const view = await listBoard(tracker, store, workflow, [], [], 'hold')
+    const view = await listBoard(tracker, store, workflow, [], [], 'hold', new Date())
     expect(view.planning).toBe('backlog')
     expect(view.sprints).toBeUndefined()
     expect(await moveToSprint({ tracker, store }, ['X-1'], undefined)).toEqual({ stopped: ['X-1'] })

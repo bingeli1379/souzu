@@ -13,6 +13,7 @@ import {
   type Run,
   type SettingsVersion,
   type Sprint,
+  type StatusChange,
   type StorePort,
   type Verdict,
 } from '@souzu/core'
@@ -128,6 +129,7 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
   const epicDocs = db.collection<ByString>('epics')
   const epicItems = db.collection<ByString>('epic_items')
   const assigneeDocs = db.collection<ByString>('item_assignees')
+  const changeDocs = db.collection<Document>('status_changes')
   const phaseDocs = db.collection<ByString>('roadmap_phases')
   const placementDocs = db.collection<ByString>('roadmap_epics')
   const archived = db.collection<ByString>('archived_items')
@@ -435,6 +437,26 @@ export function createMongoStore(mongo: Mongo, clock: Clock): StorePort {
     async setItemAssignee(ref, userId) {
       if (userId === undefined) await assigneeDocs.deleteOne({ _id: ref })
       else await assigneeDocs.updateOne({ _id: ref }, { $set: { userId } }, { upsert: true })
+    },
+    async statusHistory(refs) {
+      if (refs.length === 0) return {}
+      const found = await changeDocs
+        .find({ ref: { $in: [...refs] } })
+        .sort({ seq: 1 })
+        .toArray()
+      const history: Record<string, StatusChange[]> = {}
+      for (const d of found)
+        (history[String(d['ref'])] ??= []).push({
+          status: String(d['status']),
+          at: String(d['at']),
+        })
+      return history
+    },
+    async addStatusChange(ref, change) {
+      await changeDocs.insertOne({ ref, ...change, seq: await next(db, 'status_change') })
+    },
+    async clearStatusHistory(ref) {
+      await changeDocs.deleteMany({ ref })
     },
     async roadmapPhases() {
       return (await phaseDocs.find({}).sort({ seq: 1 }).toArray()).map((d) => ({

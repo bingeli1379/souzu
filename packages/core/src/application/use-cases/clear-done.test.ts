@@ -59,7 +59,7 @@ describe('clearing the done column (D150)', () => {
     list: (_kind, statuses) => Promise.resolve(units.filter((u) => statuses.includes(u.status))),
   })
   const doneColumn = async (store: ReturnType<typeof boardStore>) => {
-    const board = await listBoard(tracker, store, workflow, [], [], 'hold')
+    const board = await listBoard(tracker, store, workflow, [], [], 'hold', new Date())
     return {
       done: board.columns.find((c) => c.status === 'done')?.items.map((i) => i.ref),
       toDo: board.columns.find((c) => c.status === 'to-do')?.items.map((i) => i.ref),

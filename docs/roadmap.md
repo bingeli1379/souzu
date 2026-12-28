@@ -186,6 +186,10 @@ store 多三張表，用到的切片才寫 migration：
 
 category 的清單與順序放在 `roadmap` 文件。item 掛哪個 epic，本地的照 D201 sprint 的做法另開 `epic_item`（item ref、epic ref），跟 `sprint_item` 同一個形狀，R1 已建，見 data-model.md。
 
+## 完成數
+
+每個 epic 與 category 的名字旁邊顯示底下的 item 完成幾張、共幾張（D221）。關掉的 sprint 裡做完的也算，封存的不算。跟 roadmap 本身分開讀，畫面不等它。
+
 ## 切片
 
 | # | 內容 | 驗收 |

@@ -936,6 +936,18 @@ export function createJiraTracker(
       }
     },
 
+    // In one search however many the epics; one Jira does not know finds nothing. Refs go into
+    // the JQL, so only what reads as a key.
+    async itemsUnder(epics, statuses) {
+      const keys = epics.filter((e) => /^[A-Z][A-Z0-9_]*-\d+$/.test(e))
+      if (keys.length === 0 || statuses.length === 0) return []
+      const held = statuses.map((s) => ctx.statuses.toTracker('item', s))
+      const issues = await search(
+        `project = "${options.project}" AND ${typeIn('item')} AND parent in (${keys.join(', ')}) AND status in (${held.join(', ')}) ORDER BY Rank ASC`,
+      )
+      return Promise.all(issues.map(toWorkUnit))
+    },
+
     // Jira takes 50 issues a call.
     async moveToSprint(refs, sprint) {
       const { board, backlog } = await boardSprints()

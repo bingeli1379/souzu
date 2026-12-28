@@ -40,6 +40,10 @@ import {
   deleteEpic,
   readRoadmap,
   epicItems,
+  epicProgress,
+  placedEpics,
+  passesFilter,
+  NO_EPIC,
   createCategory,
   renameCategory,
   deleteCategory,
@@ -55,6 +59,7 @@ import {
   Forbidden,
   type Account,
   type Board,
+  type Clock,
   type StorePort,
   type TrackerPort,
 } from '@souzu/core'
@@ -73,6 +78,7 @@ import {
 } from './mcp-settings'
 
 export interface McpDeps {
+  clock: Clock
   tracker: TrackerPort
   store: StorePort
   // Read once: a server lives for one request.
@@ -136,6 +142,7 @@ const confirms = (name: string, input: unknown): boolean =>
 // The user's own AI client (Claude Code, Codex) acting as the user: the same use cases as
 // the board, so whatever a person can do on the board this can do too (D57).
 export function createMcpServer({
+  clock,
   tracker,
   store,
   flow,
@@ -208,13 +215,16 @@ export function createMcpServer({
         '(failure) and where finished items are (done); ' +
         'and `running`, the refs an agent is working on right now (`stopping`: of those, the ' +
         'ones told to stop and winding down), and `tasks`, per item ref ' +
-        'that has tasks, how many are done out of how many, and `holdLabel`: an item with it ' +
+        'that has tasks, how many are done out of how many, and `stale`, per item ref that has sat ' +
+        'in its status for as many working days as the flow allows there (staleAfterDays), how ' +
+        'many; and `holdLabel`: an item with it ' +
         'among its labels is on hold, and no agent starts on it; and `paused`: while true the ' +
         'engine starts no agent on any item. ' +
         "With `assignee` set, the engine takes only that person's items; it does not narrow " +
         'what is listed. Everyone’s items are listed unless `people` or `unassigned` is given: ' +
         "then only those people's (ids as `assignee` holds them) and, with `unassigned`, the " +
-        'ones nobody has. ' +
+        'ones nobody has. `text`, `epics`, `categories` and `tags` narrow it the same way: an ' +
+        'item is listed when it matches every one given, and any of the values in it. ' +
         'Items created a few seconds ago may not be listed yet when the tracker is Jira.',
       inputSchema: {
         people: z
@@ -222,10 +232,34 @@ export function createMcpServer({
           .optional()
           .describe("Only these people's items, by the tracker's id for them"),
         unassigned: z.boolean().optional().describe('Also the items nobody is assigned to'),
+        text: z.string().optional().describe('Words that are all in the title or the ref'),
+        epics: z
+          .array(z.string())
+          .optional()
+          .describe(`Refs from list_epics; ${NO_EPIC} is the items under no epic`),
+        categories: z
+          .array(z.string())
+          .optional()
+          .describe(
+            "Ids of the roadmap's categories, from list_roadmap: items whose epic is in one",
+          ),
+        tags: z
+          .array(z.string())
+          .optional()
+          .describe("The roadmap's tags, from list_roadmap: items whose epic has one"),
       },
     },
-    async ({ people, unassigned }) =>
-      json(
+    async ({ people, unassigned, text, epics, categories, tags }) => {
+      // Only the roadmap's own parts need the epics read.
+      const placed = categories || tags ? await placedEpics(tracker, store) : undefined
+      const places = new Map(placed?.epics.map((e) => [e.ref, e]))
+      const cards = {
+        ...(text === undefined ? {} : { text }),
+        ...(epics === undefined ? {} : { epics }),
+        ...(categories === undefined ? {} : { categories }),
+        ...(tags === undefined ? {} : { tags }),
+      }
+      return json(
         await listBoard(
           tracker,
           store,
@@ -233,11 +267,15 @@ export function createMcpServer({
           statuses.mapped('task'),
           rules,
           holdLabel,
-          people === undefined && unassigned === undefined
-            ? undefined
-            : { people: people ?? [], unassigned: unassigned ?? false },
+          clock.now(),
+          {
+            ...(people === undefined ? {} : { people }),
+            ...(unassigned === undefined ? {} : { unassigned }),
+            match: (item) => passesFilter(item, cards, places),
+          },
         ),
-      ),
+      )
+    },
   )
   server.registerTool(
     'create_item',
@@ -568,7 +606,8 @@ export function createMcpServer({
       description:
         'Read one item: its fields (body is markdown), its comments oldest first, its ' +
         'attachments, its tasks oldest first (status, origin, and blockedBy: the tasks each ' +
-        'waits for), and its runs newest first (each agent run on it: rule, attempt, outcome). ' +
+        'waits for), its runs newest first (each agent run on it: rule, attempt, outcome), and ' +
+        'statusHistory, when it entered each status, oldest first. ' +
         "What a person can conclude in the item's status is that column's `outcomes` in " +
         'list_board. ' +
         '`version` is what update_item needs. In the body, ![x](attachment:<id>) ' +
@@ -631,9 +670,10 @@ export function createMcpServer({
     'list_epics',
     {
       description:
-        'The open epics an item can go under, as { ref, title }. Empty when the tracker has none.',
+        'The open epics an item can go under, as { ref, title }, with the tag and category (an id) ' +
+        'the roadmap gives each. Empty when the tracker has none.',
     },
-    async () => json((await tracker.epics?.()) ?? []),
+    async () => json((await placedEpics(tracker, store)).epics),
   )
   server.registerTool(
     'list_epic_items',
@@ -698,11 +738,18 @@ export function createMcpServer({
       description:
         "The board's roadmap: its settings (phase types, tags, the phase type counted at once, " +
         'holidays, categories in order) and every epic in roadmap order with its tag, category ' +
-        'and phases. Days are YYYY-MM-DD, both ends included. On a tracker that holds epic dates ' +
+        'and phases, and `progress`: per epic ref that has items, how many are done out of how ' +
+        'many, archived ones left out. Days are YYYY-MM-DD, both ends included. On a tracker that holds epic dates ' +
         '(synced, as Jira), an epic with dates there and no phases has a span to give a type with ' +
         'add_phase, and unsynced says what the tracker refused.',
     },
-    async () => json(await readRoadmap(tracker, store)),
+    async () => {
+      const [roadmap, progress] = await Promise.all([
+        readRoadmap(tracker, store),
+        epicProgress(tracker, workflow),
+      ])
+      return json({ ...roadmap, progress })
+    },
   )
   server.registerTool(
     'update_roadmap_settings',
@@ -1025,7 +1072,8 @@ export function createMcpServer({
         "This board's flow as its settings page shows it: workflow (the stations in board " +
         'order, each with id, name, key on the tracker, colour (the badge it wears on the ' +
         `board: one of ${STATION_COLOURS.join(', ')}; one saved without it takes one no other ` +
-        'station wears) and the outcomes a person can send an ' +
+        'station wears), staleAfterDays (a whole number of working days after which an item still ' +
+        'there is flagged on the board; left out, never) and the outcomes a person can send an ' +
         'item to; roles: entry, failure, done) and rules (which agent works on which station, ' +
         'its prompt, outcomes and attempts), and version. Change it with update_flow. Only an ' +
         'admin or a maintainer.',

@@ -13,6 +13,7 @@ import {
   type UnitStation,
 } from '@souzu/core'
 import {
+  historyOf,
   later,
   optional,
   toAccount,
@@ -357,6 +358,26 @@ export function createSqliteStore(db: DatabaseSync, clock: Clock): StorePort {
           `INSERT INTO item_assignee (ref, user_id) VALUES (?, ?)
            ON CONFLICT(ref) DO UPDATE SET user_id = excluded.user_id`,
         ).run(ref, userId)
+    },
+    async statusHistory(refs) {
+      if (refs.length === 0) return {}
+      return historyOf(
+        db
+          .prepare(
+            `SELECT ref, status, at FROM status_change WHERE ref IN (${refs.map(() => '?').join()}) ORDER BY seq`,
+          )
+          .all(...refs),
+      )
+    },
+    async addStatusChange(ref, change) {
+      db.prepare('INSERT INTO status_change (ref, status, at) VALUES (?, ?, ?)').run(
+        ref,
+        change.status,
+        change.at,
+      )
+    },
+    async clearStatusHistory(ref) {
+      db.prepare('DELETE FROM status_change WHERE ref = ?').run(ref)
     },
     async roadmapPhases() {
       return db

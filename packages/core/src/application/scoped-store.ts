@@ -1,4 +1,5 @@
 import type { Run } from '../domain/run'
+import type { StatusChange } from '../domain/status-history'
 import type { Ref } from '../domain/work-unit'
 import type { BoardDoc, SettingsDoc, StorePort } from './ports/store'
 
@@ -68,6 +69,12 @@ export function scopedStore(store: StorePort, board: string): StorePort {
       ),
     setItemAssignee: (ref: Ref, userId: string | undefined) =>
       store.setItemAssignee(into(ref), userId),
+    statusHistory: async (refs: readonly Ref[]) =>
+      Object.fromEntries(
+        Object.entries(await store.statusHistory(refs.map(into))).map(([r, h]) => [out(r), h]),
+      ),
+    addStatusChange: (ref: Ref, change: StatusChange) => store.addStatusChange(into(ref), change),
+    clearStatusHistory: (ref: Ref) => store.clearStatusHistory(into(ref)),
     roadmapPhases: async () =>
       (await store.roadmapPhases())
         .filter((p) => mine(p.id))

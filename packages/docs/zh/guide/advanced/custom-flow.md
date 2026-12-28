@@ -34,6 +34,7 @@
 | **Buttons**            | 卡片在這個 status 時，人可以把它送去哪裡。每個選項會變成卡片上的決定按鈕，字樣是 `→` 加目標的名稱，最後一顆是實心的   |
 | **Waits for a person** | 在這一欄標上眼睛圖示，卡片進來時也會發通知                                                                            |
 | **Colour**             | 這個 status 的標籤在 Backlog 頁、roadmap、卡片詳情上用的顏色。新加的 status 會先配一個別的 status 沒用到的顏色        |
+| **Flag after**         | 卡片在這個 status 停滿幾個工作天，就在卡片上標出來。空著就不標。週末跟 roadmap 上設定的假日不算                       |
 
 只要有規則盯著某個 status，它就會自動標上雷達。如果一個 status 同時勾了 **Waits for a person**，又有規則盯著，會標雷達，因為 engine 會去撿。
 

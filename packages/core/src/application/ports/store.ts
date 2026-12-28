@@ -4,6 +4,7 @@ import type { Epic, Ref } from '../../domain/work-unit'
 import type { SourceLink } from '../../domain/source-link'
 import type { EpicPlacement, Phase } from '../../domain/roadmap'
 import type { Sprint } from '../../domain/sprint'
+import type { StatusChange } from '../../domain/status-history'
 
 export interface NewRun {
   target: Ref
@@ -187,6 +188,12 @@ export interface StorePort {
   itemAssignees(refs: readonly Ref[]): Promise<Record<Ref, string>>
   // undefined unassigns.
   setItemAssignee(ref: Ref, userId: string | undefined): Promise<void>
+
+  // The statuses each item has entered (D219), in the order written. Only refs that have any
+  // come back.
+  statusHistory(refs: readonly Ref[]): Promise<Record<Ref, StatusChange[]>>
+  addStatusChange(ref: Ref, change: StatusChange): Promise<void>
+  clearStatusHistory(ref: Ref): Promise<void>
 
   // A board's roadmap (D206, D208): the phases of its epics, oldest first, and where each epic
   // sits. Keyed by epic ref, whether the epic is the tracker's or souzu's.
