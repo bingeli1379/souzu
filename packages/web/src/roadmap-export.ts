@@ -32,31 +32,22 @@ export interface ExportedRoadmap {
 
 const HEADER = ['Category', 'Epic', 'Title', 'Tag', 'Phase', 'Start', 'End']
 
-// One row per phase, in roadmap order; an epic without phases gets one with the phase blank.
-export function exportRows(map: ExportedRoadmap): string[][] {
+// One row per phase under a header, in roadmap order; an epic without phases gets one with the
+// phase blank.
+export function roadmapRows(map: ExportedRoadmap): string[][] {
   const category = (id: string | undefined) =>
     map.settings.categories.find((c) => c.id === id)?.name ?? ''
   const type = (id: string) => map.settings.phaseTypes.find((t) => t.id === id)?.name ?? id
-  return map.epics.flatMap((e) => {
-    const head = [category(e.category), e.ref, e.title, e.tag ?? '']
-    return e.phases.length === 0
-      ? [[...head, '', '', '']]
-      : e.phases.map((p) => [...head, type(p.type), p.start, p.end])
-  })
+  return [
+    HEADER,
+    ...map.epics.flatMap((e) => {
+      const head = [category(e.category), e.ref, e.title, e.tag ?? '']
+      return e.phases.length === 0
+        ? [[...head, '', '', '']]
+        : e.phases.map((p) => [...head, type(p.type), p.start, p.end])
+    }),
+  ]
 }
-
-const quoted = (cell: string) => (/[",\r\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell)
-
-// With a byte order mark, so Excel reads it as UTF-8 and names in Chinese stay whole.
-export const toCsv = (map: ExportedRoadmap): string =>
-  `\uFEFF${[HEADER, ...exportRows(map)].map((r) => r.map(quoted).join(',')).join('\r\n')}\r\n`
-
-// Tab-separated, as a spreadsheet splits a paste into columns; a tab or line break inside a
-// cell would split it too, so it becomes a space.
-export const toTsv = (map: ExportedRoadmap): string =>
-  [HEADER, ...exportRows(map)]
-    .map((r) => r.map((c) => c.replace(/[\t\r\n]+/g, ' ')).join('\t'))
-    .join('\n')
 
 const HEX: Record<string, string> = {
   cyan: '#06b6d4',

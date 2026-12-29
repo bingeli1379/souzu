@@ -2,6 +2,8 @@
 import type { Statistics } from '@souzu/core'
 import { computed, onMounted, ref } from 'vue'
 import { call, messageOf, type Item } from '../api'
+import { weekRows } from '../statistics-export'
+import ExportMenu, { type Sheet } from './ExportMenu.vue'
 import SprintStatistics from './SprintStatistics.vue'
 import StuckCards from './StuckCards.vue'
 
@@ -72,6 +74,16 @@ const partial = computed(() => {
     : ''
 })
 
+const today = new Date().toLocaleDateString('sv')
+const bySprint = ref<{ sheets: Sheet[] }>()
+const sheets = computed<Sheet[]>(() => {
+  const s = stats.value
+  if (s === undefined) return []
+  return s.sprints === undefined
+    ? [{ file: 'weeks', rows: weekRows(s.weeks) }]
+    : (bySprint.value?.sheets ?? [])
+})
+
 const week = ref<string>()
 const finished = ref<Item[]>()
 async function showWeek(day: string): Promise<void> {
@@ -94,7 +106,10 @@ async function showWeek(day: string): Promise<void> {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-20">
-    <h2 class="px-1 text-lg font-semibold">Statistics</h2>
+    <div class="flex items-center justify-between gap-2 px-1">
+      <h2 class="text-lg font-semibold">Statistics</h2>
+      <ExportMenu v-if="sheets.length > 0" :sheets="sheets" :today="today" />
+    </div>
     <UAlert v-if="error" color="error" variant="subtle" :title="error" />
     <p v-if="stats === undefined && !error" class="flex items-center gap-2 text-sm text-muted">
       <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
@@ -112,6 +127,7 @@ async function showWeek(day: string): Promise<void> {
         </p>
         <SprintStatistics
           v-else
+          ref="bySprint"
           :sprints="stats.sprints"
           :names="props.names"
           :colour="props.colour"

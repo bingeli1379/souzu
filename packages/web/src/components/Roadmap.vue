@@ -15,8 +15,10 @@ import {
 } from '../timeline'
 import { isTyping, undoKey, undoSteps, type Step } from '../undo'
 import { solidColour, tagColour } from '../palette'
-import { toCsv, toHtml, toTsv } from '../roadmap-export'
+import { roadmapRows, toHtml } from '../roadmap-export'
+import { download } from '../download'
 import DoneCount from './DoneCount.vue'
+import ExportMenu from './ExportMenu.vue'
 import RoadmapSettings, { type Settings } from './RoadmapSettings.vue'
 import SprintDates from './SprintDates.vue'
 
@@ -677,52 +679,11 @@ async function toggle(epic: Epic): Promise<void> {
 const settingsOpen = ref(false)
 
 // Export (D210): what is on the page now, made into a file here, the unit picked included.
-function download(name: string, type: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  a.click()
-  URL.revokeObjectURL(url)
-}
-const exportItems = computed(() => {
-  const m = map.value
-  if (m === undefined) return []
-  return [
-    [
-      {
-        label: 'Download CSV',
-        icon: 'i-lucide-file-spreadsheet',
-        onSelect: () => download(`roadmap-${today}.csv`, 'text/csv;charset=utf-8', toCsv(m)),
-      },
-      {
-        label: 'Copy as table',
-        icon: 'i-lucide-clipboard-copy',
-        onSelect: async () => {
-          try {
-            await navigator.clipboard.writeText(toTsv(m))
-            toast.add({
-              title: 'Copied',
-              description: 'Paste it into Google Sheets or Excel: it splits into columns.',
-              color: 'success',
-            })
-          } catch (e) {
-            toast.add({ title: messageOf(e), color: 'error' })
-          }
-        },
-      },
-      {
-        label: 'Export HTML',
-        icon: 'i-lucide-file-code',
-        onSelect: () =>
-          download(
-            `roadmap-${today}.html`,
-            'text/html;charset=utf-8',
-            toHtml(m, unit.value, today),
-          ),
-      },
-    ],
-  ]
+const htmlExport = (m: Roadmap) => ({
+  label: 'Export HTML',
+  icon: 'i-lucide-file-code',
+  onSelect: () =>
+    download(`roadmap-${today}.html`, 'text/html;charset=utf-8', toHtml(m, unit.value, today)),
 })
 
 // Cmd or Ctrl+Z undoes, with Shift redoes, with no buttons for either (D209); Delete or
@@ -803,18 +764,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             @click="unit = u.value"
           />
         </UFieldGroup>
-        <UDropdownMenu v-if="map" :items="exportItems" :content="{ align: 'end' }">
-          <UButton
-            label="Export"
-            aria-label="Export"
-            icon="i-lucide-download"
-            trailing-icon="i-lucide-chevron-down"
-            color="neutral"
-            variant="outline"
-            size="sm"
-            :ui="{ label: 'max-sm:hidden' }"
-          />
-        </UDropdownMenu>
+        <ExportMenu
+          v-if="map"
+          :sheets="[{ file: 'roadmap', rows: roadmapRows(map) }]"
+          :today="today"
+          :more="[htmlExport(map)]"
+        />
         <UButton
           v-if="edits && map"
           icon="i-lucide-settings-2"

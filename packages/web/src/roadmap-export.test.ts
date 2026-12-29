@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { exportRows, toCsv, toHtml, toTsv, type ExportedRoadmap } from './roadmap-export'
+import { roadmapRows, toHtml, type ExportedRoadmap } from './roadmap-export'
+import { toCsv, toTsv } from './spreadsheet'
 
 const map: ExportedRoadmap = {
   settings: {
@@ -29,7 +30,8 @@ const map: ExportedRoadmap = {
 
 describe('the roadmap exports (D210)', () => {
   it('has a row per phase, and one with the phase blank for an epic without', () => {
-    expect(exportRows(map)).toEqual([
+    expect(roadmapRows(map)).toEqual([
+      ['Category', 'Epic', 'Title', 'Tag', 'Phase', 'Start', 'End'],
       ['User Journey', 'EPIC-1', 'SMS, "fast"', 'MVP', 'Research', '2026-12-07', '2026-12-18'],
       ['User Journey', 'EPIC-1', 'SMS, "fast"', 'MVP', 'Dev', '2026-12-21', '2027-01-08'],
       ['', 'EPIC-2', '<Permission>\tlater', '', '', '', ''],
@@ -37,10 +39,10 @@ describe('the roadmap exports (D210)', () => {
   })
 
   it('quotes what a CSV cell needs, and keeps a tab out of a pasted cell', () => {
-    const csv = toCsv(map)
+    const csv = toCsv(roadmapRows(map))
     expect(csv.startsWith('\uFEFFCategory,Epic,Title,Tag,Phase,Start,End\r\n')).toBe(true)
     expect(csv).toContain('User Journey,EPIC-1,"SMS, ""fast""",MVP,Research,2026-12-07,2026-12-18')
-    const tsv = toTsv(map).split('\n')
+    const tsv = toTsv(roadmapRows(map)).split('\n')
     expect(tsv[0]).toBe('Category\tEpic\tTitle\tTag\tPhase\tStart\tEnd')
     expect(tsv[3]?.split('\t')).toEqual(['', 'EPIC-2', '<Permission> later', '', '', '', ''])
   })

@@ -38,6 +38,17 @@ The page counts the last 8 weeks instead, each starting on Monday:
 
 **Time in each status** and **Done on the first try** are the same.
 
+## Export
+
+**Export** at the top right takes the numbers to a spreadsheet. Anyone who sees the board can use it. Each list comes as **Download CSV** or as **Copy as table**, which splits into columns when you paste it into Google Sheets or Excel.
+
+- **Cards of** the sprint picked: one row per card, with how it ended, its status now, its points, the day it was added if that was mid-sprint, and how many sprints it has been in so far.
+- **Last 8 sprints**: one row per sprint, with its days and how many cards were planned, added, taken out, done and not finished, in points too.
+
+A board without sprints exports its last 8 weeks, one row each, with the cards done in it. The points columns are only there once some card has an estimate.
+
+Browsers only let a page copy over https or on `localhost`. On a board opened over plain http from another machine, download the CSV instead.
+
 ## Why it looks empty at first
 
 Souzu only knows about moves it has recorded. Until it has enough, a line at the top says when recording began. If work on a card started before anyone moved it, fix the time in the card's **Time in status**, and the numbers here follow.

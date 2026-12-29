@@ -38,6 +38,17 @@
 
 **Time in each status** 跟 **Done on the first try** 一樣有。
 
+## 匯出
+
+右上角的 **Export** 可以把數字帶到試算表，看得到這個版子的人都能用。每份都可以選 **Download CSV** 存成檔案，或選 **Copy as table** 複製，貼進 Google Sheets 或 Excel 會自己分欄。
+
+- **Cards of** 選到的 sprint：一張卡一列，有最後怎麼了、現在的 status、點數、中途加進來的是哪天加的，還有到這個 sprint 為止待過幾個 sprint。
+- **Last 8 sprints**：一個 sprint 一列，有起訖日，還有排了、中途加、拿掉、做完、沒做完各幾張，點數也有。
+
+沒有跑 sprint 的版子匯出的是最近 8 週，一週一列，附上那週做完的卡。有卡片估過點，才會有點數那幾欄。
+
+瀏覽器只讓 https 或 `localhost` 的網頁複製東西。從別台機器用 http 打開看板時，改用下載 CSV。
+
 ## 一開始會很空
 
 Souzu 只知道它記錄過的移動。還沒記夠之前，頁面上方會寫從哪一天開始記的。工作比拖卡早開始的話，到卡片的 **Time in status** 把時間改對，這裡的數字也會跟著變。

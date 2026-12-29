@@ -3,7 +3,9 @@ import type { Amount, SprintCard, SprintDetail, SprintSummary } from '@souzu/cor
 import { computed, ref, watch } from 'vue'
 import { call, messageOf } from '../api'
 import { estimates } from '../estimates'
+import { sprintCardRows, sprintRows } from '../statistics-export'
 import EstimateBadge from './EstimateBadge.vue'
+import type { Sheet } from './ExportMenu.vue'
 import StuckCards from './StuckCards.vue'
 
 // One sprint, card by card, above how the last ones went (D235).
@@ -116,6 +118,27 @@ const usual = computed(() => {
     over.length % 2 === 1 ? (over[mid] ?? 0) : ((over[mid - 1] ?? 0) + (over[mid] ?? 0)) / 2,
   )
 })
+// What the page's Export takes (D239). The cards wait until those of the sprint picked are read.
+const sheets = computed<Sheet[]>(() => {
+  const d = detail.value
+  return [
+    ...(d === undefined || d.id !== picked.value
+      ? []
+      : [
+          {
+            label: `Cards of ${d.name}`,
+            file: d.name.toLowerCase().replaceAll(/[^\p{L}\p{N}]+/gu, '-'),
+            rows: sprintCardRows(d, props.names, pointed.value),
+          },
+        ]),
+    {
+      label: props.sprints.length === 1 ? 'This sprint' : `Last ${props.sprints.length} sprints`,
+      file: 'sprints',
+      rows: sprintRows(props.sprints, pointed.value),
+    },
+  ]
+})
+defineExpose({ sheets })
 const unitText = (n: number): string =>
   by.value === 'points' ? pointsText(n) : `${n} ${n === 1 ? 'card' : 'cards'}`
 </script>
