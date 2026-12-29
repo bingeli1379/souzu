@@ -10,7 +10,7 @@ How to split the cards between the board and the backlog: the board holds what y
 
 ## The Backlog page
 
-Pick **Backlog** in the **View** menu in the header to switch to it, and **Board** to go back. The address carries `?view=backlog`, so a reload stays on it. The backlog is at the bottom; above it is what shows on the board: a **Board** section on a board without sprints, or a section for each sprint that is not complete: the one under way on top, then the rest by start day, the undated last.
+Pick **Backlog** in the **View** menu in the header to switch to it, and **Board**, or the Souzu logo at the top left, to go back. The address carries `?view=backlog`, so a reload stays on it. The backlog is at the bottom; above it is what shows on the board: a **Board** section on a board without sprints, or a section for each sprint that is not complete: the one under way on top, then the rest by start day, the undated last.
 
 - Each row shows the card's ref, its title, its epic if it has one, and its status. Click a row to open the card.
 - The search field at the top finds cards by title or ref, leaving in each section only the ones that match.

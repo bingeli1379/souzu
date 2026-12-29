@@ -3,8 +3,9 @@ import { mentions } from '@souzu/core'
 import { computed, onMounted, ref, watch } from 'vue'
 import { call, messageOf, sendJson, type Item } from '../api'
 import { dayOf, sprintDates, type Sprint } from '../sprint'
-import { epicColour } from '../palette'
 import EstimatePicker from './EstimatePicker.vue'
+import CompleteSprintButton from './CompleteSprintButton.vue'
+import RowEpic from './RowEpic.vue'
 import RowTitle from './RowTitle.vue'
 import SprintDates from './SprintDates.vue'
 import StartSprint from './StartSprint.vue'
@@ -359,51 +360,57 @@ const searching = computed(() => query.value.trim() !== '')
         @dragover.prevent
         @drop.prevent="drop(section.sprint?.id)"
       >
-        <header class="flex flex-wrap items-center gap-2">
-          <h3 class="font-semibold">
-            {{ section.sprint ? labelOf(section.sprint) : 'Backlog' }}
-          </h3>
-          <UBadge
-            v-if="section.sprint?.state === 'active' && !section.sprint.board"
-            label="Under way"
-            color="success"
-            variant="subtle"
-            size="sm"
-          />
-          <span v-if="section.sprint && !section.sprint.board" class="text-sm text-muted">{{
-            span(section.sprint)
-          }}</span>
-          <span class="text-sm text-dimmed">
-            {{
-              searching ? `${section.items.length} of ${section.all.length}` : section.items.length
-            }}
-            {{ section.all.length === 1 ? 'item' : 'items' }}{{ pointsOf(section.items) }}
-          </span>
-          <span v-if="section.sprint && !section.sprint.board && plans" class="ms-auto flex gap-1">
-            <UButton
-              label="Edit"
-              color="neutral"
-              variant="ghost"
+        <header class="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <!-- One line on a phone, whatever is in it: a long name breaks inside its own room. -->
+          <div class="flex min-w-0 basis-full items-center gap-2 sm:contents">
+            <h3 class="min-w-0 font-semibold">
+              {{ section.sprint ? labelOf(section.sprint) : 'Backlog' }}
+            </h3>
+            <UBadge
+              v-if="section.sprint?.state === 'active' && !section.sprint.board"
+              label="Under way"
+              color="success"
+              variant="subtle"
               size="sm"
-              @click="edit(section.sprint)"
+              class="shrink-0"
             />
-            <UButton
-              v-if="section.sprint.state === 'active'"
-              label="Complete sprint"
-              icon="i-lucide-flag"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              :loading="props.asking"
-              @click="emit('complete', section.sprint)"
-            />
-            <UButton
-              v-if="section.sprint.state === 'future'"
-              label="Start"
-              size="sm"
-              :disabled="running !== undefined"
-              @click="starting = section.sprint"
-            />
+            <span
+              v-if="section.sprint && !section.sprint.board && plans"
+              class="ms-auto flex shrink-0 gap-1 sm:order-2"
+            >
+              <UButton
+                label="Edit"
+                color="neutral"
+                variant="ghost"
+                size="sm"
+                @click="edit(section.sprint)"
+              />
+              <CompleteSprintButton
+                v-if="section.sprint.state === 'active'"
+                :loading="props.asking"
+                @click="emit('complete', section.sprint)"
+              />
+              <UButton
+                v-if="section.sprint.state === 'future'"
+                label="Start"
+                size="sm"
+                :disabled="running !== undefined"
+                @click="starting = section.sprint"
+              />
+            </span>
+          </div>
+          <span class="flex flex-wrap gap-x-2 text-sm text-dimmed max-sm:text-xs sm:order-1">
+            <span v-if="section.sprint && !section.sprint.board" class="text-muted">{{
+              span(section.sprint)
+            }}</span>
+            <span>
+              {{
+                searching
+                  ? `${section.items.length} of ${section.all.length}`
+                  : section.items.length
+              }}
+              {{ section.all.length === 1 ? 'item' : 'items' }}{{ pointsOf(section.items) }}
+            </span>
           </span>
         </header>
         <p v-if="section.sprint?.goal" class="text-sm text-muted">{{ section.sprint.goal }}</p>
@@ -412,7 +419,7 @@ const searching = computed(() => query.value.trim() !== '')
             v-for="item in section.items"
             :key="item.ref"
             :draggable="mayChange"
-            class="relative flex cursor-grab items-center gap-2 max-sm:flex-wrap rounded-lg bg-default px-3 py-2 text-sm select-none active:cursor-grabbing"
+            class="relative flex cursor-grab items-center gap-2 max-sm:flex-wrap max-sm:gap-y-0.5 rounded-lg bg-default px-3 py-2 text-sm select-none active:cursor-grabbing"
             @dragstart="startDrag($event, item.ref, section.sprint?.id)"
             @dragover.prevent="rowOver($event, item.ref)"
             @dragend="
@@ -431,23 +438,17 @@ const searching = computed(() => query.value.trim() !== '')
               :class="overRow.place === 'before' ? '-top-[3px]' : '-bottom-[3px]'"
             />
             <span class="font-mono text-xs whitespace-nowrap text-dimmed">{{ item.ref }}</span>
-            <UBadge
-              v-if="item.epic"
-              :label="item.epic.title"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              :class="['max-w-48 max-sm:order-1', epicColour(item.epic.ref)]"
-            />
+            <RowEpic v-if="item.epic" :epic="item.epic" />
             <RowTitle :title="item.title" @open="emit('open', item)" />
-            <span class="flex shrink-0 items-center gap-2 max-sm:order-1 max-sm:ms-auto">
-              <UBadge
-                :label="props.names[item.status] ?? item.status"
-                color="neutral"
-                variant="soft"
-                size="sm"
-                :class="props.colour(item.status)"
-              />
+            <UBadge
+              :label="props.names[item.status] ?? item.status"
+              color="neutral"
+              variant="soft"
+              size="sm"
+              class="shrink-0 max-sm:order-3"
+              :class="props.colour(item.status)"
+            />
+            <span class="flex shrink-0 items-center gap-2 max-sm:ms-auto">
               <EstimatePicker v-if="estimates.length > 0" :item="item" @updated="estimated">
                 <!-- The same circle, still empty. -->
                 <span class="size-5 rounded-full border border-dashed border-accented" />

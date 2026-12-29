@@ -1392,6 +1392,10 @@ test('the statistics count a finished card, and the week it was done in opens it
   // The page is in the address, so it opens straight from it.
   await page.reload()
   await expect(weeks).toBeVisible()
+  // The logo goes back to the board.
+  await page.getByRole('button', { name: 'Souzu', exact: true }).click()
+  await expect(page).not.toHaveURL(/view=/)
+  await expect(page.getByRole('region', { name: 'To Do' })).toBeVisible()
 })
 
 // D222: a slip is taken back with the keyboard, and leaves nothing behind.

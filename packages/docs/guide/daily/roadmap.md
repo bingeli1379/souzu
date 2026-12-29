@@ -4,7 +4,7 @@ The Roadmap page plans above the sprints: each epic in a row, grouped by categor
 
 ## Open it
 
-Pick **Roadmap** in the **View** menu in the header, and **Board** to go back. The address carries `?view=roadmap`, so a reload stays on it. Every board has it; the rows are its epics. On Jira they are the project's epics, and on every other tracker the ones Souzu keeps (see [Epics](/guide/daily/board#epics)).
+Pick **Roadmap** in the **View** menu in the header, and **Board**, or the Souzu logo at the top left, to go back. The address carries `?view=roadmap`, so a reload stays on it. Every board has it; the rows are its epics. On Jira they are the project's epics, and on every other tracker the ones Souzu keeps (see [Epics](/guide/daily/board#epics)).
 
 ## What it shows
 
@@ -39,6 +39,8 @@ An admin or a maintainer changes the roadmap right on the page; everyone else wh
 - **+ Epic** and **+ Category** add one. The **⋯** beside an epic or a category renames or deletes it. Drag a category by its handle onto another one to put it before or after that one, the same way as an epic. On Jira the epics are Jira's: adding, renaming or deleting one does the same in Jira.
 - **Cmd/Ctrl+Z** undoes and **Shift+Cmd/Ctrl+Z** redoes what you changed since the page opened: phases, tags, moving epics or categories, and renames. Adding or deleting an epic or a category isn't undone.
 
+On a phone the page is mostly for looking: it opens at today, a swipe scrolls the timeline, and the tags, the counts, the handles and the **⋯** menus are left out to give the timeline room. Tap a phase to change its type or days in the bar above. The rest is done on a wider screen, or by the assistant.
+
 You can also ask your AI client or the [board assistant](/guide/ai/assistant) through the [user MCP](/reference/user-mcp-tools#roadmap), for example "add a Dev phase to SMS from Jan 5 to Jan 23".
 
 ## Open an epic
@@ -55,7 +57,7 @@ Next to each epic and category is how many of its items are done. **1/3** means 
 
 - **Download CSV**: one row per phase, with the category, the epic's ref and title, its tag, the phase type, and the first and last day. An epic without phases gets one row with the phase blank. It opens in Excel with names in any language intact.
 - **Copy as table**: the same rows, ready to paste into Google Sheets or Excel, where they split into columns.
-- **Export HTML**: a page drawn as the roadmap is on the unit you picked, with its categories, bars, this week, holidays and the bottom row. It needs nothing else to open, so you can send it to someone without Souzu.
+- **Export HTML**: a page drawn as the roadmap is on the unit you picked, with its categories, bars, this week, holidays and the bottom row. It needs nothing else to open, so you can send it to someone without Souzu. On a phone it opens at today and scrolls sideways, the names staying in place.
 
 ## On Jira
 

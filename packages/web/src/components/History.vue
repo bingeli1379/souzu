@@ -2,9 +2,9 @@
 import { mentions } from '@souzu/core'
 import { computed, onMounted, ref, watch } from 'vue'
 import { call, messageOf, sendJson, type Item } from '../api'
-import { epicColour } from '../palette'
 import type { Sprint } from '../sprint'
 import { mayChange } from '../viewer'
+import RowEpic from './RowEpic.vue'
 import RowTitle from './RowTitle.vue'
 
 // Done work to look back on (D203): the closed sprints, last first, each opened to its finished
@@ -123,6 +123,11 @@ async function restore(refs: string[]): Promise<void> {
 }
 
 const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).toLocaleDateString())
+// The year is on the sprint's own dates beside it, unless it was completed in another one.
+const completedDay = (iso: string, end?: string): string =>
+  end !== undefined && new Date(iso).getFullYear() === new Date(end).getFullYear()
+    ? new Date(iso).toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' })
+    : day(iso)
 </script>
 
 <template>
@@ -165,7 +170,7 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
         >
           <!-- The whole row opens it; the chevron's own click reaches here too, keys included. -->
           <header
-            class="flex cursor-pointer flex-wrap items-center gap-2 select-none"
+            class="flex cursor-pointer flex-wrap items-center gap-2 select-none max-sm:gap-y-0"
             @click="toggle(sprint.id)"
           >
             <UButton
@@ -180,11 +185,14 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
               variant="ghost"
               class="-ms-2 font-semibold"
             />
-            <span class="text-sm text-muted">
-              {{ day(sprint.startDate) }} – {{ day(sprint.endDate) }}
-            </span>
-            <span v-if="sprint.completedAt" class="text-sm text-dimmed">
-              completed {{ day(sprint.completedAt) }}
+            <!-- On a phone always the line below the name, however long the dates are. -->
+            <span
+              class="flex flex-wrap gap-x-2 text-sm text-muted max-sm:order-1 max-sm:basis-full max-sm:ps-7 max-sm:text-xs"
+            >
+              <span>{{ day(sprint.startDate) }} – {{ day(sprint.endDate) }}</span>
+              <span v-if="sprint.completedAt" class="text-dimmed">
+                completed {{ completedDay(sprint.completedAt, sprint.endDate) }}
+              </span>
             </span>
             <UButton
               v-if="mayChange && (opened.has(sprint.id) || searching) && items.length > 0"
@@ -204,17 +212,10 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
             <li
               v-for="item in items"
               :key="item.ref"
-              class="relative flex items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm max-sm:flex-wrap"
+              class="relative flex items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm max-sm:flex-wrap max-sm:gap-y-0.5"
             >
               <span class="font-mono text-xs whitespace-nowrap text-dimmed">{{ item.ref }}</span>
-              <UBadge
-                v-if="item.epic"
-                :label="item.epic.title"
-                color="neutral"
-                variant="outline"
-                size="sm"
-                :class="['max-w-48 max-sm:order-1', epicColour(item.epic.ref)]"
-              />
+              <RowEpic v-if="item.epic" :epic="item.epic" />
               <RowTitle :title="item.title" @open="emit('open', item)" />
               <UButton
                 v-if="mayChange"
@@ -223,7 +224,7 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
                 color="neutral"
                 variant="ghost"
                 size="xs"
-                class="relative z-10 max-sm:order-1 max-sm:ms-auto"
+                class="relative z-10 max-sm:ms-auto"
                 @click="archive([item.ref])"
               />
             </li>
@@ -253,17 +254,10 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
           <li
             v-for="item in doneItems"
             :key="item.ref"
-            class="relative flex items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm max-sm:flex-wrap"
+            class="relative flex items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm max-sm:flex-wrap max-sm:gap-y-0.5"
           >
             <span class="font-mono text-xs whitespace-nowrap text-dimmed">{{ item.ref }}</span>
-            <UBadge
-              v-if="item.epic"
-              :label="item.epic.title"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              :class="['max-w-48 max-sm:order-1', epicColour(item.epic.ref)]"
-            />
+            <RowEpic v-if="item.epic" :epic="item.epic" />
             <RowTitle :title="item.title" @open="emit('open', item)" />
             <UButton
               v-if="mayChange"
@@ -272,7 +266,7 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
               color="neutral"
               variant="ghost"
               size="xs"
-              class="relative z-10 max-sm:order-1 max-sm:ms-auto"
+              class="relative z-10 max-sm:ms-auto"
               @click="archive([item.ref])"
             />
           </li>
@@ -307,18 +301,12 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
           <li
             v-for="{ item, at } in archivedShown"
             :key="item.ref"
-            class="flex items-center gap-2 rounded-lg bg-default/60 px-3 py-2 text-sm text-muted"
+            class="flex items-center gap-2 rounded-lg bg-default/60 px-3 py-2 text-sm text-muted max-sm:flex-wrap max-sm:gap-y-0.5"
           >
             <span class="font-mono text-xs whitespace-nowrap text-dimmed">{{ item.ref }}</span>
-            <UBadge
-              v-if="item.epic"
-              :label="item.epic.title"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              :class="['max-w-48 max-sm:order-1', epicColour(item.epic.ref)]"
-            />
-            <span class="min-w-0 flex-1 truncate">{{ item.title }}</span>
+            <RowEpic v-if="item.epic" :epic="item.epic" />
+            <span class="order-1 basis-full sm:hidden" aria-hidden="true" />
+            <span class="min-w-0 flex-1 truncate max-sm:order-2">{{ item.title }}</span>
             <span class="hidden text-xs text-dimmed sm:inline">archived {{ day(at) }}</span>
             <UButton
               v-if="mayChange"
@@ -327,6 +315,7 @@ const day = (iso?: string): string => (iso === undefined ? '' : new Date(iso).to
               color="neutral"
               variant="ghost"
               size="xs"
+              class="max-sm:ms-auto"
               @click="restore([item.ref])"
             />
           </li>

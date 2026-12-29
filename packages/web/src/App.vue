@@ -50,6 +50,7 @@ import Roadmap from './components/Roadmap.vue'
 import StartSprint from './components/StartSprint.vue'
 import Statistics from './components/Statistics.vue'
 import CompleteSprint from './components/CompleteSprint.vue'
+import CompleteSprintButton from './components/CompleteSprintButton.vue'
 import { timeLeft, type Sprint } from './sprint'
 import SignIn from './components/SignIn.vue'
 import SouzuMark from './components/SouzuMark.vue'
@@ -1131,9 +1132,18 @@ onMounted(start)
             class="flex min-w-0 items-center gap-3 text-2xl font-extrabold tracking-tight text-highlighted"
             style="font-stretch: 78%"
           >
-            <SouzuMark class="h-7 w-auto shrink-0" />
-            <!-- On a phone the mark alone, so the buttons fit on one line. -->
-            <span class="sr-only sm:not-sr-only">Souzu</span>
+            <!-- The logo itself, not a button to look at: back to the board from any page. -->
+            <UTooltip text="Go to the board" :delay-duration="100">
+              <button
+                type="button"
+                class="flex shrink-0 cursor-pointer items-center gap-3 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+                @click="showView('board')"
+              >
+                <SouzuMark class="h-7 w-auto shrink-0" />
+                <!-- On a phone the mark alone, so the buttons fit on one line. -->
+                <span class="sr-only sm:not-sr-only">Souzu</span>
+              </button>
+            </UTooltip>
             <UDropdownMenu
               v-if="boards.length > 1 && shownBoard"
               :items="boardItems"
@@ -1458,56 +1468,67 @@ onMounted(start)
           <div
             v-for="sprint in shownView === 'board' ? (sprints ?? []) : []"
             :key="sprint.id"
-            class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-4 py-2.5"
+            class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-4 py-2.5"
             :class="
               timeLeft(sprint.endDate, new Date()).over
                 ? 'border-error/25 bg-error/10 text-error'
                 : 'border-primary/20 bg-primary/10 text-primary'
             "
           >
-            <UIcon name="i-lucide-flag" class="size-4 shrink-0" />
-            <span class="text-[15px] font-semibold">{{ sprint.name }}</span>
-            <span v-if="sprint.startDate && sprint.endDate" class="text-sm text-muted">
+            <!-- One line on a phone, whatever is in it: a long name breaks inside its own room. -->
+            <div class="flex min-w-0 basis-full items-center gap-x-3 sm:contents">
+              <UIcon name="i-lucide-flag" class="size-4 shrink-0" />
+              <span class="min-w-0 text-[15px] font-semibold">{{ sprint.name }}</span>
+              <UBadge
+                :label="timeLeft(sprint.endDate, new Date()).text"
+                :color="timeLeft(sprint.endDate, new Date()).over ? 'error' : 'neutral'"
+                :variant="timeLeft(sprint.endDate, new Date()).over ? 'outline' : 'subtle'"
+                class="shrink-0 sm:order-2"
+              />
+              <CompleteSprintButton
+                v-if="editsFlow"
+                class="ms-auto sm:order-4"
+                :loading="asking"
+                @click="askToComplete(sprint)"
+              />
+            </div>
+            <span
+              v-if="sprint.startDate && sprint.endDate"
+              class="text-sm text-muted max-sm:basis-full max-sm:ps-7 max-sm:text-xs sm:order-1"
+            >
               {{ new Date(sprint.startDate).toLocaleDateString() }} –
               {{ new Date(sprint.endDate).toLocaleDateString() }}
             </span>
-            <UBadge
-              :label="timeLeft(sprint.endDate, new Date()).text"
-              :color="timeLeft(sprint.endDate, new Date()).over ? 'error' : 'neutral'"
-              :variant="timeLeft(sprint.endDate, new Date()).over ? 'outline' : 'subtle'"
-            />
-            <span v-if="sprint.goal" class="min-w-0 truncate text-sm text-muted">
+            <span
+              v-if="sprint.goal"
+              class="min-w-0 text-sm text-muted max-sm:basis-full max-sm:ps-7 sm:order-3 sm:flex-[1_1_10rem] sm:truncate"
+            >
               {{ sprint.goal }}
             </span>
-            <UButton
-              v-if="editsFlow"
-              label="Complete sprint"
-              icon="i-lucide-flag"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              class="ms-auto"
-              :loading="asking"
-              @click="askToComplete(sprint)"
-            />
           </div>
           <!-- The next one, whose cards the columns hold while none is under way (D234): dashed, as
                it is a plan still, with what makes it real at the end. -->
           <div
             v-if="shownView === 'board' && upcoming"
-            class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-dashed border-primary/40 px-4 py-2.5"
+            class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-dashed border-primary/40 px-4 py-2.5"
           >
-            <UIcon name="i-lucide-flag" class="size-4 shrink-0 text-primary" />
-            <span class="text-[15px] font-semibold text-primary">{{ upcoming.name }}</span>
-            <UBadge label="Not started" color="neutral" variant="subtle" />
-            <span class="text-sm text-muted">Up next. Agents wait until it starts.</span>
-            <UButton
-              v-if="editsFlow"
-              label="Start sprint"
-              size="sm"
-              class="ms-auto"
-              @click="startOpen = true"
-            />
+            <div class="flex min-w-0 basis-full items-center gap-x-3 sm:contents">
+              <UIcon name="i-lucide-flag" class="size-4 shrink-0 text-primary" />
+              <span class="min-w-0 text-[15px] font-semibold text-primary">{{
+                upcoming.name
+              }}</span>
+              <UBadge label="Not started" color="neutral" variant="subtle" class="shrink-0" />
+              <UButton
+                v-if="editsFlow"
+                label="Start sprint"
+                size="sm"
+                class="ms-auto shrink-0 sm:order-2"
+                @click="startOpen = true"
+              />
+            </div>
+            <span class="text-sm text-muted max-sm:ps-7 max-sm:text-xs sm:order-1"
+              >Up next. Agents wait until it starts.</span
+            >
           </div>
           <StartSprint
             v-if="startOpen && upcoming"

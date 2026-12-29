@@ -49,6 +49,11 @@ test('every page and dialog fits a phone', async ({ page, request }) => {
     }
     const { ref } = await send<{ ref: string }>('POST', '/items', { title })
     await wear(ref)
+    // Beside it, one with nothing on and one under a short epic: every row is as tall.
+    const plain = await send<{ ref: string }>('POST', '/items', { title: 'Plain' })
+    const short = await send<{ ref: string }>('POST', '/items', { title: 'Short' })
+    const login = await send<{ ref: string }>('POST', '/epics', { title: 'Login' })
+    await send('PUT', `/items/${short.ref}/epic`, { epic: login.ref })
     const finished = await send<{ ref: string }>('POST', '/items', { title: `${title}, done` })
     await wear(finished.ref)
     await send('POST', `/items/${finished.ref}/transition`, { from: 'to-do', to: 'done' })
@@ -74,6 +79,16 @@ test('every page and dialog fits a phone', async ({ page, request }) => {
         // Not squeezed out by its badges either.
         const box = await page.getByRole('button', { name: title, exact: true }).boundingBox()
         expect(box?.width).toBeGreaterThan(150)
+        for (const width of [430, 360]) {
+          await page.setViewportSize({ width, height: 740 })
+          const heights = await Promise.all(
+            [ref, plain.ref, short.ref].map(
+              async (r) =>
+                (await page.getByRole('listitem').filter({ hasText: r }).boundingBox())?.height,
+            ),
+          )
+          expect(new Set(heights).size, `rows ${heights.join(', ')} tall at ${width}`).toBe(1)
+        }
       }
       await fits(view)
     }
@@ -113,4 +128,55 @@ test('every page and dialog fits a phone', async ({ page, request }) => {
   } finally {
     await removeBoard(request, board)
   }
+})
+
+// A phase fills a phone's timeline, so a finger that scrolls lands on one: it must not take the
+// phase along, which would change its days on the tracker too. A tap still picks it.
+test.describe('with a finger', () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 740 } })
+  test('a swipe over a phase scrolls the roadmap and a tap picks it', async ({ page, request }) => {
+    test.skip(test.info().project.name !== 'sqlite', 'the layout is the same on every tracker')
+    const board = await addBoard(request, 'Finger')
+    const at = `/api/boards/${board}`
+    const day = (offset: number): string =>
+      new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10)
+    try {
+      const made = await request.post(`${at}/epics`, { data: { title: 'Payments' } })
+      const epic = ((await made.json()) as { ref: string }).ref
+      const days = { start: day(-10), end: day(40) }
+      const added = await request.post(`${at}/roadmap/phases`, {
+        data: { epic, type: 'dev', ...days },
+      })
+      expect(added.ok(), await added.text()).toBe(true)
+      await page.goto(`/?board=${board}&view=roadmap`)
+      const frame = page.getByRole('region', { name: 'Roadmap' })
+      const phase = frame.getByRole('img', { name: /^Dev / })
+      await expect(phase).toBeVisible()
+      const box = await phase.boundingBox()
+      const y = (box?.y ?? 0) + (box?.height ?? 0) / 2
+      const before = await frame.evaluate((e) => e.scrollLeft)
+
+      const touch = await page.context().newCDPSession(page)
+      const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number) =>
+        touch.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: x === undefined ? [] : [{ x, y }],
+        })
+      await send('touchStart', 310)
+      for (let x = 300; x >= 200; x -= 10) await send('touchMove', x)
+      await send('touchEnd')
+      await expect.poll(() => frame.evaluate((e) => e.scrollLeft)).toBeGreaterThan(before + 40)
+      const picked = page.getByRole('toolbar', { name: 'Selected phase' })
+      await expect(picked).toBeHidden()
+
+      await page.touchscreen.tap(250, y)
+      await expect(picked).toBeVisible()
+      const map = (await (await request.get(`${at}/roadmap`)).json()) as {
+        epics: { phases: { start: string; end: string }[] }[]
+      }
+      expect(map.epics.flatMap((e) => e.phases)).toEqual([expect.objectContaining(days)])
+    } finally {
+      await removeBoard(request, board)
+    }
+  })
 })

@@ -331,6 +331,20 @@ test('cards are estimated in sizes, and the statistics say what became of the sp
     await expect(
       chart.getByRole('button', { name: 'Sprint 2: 2 planned, 1 added mid-sprint, 1 card done' }),
     ).toBeVisible()
+    // D239: the cards of the sprint picked, and a row per sprint, as the page counts them.
+    const exported = async (which: 'first' | 'last'): Promise<string> => {
+      await page.getByRole('button', { name: 'Export' }).click()
+      const [file] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('menuitem', { name: 'Download CSV' })[which]().click(),
+      ])
+      const { readFile } = await import('node:fs/promises')
+      return readFile(await file.path(), 'utf8')
+    }
+    const itsCards = await exported('first')
+    expect(itsCards).toContain(`Sprint 2,${refs[0]},Login page,Done,Done,3,,`)
+    expect(itsCards).toContain(`Sprint 2,${refs[1]},Reports,Still open,To Do,5,,`)
+    expect(await exported('last')).toMatch(/^Sprint 2,Under way,.*,2,1,0,1,2,8,0,0,3,5,1\r$/m)
     await chart.getByRole('tab', { name: 'Points' }).click()
     await expect(
       chart.getByRole('button', { name: 'Sprint 2: 8 planned, 0 added mid-sprint, 3 points done' }),

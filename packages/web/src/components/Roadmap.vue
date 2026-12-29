@@ -15,8 +15,10 @@ import {
 } from '../timeline'
 import { isTyping, undoKey, undoSteps, type Step } from '../undo'
 import { solidColour, tagColour } from '../palette'
-import { toCsv, toHtml, toTsv } from '../roadmap-export'
+import { roadmapRows, toHtml } from '../roadmap-export'
+import { download } from '../download'
 import DoneCount from './DoneCount.vue'
+import ExportMenu from './ExportMenu.vue'
 import RoadmapSettings, { type Settings } from './RoadmapSettings.vue'
 import SprintDates from './SprintDates.vue'
 
@@ -119,16 +121,27 @@ const today = (() => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 })()
 
-// How wide the axis has to be to reach the right edge: the box less the 16rem name column.
+// How wide the axis has to be to reach the right edge: the box less the name column,
+// which is narrower on a phone.
 const frame = ref<HTMLElement>()
+const corner = ref<HTMLElement>()
 const room = ref(0)
 const sized = new ResizeObserver(([entry]) => {
-  room.value = Math.max(0, (entry?.contentRect.width ?? 0) - 256)
+  room.value = Math.max(0, (entry?.contentRect.width ?? 0) - (corner.value?.offsetWidth ?? 256))
 })
 watch(frame, (el, was) => {
   if (was) sized.unobserve(was)
   if (el) sized.observe(el)
+  showToday()
 })
+// On a phone the weeks before today fill the box: open at today, a little of what led to it left.
+function showToday(): void {
+  const el = frame.value
+  const seen = (el?.clientWidth ?? 0) - (corner.value?.offsetWidth ?? 0)
+  if (el && todayAt.value !== undefined && todayAt.value > seen)
+    el.scrollLeft = todayAt.value - seen / 3
+}
+watch(unit, showToday, { flush: 'post' })
 onBeforeUnmount(() => sized.disconnect())
 
 const planned = computed(() =>
@@ -389,16 +402,29 @@ const drag = ref<{
   start: string
   end: string
   moved: boolean
+  still: boolean
 }>()
+// On a phone a finger scrolls the timeline and never edits on it: phases fill the box, so nearly
+// every swipe starts on one. A tap still picks it, and the bar above changes its days.
+const scrolls = (e: PointerEvent): boolean =>
+  e.pointerType === 'touch' && !matchMedia('(min-width: 640px)').matches
 function press(e: PointerEvent, phase: Phase, mode: 'move' | 'start' | 'end'): void {
   if (!edits.value || busy.value) return
   e.stopPropagation()
   ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-  drag.value = { phase, mode, x0: e.clientX, start: phase.start, end: phase.end, moved: false }
+  drag.value = {
+    phase,
+    mode,
+    x0: e.clientX,
+    start: phase.start,
+    end: phase.end,
+    moved: false,
+    still: scrolls(e),
+  }
 }
 function pull(e: PointerEvent): void {
   const d = drag.value
-  if (d === undefined) return
+  if (d === undefined || d.still) return
   const dx = e.clientX - d.x0
   if (Math.abs(dx) >= 4) d.moved = true
   if (!d.moved) return
@@ -448,6 +474,7 @@ const dayUnder = (e: PointerEvent) =>
 function sketchFrom(e: PointerEvent, epic: Epic): void {
   if (!edits.value || busy.value || e.target !== e.currentTarget) return
   selected.value = undefined
+  if (scrolls(e)) return
   ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
   const day = dayUnder(e)
   sketch.value = { epic, from: day, to: day, x0: e.clientX, moved: false }
@@ -652,52 +679,11 @@ async function toggle(epic: Epic): Promise<void> {
 const settingsOpen = ref(false)
 
 // Export (D210): what is on the page now, made into a file here, the unit picked included.
-function download(name: string, type: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  a.click()
-  URL.revokeObjectURL(url)
-}
-const exportItems = computed(() => {
-  const m = map.value
-  if (m === undefined) return []
-  return [
-    [
-      {
-        label: 'Download CSV',
-        icon: 'i-lucide-file-spreadsheet',
-        onSelect: () => download(`roadmap-${today}.csv`, 'text/csv;charset=utf-8', toCsv(m)),
-      },
-      {
-        label: 'Copy as table',
-        icon: 'i-lucide-clipboard-copy',
-        onSelect: async () => {
-          try {
-            await navigator.clipboard.writeText(toTsv(m))
-            toast.add({
-              title: 'Copied',
-              description: 'Paste it into Google Sheets or Excel: it splits into columns.',
-              color: 'success',
-            })
-          } catch (e) {
-            toast.add({ title: messageOf(e), color: 'error' })
-          }
-        },
-      },
-      {
-        label: 'Export HTML',
-        icon: 'i-lucide-file-code',
-        onSelect: () =>
-          download(
-            `roadmap-${today}.html`,
-            'text/html;charset=utf-8',
-            toHtml(m, unit.value, today),
-          ),
-      },
-    ],
-  ]
+const htmlExport = (m: Roadmap) => ({
+  label: 'Export HTML',
+  icon: 'i-lucide-file-code',
+  onSelect: () =>
+    download(`roadmap-${today}.html`, 'text/html;charset=utf-8', toHtml(m, unit.value, today)),
 })
 
 // Cmd or Ctrl+Z undoes, with Shift redoes, with no buttons for either (D209); Delete or
@@ -721,7 +707,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
 <template>
   <div class="flex min-h-0 flex-1 flex-col gap-4 pb-3">
     <div class="flex flex-wrap items-center gap-2 px-1">
-      <h2 class="me-2 text-lg font-semibold">Roadmap</h2>
+      <h2 class="me-2 max-sm:me-auto text-lg font-semibold">Roadmap</h2>
       <template v-if="edits">
         <UPopover
           v-if="map?.makesEpics"
@@ -765,8 +751,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
           </template>
         </UPopover>
       </template>
-      <span class="ms-auto flex items-center gap-2">
-        <UFieldGroup aria-label="Time unit">
+      <span class="ms-auto flex items-center gap-2 max-sm:w-full">
+        <UFieldGroup aria-label="Time unit" class="max-sm:me-auto">
           <UButton
             v-for="u in UNITS"
             :key="u.value"
@@ -778,16 +764,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             @click="unit = u.value"
           />
         </UFieldGroup>
-        <UDropdownMenu v-if="map" :items="exportItems" :content="{ align: 'end' }">
-          <UButton
-            label="Export"
-            icon="i-lucide-download"
-            trailing-icon="i-lucide-chevron-down"
-            color="neutral"
-            variant="outline"
-            size="sm"
-          />
-        </UDropdownMenu>
+        <ExportMenu
+          v-if="map"
+          :sheets="[{ file: 'roadmap', rows: roadmapRows(map) }]"
+          :today="today"
+          :more="[htmlExport(map)]"
+        />
         <UButton
           v-if="edits && map"
           icon="i-lucide-settings-2"
@@ -826,12 +808,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
       color="neutral"
       variant="subtle"
       title="Nothing is planned yet"
-      :description="
-        edits
-          ? 'Drag across an empty stretch of an epic’s row to add a phase over those days, then drag it or its edges. The assistant at the bottom right can plan it too.'
-          : 'An admin or a maintainer plans it here.'
-      "
-    />
+    >
+      <template #description>
+        <template v-if="edits">
+          <span class="max-sm:hidden"
+            >Drag across an empty stretch of an epic’s row to add a phase over those days, then drag
+            it or its edges. The assistant at the bottom right can plan it too.</span
+          >
+          <!-- A finger scrolls the timeline, so nothing is drawn on it there. -->
+          <span class="sm:hidden"
+            >Plan it on a wider screen, or ask the assistant at the bottom right.</span
+          >
+        </template>
+        <template v-else>An admin or a maintainer plans it here.</template>
+      </template>
+    </UAlert>
 
     <!-- The phase picked: its type, its days, and Delete. -->
     <div
@@ -878,12 +869,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
       v-if="map && map.epics.length > 0"
       ref="frame"
       aria-label="Roadmap"
-      class="scrollbar-always min-h-0 overflow-auto rounded-xl border border-default"
+      class="scrollbar-always min-h-0 overflow-auto rounded-xl border border-default [--names:8.5rem] sm:[--names:16rem]"
     >
-      <div class="relative" :style="{ width: `calc(16rem + ${width}px)` }">
+      <div class="relative" :style="{ width: `calc(var(--names) + ${width}px)` }">
         <!-- Holidays run the whole height, under the rows. -->
         <div
-          class="pointer-events-none absolute inset-y-0 left-64"
+          class="pointer-events-none absolute inset-y-0 left-(--names)"
           :style="{ width: `${width}px` }"
         >
           <div
@@ -896,7 +887,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
 
         <div class="sticky top-0 z-20 flex border-b border-default bg-default">
           <div
-            class="sticky left-0 z-10 w-64 shrink-0 border-e border-default bg-default px-3 py-2 text-xs font-medium text-muted"
+            ref="corner"
+            class="sticky left-0 z-10 w-(--names) shrink-0 border-e border-default bg-default px-3 py-2 text-xs font-medium text-muted"
           >
             Epic / Category
           </div>
@@ -983,7 +975,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
               class="pointer-events-none absolute inset-x-0 -bottom-px z-30 h-0.5 bg-primary"
             />
             <div
-              class="sticky left-0 z-10 flex w-64 shrink-0 items-center gap-1 bg-elevated px-3 py-1"
+              class="sticky left-0 z-10 -mb-px border-b border-default flex w-(--names) shrink-0 items-center gap-1 bg-elevated px-3 py-1"
             >
               <form
                 v-if="renaming?.kind === 'category' && renaming.id === group.id"
@@ -1005,14 +997,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                   v-if="edits && group.id !== ''"
                   draggable="true"
                   :aria-label="`Drag ${group.name}`"
-                  class="-ms-2 flex cursor-grab text-dimmed hover:text-default"
+                  class="-ms-2 flex cursor-grab text-dimmed max-sm:hidden hover:text-default"
                   @dragstart="carriedCategory = group.id"
                   @dragend="stopCarryingCategory"
                 >
                   <UIcon name="i-lucide-grip-vertical" class="size-4" />
                 </span>
                 <span class="min-w-0 flex-1 truncate text-sm font-semibold">{{ group.name }}</span>
-                <DoneCount :of="group.name" v-bind="doneIn(group.epics)" />
+                <DoneCount class="max-sm:hidden" :of="group.name" v-bind="doneIn(group.epics)" />
                 <UDropdownMenu
                   v-if="edits && group.id !== ''"
                   :items="categoryMenu(group)"
@@ -1024,6 +1016,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                     color="neutral"
                     variant="ghost"
                     size="xs"
+                    class="max-sm:hidden"
                   />
                 </UDropdownMenu>
               </template>
@@ -1050,13 +1043,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                 class="pointer-events-none absolute inset-x-0 -bottom-px z-30 h-0.5 bg-primary"
               />
               <div
-                class="sticky left-0 z-10 flex w-64 shrink-0 items-center gap-1 border-e border-default bg-default py-1 ps-1 pe-2"
+                class="sticky left-0 z-10 -mb-px border-b border-default flex w-(--names) shrink-0 items-center gap-1 border-e bg-default py-1 ps-1 pe-2 max-sm:min-h-10"
               >
                 <span
                   v-if="edits"
                   draggable="true"
                   :aria-label="`Drag ${epic.title}`"
-                  class="flex cursor-grab text-dimmed hover:text-default"
+                  class="flex cursor-grab text-dimmed max-sm:hidden hover:text-default"
                   @dragstart="carried = epic.ref"
                   @dragend="stopCarrying"
                 >
@@ -1087,9 +1080,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                   />
                 </form>
                 <UTooltip v-else :text="`${epic.ref} ${epic.title}`" :delay-duration="100">
-                  <span class="min-w-0 flex-1 truncate text-sm">{{ epic.title }}</span>
+                  <span
+                    class="min-w-0 flex-1 text-sm max-sm:line-clamp-2 max-sm:text-xs sm:truncate"
+                    >{{ epic.title }}</span
+                  >
                 </UTooltip>
-                <DoneCount :of="epic.title" v-bind="doneIn([epic])" />
+                <DoneCount class="max-sm:hidden" :of="epic.title" v-bind="doneIn([epic])" />
                 <UDropdownMenu
                   v-if="edits && (map?.settings.tags.length ?? 0) > 0"
                   :items="tagMenu(epic)"
@@ -1098,7 +1094,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                   <button
                     type="button"
                     :aria-label="`Tag of ${epic.title}: ${epic.tag ?? 'none'}`"
-                    class="cursor-pointer"
+                    class="cursor-pointer max-sm:hidden"
                   >
                     <UBadge
                       :label="epic.tag ?? '—'"
@@ -1117,7 +1113,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                   color="neutral"
                   variant="soft"
                   size="sm"
-                  :class="tagColour(map?.settings.tags ?? [], epic.tag)"
+                  :class="['max-sm:hidden', tagColour(map?.settings.tags ?? [], epic.tag)]"
                 />
                 <UDropdownMenu
                   v-if="edits && map?.makesEpics"
@@ -1130,6 +1126,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                     color="neutral"
                     variant="ghost"
                     size="xs"
+                    class="max-sm:hidden"
                   />
                 </UDropdownMenu>
               </div>
@@ -1141,6 +1138,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                 @pointerdown="sketchFrom($event, epic)"
                 @pointermove="sketchTo"
                 @pointerup="sketchDone"
+                @pointercancel="sketch = undefined"
               >
                 <span
                   v-if="sketch?.epic.ref === epic.ref && sketch.moved && sketched"
@@ -1176,7 +1174,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                   role="img"
                   :aria-label="`${typeOf(p.type)?.name ?? p.type} ${dayLabel(shown(p).start)} – ${dayLabel(shown(p).end)}`"
                   :title="`${typeOf(p.type)?.name ?? p.type}: ${dayLabel(shown(p).start)} – ${dayLabel(shown(p).end)}`"
-                  class="absolute top-1.5 bottom-1.5 flex touch-none items-center overflow-hidden rounded px-1.5 text-xs font-medium whitespace-nowrap select-none"
+                  class="absolute top-1.5 bottom-1.5 flex touch-none items-center max-sm:touch-auto overflow-hidden rounded px-1.5 text-xs font-medium whitespace-nowrap select-none"
                   :class="[
                     solidColour(typeOf(p.type)?.colour ?? ''),
                     edits ? 'cursor-grab active:cursor-grabbing' : '',
@@ -1188,6 +1186,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                   @pointerdown="press($event, p, 'move')"
                   @pointermove="pull"
                   @pointerup="release"
+                  @pointercancel="drag = undefined"
                 >
                   <span
                     v-if="edits"
@@ -1214,7 +1213,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                 class="flex border-b border-default"
               >
                 <p
-                  class="sticky left-0 z-10 w-64 shrink-0 border-e border-default bg-default py-1.5 ps-12 text-xs text-dimmed"
+                  class="sticky left-0 z-10 -mb-px border-b border-default w-64 shrink-0 border-e bg-default py-1.5 ps-12 text-xs text-dimmed max-sm:ps-3"
                 >
                   No items under it.
                 </p>
@@ -1226,7 +1225,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
               >
                 <button
                   type="button"
-                  class="sticky left-0 z-10 flex w-64 shrink-0 items-center gap-2 border-e border-default bg-default py-1 ps-12 pe-2 text-start hover:bg-elevated"
+                  class="sticky left-0 z-10 -mb-px border-b border-default flex w-64 shrink-0 items-center gap-2 border-e bg-default py-1 ps-12 pe-2 text-start max-sm:ps-3 hover:bg-elevated"
                   @click="emit('open', item)"
                 >
                   <span class="shrink-0 text-xs text-dimmed">{{ item.ref }}</span>
@@ -1240,11 +1239,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
           </template>
         </div>
 
-        <!-- Today's line runs over the bars, under the sticky header and names. -->
+        <!-- Today's line runs over the bars, under the sticky header and names: those cover the
+             border below their row too (-mb-px), or the line shows through it. -->
         <div
           v-if="todayAt !== undefined"
           class="pointer-events-none absolute inset-y-0 z-[5] w-0.5 -translate-x-1/2 bg-primary"
-          :style="{ left: `calc(16rem + ${todayAt}px)` }"
+          :style="{ left: `calc(var(--names) + ${todayAt}px)` }"
         />
 
         <div
@@ -1254,7 +1254,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
           class="sticky bottom-0 z-20 flex border-t border-default bg-default"
         >
           <div
-            class="sticky left-0 z-10 w-64 shrink-0 border-e border-default bg-default px-3 py-1.5 text-xs font-medium text-muted"
+            class="sticky left-0 z-10 w-(--names) shrink-0 border-e border-default bg-default px-3 py-1.5 text-xs font-medium text-muted"
           >
             {{ counted.name }} at once
           </div>

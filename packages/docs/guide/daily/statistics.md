@@ -4,7 +4,7 @@ The Statistics page shows how a board is doing: how much of a sprint got done, w
 
 ## Open the page
 
-Pick **Statistics** in the **View** menu in the header, and **Board** to go back. The address carries `?view=statistics`, so a reload stays on it. Every board has it, whichever tracker it uses. The numbers are the whole board's. There are none per person.
+Pick **Statistics** in the **View** menu in the header, and **Board**, or the Souzu logo at the top left, to go back. The address carries `?view=statistics`, so a reload stays on it. Every board has it, whichever tracker it uses. The numbers are the whole board's. There are none per person.
 
 ## One sprint
 
@@ -37,6 +37,17 @@ The page counts the last 8 weeks instead, each starting on Monday:
 - **Done per week**: click a bar to list the cards of that week.
 
 **Time in each status** and **Done on the first try** are the same.
+
+## Export
+
+**Export** at the top right takes the numbers to a spreadsheet. Anyone who sees the board can use it. Each list comes as **Download CSV** or as **Copy as table**, which splits into columns when you paste it into Google Sheets or Excel.
+
+- **Cards of** the sprint picked: one row per card, with how it ended, its status now, its points, the day it was added if that was mid-sprint, and how many sprints it has been in so far.
+- **Last 8 sprints**: one row per sprint, with its days and how many cards were planned, added, taken out, done and not finished, in points too.
+
+A board without sprints exports its last 8 weeks, one row each, with the cards done in it. The points columns are only there once some card has an estimate.
+
+Browsers only let a page copy over https or on `localhost`. On a board opened over plain http from another machine, download the CSV instead.
 
 ## Why it looks empty at first
 

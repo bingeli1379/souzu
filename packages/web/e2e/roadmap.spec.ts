@@ -113,6 +113,20 @@ test('the roadmap draws each epic’s phases by category, today and holidays, on
   const html = await exported('Export HTML')
   expect(html).toContain(`SMS ${stamp}`)
   expect(html).toContain('By month')
+  // Drawn to the day: Research ends where Dev, which starts the day after, begins. On a phone it
+  // scrolls in its own box, open at today.
+  const sent = await page.context().newPage()
+  await sent.setViewportSize({ width: 360, height: 740 })
+  await sent.setContent(html)
+  const sentRow = sent.locator('.row', { hasText: `SMS ${stamp}` })
+  const [sentResearch, sentDev] = await Promise.all([
+    sentRow.locator('.bar', { hasText: 'Research' }).boundingBox(),
+    sentRow.locator('.bar', { hasText: 'Dev' }).boundingBox(),
+  ])
+  expect((sentResearch?.x ?? 0) + (sentResearch?.width ?? 0)).toBeCloseTo(sentDev?.x ?? 0, 0)
+  await expect(sent.locator('.now-label')).toBeInViewport()
+  expect(await sent.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+  await sent.close()
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.getByRole('button', { name: 'Export' }).click()
   await page.getByRole('menuitem', { name: 'Copy as table' }).click()

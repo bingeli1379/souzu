@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { call, messageOf } from '../api'
+import { download } from '../download'
 import SettingsParts from './SettingsParts.vue'
 
 // Saving a settings export (D167, D196): every part picked to begin with, the file carries the
@@ -32,13 +33,7 @@ async function save(): Promise<void> {
   try {
     const query = new URLSearchParams(picks.value.map((p) => ['pick', p]))
     const file = await call<unknown>(`/api/settings/export?${query}`)
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(
-      new Blob([`${JSON.stringify(file, null, 2)}\n`], { type: 'application/json' }),
-    )
-    link.download = 'souzu-settings.json'
-    link.click()
-    URL.revokeObjectURL(link.href)
+    download('souzu-settings.json', 'application/json', `${JSON.stringify(file, null, 2)}\n`)
     open.value = false
   } catch (e) {
     toast.add({ title: messageOf(e), color: 'error' })

@@ -10,7 +10,7 @@
 
 ## Backlog 頁
 
-從 header 的 **View** 選單選 **Backlog** 換到這頁，選 **Board** 回看板。網址會帶 `?view=backlog`，重新整理還是停在同一頁。最下面是 backlog，上面是會出現在看板上的卡：沒跑 sprint 的版子是 **Board** 一段，有跑 sprint 的版子是每個還沒完成的 sprint 一段，進行中的在最上面，接著照開始日排，沒有日期的放最後。
+從 header 的 **View** 選單選 **Backlog** 換到這頁，選 **Board** 或點左上角的 Souzu logo 回看板。網址會帶 `?view=backlog`，重新整理還是停在同一頁。最下面是 backlog，上面是會出現在看板上的卡：沒跑 sprint 的版子是 **Board** 一段，有跑 sprint 的版子是每個還沒完成的 sprint 一段，進行中的在最上面，接著照開始日排，沒有日期的放最後。
 
 - 每一列有卡片的編號、標題、status，有掛 epic 的也會顯示 epic。點一下就會打開卡片。
 - 上面的搜尋框可以用標題或編號找卡，每一段只留對得上的。

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { exportRows, toCsv, toHtml, toTsv, type ExportedRoadmap } from './roadmap-export'
+import { roadmapRows, toHtml, type ExportedRoadmap } from './roadmap-export'
+import { toCsv, toTsv } from './spreadsheet'
 
 const map: ExportedRoadmap = {
   settings: {
@@ -29,7 +30,8 @@ const map: ExportedRoadmap = {
 
 describe('the roadmap exports (D210)', () => {
   it('has a row per phase, and one with the phase blank for an epic without', () => {
-    expect(exportRows(map)).toEqual([
+    expect(roadmapRows(map)).toEqual([
+      ['Category', 'Epic', 'Title', 'Tag', 'Phase', 'Start', 'End'],
       ['User Journey', 'EPIC-1', 'SMS, "fast"', 'MVP', 'Research', '2026-12-07', '2026-12-18'],
       ['User Journey', 'EPIC-1', 'SMS, "fast"', 'MVP', 'Dev', '2026-12-21', '2027-01-08'],
       ['', 'EPIC-2', '<Permission>\tlater', '', '', '', ''],
@@ -37,10 +39,10 @@ describe('the roadmap exports (D210)', () => {
   })
 
   it('quotes what a CSV cell needs, and keeps a tab out of a pasted cell', () => {
-    const csv = toCsv(map)
+    const csv = toCsv(roadmapRows(map))
     expect(csv.startsWith('\uFEFFCategory,Epic,Title,Tag,Phase,Start,End\r\n')).toBe(true)
     expect(csv).toContain('User Journey,EPIC-1,"SMS, ""fast""",MVP,Research,2026-12-07,2026-12-18')
-    const tsv = toTsv(map).split('\n')
+    const tsv = toTsv(roadmapRows(map)).split('\n')
     expect(tsv[0]).toBe('Category\tEpic\tTitle\tTag\tPhase\tStart\tEnd')
     expect(tsv[3]?.split('\t')).toEqual(['', 'EPIC-2', '<Permission> later', '', '', '', ''])
   })
@@ -54,12 +56,12 @@ describe('the roadmap exports (D210)', () => {
     expect(html).toMatch(/class="bar" title="Dev: 2026-12-21 – 2027-01-08"[^>]*background:#6366f1/)
     expect(html).toContain('class="col now"')
     // Placed in shares of the axis, so it fills the window.
-    expect(html).toContain('left:calc(256px + (100% - 256px) * ')
+    expect(html).toContain('left:calc(var(--names) + (100% - var(--names)) * ')
     expect(html).toContain('class="holiday" title="New Year"')
     // Holidays are named above the rows, and today is a line on its own day.
     expect(html).toMatch(/class="(flag|dot)" title="New Year \(2026-12-31 – 2027-01-02\)"/)
-    expect(html).toMatch(/class="now-label" style="left:calc\(256px[^"]*">Today</)
-    expect(html).toMatch(/class="today" style="left:calc\(256px/)
+    expect(html).toMatch(/class="now-label" style="left:calc\(var\(--names\)[^"]*">Today</)
+    expect(html).toMatch(/class="today" style="left:calc\(var\(--names\)/)
     expect(html).toContain('Dev at once')
     // MVP is the first tag, in the first colour.
     expect(html).toContain('<span class="tag" style="background:#ede9fe;color:#5b21b6">MVP</span>')
