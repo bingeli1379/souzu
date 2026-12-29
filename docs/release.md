@@ -27,7 +27,7 @@ pnpm verify:plugin-example
 
 ## 發佈 beta
 
-發版的 commit 與 `v<版本>` tag 在本機做好之後，`git push origin main v<版本>` 就是整個發佈（D188）。tag 推上去會觸發 `.github/workflows/release.yml`：裝 npm 11.21.3（用 trusted publishing 搬 `latest` 要 11.21 以上），跑 `pnpm check` 與 `pnpm test`，登入 ghcr，再跑 `scripts/publish.ts`。npm 用 GitHub 的 OIDC 身分登入（trusted publishing），沒有 token，也不用在瀏覽器確認；套件公開、repo 公開，provenance 自動附上。
+發版的 commit 與 `v<版本>` tag 在本機做好之後，`git push origin main v<版本>` 就是整個發佈（D188）。tag 推上去會觸發 `.github/workflows/release.yml`：先看 `main` 上一次跑完的 `ci`，不是綠的就停下來不發，等它綠了再到 Actions 按 Re-run；接著裝 npm 11.21.3（用 trusted publishing 搬 `latest` 要 11.21 以上），跑 `pnpm check` 與 `pnpm test`，登入 ghcr，再跑 `scripts/publish.ts`。npm 用 GitHub 的 OIDC 身分登入（trusted publishing），沒有 token，也不用在瀏覽器確認；套件公開、repo 公開，provenance 自動附上。
 
 `scripts/publish.ts` 先確認所有套件同一版、`v<版本>` 的 tag 存在，而且 `packages`、`Dockerfile`、`docker`、lockfile 跟 tag 一致，不對就停下來什麼都不發。接著 build、照上面的套件順序打包發佈，dist-tag 取自版本的 prerelease 名稱（`-beta.N` 就是 `beta`，正式版是 `latest`），registry 上已經有這一版的套件會跳過，所以失敗後在 Actions 上 re-run 就會從缺的那份接著發。發的是 beta 而 `latest` 還指著某個 beta 時，npm 都發完後把每份的 `latest` 移到這一版；`latest` 已經是正式版就不動。再建 amd64 與 arm64 的 `ghcr.io/bingeli1379/souzu:<版本>` 與 `:<dist-tag>` 推上去，最後用 `gh` 替 `v<版本>` 建 GitHub Release，內容是 `CHANGELOG.md` 這一版那段，還沒有正式版時 beta 標成 Latest，有了之後 beta 才標 Pre-release，已經有 Release 就跳過（D175）。
 

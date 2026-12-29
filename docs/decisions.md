@@ -2202,6 +2202,7 @@
 - 決定：推 `v*` tag 觸發 `.github/workflows/release.yml`，在 GitHub Actions 跑同一支 `scripts/publish.ts`。npm 用 trusted publishing（GitHub 的 OIDC 身分）發佈與搬 dist-tag，ghcr 與 GitHub Release 用 workflow 的 `GITHUB_TOKEN`。腳本在 Actions 裡（`GITHUB_ACTIONS=true`）不跑 `npm login` 與 `docker login`，其餘照舊。發佈前在 Actions 上再跑一次 `pnpm check` 與 `pnpm test`，紅了就不發。每個套件補上 `repository`，trusted publishing 拿它比對 repo。
 - 理由：不用存任何 npm token。能跳過 2FA 的 granular token 從 2026-07 起不能管理套件、預計 2027-01 連直接發佈也拿掉，Mini Shai-Hulud 那波也被整批作廢過，不是能長久用的路。trusted publishing 從 2026-09 起可以另外打開 dist-tag 權限，搬 `latest`（D174）也不用 token。
 - 代價：npmjs.com 上 17 個套件要各設一次 trusted publisher，加一個套件也要記得設；ghcr 的 package 要給 repo Actions 寫入權。trusted publishing 的設定 npm 存檔時不檢查，第一次發佈才知道對不對。
+- 後來（2026-12-29）：`ci` 從 12-25 起每次都紅，發了四版才發現，因為 release 不跑 E2E。release 的第一步改成看 `main` 上一次跑完的 `ci`，不是綠的就停下來不發。只看結果不等，幾秒鐘的事；代價是這個 commit 自己的 `ci` 還在跑，它才弄壞的東西擋不到，要靠推完之後看。`ci` 修好的 commit 跟 tag 一起推時會被擋一次，等 `ci` 綠了在 Actions 按 Re-run。
 - 重新檢視：npm 的 trusted publishing 能一次設整個 scope 時，改成一次設。
 
 

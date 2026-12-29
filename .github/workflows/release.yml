@@ -8,6 +8,7 @@ on:
     tags: ['v*']
 
 permissions:
+  actions: read
   contents: write
   id-token: write
   packages: write
@@ -16,6 +17,24 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
+      # The E2E tests only run in ci. Its last finished run on main is looked at, not waited for:
+      # this commit's own starts with the same push and takes about ten minutes.
+      - name: ci was green last time
+        run: |
+          last=$(gh run list --workflow ci.yml --branch main --status completed -L 20 \
+            --json conclusion,url \
+            -q '[.[] | select(.conclusion != "cancelled")][0] | "\(.conclusion) \(.url)"')
+          echo "$last"
+          case "$last" in
+            success\ *) ;;
+            *)
+              echo "::error::ci on main is not green, so nothing was published. Once it is, run this again: $last"
+              exit 1
+              ;;
+          esac
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0

@@ -431,7 +431,15 @@ test('two stations on one tracker status keep the item apart, and the tracker st
   await expect(splitDone.getByRole('article', { name: title })).toBeVisible()
   await reloadUntilVisible(page, splitDone.getByRole('article', { name: title }))
   await expect(toDo.getByRole('article', { name: title })).toHaveCount(0)
-  if (info.project.name !== 'jira') return
+  if (info.project.name !== 'jira') {
+    // The Workflow page of a local board keeps no shared status, so settings.spec, running beside
+    // this one, cannot save while a card is left here.
+    const back = await request.post(`/api/boards/main/items/${ref}/transition`, {
+      data: { from: 'split-done', to: 'to-do' },
+    })
+    expect(back.ok(), await back.text()).toBe(true)
+    return
+  }
 
   // Jira only holds the shared status; moving the card there takes it off both stations.
   const { JIRA_BASE_URL, JIRA_EMAIL, JIRA_API_TOKEN } = process.env
