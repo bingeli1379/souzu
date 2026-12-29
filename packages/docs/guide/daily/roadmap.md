@@ -4,7 +4,7 @@ The Roadmap page plans above the sprints: each epic in a row, grouped by categor
 
 ## Open it
 
-Pick **Roadmap** in the **View** menu in the header, and **Board** to go back. The address carries `?view=roadmap`, so a reload stays on it. Every board has it; the rows are its epics. On Jira they are the project's epics, and on every other tracker the ones Souzu keeps (see [Epics](/guide/daily/board#epics)).
+Pick **Roadmap** in the **View** menu in the header, and **Board**, or the Souzu logo at the top left, to go back. The address carries `?view=roadmap`, so a reload stays on it. Every board has it; the rows are its epics. On Jira they are the project's epics, and on every other tracker the ones Souzu keeps (see [Epics](/guide/daily/board#epics)).
 
 ## What it shows
 

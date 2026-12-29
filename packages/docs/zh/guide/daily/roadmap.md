@@ -4,7 +4,7 @@ Roadmap 頁排的是 sprint 再往上一層的計畫：一個 epic 一列，依 
 
 ## 打開
 
-從 header 的 **View** 選單選 **Roadmap**，選 **Board** 回看板。網址會帶 `?view=roadmap`，重新整理還是停在同一頁。每個版子都有這頁，一列就是一個 epic。接 Jira 的版子是專案裡的 epic，其他 tracker 是 Souzu 自己存的 epic，見 [Epic](/zh/guide/daily/board#epic)。
+從 header 的 **View** 選單選 **Roadmap**，選 **Board** 或點左上角的 Souzu logo 回看板。網址會帶 `?view=roadmap`，重新整理還是停在同一頁。每個版子都有這頁，一列就是一個 epic。接 Jira 的版子是專案裡的 epic，其他 tracker 是 Souzu 自己存的 epic，見 [Epic](/zh/guide/daily/board#epic)。
 
 ## 上面有什麼
 

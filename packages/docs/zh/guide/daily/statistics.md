@@ -4,7 +4,7 @@
 
 ## 打開統計頁
 
-從 header 的 **View** 選單選 **Statistics**，選 **Board** 回看板。網址會帶 `?view=statistics`，重新整理還是停在同一頁。不管接哪種 tracker，每個版子都有這頁。數字算的是整個版子，沒有每個人各自的數字。
+從 header 的 **View** 選單選 **Statistics**，選 **Board** 或點左上角的 Souzu logo 回看板。網址會帶 `?view=statistics`，重新整理還是停在同一頁。不管接哪種 tracker，每個版子都有這頁。數字算的是整個版子，沒有每個人各自的數字。
 
 ## 單一 sprint
 

@@ -1131,9 +1131,18 @@ onMounted(start)
             class="flex min-w-0 items-center gap-3 text-2xl font-extrabold tracking-tight text-highlighted"
             style="font-stretch: 78%"
           >
-            <SouzuMark class="h-7 w-auto shrink-0" />
-            <!-- On a phone the mark alone, so the buttons fit on one line. -->
-            <span class="sr-only sm:not-sr-only">Souzu</span>
+            <!-- The logo itself, not a button to look at: back to the board from any page. -->
+            <UTooltip text="Go to the board" :delay-duration="100">
+              <button
+                type="button"
+                class="flex shrink-0 cursor-pointer items-center gap-3 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+                @click="showView('board')"
+              >
+                <SouzuMark class="h-7 w-auto shrink-0" />
+                <!-- On a phone the mark alone, so the buttons fit on one line. -->
+                <span class="sr-only sm:not-sr-only">Souzu</span>
+              </button>
+            </UTooltip>
             <UDropdownMenu
               v-if="boards.length > 1 && shownBoard"
               :items="boardItems"

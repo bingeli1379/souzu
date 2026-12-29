@@ -4,7 +4,7 @@ The Statistics page shows how a board is doing: how much of a sprint got done, w
 
 ## Open the page
 
-Pick **Statistics** in the **View** menu in the header, and **Board** to go back. The address carries `?view=statistics`, so a reload stays on it. Every board has it, whichever tracker it uses. The numbers are the whole board's. There are none per person.
+Pick **Statistics** in the **View** menu in the header, and **Board**, or the Souzu logo at the top left, to go back. The address carries `?view=statistics`, so a reload stays on it. Every board has it, whichever tracker it uses. The numbers are the whole board's. There are none per person.
 
 ## One sprint
 
