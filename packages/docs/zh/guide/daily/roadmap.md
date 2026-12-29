@@ -55,7 +55,7 @@ Epic 跟 category 的名字旁邊會寫底下的 item 完成幾張，例如 **1/
 
 - **Download CSV**：一段 phase 一列，欄位是 category、epic 的 ref 跟標題、tag、phase 種類、開始日、結束日。沒有 phase 的 epic 也有一列，phase 那幾欄空白。用 Excel 打開，中文也不會變亂碼。
 - **Copy as table**：同樣的內容，直接貼進 Google Sheets 或 Excel 就會自己分欄。
-- **Export HTML**：照目前選的單位畫成一頁，category、色塊、這週、假日跟最下面那列都有。不用網路也打得開，可以直接傳給沒在用 Souzu 的人看。
+- **Export HTML**：照目前選的單位畫成一頁，category、色塊、這週、假日跟最下面那列都有。不用網路也打得開，可以直接傳給沒在用 Souzu 的人看。用手機打開會停在今天，左右滑的時候名稱不會跟著跑掉。
 
 ## 接 Jira 時
 

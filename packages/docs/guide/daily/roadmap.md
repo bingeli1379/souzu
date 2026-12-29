@@ -55,7 +55,7 @@ Next to each epic and category is how many of its items are done. **1/3** means 
 
 - **Download CSV**: one row per phase, with the category, the epic's ref and title, its tag, the phase type, and the first and last day. An epic without phases gets one row with the phase blank. It opens in Excel with names in any language intact.
 - **Copy as table**: the same rows, ready to paste into Google Sheets or Excel, where they split into columns.
-- **Export HTML**: a page drawn as the roadmap is on the unit you picked, with its categories, bars, this week, holidays and the bottom row. It needs nothing else to open, so you can send it to someone without Souzu.
+- **Export HTML**: a page drawn as the roadmap is on the unit you picked, with its categories, bars, this week, holidays and the bottom row. It needs nothing else to open, so you can send it to someone without Souzu. On a phone it opens at today and scrolls sideways, the names staying in place.
 
 ## On Jira
 
