@@ -157,52 +157,48 @@ const unitText = (n: number): string =>
       </p>
       <div v-for="list in lists" :key="list.key" class="flex flex-col">
         <h4 class="text-sm text-muted">{{ list.title }}</h4>
-        <ul :aria-label="list.title" class="flex flex-col">
+        <ul :aria-label="list.title" class="flex flex-col divide-default max-sm:divide-y">
           <li v-for="card in list.cards" :key="card.ref">
             <UButton
               color="neutral"
               variant="ghost"
               block
-              class="justify-start gap-2 text-start font-normal max-sm:flex-wrap"
+              class="justify-start gap-2 text-start font-normal"
               @click="emit('open', card.ref)"
             >
-              <span class="shrink-0 font-mono text-xs text-dimmed">{{ card.ref }}</span>
-              <!-- On a phone a long badge takes the line below rather than the title's room. -->
-              <span
-                :class="[
-                  'min-w-0 flex-1 truncate',
-                  card.addedAt !== undefined || (card.carried > 0 && card.outcome === 'unfinished')
-                    ? 'max-sm:basis-2/3'
-                    : '',
-                ]"
-                >{{ card.title }}</span
-              >
-              <UTooltip
-                v-if="card.carried > 0 && card.outcome === 'unfinished'"
-                :text="`Not done in the ${card.carried === 1 ? 'sprint' : `${card.carried} sprints`} before`"
-                :delay-duration="100"
-              >
-                <UBadge
-                  :label="`${ordinal(card.carried + 1)} sprint`"
-                  color="warning"
-                  variant="subtle"
-                  size="sm"
-                  class="shrink-0"
-                />
-              </UTooltip>
-              <UTooltip
-                v-if="card.addedAt !== undefined"
-                :text="`Added ${new Date(card.addedAt).toLocaleDateString()}`"
-                :delay-duration="100"
-              >
-                <UBadge
-                  label="Added mid-sprint"
-                  color="neutral"
-                  variant="outline"
-                  size="sm"
-                  class="shrink-0"
-                />
-              </UTooltip>
+              <!-- On a phone the title has the line below its key and badges to itself. -->
+              <span class="flex min-w-0 flex-1 items-center gap-x-2 max-sm:flex-wrap">
+                <span class="shrink-0 font-mono text-xs leading-5 text-dimmed">{{ card.ref }}</span>
+                <span class="min-w-0 truncate max-sm:order-last max-sm:basis-full sm:flex-1">{{
+                  card.title
+                }}</span>
+                <UTooltip
+                  v-if="card.carried > 0 && card.outcome === 'unfinished'"
+                  :text="`Not done in the ${card.carried === 1 ? 'sprint' : `${card.carried} sprints`} before`"
+                  :delay-duration="100"
+                >
+                  <UBadge
+                    :label="`${ordinal(card.carried + 1)} sprint`"
+                    color="warning"
+                    variant="subtle"
+                    size="sm"
+                    class="shrink-0"
+                  />
+                </UTooltip>
+                <UTooltip
+                  v-if="card.addedAt !== undefined"
+                  :text="`Added ${new Date(card.addedAt).toLocaleDateString()}`"
+                  :delay-duration="100"
+                >
+                  <UBadge
+                    label="Added mid-sprint"
+                    color="neutral"
+                    variant="outline"
+                    size="sm"
+                    class="shrink-0"
+                  />
+                </UTooltip>
+              </span>
               <EstimateBadge
                 v-if="card.estimate !== undefined && estimates.length > 0"
                 :points="card.estimate"
@@ -246,20 +242,8 @@ const unitText = (n: number): string =>
     aria-labelledby="sprints-heading"
     class="flex min-w-0 flex-col gap-2 rounded-xl border border-default bg-default p-4"
   >
-    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+    <div class="flex items-center gap-4">
       <h4 id="sprints-heading" class="font-semibold">Planned and done</h4>
-      <span class="flex items-center gap-1.5 text-sm text-muted">
-        <span class="size-2.5 rounded-xs bg-primary/40" aria-hidden="true" />Planned
-      </span>
-      <span class="flex items-center gap-1.5 text-sm text-muted">
-        <span
-          class="size-2.5 rounded-xs bg-primary/15 ring ring-primary/40 ring-inset"
-          aria-hidden="true"
-        />Added mid-sprint
-      </span>
-      <span class="flex items-center gap-1.5 text-sm text-muted">
-        <span class="size-2.5 rounded-xs bg-primary" aria-hidden="true" />Done
-      </span>
       <UTabs
         v-if="pointed"
         :model-value="unit"
@@ -277,6 +261,22 @@ const unitText = (n: number): string =>
       <template v-if="usual !== undefined"> Usually about {{ unitText(usual) }} done. </template>
       Click one to see it above.
     </p>
+    <div
+      class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted sm:gap-x-4 sm:text-sm"
+    >
+      <span class="flex items-center gap-1.5">
+        <span class="size-2.5 rounded-xs bg-primary/40" aria-hidden="true" />Planned
+      </span>
+      <span class="flex items-center gap-1.5">
+        <span
+          class="size-2.5 rounded-xs bg-primary/15 ring ring-primary/40 ring-inset"
+          aria-hidden="true"
+        />Added mid-sprint
+      </span>
+      <span class="flex items-center gap-1.5">
+        <span class="size-2.5 rounded-xs bg-primary" aria-hidden="true" />Done
+      </span>
+    </div>
     <ul class="flex border-b border-default">
       <li v-for="s in props.sprints" :key="s.id" class="min-w-0 max-w-32 flex-1">
         <!-- Bars of the chart, not a button to look at: the whole slot is what is clicked. -->

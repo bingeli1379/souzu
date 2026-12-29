@@ -39,6 +39,8 @@ admin 或 maintainer 可以直接在這頁上改，其他看得到這個版子�
 - **+ Epic** 跟 **+ Category** 用來新增。epic 或 category 旁邊的 **⋯** 可以改名或刪除。category 名字左邊也有把手，拖到別的 category 上就能換順序，跟拖 epic 一樣。接 Jira 的版子 epic 是 Jira 的，新增、改名、刪除都會改到 Jira。
 - 按 **Cmd/Ctrl+Z** 還原、**Shift+Cmd/Ctrl+Z** 重做，對象是打開這頁之後改過的東西：phase、tag、移動 epic 或 category，還有改名。新增或刪除 epic、category 不能還原。
 
+手機上這頁主要是拿來看的。打開會停在今天，手指滑就是捲時間軸。tag、完成張數、把手跟 **⋯** 選單都收起來，把位置留給時間軸。點一下色塊，可以在上面的工具列改種類跟日期。其他的到寬一點的螢幕上改，或請助理幫忙。
+
 也可以透過[使用者 MCP](/zh/reference/user-mcp-tools#roadmap)，請你的 AI 工具或[看板上的助理](/zh/guide/ai/assistant)幫忙排，例如「幫 SMS 加一段 Dev，從 1/5 到 1/23」。
 
 ## 展開 epic

@@ -24,8 +24,12 @@ const daysText = (days: number): string => {
         class="justify-start gap-3 text-start font-normal"
         @click="emit('open', card.ref)"
       >
-        <span class="shrink-0 truncate font-mono sm:w-16 text-xs text-dimmed">{{ card.ref }}</span>
-        <span class="min-w-0 flex-1 truncate">{{ card.title }}</span>
+        <span class="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-3">
+          <span class="shrink-0 font-mono text-xs whitespace-nowrap text-dimmed sm:min-w-16">{{
+            card.ref
+          }}</span>
+          <span class="min-w-0 truncate">{{ card.title }}</span>
+        </span>
         <span :class="['hidden shrink-0 rounded px-1.5 text-xs sm:inline', colour(card.status)]">{{
           names[card.status] ?? card.status
         }}</span>
