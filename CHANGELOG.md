@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.0.0-beta.15] - 2026-12-29
+
+### Added
+
+- Take the statistics to a spreadsheet with the new Export button: the cards of the sprint you picked, and the last 8 sprints, or the last 8 weeks on a board without sprints. Download them as CSV, or copy them as a table and paste it into Google Sheets or Excel.
+- Click the Souzu logo to go back to the board from any page.
+
+### Changed
+
+- The roadmap gives most of a phone's screen to the timeline and opens at today. Tags, counts and the menus for renaming are left to wider screens.
+- Every row on the Backlog, History and Statistics pages is the same height on a phone, with the epic always beside the card's ref.
+
+### Fixed
+
+- Swiping across the roadmap on a phone no longer moves the phase under your finger, which could change its dates on Jira too.
+- An exported roadmap page draws each phase up to its last day instead of running into the next one, and is readable on a phone.
+- See the whole card ref, such as SCRUM-346, under Stuck the longest.
+
 ## [1.0.0-beta.14] - 2026-12-28
 
 ### Added
