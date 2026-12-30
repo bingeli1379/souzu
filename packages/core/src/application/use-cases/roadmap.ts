@@ -7,6 +7,7 @@ import {
   labelOf,
   PHASE_COLOURS,
   spanOf,
+  UNORDERED,
   type Category,
   type EpicPlacement,
   type Phase,
@@ -343,7 +344,7 @@ export async function readRoadmap(tracker: TrackerPort, store: StorePort): Promi
         : {}),
     }
     const group = category === undefined ? settings.categories.length : (order.get(category) ?? 0)
-    return { row, key: [group, p?.position ?? Number.MAX_SAFE_INTEGER, listed] as const }
+    return { row, key: [group, p?.position ?? UNORDERED, listed] as const }
   })
   rows.sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1] || a.key[2] - b.key[2])
   return {
@@ -623,7 +624,7 @@ export async function placeEpic(
   }
   const tag = patch.tag === undefined ? was?.tag : (patch.tag ?? undefined)
   const category = patch.category === undefined ? was?.category : (patch.category ?? undefined)
-  const position = patch.position ?? was?.position ?? 0
+  const position = patch.position ?? was?.position ?? UNORDERED
   await store.savePlacement(
     plan === undefined
       ? {

@@ -75,6 +75,10 @@ export interface Phase {
   end: string
 }
 
+// The place of an epic nobody put in order: after those someone did, as the tracker lists them.
+// The largest number every store's integer column holds.
+export const UNORDERED = 2_147_483_647
+
 // Where an epic sits on the roadmap; an epic with none is in no category, after the rest.
 export interface EpicPlacement {
   epic: Ref
