@@ -2998,3 +2998,11 @@
   - 留言一成功就清掉 link 上的 `closing`，再關 issue。
 - 沒選的：在 tracker 的 client 裡重試。寫入逾時不知道有沒有成功，盲目重送可能重複留言或重複建卡。
 - 重新檢視：30 分鐘常常不夠，或想讓 engine 重啟後也接著收尾時（現在重啟就走復原）。
+
+## D243 mysql2 不再自動拿伺服器的公鑰：連本機照舊，連別台要在連線字串寫明
+
+- 背景：mysql2 3.27.0（2026-12-30 自動更新升上來，還沒發版）起，沒有 TLS 時預設不跟伺服器要公鑰，因為中間的人可以換成自己的，拿到密碼。MySQL 8 預設的 `caching_sha2_password` 在伺服器剛啟動、還沒有這個帳號的登入快取時要用到那把公鑰，所以平常連得上，MySQL 一重開 engine 就連不上。`ci` 不跑 MySQL 的測試（D146），本機的 container 沒重開過也看不出來。
+- 決定：連線字串指向 `localhost`、`127.0.0.1` 或 `[::1]` 時，plugin 自動帶 `allowPublicKeyRetrieval`，流量不出這台機器。其他主機維持 mysql2 的預設，要的人在連線字串加 `?allowPublicKeyRetrieval=true` 或用 TLS，寫進使用者文件。連線字串自己寫了這個參數就照它的。
+- 沒選的：一律自動帶。等於替所有人關掉 mysql2 剛補上的保護。
+- 代價：MySQL 在另一個 container（docker compose）的人升級後要改一次連線字串。
+- 重新檢視：很多人卡在這個錯誤時，改在 Store 頁給一個勾選。

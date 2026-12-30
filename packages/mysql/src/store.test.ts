@@ -27,6 +27,21 @@ describe('mysql store plugin', () => {
   it('asks for the connection string before connecting', async () => {
     await expect(plugin.store?.(ctx, {})).rejects.toThrow('options.url')
   })
+
+  it.each([
+    ['mysql://u:p@localhost:3306', true],
+    ['mysql://u:p@127.0.0.1', true],
+    ['mysql://u:p@[::1]:3306', true],
+    ['mysql://u:p@localhost?allowPublicKeyRetrieval=false', false],
+    ['mysql://u:p@db.example.com', false],
+    ['mysql://u:p@db.example.com?allowPublicKeyRetrieval=true', true],
+  ])('takes the key of a server without TLS only on this machine or when told: %s', (at, takes) => {
+    // Opens no connection until the first query.
+    const { pool } = openPool(at) as unknown as {
+      pool: { config: { connectionConfig: { allowPublicKeyRetrieval?: boolean } } }
+    }
+    expect(pool.config.connectionConfig.allowPublicKeyRetrieval === true).toBe(takes)
+  })
 })
 
 if (url !== undefined && url !== '') {

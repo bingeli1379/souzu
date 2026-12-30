@@ -1,10 +1,27 @@
 import mysql from 'mysql2/promise'
 
+// Without TLS, MySQL 8 hands a client its public key to send the password under, the first time
+// a user signs in after it starts. mysql2 refuses unless told, as someone on the way could put in
+// a key of their own (D243): to this machine there is no way in between. Elsewhere the connection
+// string says so itself, with ?allowPublicKeyRetrieval=true, or uses TLS.
+function onThisMachine(url: string): boolean {
+  if (!URL.canParse(url)) return false
+  const { hostname, searchParams } = new URL(url)
+  return (
+    ['localhost', '127.0.0.1', '[::1]'].includes(hostname) &&
+    !searchParams.has('allowPublicKeyRetrieval')
+  )
+}
+
 // database: the one to put the tables in. Left out, the one the connection string names.
 export function openPool(url: string, database?: string): mysql.Pool {
   if (database !== undefined && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(database))
     throw new Error(`${database} is not a plain database name`)
-  const pool = mysql.createPool({ uri: url, ...(database === undefined ? {} : { database }) })
+  const pool = mysql.createPool({
+    uri: url,
+    ...(database === undefined ? {} : { database }),
+    ...(onThisMachine(url) ? { allowPublicKeyRetrieval: true } : {}),
+  })
   // `souzu pause` and the other short commands open the store and end; idle connections must
   // not keep their process alive. mysql2 has no allowExitOnIdle like pg, so a connection holds
   // the process only while it is out of the pool. The events hand over mysql2's own connection.

@@ -47,6 +47,8 @@ If several Souzu instances share one database, give each a different value, or t
 
 MongoDB has to be a replica set, because the store needs transactions. A replica set with a single node is enough.
 
+If MySQL is on another machine or in another container and doesn't use TLS, connecting can fail with an error about the server's RSA public key. Add `?allowPublicKeyRetrieval=true` to the end of the connection string to accept the key the server sends. Someone who can tamper with the network in between could swap that key and get the password, so do this only on a network you trust, and turn on TLS otherwise. A MySQL on the same machine, at `localhost`, needs nothing.
+
 ## What happens after switching
 
 Nothing moves over. You land on a brand new store that behaves like a freshly run `souzu init`:
