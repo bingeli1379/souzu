@@ -347,6 +347,12 @@ describe('jira-cloud on a board with sprints (D140)', () => {
     })
   })
 
+  it('never puts an item made for the backlog in the sprint, where an agent could take it', async () => {
+    const { tracker, posted } = fake([41])
+    await tracker.createItem({ title: 's', body: '', status: 'todo', backlog: true })
+    expect(posted).toEqual([])
+  })
+
   it('shows no items while no sprint is under way, and every item on a board without sprints', async () => {
     const between = fake([])
     expect(await between.tracker.list('item', ['todo'])).toEqual([])

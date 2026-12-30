@@ -894,7 +894,8 @@ export function createJiraTracker(
         issue = await getIssue(key)
       }
       // Into the sprint under way, or onto a kanban board, or it lands in the backlog, off the
-      // board it was made on.
+      // board it was made on. One made for the backlog is there already.
+      if (item.backlog === true) return toWorkUnit(issue)
       const sprint = (await activeSprints())?.[0]
       if (sprint !== undefined)
         await jira('POST', `/rest/agile/1.0/sprint/${sprint}/issue`, { issues: [key] })
