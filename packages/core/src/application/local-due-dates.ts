@@ -27,12 +27,6 @@ export function withLocalDueDates(
     (ref) => store.setItemDueDate(ref, undefined),
   )
   return Object.assign(Object.create(tracker) as TrackerPort, items, {
-    ...(tracker.assign === undefined
-      ? {}
-      : {
-          assign: async (ref: Ref, to: string | undefined) =>
-            one((await tracker.assign?.(ref, to)) as WorkUnit),
-        }),
     async setDueDate(ref: Ref, day: string | undefined) {
       const item = await tracker.get(ref)
       if (item.kind !== 'item') throw new NotFound(`${ref} is not an item`)

@@ -20,20 +20,7 @@ export function withLocalEstimates(tracker: TrackerPort, store: StorePort): Trac
     },
     (ref) => store.setItemEstimate(ref, undefined),
   )
-  const { assign, setDueDate } = tracker
   return Object.assign(Object.create(tracker) as TrackerPort, items, {
-    ...(assign === undefined
-      ? {}
-      : {
-          assign: async (ref: Ref, to: string | undefined) =>
-            one(await assign.call(tracker, ref, to)),
-        }),
-    ...(setDueDate === undefined
-      ? {}
-      : {
-          setDueDate: async (ref: Ref, day: string | undefined) =>
-            one(await setDueDate.call(tracker, ref, day)),
-        }),
     async setEstimate(ref: Ref, points: number | undefined) {
       const item = await tracker.get(ref)
       if (item.kind !== 'item') throw new NotFound(`${ref} is not an item`)

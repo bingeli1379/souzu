@@ -659,16 +659,36 @@ const categoryMenu = (g: Group) => {
 // Opening an epic lists the items under it, with no bars (D206).
 const opened = ref<Set<string>>(new Set())
 const itemsOf = ref<Record<string, Item[]>>({})
+const readItems = async (epic: string): Promise<void> => {
+  const items = await call<Item[]>(`/api/roadmap/epics/${encodeURIComponent(epic)}/items`)
+  itemsOf.value = { ...itemsOf.value, [epic]: items }
+}
+// As the Backlog page's; one put under another epic goes to that one's list.
+function follow(ref: string, item: Item | undefined): void {
+  itemsOf.value = Object.fromEntries(
+    Object.entries(itemsOf.value).map(([epic, items]) => {
+      if (item?.epic?.ref !== epic) return [epic, items.filter((i) => i.ref !== ref)]
+      const listed = items.some((i) => i.ref === ref)
+      return [epic, listed ? items.map((i) => (i.ref === ref ? item : i)) : [...items, item]]
+    }),
+  )
+  void loadProgress()
+}
+async function reread(): Promise<void> {
+  try {
+    await Promise.all([loadProgress(), ...[...opened.value].map(readItems)])
+  } catch (e) {
+    toast.add({ title: messageOf(e), color: 'error' })
+  }
+}
+defineExpose({ load: reread, follow })
 async function toggle(epic: Epic): Promise<void> {
   const next = new Set(opened.value)
   if (next.has(epic.ref)) next.delete(epic.ref)
   else {
     next.add(epic.ref)
     try {
-      itemsOf.value = {
-        ...itemsOf.value,
-        [epic.ref]: await call<Item[]>(`/api/roadmap/epics/${encodeURIComponent(epic.ref)}/items`),
-      }
+      await readItems(epic.ref)
     } catch (e) {
       toast.add({ title: messageOf(e), color: 'error' })
     }

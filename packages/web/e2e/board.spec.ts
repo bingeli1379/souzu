@@ -262,6 +262,25 @@ test("a card shows its person's face and its epic, and only its column scrolls",
     .getByRole('button', { name: /Eli Ye/ })
     .boundingBox())!.width
   expect(after).toBe(before)
+
+  // Everyone picked goes at once: from the picker, and on a phone from its menu.
+  const chosen = page.getByRole('banner').getByRole('button', { name: /Eli Ye/ })
+  const saved = () => page.evaluate(() => localStorage.getItem('souzu-board-people'))
+  await chosen.click()
+  await page.getByRole('option', { name: 'Unassigned' }).click()
+  await page.keyboard.press('Escape')
+  await expect.poll(saved).toBe('["acc-1","_unassigned"]')
+  await chosen.locator('[data-slot="trailingClear"]').click()
+  await expect(picker).toBeVisible()
+  await expect(page.getByRole('listbox')).toBeHidden()
+  await expect.poll(saved).toBe('[]')
+  await page.setViewportSize({ width: 360, height: 740 })
+  await picker.click()
+  await page.getByRole('option', { name: 'Eli Ye' }).click()
+  await page.getByRole('option', { name: 'Unassigned' }).click()
+  await page.getByRole('button', { name: 'Clear', exact: true }).click()
+  await expect(page.getByRole('option', { selected: true })).toHaveCount(0)
+  await expect.poll(saved).toBe('[]')
 })
 
 // The board's own reads, each by its query: whose cards it asked for.
@@ -1285,6 +1304,80 @@ test('a person adds an epic from the detail, and the card carries it', async ({
     epics: { title: string }[]
   }
   expect(epics.epics.map((e) => e.title)).toContain(epic)
+})
+
+test('a field changed in the detail leaves its line in Activity at once, and the others as they were', async ({
+  page,
+  request,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'makes epics of its own (D207)')
+  const title = `Fields ${Date.now()}`
+  const ref = await createThroughApi(request, title)
+  for (const name of ['First', 'Second'])
+    await request.post('/api/boards/main/epics', { data: { title: `${name} ${title}` } })
+  await page.goto('/')
+  const card = page.getByRole('article', { name: title })
+  await reloadUntilVisible(page, card)
+  await card.getByRole('button', { name: title, exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  // Behind the dialog the board is hidden from roles, not from sight.
+  const behind = page.getByRole('article', { name: title, includeHidden: true })
+  const activity = dialog.getByRole('region', { name: 'Activity' })
+  const epic = dialog.getByRole('button', { name: 'Epic' })
+  for (const name of ['First', 'Second']) {
+    await epic.click()
+    await page.getByRole('option', { name: `${name} ${title}` }).click()
+    await expect(epic).toContainText(name)
+    await expect(activity.getByRole('listitem').first()).toContainText(`${name} ${title}`)
+    await expect(behind.getByText(`${name} ${title}`)).toBeVisible()
+  }
+  await dialog.getByRole('button', { name: 'Due date' }).click()
+  await page.locator('[data-reka-calendar-cell-trigger]:not([data-outside-view])').first().click()
+  await expect(activity.getByRole('listitem').first()).toContainText(/Due \d{4}-\d{2}-01/)
+  await expect(epic).toContainText('Second')
+  await dialog.getByRole('button', { name: `Estimate of ${ref}` }).click()
+  await page.getByRole('menuitemcheckbox').first().click()
+  await expect(activity.getByRole('listitem').first()).toContainText('Estimated at')
+  await expect(epic).toContainText('Second')
+  await expect(behind.getByText(`Second ${title}`)).toBeVisible()
+
+  // Changed elsewhere while it is open: it comes in with the board's next read.
+  const { epics } = (await (await request.get('/api/boards/main/epics')).json()) as {
+    epics: { ref: string; title: string }[]
+  }
+  await request.put(`/api/boards/main/items/${ref}/epic`, {
+    data: { epic: epics.find((e) => e.title === `First ${title}`)?.ref },
+  })
+  await expect(epic).toContainText('First', { timeout: 15_000 })
+})
+
+test('a long Activity shows its newest five, and the rest on asking', async ({ page, request }) => {
+  test.skip(test.info().project.name !== 'sqlite', 'makes epics of its own (D207)')
+  const title = `Busy ${Date.now()}`
+  const ref = await createThroughApi(request, title)
+  const epics: string[] = []
+  for (const name of ['First', 'Second']) {
+    const made = await request.post('/api/boards/main/epics', {
+      data: { title: `${name} ${title}` },
+    })
+    epics.push(((await made.json()) as { ref: string }).ref)
+  }
+  for (let i = 0; i < 7; i++) {
+    const put = await request.put(`/api/boards/main/items/${ref}/epic`, {
+      data: { epic: epics[i % 2] },
+    })
+    expect(put.ok(), await put.text()).toBe(true)
+  }
+  await page.goto('/')
+  const card = page.getByRole('article', { name: title })
+  await reloadUntilVisible(page, card)
+  await card.getByRole('button', { name: title, exact: true }).click()
+  const activity = page.getByRole('dialog').getByRole('region', { name: 'Activity' })
+  await expect(activity.getByRole('listitem')).toHaveCount(5)
+  await activity.getByRole('button', { name: /^Show \d+ earlier$/ }).click()
+  await expect.poll(() => activity.getByRole('listitem').count()).toBeGreaterThanOrEqual(7)
+  await activity.getByRole('button', { name: 'Show fewer' }).click()
+  await expect(activity.getByRole('listitem')).toHaveCount(5)
 })
 
 // D220: the cards shown narrow to what is typed or picked, and nothing else changes.

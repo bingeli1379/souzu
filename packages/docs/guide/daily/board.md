@@ -38,9 +38,9 @@ Dragged one to the wrong place? Press **Cmd/Ctrl+Z** on the board to undo, and *
 
 A card you move back within a minute, by dragging or by undo, leaves nothing in Activity, and its time in the status goes on as if it never left. If an agent worked on it in between, both moves stay on record.
 
-When the board knows people, the header has a person picker (the placeholder says **Everyone**). It only changes which people's cards you see. It doesn't change what the engine picks up. The choice is remembered in your browser.
+When the board knows people, the header has a person picker (the placeholder says **Everyone**). It only changes which people's cards you see. It doesn't change what the engine picks up. The **×** in the picker clears everyone you picked at once; on a phone, it's **Clear** at the bottom of the menu. The choice is remembered in your browser.
 
-A row of filters sits above the columns. The search box looks in titles and refs, and next to it you can pick an **Epic**, a **Category** or a **Tag**, the last two as set on the roadmap. Pick several in one menu and a card shows if it matches any of them. Different filters all have to match. While a filter is on, a column's count reads like **1 of 7**. This too only changes what you see, and **Clear filters** or a reload brings everything back.
+A row of filters sits above the columns. The search box looks in titles and refs, and next to it you can pick an **Epic**, a **Category** or a **Tag**, the last two as set on the roadmap. Pick several in one menu and a card shows if it matches any of them. The **×** in a menu clears what you picked there. Different filters all have to match. While a filter is on, a column's count reads like **1 of 7**. This too only changes what you see, and **Clear filters** or a reload brings everything back.
 
 The column that holds finished items has a small eraser button. **Clear** takes the finished cards off the board for everyone. They stay in the tracker. A line under the column says how many are cleared, and **Show** brings them back.
 
@@ -119,7 +119,7 @@ The two sections are different on purpose.
 
 **Comments** holds what people and agents said to each other: your notes, the agent's questions, a review. The box for a new comment is at the top. Below it a line like **3 comments · Show** opens the list, newest first. Each comment shows who wrote it. A person's comment wears their face from the tracker when their name matches someone the board lists, and their initials otherwise. An agent's comment has a robot icon, and the engine's a gear. A comment that isn't a plain note carries a small label such as `question`. You can delete a comment with the bin icon, after a confirmation.
 
-**Activity** is the log of what happened, newest first. It mixes the agent runs (which rule ran, which attempt, how it ended, which status it moved the card from and to) with records of your own actions and the engine's, such as moving the card, deleting an attachment or resuming a blocked card automatically.
+**Activity** is the log of what happened, newest first. It shows the latest five; the button under them brings up the earlier ones. It mixes the agent runs (which rule ran, which attempt, how it ended, which status it moved the card from and to) with records of your own actions and the engine's, such as moving the card, deleting an attachment or resuming a blocked card automatically.
 
 When an agent stopped and asked you something, the comment box changes to **Answer the agent**. **Comment** just adds your answer. **Answer and send to** a status adds it and moves the card back to where the agent's rule watches, so the agent picks it up again.
 

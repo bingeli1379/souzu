@@ -1037,6 +1037,7 @@ function dropOutcome(rule: RuleDraft, name: string): void {
                     :items="stationItems.filter((x) => x.value !== s.id)"
                     value-key="value"
                     multiple
+                    clear
                     placeholder="None"
                     class="w-full"
                   />

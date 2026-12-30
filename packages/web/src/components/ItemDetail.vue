@@ -2,7 +2,7 @@
 import { parseTime } from '@internationalized/date'
 import { runReport, TASK_STATUS_DISPLAY, type StationColour } from '@souzu/core'
 import { durationText, localInput, timeInStatus } from '../status-time'
-import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { epicColour, stationColour } from '../palette'
 import { avatarOf, faceByName, UNASSIGNED_AVATAR, type Person } from '../person'
 import {
@@ -150,12 +150,15 @@ const assigneeAvatar = computed(
 const NO_EPIC = '-'
 const epics = ref<{ ref: string; title: string }[]>([])
 const makesEpics = ref(false)
-call<{ epics: { ref: string; title: string }[]; makes: boolean }>('/api/epics')
-  .then((found) => {
-    epics.value = found.epics
-    makesEpics.value = found.makes
-  })
-  .catch(() => {})
+// Read on every opening: the roadmap may have added or renamed one since.
+function loadEpics(): void {
+  call<{ epics: { ref: string; title: string }[]; makes: boolean }>('/api/epics')
+    .then((found) => {
+      epics.value = found.epics
+      makesEpics.value = found.makes
+    })
+    .catch(() => {})
+}
 const epicChoices = computed(() => {
   const current = item.value?.epic
   const open = epics.value
@@ -204,6 +207,18 @@ async function saveTimes(): Promise<void> {
   }
 }
 
+// One field changed here: shown at once from what the change handed back, then read again for the
+// line it left in Activity. The board seeing the change reads it already; an item open from
+// another page may not be on the board.
+async function took(now: Item): Promise<void> {
+  if (detail.value?.item.ref === now.ref) detail.value.item = now
+  edits++
+  const seen = props.seen
+  emit('updated', now)
+  await nextTick()
+  if (props.seen === seen && open.value && !editing.value) await load()
+}
+
 async function putUnder(epic: string): Promise<void> {
   const current = detail.value
   if (!current || epic === (current.item.epic?.ref ?? NO_EPIC)) return
@@ -212,8 +227,7 @@ async function putUnder(epic: string): Promise<void> {
       `/api/items/${encodeURIComponent(current.item.ref)}/epic`,
       sendJson('PUT', { epic: epic === NO_EPIC ? null : epic }),
     )
-    current.item = moved
-    emit('updated', moved)
+    void took(moved)
   } catch (e) {
     toast.add({ title: messageOf(e), color: 'error' })
   }
@@ -241,17 +255,11 @@ async function assign(to: string): Promise<void> {
       sendJson('PUT', { assignee: to === UNASSIGNED ? null : to }),
     )
     const was = current.item.assignee
-    current.item = assigned
-    emit('updated', assigned)
+    void took(assigned)
     emit('assigned', assigned.ref, was, assigned.assignee)
   } catch (e) {
     toast.add({ title: messageOf(e), color: 'error' })
   }
-}
-function estimated(now: Item): void {
-  const current = detail.value
-  if (current?.item.ref === now.ref) current.item = now
-  emit('updated', now)
 }
 async function setDue(day: string): Promise<void> {
   const current = detail.value
@@ -261,8 +269,7 @@ async function setDue(day: string): Promise<void> {
       `/api/items/${encodeURIComponent(current.item.ref)}/due`,
       sendJson('PUT', { dueDate: day === '' ? null : day }),
     )
-    current.item = due
-    emit('updated', due)
+    void took(due)
   } catch (e) {
     toast.add({ title: messageOf(e), color: 'error' })
   }
@@ -332,6 +339,13 @@ const activity = computed((): Activity[] => {
       .map((c) => ({ kind: 'log' as const, at: c.createdAt, comment: c })),
   ].sort((a, b) => b.at.localeCompare(a.at))
 })
+// A long history would stretch the narrow side far past the rest of the card, so the older
+// lines wait behind a button.
+const ACTIVITY_SHOWN = 5
+const allActivity = ref(false)
+const shownActivity = computed(() =>
+  allActivity.value ? activity.value : activity.value.slice(0, ACTIVITY_SHOWN),
+)
 // An agent stopped here and asked: the answer goes back to where its Run started.
 const answerTo = computed(() => detail.value?.answerTo)
 
@@ -358,11 +372,13 @@ watch(
   async ([isOpen]) => {
     if (!isOpen) return
     detail.value = undefined
+    allActivity.value = false
     editing.value = false
     commentDraft.value = ''
     timing.value = undefined
     confirmingDelete.value = false
     error.value = ''
+    loadEpics()
     await load()
   },
   { immediate: true },
@@ -997,7 +1013,7 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                 >
                   <dt class="text-muted">Estimate</dt>
                   <dd class="min-w-0" :class="mayChange ? '-me-2' : ''">
-                    <EstimatePicker :item="item" @updated="estimated">
+                    <EstimatePicker :item="item" @updated="took">
                       <template #none><span class="text-dimmed">None</span></template>
                     </EstimatePicker>
                   </dd>
@@ -1477,7 +1493,10 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                   v-if="activity.length > 0"
                   class="ms-1 flex flex-col gap-4 border-s border-default ps-4"
                 >
-                  <template v-for="a in activity" :key="a.kind === 'run' ? a.run.id : a.comment.id">
+                  <template
+                    v-for="a in shownActivity"
+                    :key="a.kind === 'run' ? a.run.id : a.comment.id"
+                  >
                     <li
                       v-if="a.kind === 'run'"
                       :aria-label="`Run ${a.run.rule} attempt ${a.run.attempt}`"
@@ -1555,6 +1574,18 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                     <ActivityLine v-else :comment="a.comment" :unit-ref="detail.item.ref" />
                   </template>
                 </ul>
+                <UButton
+                  v-if="activity.length > ACTIVITY_SHOWN"
+                  :label="
+                    allActivity ? 'Show fewer' : `Show ${activity.length - ACTIVITY_SHOWN} earlier`
+                  "
+                  :icon="allActivity ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+                  color="neutral"
+                  variant="ghost"
+                  size="sm"
+                  class="-ms-2 self-start"
+                  @click="allActivity = !allActivity"
+                />
               </section>
             </aside>
           </div>

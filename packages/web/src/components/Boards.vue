@@ -116,6 +116,7 @@ async function save(): Promise<void> {
               :items="everyone"
               value-key="value"
               multiple
+              clear
               placeholder="Everyone"
               :content="{ align: 'end' }"
               class="w-full"

@@ -2,6 +2,7 @@ import type { Kind, Ref, WorkUnit } from '../domain/work-unit'
 import type { StorePort, UnitStation } from './ports/store'
 import type { TrackerPort } from './ports/tracker'
 import type { StatusMap } from './status-map'
+import { fieldChanges } from './decorated-items'
 import { StatusConflict } from './status-conflict'
 
 // Stations may share one tracker status (D104), and so may task statuses. The tracker reads
@@ -141,6 +142,7 @@ export function withSharedStatuses(
     },
     addLabel: async (ref, label) => one(await tracker.addLabel(ref, label)),
     removeLabel: async (ref, label) => one(await tracker.removeLabel(ref, label)),
+    ...fieldChanges(tracker, one),
   }
   if (tracker.doctor !== undefined)
     // A move inside a group is not a move in the tracker.

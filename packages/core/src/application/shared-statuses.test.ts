@@ -101,6 +101,10 @@ function setup(statuses: StatusMap = map, timed = false) {
         }
       : {}),
     deleteItem: async (ref) => void keys.delete(ref),
+    assign: async (ref) => unit(ref),
+    setEpic: async (ref) => unit(ref),
+    setDueDate: async (ref) => unit(ref),
+    setEstimate: async (ref) => unit(ref),
     doctor: async (transitions) => {
       doctored.push([...transitions])
       return []
@@ -148,6 +152,18 @@ describe('withSharedStatuses (D104)', () => {
     await shared.transition(ref, 'split-done', 'refining')
     expect(entries.has(ref)).toBe(false)
     expect((await shared.get(ref)).status).toBe('refining')
+  })
+
+  it('hands back the station too when who has it, its epic, its due day or its estimate changes', async () => {
+    const { shared, add } = setup()
+    const ref = await add('split-done')
+    for (const item of [
+      await shared.assign?.(ref, undefined),
+      await shared.setEpic?.(ref, undefined),
+      await shared.setDueDate?.(ref, undefined),
+      await shared.setEstimate?.(ref, undefined),
+    ])
+      expect(item?.status).toBe('split-done')
   })
 
   it('lists only the stations asked for, though the tracker holds them under one status', async () => {

@@ -63,6 +63,7 @@ const set = (part: Partial<CardFilter>): void => {
       :items="p.items"
       value-key="value"
       multiple
+      clear
       :placeholder="p.label"
       :aria-label="p.label"
       :search-input="{ placeholder: `Search ${p.label.toLowerCase()}` }"

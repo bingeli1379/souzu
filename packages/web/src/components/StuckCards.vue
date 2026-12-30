@@ -33,7 +33,7 @@ const daysText = (days: number): string => {
         <span :class="['hidden shrink-0 rounded px-1.5 text-xs sm:inline', colour(card.status)]">{{
           names[card.status] ?? card.status
         }}</span>
-        <span class="w-20 shrink-0 text-end font-medium tabular-nums">
+        <span class="min-w-16 shrink-0 text-end font-medium tabular-nums">
           {{ daysText(card.days) }}
         </span>
       </UButton>
