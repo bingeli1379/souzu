@@ -100,11 +100,20 @@ async function archive(ref: string): Promise<void> {
       actions: [
         {
           label: 'Undo',
-          onClick: () =>
-            void call('/api/archived/restore', sendJson('POST', { refs: [ref] })).then(load),
+          onClick: () => void restore(ref),
         },
       ],
     })
+    await load()
+    emit('changed')
+  } catch (e) {
+    toast.add({ title: messageOf(e), color: 'error' })
+  }
+}
+
+async function restore(ref: string): Promise<void> {
+  try {
+    await call('/api/archived/restore', sendJson('POST', { refs: [ref] }))
     await load()
     emit('changed')
   } catch (e) {
