@@ -171,6 +171,17 @@ describe('a local board with a backlog and no sprints (D201)', () => {
   })
 })
 
+describe('a card made for the backlog (D201)', () => {
+  it('is never on the board, not even for the moment it is made', async () => {
+    const { tracker, settle } = setup([], false)
+    await settle(undefined)
+    await tracker.createItem({ title: 'Later', body: '', status: 'to-do', backlog: true })
+    expect(await tracker.list('item', ['to-do'])).toEqual([])
+    await tracker.createItem({ title: 'Now', body: '', status: 'to-do' })
+    expect(refs(await tracker.list('item', ['to-do']))).toEqual(['X-2'])
+  })
+})
+
 describe('switching a local board between sprints and none keeps its cards (D201)', () => {
   it('to sprints: the board becomes Sprint 1 without what is done, starting now for the weeks', async () => {
     const { settle, sprints, placed } = setup([

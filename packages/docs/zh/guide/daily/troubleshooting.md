@@ -44,8 +44,8 @@ log 裡是登入的錯誤的話，到 **Agents** 頁改那個 agent 的 **Sign-i
 
 ## 設定存不下去
 
-- Tracker 頁：換成別的 tracker 或 project，看板要是空的，而且沒有 AI 在跑。
-- Workflow 頁：上面還有卡的 status 不能拿掉，也不能改對到別的 tracker status，訊息會列出是哪幾張。
+- Tracker 頁：換成別的 tracker 或 project，看板要是空的，而且沒有 AI 在跑。卡片存在 Souzu 的版子，backlog 跟封存的卡也算。
+- Workflow 頁：上面還有卡的 status 不能拿掉，也不能改對到別的 tracker status，訊息會列出是哪幾張，backlog 跟封存的也算。
 - 跳出 **Someone else saved these settings meanwhile**，是有人在你改的時候先存了。按 **Reload**，再改一次。
 
 ## Souzu 啟動不了

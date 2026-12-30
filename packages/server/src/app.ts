@@ -656,7 +656,12 @@ export function createApp({
     assertEditsFlow(c.var.actor)
     const body = await c.req.json<{ version?: unknown; flow?: unknown }>()
     const version = typeof body.version === 'number' ? body.version : undefined
-    const saved = await flow.save({ tracker, store }, c.var.actor, version, body.flow)
+    const saved = await flow.save(
+      { tracker: trackerSettings.every, store },
+      c.var.actor,
+      version,
+      body.flow,
+    )
     return c.json({ version: saved.version })
   })
   // The General page (D105): what the instance runs on, for an admin only.

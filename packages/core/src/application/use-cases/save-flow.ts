@@ -38,7 +38,8 @@ export async function unmatchedStatuses(
 }
 
 // Units sitting in a status the new mapping drops or keys elsewhere: the board would lose
-// them. Read through the tracker's current mapping, so call it before switching over. A
+// them. Give it a tracker that lists every item, not only the board's. Read through the
+// tracker's current mapping, so call it before switching over. A
 // status the tracker does not hold has nobody in it, and asking for it would be an error
 // (Jira refuses a search for a status it does not know), as on the first save after Jira
 // starts on the default flow.
@@ -89,7 +90,7 @@ export async function saveFlow(
   const left = await strandedUnits(deps.tracker, current, change.mapping)
   if (left.length > 0)
     throw new InvalidInput(
-      `move these off the statuses removed, rekeyed or no longer first of a shared key: ${left.join(', ')}`,
+      `move these off the statuses removed, rekeyed or no longer first of a shared key, in the backlog and the archive too: ${left.join(', ')}`,
     )
   const saved = await deps.store.saveSettings(
     'flow',

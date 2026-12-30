@@ -1,6 +1,14 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { Forbidden, InvalidInput, MAIN_BOARD, type Account, type Board } from '@souzu/core'
+import {
+  archiveItems,
+  Forbidden,
+  importJira,
+  InvalidInput,
+  MAIN_BOARD,
+  type Account,
+  type Board,
+} from '@souzu/core'
 import { createSqliteStore, migrate, openDatabase, STORE_MIGRATIONS } from '@souzu/sqlite'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -9,9 +17,11 @@ import { afterEach, describe, expect, it } from 'vite-plus/test'
 import type { LiveAgents } from './agent-settings'
 import { createApp } from './app'
 import { createApprovals } from './approvals'
+import { configFileIn } from './config'
 import { loadFlow } from './flow'
 import { createLiveInstance, pollDefaultFor } from './instance'
 import { createRunTokens } from './run-tokens'
+import { applyImport } from './settings-export'
 import { loadSecrets } from './secrets'
 import type { StoreSettings } from './store-settings'
 import { oneBoard } from './testing/one-board'
@@ -467,6 +477,143 @@ describe('sprints of souzu’s own on the Tracker page (D201)', () => {
       'runs its own sprints',
     )
     expect(await live.planning()).toMatchObject({ localSprints: false })
+  })
+})
+
+// What the board shows is not every card: the backlog, a sprint not under way and the archive
+// are left out of port.
+describe('a change that would lose cards off the board (D241)', () => {
+  const places = ['backlog', 'a planned sprint', 'archive'] as const
+  const withCardIn = async (place: (typeof places)[number]) => {
+    const t = await setup()
+    if (place === 'a planned sprint')
+      await t.live.savePlanning(admin, undefined, { sprintWeeks: 2 })
+    const { ref } = await t.live.port.createItem({
+      title: 'Later',
+      body: '',
+      status: 'ready-to-split',
+      backlog: true,
+    })
+    if (place === 'a planned sprint')
+      await t.live.port.moveToSprint?.([ref], (await t.live.port.createSprint?.({}))?.id)
+    if (place === 'archive') await archiveItems({ tracker: t.live.port, store: t.store }, [ref])
+    expect(await t.live.port.list('item', ['ready-to-split'])).toEqual([])
+    return { ...t, ref }
+  }
+  const importInto = (
+    { dir, store, flow, live }: Awaited<ReturnType<typeof setup>>,
+    file: Record<string, unknown>,
+    pick: string,
+  ) => {
+    writeFileSync(configFileIn(dir), '{ "dataDir": "." }')
+    return applyImport(
+      {
+        store,
+        secrets: loadSecrets(dir),
+        configDir: dir,
+        storePlugin: '@souzu/sqlite',
+        probeTracker: async () => undefined,
+        boards: { all: () => [{ board: MAIN_BOARD, store, flow, tracker: live, engine: {} }] },
+      } as unknown as Parameters<typeof applyImport>[0],
+      admin,
+      { souzu: 'settings', version: 1, plugins: [], ...file },
+      [pick],
+      {},
+    )
+  }
+  const without = (raw: unknown, id: string) => {
+    const flow = structuredClone(raw) as { workflow: { statuses: { id: string }[] } }
+    flow.workflow.statuses = flow.workflow.statuses.filter((s) => s.id !== id)
+    return { ...flow, rules: [] }
+  }
+
+  it.each(places)('a station cannot be dropped under a card in %s', async (place) => {
+    const t = await withCardIn(place)
+    const next = without(t.flow.saved().flow, 'ready-to-split')
+    await expect(
+      t.flow.save({ tracker: t.live.every, store: t.store }, admin, undefined, next),
+    ).rejects.toThrow(t.ref)
+    await expect(
+      importInto(t, { flows: { main: { name: 'Main', flow: next } } }, 'flow@main'),
+    ).rejects.toThrow(t.ref)
+  })
+
+  it('the Workflow page and the user MCP ask about them too', async () => {
+    const { live, flow, store, ref } = await withCardIn('backlog')
+    const parts = oneBoard({ tracker: live.port, store, flow, trackerSettings: live })
+    const runtime = parts.all()[0]
+    if (runtime !== undefined) runtime.tracker = live
+    const app = createApp({
+      clock: { now: () => new Date() },
+      boards: parts,
+      store,
+      instance: createLiveInstance({ pollSeconds: 5 }),
+      storeSettings: {} as StoreSettings,
+      agentSettings: {} as LiveAgents,
+      approvals: createApprovals({ now: () => new Date() }, async () => {}),
+      tokens: createRunTokens(),
+    })
+    const next = without(flow.saved().flow, 'ready-to-split')
+    const saved = await app.request('/api/boards/main/flow', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ flow: next }),
+    })
+    expect(saved.status).toBe(400)
+    expect(((await saved.json()) as { error: string }).error).toContain(ref)
+    const client = new Client({ name: 'test', version: '0' })
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL('http://localhost/mcp'), {
+        fetch: (url, init) => Promise.resolve(app.request(String(url), init)),
+      }),
+    )
+    const answer = await client.callTool({ name: 'update_flow', arguments: { flow: next } })
+    expect(answer.isError).toBe(true)
+    expect(JSON.stringify(answer.content)).toContain(ref)
+  })
+
+  it.each(places)(
+    'a settings import cannot switch the tracker under a card in %s',
+    async (place) => {
+      const t = await withCardIn(place)
+      const options = { site: 'x', auth: { token: 't' } }
+      const trackers = { main: { name: 'Main', plugin: './secret-tracker.mjs', options } }
+      await expect(importInto(t, { trackers }, 'tracker@main')).rejects.toThrow(t.ref)
+    },
+  )
+})
+
+describe('where the cards of a Jira export land (D229)', () => {
+  const choices = (to: 'board' | 'backlog') => ({
+    csv: 'Issue key,Summary,Issue Type,Status\nKAN-1,One,Task,To Do\n',
+    types: {},
+    statuses: {},
+    fields: [],
+    to,
+  })
+
+  it('on the board between two sprints is the next one, which the board shows (D234)', async () => {
+    const { live, flow, store } = await setup()
+    await live.savePlanning(admin, undefined, { sprintWeeks: 2 })
+    await live.port.completeSprint?.((await live.port.sprints?.())?.[0]?.id ?? '')
+    const next = await live.port.createSprint?.({})
+    await importJira({ tracker: live.port, store }, flow.current(), admin, choices('board'))
+    expect((await live.port.sprintItems?.(next?.id ?? ''))?.map((i) => i.ref)).toEqual(['KAN-1'])
+  })
+
+  it('in the backlog is never on the board on the way there, for an agent to take', async () => {
+    const { live, flow, store } = await setup()
+    const seen: string[][] = []
+    const tracker = Object.assign(Object.create(live.port) as typeof live.port, {
+      createItem: async (item: Parameters<typeof live.port.createItem>[0]) => {
+        const made = await live.port.createItem(item)
+        seen.push((await live.port.list('item', ['to-do'])).map((i) => i.ref))
+        return made
+      },
+    })
+    await importJira({ tracker, store }, flow.current(), admin, choices('backlog'))
+    expect(seen).toEqual([[]])
+    expect((await live.port.plan?.('done'))?.at(-1)?.items.map((i) => i.ref)).toEqual(['KAN-1'])
   })
 })
 

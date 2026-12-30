@@ -132,6 +132,10 @@ export interface PlanningView extends Planning {
 export interface LiveTracker {
   // Forwards to the tracker in use, so whatever holds it follows a save.
   readonly port: TrackerPort
+  // The same tracker with nothing left out: port lists only what the board shows, without the
+  // backlog, the sprints not under way and the archive. For asking whether any card is left
+  // before a change that would lose it.
+  readonly every: TrackerPort
   current(): TrackerSettings
   view(): Promise<TrackerView>
   // The official tracker plugins, installed or not (D146).
@@ -245,6 +249,7 @@ export async function createLiveTracker(
     // The board's tracker without the backlog cut, for a source to match its issues against
     // and to bring new ones into the backlog.
     whole: TrackerPort
+    every: TrackerPort
   }> => {
     const opened = await openTracker(settings, {
       configDir: ctx.configDir,
@@ -281,13 +286,12 @@ export async function createLiveTracker(
           flow.current().workflow.statuses.map((s) => s.id),
         )
       : own
+    const archiving = (t: TrackerPort): TrackerPort => withArchive(t, store, ctx.clock)
     const layered = (t: TrackerPort): TrackerPort =>
       withStatusHistory(
         withRanking(
           withSharedStatuses(
-            withUnkeyedItems(withArchive(t, store, ctx.clock), flow.statuses, () =>
-              unkeyedStation(flow.current().workflow.roles),
-            ),
+            withUnkeyedItems(t, flow.statuses, () => unkeyedStation(flow.current().workflow.roles)),
             store,
             flow.statuses,
           ),
@@ -300,8 +304,9 @@ export async function createLiveTracker(
       localSprints,
       localCriteria,
       ...(localSprints ? { unplanned: own } : {}),
-      tracker: layered(inner),
-      whole: layered(own),
+      tracker: layered(archiving(inner)),
+      whole: layered(archiving(own)),
+      every: layered(own),
     }
   }
   // The store in line with the board's setting, keeping the board's cards (D201).
@@ -341,7 +346,7 @@ export async function createLiveTracker(
     if (found === 0) return
     if (found === flow.unmatched.length) await pauseEngine(store, false)
     const { version: expected, flow: raw } = flow.saved()
-    await flow.save({ tracker: port, store }, actor, expected, withKeys(raw, { item, task }))
+    await flow.save({ tracker: every, store }, actor, expected, withKeys(raw, { item, task }))
   }
   let settings = initial.settings
   let version = initial.version
@@ -350,17 +355,21 @@ export async function createLiveTracker(
   let source = first.source
   let localSprints = first.localSprints
   let localCriteria = first.localCriteria
-  // Every item, the backlog's too, for what a switch would leave behind.
-  let unplanned = first.unplanned
   let whole = first.whole
+  let unfiltered = first.every
   await settle(first, settings)
-  const port = new Proxy({} as TrackerPort, {
-    get: (_, key) => {
-      const v = target[key as keyof TrackerPort]
-      return typeof v === 'function' ? v.bind(target) : v
-    },
-    has: (_, key) => key in target,
-  })
+  // Whichever is in use at the moment of the call.
+  const following = (now: () => TrackerPort): TrackerPort =>
+    new Proxy({} as TrackerPort, {
+      get: (_, key) => {
+        const t = now()
+        const v = t[key as keyof TrackerPort]
+        return typeof v === 'function' ? v.bind(t) : v
+      },
+      has: (_, key) => key in now(),
+    })
+  const port = following(() => target)
+  const every = following(() => unfiltered)
   const formOf = async (plugin: string) => {
     try {
       return await loadTrackerForm(plugin, ctx.configDir)
@@ -430,7 +439,7 @@ export async function createLiveTracker(
     if (moves) {
       if ((await store.liveRuns()).length > 0)
         throw new InvalidInput('agents are running: stop them before changing the tracker')
-      const left = await (unplanned ?? port).list('item', ids)
+      const left = await every.list('item', ids)
       const refs = left.map((i) => i.ref).join(', ')
       if (left.length > 0)
         throw new InvalidInput(
@@ -471,8 +480,8 @@ export async function createLiveTracker(
     source = built.source
     localSprints = built.localSprints
     localCriteria = built.localCriteria
-    unplanned = built.unplanned
     whole = built.whole
+    unfiltered = built.every
     settings = next
     await settle(built, next)
     version = saved.version
@@ -484,6 +493,7 @@ export async function createLiveTracker(
   }
   return {
     port,
+    every,
     current: () => settings,
     async view() {
       const form = await loadTrackerForm(settings.plugin, ctx.configDir)

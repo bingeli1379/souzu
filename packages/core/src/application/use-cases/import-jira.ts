@@ -3,6 +3,7 @@ import { readJiraExport, type ExportedIssue } from '../../domain/jira-export'
 import { wikiToMarkdown } from '../../domain/jira-wiki'
 import type { Rule } from '../../domain/rule'
 import { runningStatus } from '../../domain/rule'
+import { upcoming } from '../../domain/sprint'
 import type { Ref } from '../../domain/work-unit'
 import type { Workflow } from '../../domain/workflow'
 import { Forbidden } from '../forbidden'
@@ -268,6 +269,8 @@ export async function importJira(
     }
   }
 
+  // The board shows the next sprint while none is under way, as for a card made there (D234).
+  const next = choices.to === 'board' ? upcoming((await tracker.sprints?.()) ?? []) : undefined
   const made: Ref[] = []
   for (const issue of items) {
     const { ref } = issue
@@ -277,6 +280,7 @@ export async function importJira(
         title: issue.title,
         body: bodyOf(issue, under),
         status: stationOf(issue),
+        ...(choices.to === 'backlog' ? { backlog: true } : {}),
       })
       made.push(ref)
       const criteria = criteriaOf(issue)
@@ -285,6 +289,7 @@ export async function importJira(
           sections: { [CRITERIA.id]: criteria },
         })
       if (choices.to === 'backlog') await tracker.moveToSprint?.([ref], undefined)
+      else if (next !== undefined) await tracker.moveToSprint?.([ref], next.id)
       const epic = issue.parent === undefined ? undefined : epicOf.get(issue.parent)
       if (epic !== undefined) await tracker.setEpic?.(ref, epic)
       if (issue.dueDate !== undefined) await tracker.setDueDate?.(ref, issue.dueDate)

@@ -40,7 +40,7 @@ Each status has these fields:
 
 A status gets the radar icon by itself, whenever a rule watches it. A status that is both ticked **Waits for a person** and watched by a rule shows the radar, because the engine will pick it up.
 
-You can't remove a status that still has cards on it. The error lists which cards. On Jira, the same goes for changing which tracker status it's kept as.
+You can't remove a status that still has cards on it. The error lists which cards. Cards in the backlog, in a sprint that hasn't started and in the archive count too; restore an archived one first, then move it. On Jira, the same goes for changing which tracker status it's kept as.
 
 On Jira, the tracker's own statuses and these have to line up. **Add the tracker's other statuses** adds one status for each Jira status nobody uses yet. **Push the statuses to the tracker**, admins only, previews and then creates the Jira statuses that are missing and orders the Jira board's columns to match. It never deletes a status in Jira, and it only works on team-managed projects. [Jira](/guide/trackers/jira) has the full picture. Until every status is matched, the board shows a banner and the engine starts nothing.
 

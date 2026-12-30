@@ -18,6 +18,7 @@ export function oneBoard(parts: {
     flow: parts.flow,
     tracker: Object.assign(Object.create(parts.trackerSettings) as LiveTracker, {
       port: parts.tracker,
+      every: parts.tracker,
     }),
     engine: {} as Engine,
   }

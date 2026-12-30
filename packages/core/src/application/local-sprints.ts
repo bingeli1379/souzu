@@ -100,8 +100,9 @@ export function withLocalSprints(
       return (await store.itemSprints([item]))[item] === shown.id
     },
     // Onto the board, as Jira puts one made there into the sprint under way.
-    async createItem(...args: Parameters<TrackerPort['createItem']>) {
-      const unit = await tracker.createItem(...args)
+    async createItem(item: Parameters<TrackerPort['createItem']>[0]) {
+      const unit = await tracker.createItem(item)
+      if (item.backlog === true) return unit
       const shown = await current()
       if (shown !== undefined)
         await store.setItemSprint([unit.ref], shown.id, clock.now().toISOString())

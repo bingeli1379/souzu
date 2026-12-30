@@ -44,8 +44,8 @@ If the log complains about signing in, set **Sign-in** for that agent on the **A
 
 ## Settings won't save
 
-- **Tracker**: moving to another tracker or project needs an empty board and no agent running.
-- **Workflow**: a status with cards on it can't be removed or matched to another tracker status. The message lists the cards.
+- **Tracker**: moving to another tracker or project needs an empty board and no agent running. On a board that keeps its own cards, the backlog and archived cards count too.
+- **Workflow**: a status with cards on it can't be removed or matched to another tracker status. The message lists the cards, and the backlog and archived ones count too.
 - **Someone else saved these settings meanwhile**: press **Reload** and make your change again.
 
 ## Souzu doesn't start
