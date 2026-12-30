@@ -40,7 +40,7 @@
 
 只要有規則盯著某個 status，它就會自動標上雷達。如果一個 status 同時勾了 **Waits for a person**，又有規則盯著，會標雷達，因為 engine 會去撿。
 
-還有卡片在上面的 status 不能移除，錯誤訊息會列出是哪幾張卡。在 Jira 上，改這個 status 對應的 tracker status 也一樣。
+還有卡片在上面的 status 不能移除，錯誤訊息會列出是哪幾張卡。Backlog 裡、還沒開始的 sprint 裡跟封存的卡也算，封存的要先還原再搬走。在 Jira 上，改這個 status 對應的 tracker status 也一樣。
 
 用 Jira 的話，tracker 自己的 status 要跟這裡對得上。**Add the tracker's other statuses** 會替每個還沒人用的 Jira status 各加一個。**Push the statuses to the tracker**（只有 admin）會先預覽，確認後把缺的 Jira status 建起來，再把 Jira 看板的欄位排成跟這裡一樣的順序。它不會刪 Jira 的 status，也只支援 team-managed 的專案。完整的說明在 [Jira](/zh/guide/trackers/jira)。有 status 還沒對上的時候，看板上會有提示，engine 也不會開始做任何事。
 

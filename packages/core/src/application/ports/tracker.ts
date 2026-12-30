@@ -21,6 +21,10 @@ export interface NewItem {
   // The ref it already has elsewhere, e.g. in Jira (D229); left out, the tracker gives one.
   // Only on a tracker with takesRefs.
   ref?: Ref
+  // Into the backlog from the first moment (D201): put on the board and moved off again, an
+  // agent could take it in between. core places it on a tracker without sprints of its own;
+  // one with its own may leave this out, as the item is moved there after.
+  backlog?: true
 }
 
 export interface NewTask {

@@ -40,7 +40,7 @@ export interface SettingsDeps {
   }
   trackerSettings: Pick<
     LiveTracker,
-    'view' | 'plugins' | 'form' | 'save' | 'planning' | 'savePlanning' | 'choices'
+    'every' | 'view' | 'plugins' | 'form' | 'save' | 'planning' | 'savePlanning' | 'choices'
   >
   // What the Workflow page lists against the tracker: statuses it lacks, moves it refuses.
   checkFlow: (actor: Account) => Promise<unknown>
@@ -142,7 +142,7 @@ export function registerSettingsTools(
       inputSchema: { flow: options.describe('The whole flow: workflow and rules'), version },
     },
     async ({ flow: raw, version: expected }) => {
-      const saved = await flow.save({ tracker, store }, actor, expected, raw)
+      const saved = await flow.save({ tracker: trackerSettings.every, store }, actor, expected, raw)
       return json({ version: saved.version, unmatched: flow.unmatched })
     },
   )

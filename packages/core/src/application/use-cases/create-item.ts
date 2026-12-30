@@ -21,7 +21,12 @@ export async function createItem(
   if (input.backlog === true && (await tracker.sprints?.()) === undefined)
     throw new InvalidInput('this board runs no sprints, so it has no backlog')
   // Only humans create items, and every item starts at the entry station (state-machine.md).
-  const item = await tracker.createItem({ title, body: input.body, status: entry })
+  const item = await tracker.createItem({
+    title,
+    body: input.body,
+    status: entry,
+    ...(input.backlog === true ? { backlog: true } : {}),
+  })
   if (input.backlog === true) await tracker.moveToSprint?.([item.ref], undefined)
   else {
     // Into the sprint the board shows, the next one while none is under way (D234).

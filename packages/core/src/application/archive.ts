@@ -53,6 +53,11 @@ export function withArchive(tracker: TrackerPort, store: StorePort, clock: Clock
       await tracker.restore?.(refs)
       await store.setArchived(refs, undefined)
     },
+    // Or a card brought in again under the same ref (D229) would come in archived.
+    async deleteItem(ref: Ref) {
+      await tracker.deleteItem(ref)
+      await store.setArchived([ref], undefined)
+    },
     // Read one by one: Jira's search leaves archived issues out, reading one still finds it.
     async archived() {
       const kept = await store.archivedItems()

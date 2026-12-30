@@ -2004,6 +2004,18 @@ describe('what the engine hands a runner (S8)', () => {
     )
   })
 
+  it('removes the workspace of an item finished in a sprint since completed, which the board no longer lists', async () => {
+    const t = setup()
+    const shipped = await t.tracker.createItem({ title: 'Shipped', body: '', status: 'done' })
+    const going = await t.tracker.createItem({ title: 'Going', body: '', status: 'in-review' })
+    for (const { ref } of [shipped, going])
+      mkdirSync(join(t.workspaceRoot, ref), { recursive: true })
+    t.tracker.list = async () => []
+    await t.engine().tick()
+    expect(existsSync(join(t.workspaceRoot, shipped.ref))).toBe(false)
+    expect(existsSync(join(t.workspaceRoot, going.ref))).toBe(true)
+  })
+
   it('keeps the workspaces when every item asked about is gone at once, or is no longer ours (D153)', async () => {
     const t = setup()
     for (const ref of ['X-98', 'X-99']) mkdirSync(join(t.workspaceRoot, ref), { recursive: true })

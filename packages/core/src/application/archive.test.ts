@@ -88,4 +88,18 @@ describe('archived items (D203)', () => {
     units.splice(1, 1)
     expect(await listArchived(tracker)).toEqual([])
   })
+
+  // An import brings a card in under the ref it had (D229).
+  it('are forgotten when deleted, so one under the same ref is not archived from the start', async () => {
+    const { tracker, store, units } = setup({ deleteItem: async (ref) => void drop(ref) })
+    const drop = (ref: string) =>
+      units.splice(
+        units.findIndex((u) => u.ref === ref),
+        1,
+      )
+    await archiveItems({ tracker, store }, ['X-2'])
+    await tracker.deleteItem('X-2')
+    units.push(unit('X-2'))
+    expect((await tracker.list('item', ['done'])).map((u) => u.ref)).toEqual(['X-1', 'X-2'])
+  })
 })

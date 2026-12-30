@@ -731,12 +731,14 @@ export async function applyImport(
       const runtime = deps.boards?.all().find((r) => r.board.id === b.id)
       if (runtime !== undefined && inFile !== undefined && !trackerFrom.has(b.id)) {
         const left = await strandedUnits(
-          runtime.tracker.port,
+          runtime.tracker.every,
           runtime.flow.current().statuses,
           parsed.statuses,
         )
         if (left.length > 0)
-          fail(`move these off the statuses the flow drops or rekeys: ${left.join(', ')}`)
+          fail(
+            `move these off the statuses the flow drops or rekeys, in the backlog and the archive too: ${left.join(', ')}`,
+          )
       }
     } catch (e) {
       fail(`${b.name} workflow: ${e instanceof Error ? e.message : String(e)}`)
@@ -784,7 +786,7 @@ export async function applyImport(
           .current()
           .workflow.statuses.map((s) => s.id)
           .filter((s) => !runtime.flow.unmatched.includes(s))
-        const left = await runtime.tracker.port.list('item', ids)
+        const left = await runtime.tracker.every.list('item', ids)
         if (left.length > 0)
           fail(
             `${name}: empty the board before its tracker changes; its items do not move over: ${left
