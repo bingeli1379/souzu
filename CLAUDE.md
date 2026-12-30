@@ -101,6 +101,7 @@
 - 每頁標題下面第一段寫成這頁的摘要，它會變成搜尋結果裡的 description（D200）。開頭不適合當摘要時，在 frontmatter 寫 `description`。
 - 圖用 code block 裡的 ASCII，網站沒有裝 mermaid。
 - 內文出現 `{{ }}` 要包進 `::: v-pre`，不然 Vue 會拿去算。
+- 畫面的截圖在 `packages/docs/public/images`，中英共用，由 `pnpm docs:screenshots` 用假資料產生（先 `pnpm build`，D240），不要手動截。改到截圖裡的畫面就重跑一次，自己看過再放進同一個 change；只重拍幾張就在後面接檔名，例如 `pnpm docs:screenshots board roadmap`。
 - 改完跑 `pnpm docs:build`，壞掉的連結會讓它失敗。
 
 ## 慣例
