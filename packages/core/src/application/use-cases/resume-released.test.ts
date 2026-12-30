@@ -3,6 +3,7 @@ import type { Rule } from '../../domain/rule'
 import type { CancelReason, Run } from '../../domain/run'
 import type { WorkUnit } from '../../domain/work-unit'
 import { storeStub } from '../../testing/store-stub'
+import { unfailing } from '../../testing/unfailing'
 import { trackerStub } from '../../testing/tracker-stub'
 import { resumeReleased } from './resume-released'
 
@@ -49,6 +50,7 @@ const setup = (runs: Run[], labels: string[] = []) => {
   const moves: string[] = []
   const deps = {
     named: (s: string) => s,
+    failed: unfailing,
     tracker: trackerStub({
       list: () => Promise.resolve([item(labels)]),
       transition: (ref, from, to) => {

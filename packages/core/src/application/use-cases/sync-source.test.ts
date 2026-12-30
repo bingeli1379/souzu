@@ -4,9 +4,11 @@ import type { SourceLink } from '../../domain/source-link'
 import type { WorkUnit } from '../../domain/work-unit'
 import type { Roles } from '../../domain/workflow'
 import { storeStub } from '../../testing/store-stub'
+import { unfailing } from '../../testing/unfailing'
 import { trackerStub } from '../../testing/tracker-stub'
 import type { SourceIssue, SourcePort } from '../ports/source'
 import type { KeptEpic } from '../ports/store'
+import type { Failed } from '../apart'
 import { EditConflict } from '../edit-conflict'
 import { withLocalDueDates } from '../local-due-dates'
 import { withSourcedItems } from '../sourced-items'
@@ -153,8 +155,8 @@ function world(setup: {
     },
     ...(setup.nesting === true ? { setParent: async () => {} } : {}),
   }
-  const sync = () =>
-    syncSource({ tracker, store, source, named: (s) => s.toUpperCase() }, roles, stations)
+  const sync = (failed: Failed = unfailing) =>
+    syncSource({ tracker, store, source, named: (s) => s.toUpperCase(), failed }, roles, stations)
   return {
     due,
     items,
@@ -232,6 +234,48 @@ describe('syncSource (D154)', () => {
     expect(w.links.get(`${URL}12`)).toEqual(link(12, 'TSK-1', true))
     await w.sync()
     expect(w.said).toHaveLength(2)
+  })
+
+  it('says what a person chose once, however often the close is refused (D242)', async () => {
+    const w = world({
+      items: [['TSK-1', 'done']],
+      links: [link(12, 'TSK-1', false, { closing: 'Fixed in v2.' })],
+      issues: [issue(12)],
+    })
+    const close = w.source.close
+    let refused = true
+    w.source.close = async (key) => {
+      if (refused) throw new Error('403')
+      return close(key)
+    }
+    const failed: string[] = []
+    await w.sync((ref) => failed.push(ref))
+    await w.sync((ref) => failed.push(ref))
+    expect(failed).toEqual(['TSK-1', 'TSK-1'])
+    refused = false
+    await w.sync()
+    expect(w.said).toEqual([`${URL}12: Fixed in v2.`, `${URL}12: closed`])
+    expect(w.links.get(`${URL}12`)).toEqual(link(12, 'TSK-1', true))
+  })
+
+  it('goes on with the other issues when one is refused (D242)', async () => {
+    const w = world({
+      items: [
+        ['TSK-1', 'done'],
+        ['TSK-2', 'done'],
+      ],
+      links: [link(12, 'TSK-1'), link(13, 'TSK-2')],
+      issues: [issue(12), issue(13)],
+    })
+    const close = w.source.close
+    w.source.close = async (key) => {
+      if (key === `${URL}12`) throw new Error('403')
+      return close(key)
+    }
+    const failed: string[] = []
+    await w.sync((ref) => failed.push(ref))
+    expect(failed).toEqual(['TSK-1'])
+    expect(w.said).toEqual([`${URL}13: closed`])
   })
 
   it('keeps what a person chose when they move the item to done while the issues are being read', async () => {

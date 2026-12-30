@@ -25,6 +25,7 @@ import {
   readScale,
   takesEstimates,
   type EstimateScale,
+  type Failed,
   withStatusHistory,
   withArchive,
   settleLocalSprints,
@@ -142,7 +143,8 @@ export interface LiveTracker {
   plugins(): OfferedPlugin[]
   // One round of bringing a source's issues in and closing the finished ones (D154); nothing
   // when the board is on a tracker of its own.
-  sync(): Promise<void>
+  // failed is told of each card or issue it could not get through (D242).
+  sync(failed: Failed): Promise<void>
   // Whether the board's items come from a source, whose issues a move to done closes (D158).
   sourced(): boolean
   // What a person moving ref to done is offered to leave on its issue; undefined when it came
@@ -520,11 +522,11 @@ export async function createLiveTracker(
       }
     },
     plugins: () => offeredPlugins('tracker', ctx.configDir),
-    async sync() {
+    async sync(failed) {
       if (source === undefined) return
       const { workflow } = flow.current()
       await syncSource(
-        { tracker: whole, store, source, named: itemStatusNames(workflow) },
+        { tracker: whole, store, source, named: itemStatusNames(workflow), failed },
         workflow.roles,
         workflow.statuses.map((s) => s.id).filter((id) => !flow.unmatched.includes(id)),
       )

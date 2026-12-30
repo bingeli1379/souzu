@@ -9,6 +9,7 @@ import {
 import { DISPATCH_MOVES, isDispatchable } from '../../domain/task'
 import { taskStatusName, type StatusNames } from '../../domain/workflow'
 import type { Ref, WorkUnit } from '../../domain/work-unit'
+import { apart, type Failed } from '../apart'
 import { NotFound } from '../not-found'
 import { RunConflict } from '../run-conflict'
 import type { StorePort } from '../ports/store'
@@ -30,7 +31,7 @@ const engineSays = (tracker: TrackerPort, target: Ref, body: string) =>
 // The tasks of one item a dispatch rule can start now, oldest first, at most `slots` of them.
 // Each comes back with a live Run; the caller starts its agent.
 export async function claimTasks(
-  { tracker, store }: DispatchDeps,
+  { tracker, store, failed }: DispatchDeps & { failed: Failed },
   rule: Rule,
   item: WorkUnit,
   live: ReadonlySet<Ref>,
@@ -41,47 +42,49 @@ export async function claimTasks(
   const claimed: Run[] = []
   for (const task of tasks.filter((t) => isDispatchable(t, tasks, live))) {
     if (claimed.length >= slots) break
-    const previous = (await store.runsFor(task.ref)).find((r) => r.rule === rule.id)
-    const attempt = nextTaskAttempt(previous)
-    let run: Run
-    try {
-      run = await store.createRun({
-        target: task.ref,
-        item: item.ref,
-        rule: rule.id,
-        agent: rule.agent,
-        attempt,
-        from: task.status,
-        workspace: `${limits.workspaceRoot}/${item.ref}`,
-        leaseSeconds: limits.leaseSeconds,
-      })
-    } catch (e) {
-      if (e instanceof RunConflict) continue
-      throw e
-    }
-    // Recorded as a Run of its own, as an item's max_attempts is (D38): handed back by a
-    // person, the task starts over at 1.
-    if (attempt > rule.maxAttempts) {
-      const moved = await moveTask(tracker, task.ref, task.status, 'manual')
-      await store.finishRun(
-        run.id,
-        moved ? 'max_attempts' : 'cancelled',
-        moved ? 'manual' : undefined,
-      )
-      if (moved)
-        await engineSays(
-          tracker,
-          task.ref,
-          `Moved ${taskStatusName(task.status)} → ${taskStatusName('manual')}: \`${rule.id}\` gave up after ${rule.maxAttempts} attempts.`,
+    await apart(task.ref, failed, async () => {
+      const previous = (await store.runsFor(task.ref)).find((r) => r.rule === rule.id)
+      const attempt = nextTaskAttempt(previous)
+      let run: Run
+      try {
+        run = await store.createRun({
+          target: task.ref,
+          item: item.ref,
+          rule: rule.id,
+          agent: rule.agent,
+          attempt,
+          from: task.status,
+          workspace: `${limits.workspaceRoot}/${item.ref}`,
+          leaseSeconds: limits.leaseSeconds,
+        })
+      } catch (e) {
+        if (e instanceof RunConflict) return
+        throw e
+      }
+      // Recorded as a Run of its own, as an item's max_attempts is (D38): handed back by a
+      // person, the task starts over at 1.
+      if (attempt > rule.maxAttempts) {
+        const moved = await moveTask(tracker, task.ref, task.status, 'manual')
+        await store.finishRun(
+          run.id,
+          moved ? 'max_attempts' : 'cancelled',
+          moved ? 'manual' : undefined,
         )
-      continue
-    }
-    if (task.status === 'to-do' && !(await moveTask(tracker, task.ref, 'to-do', 'in-progress'))) {
-      // Someone moved it since the read: theirs wins.
-      await store.finishRun(run.id, 'cancelled')
-      continue
-    }
-    claimed.push(run)
+        if (moved)
+          await engineSays(
+            tracker,
+            task.ref,
+            `Moved ${taskStatusName(task.status)} → ${taskStatusName('manual')}: \`${rule.id}\` gave up after ${rule.maxAttempts} attempts.`,
+          )
+        return
+      }
+      if (task.status === 'to-do' && !(await moveTask(tracker, task.ref, 'to-do', 'in-progress'))) {
+        // Someone moved it since the read: theirs wins.
+        await store.finishRun(run.id, 'cancelled')
+        return
+      }
+      claimed.push(run)
+    })
   }
   return claimed
 }
@@ -109,7 +112,7 @@ export async function hasNewNote(
 // behind it, so it is recorded as a Run that started no process (D102), which is what
 // auto-resume and the board read. Returns the refs it moved.
 export async function settleDispatched(
-  { tracker, store, named }: DispatchDeps & { named: StatusNames },
+  { tracker, store, named, failed }: DispatchDeps & { named: StatusNames; failed: Failed },
   rules: readonly Rule[],
   limits: { leaseSeconds: number; workspaceRoot: string; holdLabel: string },
 ): Promise<Ref[]> {
@@ -123,54 +126,56 @@ export async function settleDispatched(
   const moved: Ref[] = []
   for (const rule of dispatching) {
     for (const item of waiting.filter((i) => i.status === rule.watch)) {
-      if (!canRun(rule, item)) continue
-      if (busy.has(item.ref) || item.labels.includes(limits.holdLabel)) continue
-      // Not read yet: claimItems starts an agent on it first.
-      const runs = await store.runsFor(item.ref)
-      if (await hasNewNote(tracker, item.ref, runs)) continue
-      const tasks = await listTasks(tracker, item.ref)
-      const outcome = tasks.every((t) => t.status === 'done')
-        ? 'succeeded'
-        : !tasks.some((t) => isDispatchable(t, tasks, new Set())) &&
-            tasks.some((t) => t.status === 'manual')
-          ? 'blocked_manual'
-          : undefined
-      if (outcome === undefined) continue
-      const to = exitFor(rule, outcome)
-      if (to === undefined) throw new Error(`rule ${rule.id} has no exit on ${outcome}`)
-      let run: Run
-      try {
-        run = await store.createRun({
-          target: item.ref,
-          item: item.ref,
-          rule: rule.id,
-          agent: rule.agent,
-          attempt: 1,
-          from: rule.watch,
-          workspace: `${limits.workspaceRoot}/${item.ref}`,
-          leaseSeconds: limits.leaseSeconds,
-        })
-      } catch (e) {
-        if (e instanceof RunConflict) continue
-        throw e
-      }
-      try {
-        await tracker.transition(item.ref, rule.watch, to)
-      } catch (e) {
-        if (!(e instanceof StatusConflict)) throw e
-        await store.finishRun(run.id, 'cancelled')
-        continue
-      }
-      await store.finishRun(run.id, outcome, to)
-      const done = tasks.filter((t) => t.status === 'done').length
-      await engineSays(
-        tracker,
-        item.ref,
-        outcome === 'succeeded'
-          ? `Moved ${named(rule.watch)} → ${named(to)}: every task is done.`
-          : `Moved ${named(rule.watch)} → ${named(to)}: ${done} of ${tasks.length} tasks are done, the rest wait for manual work.`,
-      )
-      moved.push(item.ref)
+      await apart(item.ref, failed, async () => {
+        if (!canRun(rule, item)) return
+        if (busy.has(item.ref) || item.labels.includes(limits.holdLabel)) return
+        // Not read yet: claimItems starts an agent on it first.
+        const runs = await store.runsFor(item.ref)
+        if (await hasNewNote(tracker, item.ref, runs)) return
+        const tasks = await listTasks(tracker, item.ref)
+        const outcome = tasks.every((t) => t.status === 'done')
+          ? 'succeeded'
+          : !tasks.some((t) => isDispatchable(t, tasks, new Set())) &&
+              tasks.some((t) => t.status === 'manual')
+            ? 'blocked_manual'
+            : undefined
+        if (outcome === undefined) return
+        const to = exitFor(rule, outcome)
+        if (to === undefined) throw new Error(`rule ${rule.id} has no exit on ${outcome}`)
+        let run: Run
+        try {
+          run = await store.createRun({
+            target: item.ref,
+            item: item.ref,
+            rule: rule.id,
+            agent: rule.agent,
+            attempt: 1,
+            from: rule.watch,
+            workspace: `${limits.workspaceRoot}/${item.ref}`,
+            leaseSeconds: limits.leaseSeconds,
+          })
+        } catch (e) {
+          if (e instanceof RunConflict) return
+          throw e
+        }
+        try {
+          await tracker.transition(item.ref, rule.watch, to)
+        } catch (e) {
+          if (!(e instanceof StatusConflict)) throw e
+          await store.finishRun(run.id, 'cancelled')
+          return
+        }
+        await store.finishRun(run.id, outcome, to)
+        const done = tasks.filter((t) => t.status === 'done').length
+        await engineSays(
+          tracker,
+          item.ref,
+          outcome === 'succeeded'
+            ? `Moved ${named(rule.watch)} → ${named(to)}: every task is done.`
+            : `Moved ${named(rule.watch)} → ${named(to)}: ${done} of ${tasks.length} tasks are done, the rest wait for manual work.`,
+        )
+        moved.push(item.ref)
+      })
     }
   }
   return moved
@@ -207,7 +212,11 @@ export async function finishTaskRun(
   }
   const { outcome, reason } = outcomeOf(run.verdict, exit)
   const to = DISPATCH_MOVES[outcome] ?? 'to-do'
-  if (!(await moveTask(tracker, run.target, 'in-progress', to))) {
+  if (
+    !(await moveTask(tracker, run.target, 'in-progress', to)) &&
+    // Where it belongs already: an earlier try got this far (D242).
+    (await tracker.get(run.target)).status !== to
+  ) {
     await store.finishRun(run.id, 'cancelled')
     return 'cancelled'
   }

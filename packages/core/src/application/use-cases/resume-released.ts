@@ -1,6 +1,7 @@
 import type { Rule } from '../../domain/rule'
 import type { StatusNames } from '../../domain/workflow'
 import type { Ref } from '../../domain/work-unit'
+import { apart, type Failed } from '../apart'
 import { NotFound } from '../not-found'
 import type { StorePort } from '../ports/store'
 import type { TrackerPort } from '../ports/tracker'
@@ -10,6 +11,7 @@ export interface ReleasedDeps {
   tracker: TrackerPort
   store: StorePort
   named: StatusNames
+  failed: Failed
 }
 
 // A Run cancelled by Stop, hold or pausing with every Run stopped leaves the item where it was
@@ -18,7 +20,7 @@ export interface ReleasedDeps {
 // status needs nothing here. A paused engine claims nothing, so these wait in watch.
 // Returns the refs it moved.
 export async function resumeReleased(
-  { tracker, store, named }: ReleasedDeps,
+  { tracker, store, named, failed }: ReleasedDeps,
   rules: readonly Rule[],
   holdLabel: string,
 ): Promise<Ref[]> {
@@ -31,26 +33,28 @@ export async function resumeReleased(
   if (candidates.length === 0) return []
   const moved: Ref[] = []
   for (const item of await tracker.list('item', claims)) {
-    if (item.labels.includes(holdLabel)) continue
-    const latest = candidates.find((r) => r.target === item.ref)
-    const rule = rules.find((r) => r.id === latest?.rule)
-    if (rule?.claim !== item.status) continue
-    try {
-      await tracker.transition(item.ref, rule.claim, rule.watch)
-    } catch (e) {
-      if (e instanceof StatusConflict || e instanceof NotFound) continue
-      throw e
-    }
-    await tracker.addComment({
-      target: item.ref,
-      author: 'engine',
-      kind: 'system',
-      body:
-        latest?.cancelRequestedBy === 'pause'
-          ? `Moved ${named(rule.claim)} → ${named(rule.watch)}: the engine is running again.`
-          : `Moved ${named(rule.claim)} → ${named(rule.watch)}: the hold is off.`,
+    await apart(item.ref, failed, async () => {
+      if (item.labels.includes(holdLabel)) return
+      const latest = candidates.find((r) => r.target === item.ref)
+      const rule = rules.find((r) => r.id === latest?.rule)
+      if (rule?.claim !== item.status) return
+      try {
+        await tracker.transition(item.ref, rule.claim, rule.watch)
+      } catch (e) {
+        if (e instanceof StatusConflict || e instanceof NotFound) return
+        throw e
+      }
+      await tracker.addComment({
+        target: item.ref,
+        author: 'engine',
+        kind: 'system',
+        body:
+          latest?.cancelRequestedBy === 'pause'
+            ? `Moved ${named(rule.claim)} → ${named(rule.watch)}: the engine is running again.`
+            : `Moved ${named(rule.claim)} → ${named(rule.watch)}: the hold is off.`,
+      })
+      moved.push(item.ref)
     })
-    moved.push(item.ref)
   }
   return moved
 }

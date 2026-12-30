@@ -1,6 +1,7 @@
 import type { SourceLink } from '../../domain/source-link'
 import type { WorkUnit } from '../../domain/work-unit'
 import type { Roles } from '../../domain/workflow'
+import { apart, type Failed } from '../apart'
 import { EditConflict } from '../edit-conflict'
 import { nextEpicRef } from '../local-epics'
 import type { SourceIssue, SourcePort } from '../ports/source'
@@ -14,6 +15,7 @@ export interface SyncSourceDeps {
   source: SourcePort
   // A station's display name, for the line a move leaves.
   named: (status: string) => string
+  failed: Failed
 }
 
 // One round of keeping a source's issues and the board in step (D154): open issues come in at
@@ -27,7 +29,7 @@ export async function syncSource(
   roles: Roles,
   stations: readonly string[],
 ): Promise<void> {
-  const { tracker, store, source } = deps
+  const { tracker, store, source, failed } = deps
   const open = await source.list()
   // The items before the links: a person moving one into done saves what goes on its issue
   // first, so links read after the items never lag them. The other way round, a move landing
@@ -40,45 +42,49 @@ export async function syncSource(
   )
   const nesting = source.setParent !== undefined
   for (const issue of open) {
-    if (linked.has(issue.key)) continue
-    if (nesting && (epics.has(issue.key) || issue.nests === true)) {
-      await keepEpic(deps, issue, epics)
-      continue
-    }
-    const item = await tracker.createItem({ title: issue.title, body: '', status: roles.entry })
-    try {
-      await store.saveSourceLink({
-        issue: issue.key,
-        ref: item.ref,
-        closed: false,
-        assignees: issue.assignees,
+    await apart(issue.key, failed, async () => {
+      if (linked.has(issue.key)) return
+      if (nesting && (epics.has(issue.key) || issue.nests === true)) {
+        await keepEpic(deps, issue, epics)
+        return
+      }
+      const item = await tracker.createItem({ title: issue.title, body: '', status: roles.entry })
+      try {
+        await store.saveSourceLink({
+          issue: issue.key,
+          ref: item.ref,
+          closed: false,
+          assignees: issue.assignees,
+        })
+      } catch (e) {
+        // Without its link the next round brings the issue in again: take this card back first.
+        await tracker.deleteItem(item.ref).catch(() => {})
+        throw e
+      }
+      await tracker.addComment({
+        target: item.ref,
+        author: 'engine',
+        kind: 'system',
+        body: `Brought in from ${issue.name}.`,
       })
-    } catch (e) {
-      // Without its link the next round brings the issue in again: take this card back first.
-      await tracker.deleteItem(item.ref).catch(() => {})
-      throw e
-    }
-    await tracker.addComment({
-      target: item.ref,
-      author: 'engine',
-      kind: 'system',
-      body: `Brought in from ${issue.name}.`,
     })
   }
   const openKeys = new Set(open.map((i) => i.key))
   const listed = new Map(open.map((i) => [i.key, i.assignees]))
   for (const known of links) {
-    // A closed issue is out of the list: it keeps whoever it had.
-    const assignees = listed.get(known.issue) ?? known.assignees
-    const link =
-      assignees.join('\n') === known.assignees.join('\n') ? known : { ...known, assignees }
-    if (link !== known) await store.saveSourceLink(link)
-    // Deleted on the board: it stays gone, and the issue is left alone.
-    const item = items.get(link.ref)
-    if (item === undefined) continue
-    await step(deps, roles, link, item, openKeys).catch((e: unknown) => {
-      // Someone moved it in the meantime: next round sees where it is now.
-      if (!(e instanceof StatusConflict)) throw e
+    await apart(known.ref, failed, async () => {
+      // A closed issue is out of the list: it keeps whoever it had.
+      const assignees = listed.get(known.issue) ?? known.assignees
+      const link =
+        assignees.join('\n') === known.assignees.join('\n') ? known : { ...known, assignees }
+      if (link !== known) await store.saveSourceLink(link)
+      // Deleted on the board: it stays gone, and the issue is left alone.
+      const item = items.get(link.ref)
+      if (item === undefined) return
+      await step(deps, roles, link, item, openKeys).catch((e: unknown) => {
+        // Someone moved it in the meantime: next round sees where it is now.
+        if (!(e instanceof StatusConflict)) throw e
+      })
     })
   }
   await followIssues(deps, open, links, items)
@@ -94,7 +100,7 @@ async function followIssues(
   links: readonly SourceLink[],
   items: ReadonlyMap<string, WorkUnit>,
 ): Promise<void> {
-  const { tracker, store, source } = deps
+  const { tracker, store, source, failed } = deps
   const byIssue = new Map(links.map((l) => [l.issue, l.ref]))
   const listed = open.flatMap((issue) => {
     const item = items.get(byIssue.get(issue.key) ?? '')
@@ -103,18 +109,20 @@ async function followIssues(
   const dated = source.setDueDate !== undefined
   const due = dated ? await store.itemDueDates(listed.map((l) => l.item.ref)) : {}
   for (const { issue, item } of listed) {
-    const renamed = source.retitle !== undefined && issue.title !== item.title
-    if (!renamed && !(dated && issue.dueDate !== due[item.ref])) continue
-    const found = await source.get(issue.key)
-    if (found === undefined) continue
-    const { title, dueDate } = found.issue
-    if (dated && dueDate !== due[item.ref]) await store.setItemDueDate(item.ref, dueDate)
-    if (!renamed) continue
-    // Moved or edited since it was listed, or renamed here meanwhile: read afresh.
-    const now = await tracker.get(item.ref)
-    if (now.title === title) continue
-    await tracker.updateItem(item.ref, now.version, { title }).catch((e: unknown) => {
-      if (!(e instanceof EditConflict)) throw e
+    await apart(item.ref, failed, async () => {
+      const renamed = source.retitle !== undefined && issue.title !== item.title
+      if (!renamed && !(dated && issue.dueDate !== due[item.ref])) return
+      const found = await source.get(issue.key)
+      if (found === undefined) return
+      const { title, dueDate } = found.issue
+      if (dated && dueDate !== due[item.ref]) await store.setItemDueDate(item.ref, dueDate)
+      if (!renamed) return
+      // Moved or edited since it was listed, or renamed here meanwhile: read afresh.
+      const now = await tracker.get(item.ref)
+      if (now.title === title) return
+      await tracker.updateItem(item.ref, now.version, { title }).catch((e: unknown) => {
+        if (!(e instanceof EditConflict)) throw e
+      })
     })
   }
 }
@@ -153,7 +161,7 @@ async function followParents(
   items: ReadonlyMap<string, WorkUnit>,
   epics: ReadonlyMap<string, KeptEpic>,
 ): Promise<void> {
-  const { tracker, store, source } = deps
+  const { tracker, store, source, failed } = deps
   const byIssue = new Map(links.map((l) => [l.issue, l.ref]))
   const listed = open.flatMap((issue) => {
     const ref = byIssue.get(issue.key)
@@ -165,22 +173,24 @@ async function followParents(
   const epicUnder = (parent: string | undefined) =>
     parent === undefined ? undefined : epics.get(parent)
   for (const { issue, ref } of listed) {
-    const have = under[ref]
-    if (epicUnder(issue.parent)?.ref === have) continue
-    const found = await source.get(issue.key)
-    if (found === undefined) continue
-    const want = epicUnder(found.issue.parent)
-    if (want?.ref === have) continue
-    if (want === undefined && have !== undefined && byRef.get(have)?.issue === undefined) continue
-    await store.setItemEpic([ref], want?.ref)
-    await tracker.addComment({
-      target: ref,
-      author: 'engine',
-      kind: 'system',
-      body:
-        want === undefined
-          ? `Taken out of its epic on ${issue.name}.`
-          : `Put under the epic **${want.title}** on ${issue.name}.`,
+    await apart(ref, failed, async () => {
+      const have = under[ref]
+      if (epicUnder(issue.parent)?.ref === have) return
+      const found = await source.get(issue.key)
+      if (found === undefined) return
+      const want = epicUnder(found.issue.parent)
+      if (want?.ref === have) return
+      if (want === undefined && have !== undefined && byRef.get(have)?.issue === undefined) return
+      await store.setItemEpic([ref], want?.ref)
+      await tracker.addComment({
+        target: ref,
+        author: 'engine',
+        kind: 'system',
+        body:
+          want === undefined
+            ? `Taken out of its epic on ${issue.name}.`
+            : `Put under the epic **${want.title}** on ${issue.name}.`,
+      })
     })
   }
 }
@@ -230,8 +240,11 @@ async function step(
     return
   }
   if (inDone && !closed) {
-    if (link.closing !== undefined && link.closing !== '')
+    if (link.closing !== undefined && link.closing !== '') {
       await source.comment(link.issue, link.closing)
+      // Said: a close that fails is tried again next round, without saying it again (D242).
+      await save(false)
+    }
     await source.close(link.issue)
     await save(true)
   } else if (!inDone && closed) {

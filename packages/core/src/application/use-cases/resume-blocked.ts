@@ -1,6 +1,7 @@
 import { exitFor, type Rule } from '../../domain/rule'
 import type { StatusNames } from '../../domain/workflow'
 import type { Ref } from '../../domain/work-unit'
+import { apart, type Failed } from '../apart'
 import { NotFound } from '../not-found'
 import type { StorePort } from '../ports/store'
 import type { TrackerPort } from '../ports/tracker'
@@ -10,6 +11,7 @@ export interface ResumeDeps {
   tracker: TrackerPort
   store: StorePort
   named: StatusNames
+  failed: Failed
 }
 
 // Auto-resume (state-machine.md): an item whose last Run stopped at manual tasks goes back to
@@ -18,7 +20,7 @@ export interface ResumeDeps {
 // not record which ones did, and one a person added meanwhile is one more to wait for (D71).
 // Returns the refs it moved.
 export async function resumeBlocked(
-  { tracker, store, named }: ResumeDeps,
+  { tracker, store, named, failed }: ResumeDeps,
   rules: readonly Rule[],
   holdLabel: string,
 ): Promise<Ref[]> {
@@ -30,27 +32,29 @@ export async function resumeBlocked(
   if (candidates.length === 0) return []
   const resumed: Ref[] = []
   for (const item of await tracker.list('item', parked)) {
-    if (item.labels.includes(holdLabel)) continue
-    const latest = candidates.find((r) => r.target === item.ref)
-    if (latest === undefined) continue
-    const rule = rules.find((r) => r.id === latest.rule)
-    if (rule === undefined || exitFor(rule, 'blocked_manual') !== item.status) continue
-    try {
-      if ((await tracker.children(item.ref)).some((t) => t.status === 'manual')) continue
-      await tracker.transition(item.ref, item.status, rule.watch)
-    } catch (e) {
-      // Moved or deleted by a person since the list: theirs wins, and one item must not stop
-      // the round.
-      if (e instanceof StatusConflict || e instanceof NotFound) continue
-      throw e
-    }
-    await tracker.addComment({
-      target: item.ref,
-      author: 'engine',
-      kind: 'system',
-      body: `Moved ${named(item.status)} → ${named(rule.watch)}: no task is manual any more.`,
+    await apart(item.ref, failed, async () => {
+      if (item.labels.includes(holdLabel)) return
+      const latest = candidates.find((r) => r.target === item.ref)
+      if (latest === undefined) return
+      const rule = rules.find((r) => r.id === latest.rule)
+      if (rule === undefined || exitFor(rule, 'blocked_manual') !== item.status) return
+      try {
+        if ((await tracker.children(item.ref)).some((t) => t.status === 'manual')) return
+        await tracker.transition(item.ref, item.status, rule.watch)
+      } catch (e) {
+        // Moved or deleted by a person since the list: theirs wins, and one item must not stop
+        // the round.
+        if (e instanceof StatusConflict || e instanceof NotFound) return
+        throw e
+      }
+      await tracker.addComment({
+        target: item.ref,
+        author: 'engine',
+        kind: 'system',
+        body: `Moved ${named(item.status)} → ${named(rule.watch)}: no task is manual any more.`,
+      })
+      resumed.push(item.ref)
     })
-    resumed.push(item.ref)
   }
   return resumed
 }

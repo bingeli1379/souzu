@@ -3,6 +3,7 @@ import type { Rule } from '../../domain/rule'
 import type { CancelReason, Run } from '../../domain/run'
 import type { WorkUnit } from '../../domain/work-unit'
 import { storeStub } from '../../testing/store-stub'
+import { unfailing } from '../../testing/unfailing'
 import { trackerStub } from '../../testing/tracker-stub'
 import { NotFound } from '../not-found'
 import { detectOverrides } from './detect-overrides'
@@ -64,7 +65,7 @@ const detect = async (
     },
     ...(inScope === undefined ? {} : { inScope: (ref) => Promise.resolve(inScope(ref)) }),
   })
-  await detectOverrides({ tracker, store }, [execute], 'hold')
+  await detectOverrides({ tracker, store, failed: unfailing }, [execute], 'hold')
   return asked
 }
 

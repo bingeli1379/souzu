@@ -1,6 +1,7 @@
 import { canRun, exitFor, type Rule } from '../../domain/rule'
 import { nextAttempt, type Run } from '../../domain/run'
 import type { StatusNames } from '../../domain/workflow'
+import { apart, type Failed } from '../apart'
 import { RunConflict } from '../run-conflict'
 import type { StorePort } from '../ports/store'
 import type { TrackerPort } from '../ports/tracker'
@@ -11,6 +12,7 @@ export interface ClaimDeps {
   tracker: TrackerPort
   store: StorePort
   named: StatusNames
+  failed: Failed
 }
 
 export interface ClaimLimits {
@@ -28,9 +30,10 @@ export interface Claimed {
 }
 
 // One Poller round: every item sitting in a rule's watch status gets a Run, up to the
-// concurrency limit. Returns the Runs that now need an agent started.
+// concurrency limit. Returns the Runs that now need an agent started. One that failed on the way
+// keeps its Run until the lease runs out: whether the tracker moved the item is not known.
 export async function claimItems(
-  { tracker, store, named }: ClaimDeps,
+  { tracker, store, named, failed }: ClaimDeps,
   rules: readonly Rule[],
   limits: ClaimLimits,
 ): Promise<Claimed[]> {
@@ -47,43 +50,45 @@ export async function claimItems(
   for (const rule of rules) {
     for (const item of waiting.filter((i) => i.status === rule.watch)) {
       if (slots <= 0) return claimed
-      if (!canRun(rule, item)) continue
-      if (rule.dispatch) {
-        if (busy.has(item.ref) || item.labels.includes(limits.holdLabel)) continue
-        // A person wrote since the item's last Run: an agent reads the whole item and turns
-        // it into tasks before the engine runs any more of them (D123).
-        if (!busyItems.has(item.ref)) {
-          const runs = await store.runsFor(item.ref)
-          if (await hasNewNote(tracker, item.ref, runs)) {
-            const run = await claimItem({ tracker, store, named }, rule, item.ref, runs, limits)
-            if (run !== undefined) {
-              busy.add(item.ref)
-              busyItems.add(item.ref)
-              slots--
-              claimed.push({ run, rule })
+      await apart(item.ref, failed, async () => {
+        if (!canRun(rule, item)) return
+        if (rule.dispatch) {
+          if (busy.has(item.ref) || item.labels.includes(limits.holdLabel)) return
+          // A person wrote since the item's last Run: an agent reads the whole item and turns
+          // it into tasks before the engine runs any more of them (D123).
+          if (!busyItems.has(item.ref)) {
+            const runs = await store.runsFor(item.ref)
+            if (await hasNewNote(tracker, item.ref, runs)) {
+              const run = await claimItem({ tracker, store, named }, rule, item.ref, runs, limits)
+              if (run !== undefined) {
+                busy.add(item.ref)
+                busyItems.add(item.ref)
+                slots--
+                claimed.push({ run, rule })
+              }
+              return
             }
-            continue
           }
+          const runs = await claimTasks({ tracker, store, failed }, rule, item, busy, slots, limits)
+          for (const run of runs) busy.add(run.target)
+          slots -= runs.length
+          claimed.push(...runs.map((run) => ({ run, rule })))
+          return
         }
-        const runs = await claimTasks({ tracker, store }, rule, item, busy, slots, limits)
-        for (const run of runs) busy.add(run.target)
-        slots -= runs.length
-        claimed.push(...runs.map((run) => ({ run, rule })))
-        continue
-      }
-      if (busyItems.has(item.ref) || item.labels.includes(limits.holdLabel)) continue
-      const run = await claimItem(
-        { tracker, store, named },
-        rule,
-        item.ref,
-        await store.runsFor(item.ref),
-        limits,
-      )
-      if (run === undefined) continue
-      busy.add(item.ref)
-      busyItems.add(item.ref)
-      slots--
-      claimed.push({ run, rule })
+        if (busyItems.has(item.ref) || item.labels.includes(limits.holdLabel)) return
+        const run = await claimItem(
+          { tracker, store, named },
+          rule,
+          item.ref,
+          await store.runsFor(item.ref),
+          limits,
+        )
+        if (run === undefined) return
+        busy.add(item.ref)
+        busyItems.add(item.ref)
+        slots--
+        claimed.push({ run, rule })
+      })
     }
   }
   return claimed
@@ -92,7 +97,7 @@ export async function claimItems(
 // Starts a Run on the item itself. undefined when another engine got there first, the rule
 // gave up on it, or someone moved it since the list.
 async function claimItem(
-  { tracker, store, named }: ClaimDeps,
+  { tracker, store, named }: Omit<ClaimDeps, 'failed'>,
   rule: Rule,
   ref: string,
   runs: readonly Run[],

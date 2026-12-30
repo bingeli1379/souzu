@@ -73,8 +73,11 @@ export async function finishRun(
     } catch (e) {
       // A person moved it while the agent worked; theirs wins and nothing more is written.
       if (!(e instanceof StatusConflict)) throw e
-      await store.finishRun(run.id, 'cancelled')
-      return 'cancelled'
+      // Where it belongs already, an earlier try got this far (D242).
+      if (e.current.status !== to) {
+        await store.finishRun(run.id, 'cancelled')
+        return 'cancelled'
+      }
     }
   }
   await store.finishRun(run.id, outcome, to)

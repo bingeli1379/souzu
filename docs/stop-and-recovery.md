@@ -86,6 +86,9 @@ Codex App Server 提供 `turn/steer`（把指示加到進行中的 turn）與 `t
 
 - Run 建立時帶 `leaseUntil = now + leaseSeconds`（預設 120 秒）。
 - 執行中每 `leaseSeconds / 3` 續約一次。每次續約都重讀 `leaseSeconds`，在 General 頁改短之後，跑著的 Run 下一次就照新的間隔續，不會在 agent 還活著時過期。
+- 每次 Poller tick 掃描之前，engine 先替自己手上還沒收尾的 Run 續約。電腦睡著再醒來時，計時器可能晚一步，agent 明明還活著 lease 卻過期了；不先續約的話，同一個 workspace 會跑起第二個 agent（D242）。
+- agent 結束時 tracker 剛好失敗，Run 留在 engine 手上、照樣續約，每輪再收尾一次，agent 回報的結果不會丟。30 分鐘還收不了就放手，照下面的復原重做。這段時間按 Stop、貼 hold 或移走 item 都照樣有效（D242）。
+- 一輪裡某張 item、task 或 issue 失敗，只記 log、跳過它，其他的照做。認領到一半失敗的 Run 留到 lease 過期，因為不知道 tracker 到底移了沒（D242）。
 - 每次 Poller tick 掃描：`state = running` 且 `leaseUntil < now` 的 Run，標成 `abandoned` 並結束。
 - 啟動時先跑同一輪掃描。在那之前，先把上一個 engine 死掉時留下、還在跑的 agent 結束：runner 每次開 CLI 都回報它的 process group（`onSpawn`），engine 把電腦名稱與 pid 記在 Run 上；啟動時找還是 `running`、記在這台電腦上的 Run，程序還在而且開始的時間跟 Run 對得上（不早於 Run 開始前一分鐘，避免 pid 已經給了別的程式），就送 SIGKILL 給整個 group（D137）。
 
@@ -104,6 +107,7 @@ item 在 Run 被 `abandoned` 之後怎麼處理：
 ## 迴圈控制
 
 - `maxAttempts` 以（item, rule）為單位計算，超過就走該規則 `outcomes.max_attempts` 的出口，預設是 `failure` 角色那站（預設流程的 `blocked`）。`dispatch` 以（task, rule）計算，`failed` 也累計，因為 task 失敗會回 `to-do` 重派；到了上限 task 轉 `manual`（D102）。
+- 下面兩條逾時還沒做，設定也還不讀，agent 卡住時只能按 Stop（config-and-rules.md）。
 - 每個 Run 有 `runTimeoutMinutes`，逾時視為 `failed` 並 hard stop。
 - `limits.idleTimeoutMinutes` 不是 `null` 時，Run 的 `lastActivityAt` 距今超過它，處理方式與逾時相同：`failed` 並 hard stop，原因記為「沒有動靜」。預設 `null`（關閉）。lease 只證明 process 活著，這一條才抓得到「活著但卡死」。
 - 預設關閉的原因：agent 執行長時間的工具呼叫（例如跑一輪測試）期間，CLI 可能完全沒有輸出，會被誤殺。實際行為待 M3 驗證（見 plan.md 待驗證），之後再決定預設值。
