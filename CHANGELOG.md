@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.0.0-beta.16] - 2026-12-30
+
+### Added
+
+- Clear everyone you picked in the people menu at once with its new × button. The Epic, Category and Tag filters, **Who sees it** on the Boards page and **Buttons** on the Workflow page have it too. On a phone, the people menu has **Clear** at the bottom.
+
+### Changed
+
+- Activity on a card shows its latest five entries, with a button for the earlier ones, so a busy card no longer runs far down the page.
+
+### Fixed
+
+- Setting a due date or an estimate no longer makes a card look as if it lost its epic.
+- A card stays in its column when you change its assignee, epic, due date or estimate on a board where several columns share one Jira status. It could jump to another column for a moment.
+- Changing a card's epic, due date or estimate shows in its Activity right away, and changes made elsewhere show up while the card is open.
+- An item you put under another epic from the roadmap moves to that epic's list, and the done counts follow.
+- Statistics leaves more room for titles under Stuck the longest, and draws its bars at one thickness.
+
 ## [1.0.0-beta.15] - 2026-12-29
 
 ### Added
