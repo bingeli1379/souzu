@@ -1,5 +1,6 @@
 import type { Roles } from '../domain/workflow'
 import type { WorkUnit } from '../domain/work-unit'
+import { fieldChanges } from './decorated-items'
 import type { TrackerPort } from './ports/tracker'
 import type { StatusMap } from './status-map'
 
@@ -65,12 +66,6 @@ export function withUnkeyedItems(
     removeLabel: placing((...a: Parameters<TrackerPort['removeLabel']>) =>
       tracker.removeLabel(...a),
     ),
-    ...(tracker.assign === undefined
-      ? {}
-      : {
-          assign: placing((...a: Parameters<NonNullable<TrackerPort['assign']>>) =>
-            (tracker.assign as NonNullable<TrackerPort['assign']>)(...a),
-          ),
-        }),
+    ...fieldChanges(tracker, place),
   })
 }

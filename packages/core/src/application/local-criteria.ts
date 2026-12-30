@@ -38,18 +38,6 @@ export function withLocalCriteria(tracker: TrackerPort, store: StorePort): Track
   )
   return Object.assign(Object.create(tracker) as TrackerPort, items, {
     keepsSections: true as const,
-    ...(tracker.assign === undefined
-      ? {}
-      : {
-          assign: async (ref: Ref, to: string | undefined) =>
-            one((await tracker.assign?.(ref, to)) as WorkUnit),
-        }),
-    ...(tracker.setDueDate === undefined
-      ? {}
-      : {
-          setDueDate: async (ref: Ref, day: string | undefined) =>
-            one((await tracker.setDueDate?.(ref, day)) as WorkUnit),
-        }),
     async updateItem(ref: Ref, expectedVersion: string, patch: ItemPatch) {
       const { sections, ...rest } = patch
       const before = await tracker.get(ref)

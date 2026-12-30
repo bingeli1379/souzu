@@ -52,6 +52,22 @@ describe('items in a tracker status no station has (D134)', () => {
     expect(moves).toEqual([['10050', 'in-progress']])
   })
 
+  it('stay there when who has it, its epic, its due day or its estimate changes', async () => {
+    const back = () => Promise.resolve(unit('X-2', '10050'))
+    const t = withUnkeyedItems(
+      trackerStub({ assign: back, setEpic: back, setDueDate: back, setEstimate: back }),
+      statuses,
+      () => 'to-do',
+    )
+    for (const item of [
+      await t.assign?.('X-2', undefined),
+      await t.setEpic?.('X-2', undefined),
+      await t.setDueDate?.('X-2', undefined),
+      await t.setEstimate?.('X-2', undefined),
+    ])
+      expect(item?.status).toBe('to-do')
+  })
+
   it('leaves a tracker that takes any key as it is, and defaults to where new items start', () => {
     // Not a stub: one answers every method, listUnkeyed included.
     const plain = { list: () => Promise.resolve([]) } as unknown as TrackerPort

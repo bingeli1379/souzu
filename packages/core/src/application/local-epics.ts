@@ -1,4 +1,5 @@
-import type { Epic, Kind, Ref, WorkUnit } from '../domain/work-unit'
+import type { Epic, Ref, WorkUnit } from '../domain/work-unit'
+import { decoratedItems } from './decorated-items'
 import { InvalidInput } from './invalid-input'
 import { NotFound } from './not-found'
 import type { SourcePort } from './ports/source'
@@ -48,27 +49,11 @@ export function withLocalEpics(
       return epic === undefined ? u : { ...u, epic: shown(epic) }
     })
   }
-  const withEpic = async (unit: WorkUnit): Promise<WorkUnit> =>
-    (await withEpics([unit]))[0] as WorkUnit
-  const assign = tracker.assign?.bind(tracker)
+  const { one, ...items } = decoratedItems(tracker, withEpics, (ref) =>
+    store.setItemEpic([ref], undefined),
+  )
 
-  return Object.assign(Object.create(tracker) as TrackerPort, {
-    list: async (kind: Kind, statuses: readonly string[]) =>
-      withEpics(await tracker.list(kind, statuses)),
-    get: async (ref: Ref) => withEpic(await tracker.get(ref)),
-    transition: async (...args: Parameters<TrackerPort['transition']>) =>
-      withEpic(await tracker.transition(...args)),
-    updateItem: async (...args: Parameters<TrackerPort['updateItem']>) =>
-      withEpic(await tracker.updateItem(...args)),
-    addLabel: async (ref: Ref, label: string) => withEpic(await tracker.addLabel(ref, label)),
-    removeLabel: async (ref: Ref, label: string) => withEpic(await tracker.removeLabel(ref, label)),
-    ...(assign === undefined
-      ? {}
-      : { assign: async (ref: Ref, to: string | undefined) => withEpic(await assign(ref, to)) }),
-    async deleteItem(ref: Ref) {
-      await tracker.deleteItem(ref)
-      await store.setItemEpic([ref], undefined)
-    },
+  return Object.assign(Object.create(tracker) as TrackerPort, items, {
     epics: async () => (await store.epics()).map(shown),
     itemsUnder: async (epics: readonly Ref[], statuses: readonly string[]) =>
       (await withEpics(await tracker.list('item', statuses))).filter(
@@ -78,14 +63,14 @@ export function withLocalEpics(
       const item = await tracker.get(ref)
       if (item.kind !== 'item') throw new NotFound(`${ref} is not an item`)
       const target = epic === undefined ? undefined : await find(epic)
-      if ((await store.itemEpics([ref]))[ref] === epic) return withEpic(item)
+      if ((await store.itemEpics([ref]))[ref] === epic) return one(item)
       // An item brought in from an issue follows over there; under an epic with no issue of
       // its own, it sits under none there.
       const link =
         nesting === undefined ? undefined : (await store.sourceLinks()).find((l) => l.ref === ref)
       if (link !== undefined) await nesting?.setParent?.(link.issue, target?.issue)
       await store.setItemEpic([ref], epic)
-      return withEpic(item)
+      return one(item)
     },
     async createEpic(title: string) {
       const name = titled(title)

@@ -370,6 +370,32 @@ describe('planning through the user MCP (D57, D237)', () => {
   })
 })
 
+describe('an item handed back by a change', () => {
+  it('carries everything kept beside it, whichever of it was changed', async () => {
+    const { live } = await setup()
+    await live.savePlanning(admin, undefined, { acceptanceCriteria: true })
+    const { port } = live
+    const { ref } = await port.createItem({ title: 'Login page', body: '', status: 'to-do' })
+    const first = await port.createEpic?.('Payments')
+    const second = await port.createEpic?.('Accounts')
+    await port.setEpic?.(ref, first?.ref)
+    await port.setEstimate?.(ref, 3)
+    await port.setDueDate?.(ref, '2026-12-31')
+    const changes = [
+      () => port.setDueDate?.(ref, '2027-01-15'),
+      () => port.setEstimate?.(ref, 5),
+      () => port.setEpic?.(ref, second?.ref),
+      () => port.assign?.(ref, undefined),
+      () => port.addLabel(ref, 'hold'),
+    ]
+    for (const change of changes) {
+      const handed = await change()
+      expect(handed?.epic).toBeDefined()
+      expect(handed).toEqual(await port.get(ref))
+    }
+  })
+})
+
 describe('estimates on the Planning page (D236)', () => {
   it('keeps the points whatever the scale, one typed too', async () => {
     const { live } = await setup()
