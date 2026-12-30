@@ -4,6 +4,54 @@
 
 Souzu 每派一次工作，就是在這台機器上起一個 Claude Code 或 Codex 的行程，也就是一次 Run。agent 用哪個、怎麼登入、能用哪些工具，在 **Agents** 頁設。
 
+## Agents 頁
+
+齒輪選單的 **Agents** 只有 admin 能開，每個 agent 一張表單。存檔時會檢查每個 agent，有問題就寫在它的表單最上面。有錯的 agent 還是會存起來，但在修好之前，用到它的規則都不會開始做事。
+
+![Agents 頁，一個 Claude Code agent 的表單](/images/agents.webp)
+
+| 欄位                                | 用途                                                                                         |
+| ----------------------------------- | -------------------------------------------------------------------------------------------- |
+| **Runs on**                         | Claude Code、Codex，或其他 plugin                                                            |
+| **Permissions**                     | 哪些事 agent 不用問就能做，見[需要你核准的工具](#需要你核准的工具)                           |
+| **Allowed tools**                   | 只有 Claude 有。不用核准的工具，一行一個，照 Claude Code 的寫法，像 `Bash(git:*)`            |
+| **Sign-in**                         | 用這台機器的登入，或貼上 key，見[安全性](/zh/guide/advanced/security#claude-與-codex-的登入) |
+| **Use this machine's Claude setup** | 載入這台機器上那個 CLI 自己的設定。打開之前先看[它不能做什麼](#它不能做什麼)                 |
+| **Model**、**Effort**               | 空著就由 CLI 決定。規則也可以[另外設](/zh/guide/concepts/rules#model-與-effort)              |
+| **Base prompt**                     | 這個 agent 每次執行都會帶的指示，不管是哪條規則派的                                          |
+| **Environment**                     | 只有 Claude 有。給 CLI 的環境變數，加密存起來，像 `GITHUB_TOKEN`                             |
+| **Plugins**                         | 只有 Claude 有。這個 agent 用的 Claude Code plugin 跟 skill，見[下面](#plugin-與-skill)      |
+| **MCP servers**                     | 只有 Claude 有。另外接給這個 agent 的 MCP server，見[下面](#mcp-server)                      |
+| **Settings**                        | 只有 Claude 有。JSON 格式的 Claude Code 設定，像 hooks、`permissions.deny`                   |
+
+### Plugin 與 skill
+
+**Plugins** 底下一列填一個，可以是：
+
+- plugin：放著 `.claude-plugin/` 的那個資料夾。
+- 單一個 skill：放著 `SKILL.md` 的資料夾，agent 用 `skills:<資料夾名>` 叫它。
+- marketplace：頁面會列出它有哪些 plugin，讓你勾要加的。
+
+可以填 Souzu 那台機器上的路徑，或是 GitHub、GitLab 上某個資料夾的連結。連結指到 branch 的話，Run 開始時會重抓，最多一小時一次。想馬上更新就按 **Update all**，或那一列旁邊的箭頭。連結指到完整的 commit，就固定在那個 commit。私有 repo 用的是 [Repositories](#repositories) 頁上替那個 repo 或帳號設的 key。
+
+加好之後，prompt 裡就能寫 skill 的名字，像 `/sdd:apply`。在 Workflow 頁的 prompt 打 `/`，會列出那個 agent 有的 skill。
+
+plugin 載入不了算是錯誤，會讓用到那個 agent 的規則全部停下來。
+
+### MCP server
+
+每一列有名稱跟這個 server 的 JSON，寫法跟 Claude Code 的 `mcpServers` 一樣。token 不要直接寫進去，放在 **Environment** 再引用：
+
+```json
+{
+  "type": "http",
+  "url": "https://api.githubcopilot.com/mcp/",
+  "headers": { "Authorization": "Bearer ${GITHUB_TOKEN}" }
+}
+```
+
+存檔之後，那一列會寫 **Connected**，或是哪裡有問題。連不上也算錯誤，一樣會讓那個 agent 的規則停下來。它的工具不會自動放行，要加進 **Allowed tools**，不然 agent 每次要用都會停下來問。
+
 ## 它拿到的工具
 
 每個 Run 開跑時，Souzu 會把自己的 MCP 入口接給 agent，裡面是這幾個工具：
@@ -59,6 +107,8 @@ agent 想用一個沒有預先放行的工具時，會怎樣取決於 **Agents**
 
 這時卡片標 **Waiting for you**，卡片詳情列出它要跑什麼，有三個按鈕：
 
+![agent 在等核准，要執行一個指令的卡片](/images/approval.webp)
+
 - **Approve**：這一次放行，agent 從原地接著做。能移動卡片的人都能按。
 - **Always allow**：放行，並且加進這個 agent 的白名單，之後不再問。只有 `admin` 能按，因為這會改 agent 能做什麼。
 - **Deny**：告訴 agent 有人拒絕了。它被要求不要繞路，改成在卡片上提問並回報 `needs_input`。
@@ -90,7 +140,7 @@ Souzu 每十分鐘檢查一次要不要刪目錄，啟動後第一輪就會查�
 
 agent 要改的 repo，在齒輪選單的 **Repositories** 登記（只有 `admin` 看得到）。每一列有 **Name**、**URL** 跟 **Sign-in**。卡片內文裡用這個名字說要改哪個 repo。
 
-登記之後，Souzu 在 `<dataDir>/repos/<名字>.git` 留一份 clone。存檔時、engine 啟動時各 fetch 一次，每個 Run 開始前，如果超過一分鐘沒 fetch 過，也會再 fetch。抓不到的 repo 照樣會存，頁面上寫著 git 說了什麼，Run 照上次抓到的內容跑。
+登記之後，Souzu 在 `<dataDir>/repos/<名字>.git` 留一份 clone。存檔時、engine 啟動時各 fetch 一次，每個 Run 開始前，如果超過一分鐘沒 fetch 過，也會再 fetch。抓不到的 repo 照樣會存，頁面上寫著 git 說了什麼，Run 照上次抓到的內容跑。頁面底下的 **Fetch now** 可以馬上再抓一次。
 
 Run 的 prompt 會列出每個 repo 的名字、網址、clone 的路徑跟預設 branch，叫 agent 在自己的工作目錄裡開 worktree，不要自己再 clone 一份：
 

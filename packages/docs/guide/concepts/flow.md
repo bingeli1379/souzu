@@ -94,6 +94,8 @@ When the AI stops and waits for you, it usually asked a question, left only task
 
 On the card detail, the comment box heading changes to **Answer the agent**, with "its run goes on from" and a column name next to it. An extra button, **Answer and send to ...**, saves your reply as a comment and moves the card back to the column that Run's rule watches. The rule picks the card up again, and the AI reads your reply and continues.
 
+![A card whose agent asked two questions, with the button that answers and sends it back](/images/answer.webp)
+
 To comment without sending it back, press **Comment** next to it.
 
 The button only appears when two things are true: the latest Run ended one of those ways, and the card is still in the column that Run sent it to. A card you dragged in yourself doesn't get it, because Souzu can't tell which rule to send it back to. Leave a comment and drag it back yourself. In the default flow, both **Needs Answers** and **Blocked** have this button.

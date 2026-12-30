@@ -14,6 +14,8 @@
 
 每一欄是流程裡的一個 status，順序照流程設定的排。欄位標題右邊的數字是這一欄有幾張卡。每個 status 有自己的顏色，在流程設定裡改。Backlog 頁、roadmap、卡片詳情上的 status 標籤都是同一個顏色。
 
+![有 sprint 在進行的看板](/images/board.webp)
+
 標題前面的小圖示，表示這一欄的卡片是誰在處理。雷達是 agent 會自己來撿，眼睛是卡片在等人。兩個都沒有的，就是沒人在等它。把滑鼠停在圖示上，也會跳出同樣的說明。
 
 每張卡會顯示 ref、標題，符合條件時再加上幾個標籤：
@@ -56,7 +58,9 @@ Engine 暫停時，最上面會有一條提示。怎麼暫停跟恢復，看[暫
 
 ## 卡片詳情
 
-點一張卡就會開啟詳情。最上面是 ref 跟目前的 status。Epic、assignee、估點跟到期日在右邊，手機上會排在描述下面。卡片放在 Jira 上，或是從 GitHub、GitLab 的 issue 拉進來的，ref 旁邊會多一個箭頭圖示，點了會另開分頁打開原本那張。下面是標題、內文，還有這幾個按鈕：
+點一張卡就會開啟詳情。最上面是 ref 跟目前的 status。Epic、assignee、估點跟到期日在右邊，手機上會排在描述下面。卡片放在 Jira 上，或是從 GitHub、GitLab 的 issue 拉進來的，ref 旁邊會多一個箭頭圖示，點了會另開分頁打開原本那張。下面是標題、內文，還有圖底下那張表列的按鈕。
+
+![等檢查的卡片，有 task、留言跟 Activity](/images/card.webp)
 
 | 按鈕                   | 功能                                                                                                                            |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
@@ -81,6 +85,8 @@ Engine 暫停時，最上面會有一條提示。怎麼暫停跟恢復，看[暫
 - **XS, S, M, L, XL**，依序算 1、2、3、5、8 點。
 - **A scale of your own**：自己填，像 `1, 2, 4` 或 `S=1, M=3, L=8`。
 - **No estimates**：不顯示估點。
+
+![Planning 頁](/images/planning.webp)
 
 Souzu 存的都是點數，之後換一種估法，舊的卡不用重估。
 
@@ -181,7 +187,7 @@ Header 的齒輪按鈕裡放的是整台 engine 的設定，只會列出你有�
 
 ### Agents、Repositories、Tracker 與 Store
 
-在 **Agents** 頁按 **Add agent**，要填名稱跟 **Runs on**（Claude Code、Codex，或其他 plugin）。名稱建了就不能改，因為規則是用名稱找 agent 的。想改名的話，用 **Duplicate** 複製一份，連 secret 一起複製，把規則改指到新的，再刪掉舊的。還有規則在用的 agent 不能刪。裡面要填什麼，看 [Agents](/zh/guide/ai/agents)。
+在 **Agents** 頁按 **Add agent**，要填名稱跟 **Runs on**（Claude Code、Codex，或其他 plugin）。名稱建了就不能改，因為規則是用名稱找 agent 的。想改名的話，用 **Duplicate** 複製一份，連 secret 一起複製，把規則改指到新的，再刪掉舊的。還有規則在用的 agent 不能刪。裡面要填什麼，看 [Agent](/zh/guide/ai/agents#agents-頁)。
 
 **Repositories** 頁列出 agent 會動到的 git repository，每個有名稱跟網址。Souzu 會幫每個 repository 留一份 clone，每次執行前先 fetch。網址寫成 `acme/*` 這種就代表整個帳號，底下的 repository 在 agent 第一次要用時才 clone。SSH key 只貼一次，之後加密存起來。每個 repository 可以指定用哪把 key。
 
@@ -191,7 +197,7 @@ Header 的齒輪按鈕裡放的是整台 engine 的設定，只會列出你有�
 
 ### 匯出與匯入設定
 
-**Export settings** 會列出設定的每一塊：General 設定、agent、repository 清單、版子清單，還有每個版子的流程跟 tracker。一開始全部都勾著，把不要的取消，按 **Download** 就會下載只有那幾塊的 `souzu-settings.json`。不含 secret、帳號跟卡片。
+**Export settings** 會列出設定的每一塊：General 設定、agent、助理、repository 清單、版子清單，還有每個版子的流程、roadmap 設定跟 tracker。一開始全部都勾著，把不要的取消，按 **Download** 就會下載只有那幾塊的 `souzu-settings.json`。不含 secret、帳號跟卡片。
 
 **Import settings** 讀這種檔案，列出裡面有哪幾塊，讓你勾要的。勾的每一塊，都會整塊蓋掉這台原本的，舊的還留在歷史裡。檔案裡沒有 secret，所以畫面會列出這幾塊需要你補填的 secret。留空的話，就沿用這台已經設好的值。匯入完 engine 會用新設定重開。檔案用到這台沒裝的 plugin 時，畫面會告訴你要先裝哪些。
 

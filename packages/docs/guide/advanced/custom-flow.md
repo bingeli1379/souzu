@@ -10,6 +10,8 @@ Open the gear menu and pick **Workflow**. Admins and maintainers can open it. It
 
 You edit a form, then click **Save**. A save is checked first, and if something is wrong you see an error that says which status or rule and which field. A save that passes takes effect from the next poll. A run that is already going keeps the rules it started with.
 
+![The Workflow page, with the statuses in board order](/images/workflow.webp)
+
 Nothing is saved until you click **Save**. The form has no JSON to write. Everything below is a field in it.
 
 Three buttons at the bottom help you work safely:

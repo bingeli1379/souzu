@@ -52,6 +52,9 @@ souzu start
 2. 按下 **Resume**。剛建好的 Souzu 是暫停的，沒按之前不會動任何一張卡。
 3. 新增一張卡，寫下想做的事，然後拖到 **Ready to Split**。
 4. 稍等一下，卡片會自己移到 **Split Review**，上面會多出 AI 拆好的 task。
+
+   ![停在 Split Review 的卡片，下面是 AI 拆好的 task](/images/split-review.webp)
+
 5. 確認 task 沒問題，就把卡片拖到 **In Progress**。
 
 接著 AI 會一個一個把 task 做完，做完後卡片會移到 **In Review** 等你檢查。
@@ -64,3 +67,4 @@ souzu start
 
 - [看板](/zh/guide/daily/board)：看板上還能做哪些事。
 - [用 AI 操作看板](/zh/guide/ai/mcp)：把你自己的 Claude Code 或 Codex 接上來，不用開看板也能新增、移動卡片。
+- [疑難排解](/zh/guide/daily/troubleshooting)：卡片沒有動的時候看這篇。

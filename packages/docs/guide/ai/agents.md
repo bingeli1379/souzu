@@ -4,6 +4,54 @@ What an agent Souzu sends out has in its hands and what it can't touch, where it
 
 Each time Souzu sends work out, it starts a Claude Code or Codex process on this machine. That's a Run. Which agent to use, how it signs in and what tools it may use are set on the **Agents** page.
 
+## The Agents page
+
+**Agents** in the gear menu, for admins, holds one form per agent. Saving checks each agent, and what is wrong shows at the top of its form. An agent with an error is still saved, but its rules start nothing until it's fixed.
+
+![The Agents page with a Claude Code agent's form](/images/agents.webp)
+
+| Field                               | What it's for                                                                                                   |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **Runs on**                         | Claude Code, Codex, or another plugin                                                                           |
+| **Permissions**                     | What the agent may do without asking. See [Tools that wait for you](#tools-that-wait-for-you)                   |
+| **Allowed tools**                   | Claude only. Tools that need no approval, one per line in Claude Code's syntax, like `Bash(git:*)`              |
+| **Sign-in**                         | This machine's login, or a key you paste. See [Security](/guide/advanced/security#claude-and-codex-sign-in)     |
+| **Use this machine's Claude setup** | Loads this machine's own settings for the CLI. Read [What it can't do](#what-it-can-t-do) before you turn it on |
+| **Model**, **Effort**               | Left empty, the CLI decides. A rule can set [its own](/guide/concepts/rules#model-and-effort)                   |
+| **Base prompt**                     | Instructions for every Run of this agent, whichever rule sent it                                                |
+| **Environment**                     | Claude only. Environment variables for the CLI, stored encrypted, such as `GITHUB_TOKEN`                        |
+| **Plugins**                         | Claude only. Claude Code plugins and skills for this agent. See [below](#plugins-and-skills)                    |
+| **MCP servers**                     | Claude only. More MCP servers for this agent. See [below](#mcp-servers)                                         |
+| **Settings**                        | Claude only. Claude Code settings as JSON, such as hooks and `permissions.deny`                                 |
+
+### Plugins and skills
+
+Each row under **Plugins** is one of these:
+
+- A plugin: the folder that holds `.claude-plugin/`.
+- A single skill: a folder with a `SKILL.md`. The agent calls it as `skills:<folder>`.
+- A marketplace: the page lists its plugins, and you tick the ones to add.
+
+Write a path on the machine Souzu runs on, or a link to a folder on GitHub or GitLab. Souzu fetches a branch again at most once an hour, when a Run starts, and **Update all** or the arrows beside a row fetch it now. A link to a full commit stays on that commit. A private repository uses the key you gave its account or repository on the [Repositories](#repositories) page.
+
+A prompt can then name the skill, as in `/sdd:apply`. On the Workflow page, typing `/` in a prompt lists the skills its agent has.
+
+A plugin that doesn't load is an error, so it holds back every rule on that agent.
+
+### MCP servers
+
+Each row has a name and the server's JSON, the same shape as in Claude Code's `mcpServers`. Don't write a token in it. Put the token under **Environment** and refer to it:
+
+```json
+{
+  "type": "http",
+  "url": "https://api.githubcopilot.com/mcp/",
+  "headers": { "Authorization": "Bearer ${GITHUB_TOKEN}" }
+}
+```
+
+After a save the row says **Connected**, or what is wrong. A server that doesn't connect is an error too, and holds back the agent's rules. Its tools aren't allowed by themselves: add them to **Allowed tools**, or the agent stops and asks for each one.
+
 ## The tools it gets
 
 When a Run starts, Souzu connects its own MCP endpoint to the agent. It offers these tools:
@@ -59,6 +107,8 @@ What happens when an agent wants a tool that isn't pre-approved depends on that 
 
 The card then shows **Waiting for you**, and the card detail lists what it wants to run, with three buttons:
 
+![A card where an agent waits for approval to run a command](/images/approval.webp)
+
 - **Approve**: allow it this once, and the agent carries on from where it was. Anyone who can move cards can press it.
 - **Always allow**: allow it and add it to this agent's allowlist, so it isn't asked again. Only `admin` can press it, because it changes what the agent can do.
 - **Deny**: tells the agent a person refused. It's told not to work around it, but to ask a question on the card and report `needs_input`.
@@ -90,7 +140,7 @@ If a card is pulled back and redone later, the next Run opens fresh worktrees fr
 
 The repositories an agent should work on are registered under **Repositories** in the gear menu (only `admin` sees it). Each row has a **Name**, a **URL** and a **Sign-in**. A card's body names which repository to change by this name.
 
-Once registered, Souzu keeps a clone at `<dataDir>/repos/<name>.git`. It fetches when you save and when the engine starts, and again before a Run if it hasn't fetched in over a minute. A repository it can't fetch is still saved, the page shows what git said, and Runs go on with what was fetched last.
+Once registered, Souzu keeps a clone at `<dataDir>/repos/<name>.git`. It fetches when you save and when the engine starts, and again before a Run if it hasn't fetched in over a minute. A repository it can't fetch is still saved, the page shows what git said, and Runs go on with what was fetched last. **Fetch now** at the bottom of the page tries again straight away.
 
 The Run's prompt lists each repository's name, URL, clone path and default branch, and tells the agent to add a worktree in its own working directory rather than clone again:
 

@@ -40,6 +40,8 @@ The file is imported only on the first start, before any settings have been save
 
 The exported file carries no tokens. Where a token is needed, write `${VARIABLE_NAME}` and Souzu reads it from the container's environment.
 
+To move to a newer image, see [Upgrade](/guide/daily/upgrade#with-docker).
+
 ## Build from source
 
 ```sh

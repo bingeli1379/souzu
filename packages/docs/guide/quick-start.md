@@ -52,6 +52,9 @@ Open `http://127.0.0.1:8787`, or the address `start` prints, and you'll see the 
 2. Press **Resume**. Souzu doesn't touch any card until you do.
 3. Create a card, write what you want done, and drag it to **Ready to Split**.
 4. Wait a moment. The card moves to **Split Review** on its own, with the tasks the AI split it into.
+
+   ![A card in Split Review with the tasks the AI made](/images/split-review.webp)
+
 5. If the tasks look right, send the card on to **In Progress**.
 
 From there the AI works through the tasks, and the card moves to **In Review** to wait for you when it's done.
@@ -64,3 +67,4 @@ On your own machine, the AI can use the account you're already signed in with. F
 
 - [The Board](/guide/daily/board) covers what else you can do on the board.
 - [From Your AI Client](/guide/ai/mcp) connects your own Claude Code or Codex, so you can create and move cards without opening the board.
+- [Troubleshooting](/guide/daily/troubleshooting) is where to look when a card doesn't move.

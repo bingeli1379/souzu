@@ -4,7 +4,7 @@
 
 ## 卡片
 
-卡片就是 tracker 裡的一張工作單。用內建 SQLite 的話，它是 Souzu 自己存的一筆資料；用 Jira 就是一張 issue；從 GitHub、GitLab 拉進來的，就是那邊的 issue。畫面上有些地方寫 item，指的是同一個東西。
+卡片就是 tracker 裡的一張工作單。用內建 SQLite 的話，它是 Souzu 自己存的一筆資料；用 Jira 就是一張 issue；從 GitHub、GitLab 拉進來的，是 Souzu 存的一筆資料，連著它來的那張 issue。畫面上有些地方寫 item，指的是同一個東西。
 
 一張卡片有標題、內文（markdown）、留言、附件，還有它現在放在哪一欄。欄位就是卡片的 status，Souzu 看它在哪一欄，才知道現在輪到誰。欄位怎麼排、誰處理，看[流程](/zh/guide/concepts/flow)。
 
@@ -37,7 +37,7 @@ To Do ──▶ In Progress ──▶ In Review ──▶ Done
 
 - AI 用一個 agent 統籌的模式（見[規則](/zh/guide/concepts/rules)）時，它自己照上面的圖移 task。每次移動都得寫一句理由，那句話會變成 task 上的 system 留言，你看得到它為什麼這樣移。它覺得某一步要人決定，就把 task 轉成 **Manual**。
 - 用 `dispatch` 的規則時，task 的 status 是 Souzu 照 AI 回報的結果移的，AI 自己不能動。這種模式不走 **In Review**，AI 回報做完，task 直接到 **Done**。
-- 你可以接手一張 task（**To Do**、**In Progress** 轉 **Manual**），做完就把 **Manual** 移到 **Done**，不想做了就交回 **To Do**。誤按的 **Done** 也能改回 **To Do** 或 **Manual**，不過只有卡片上沒有 AI 在跑的時候才行。
+- 你用 task 詳情裡的按鈕移它。**Take over** 是接手，把 **To Do**、**In Progress** 轉成 **Manual**。**Manual** 的 task 做完按 **Mark done**，不想做了按 **Hand back** 交回 **To Do**。誤按的 **Done** 用 **Reopen as To Do** 或 **Reopen as Manual** 改回來，不過只有卡片上沒有 AI 在跑的時候才行。
 
 不管 AI 還是 Souzu，都不會把 **Manual** 的 task 移出來，也不會重開 **Done** 的 task。打回去重做的工作，一律開新的 task。
 

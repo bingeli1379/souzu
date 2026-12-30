@@ -23,6 +23,10 @@
 
 規則的 agent 要是 **Agents** 頁上有的名字，所以還有規則在用的 agent 沒辦法刪掉。
 
+Workflow 頁上預設的 **execute** 規則長這樣：
+
+![execute 規則：看哪一欄、用哪個 agent、每種結果去哪，還有 prompt](/images/rule.webp)
+
 ## 一次 Run 怎麼走
 
 ```

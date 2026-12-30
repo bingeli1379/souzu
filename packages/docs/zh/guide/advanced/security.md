@@ -61,18 +61,20 @@ POST <你的網址>
 
 ## 權限等級
 
+![Accounts 頁，四種權限各一個人](/images/accounts.webp)
+
 | 等級         | 能做的事                                                                                                                                |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `viewer`     | 只能看看板、卡片跟 roadmap，什麼都不能改。AI client 也只拿得到讀取的工具。自己的密碼跟 API token 還是可以自己管                         |
 | `member`     | 用看板跟 AI client：新增、移動、留言、停止、hold、刪除卡片，核准或拒絕 agent 要用的工具                                                 |
-| `maintainer` | member 能做的全部，加上改 **Workflow** 頁                                                                                               |
+| `maintainer` | member 能做的全部，加上改 **Workflow** 頁、管 sprint、改 epic 跟 roadmap，還有從 Jira 匯入卡片                                          |
 | `admin`      | maintainer 能做的全部，加上管理帳號、改 tracker、agent、repository、store、版子跟 General 設定、按 **Always allow**，還有匯出與匯入設定 |
 
 權限等級是整個 engine 一個，不分版子。哪個版子給誰看，由 Boards 頁的 **Who sees it** 決定。
 
 Maintainer 可以改流程跟 prompt，但改不了 agent 在機器上被允許做什麼。那是在 Agents 頁設的，只有 admin 進得去。
 
-帳號相關的事只有 admin 能做，而且只能在看板上做：
+帳號相關的事只有 admin 能做：
 
 - 重設密碼、停用或刪除帳號、改某人的權限等級，都在 Accounts 頁。
 - 停用的帳號不能登入，它的 session 跟 API token 也立刻失效。
@@ -80,7 +82,7 @@ Maintainer 可以改流程跟 prompt，但改不了 agent 在機器上被允許�
 - 最後一個啟用中的 admin，不能被降級、停用或刪除。
 - 你不能刪自己。
 
-管理帳號、API token、匯出設定，都故意不開放給 AI client 做。不然一張夾帶惡意文字的卡片，就可能說服你的 AI client 替別人開帳號。
+admin 的 AI client 也能改權限等級、停用或刪除帳號，還有把外部登入的人加進來。建立有密碼的帳號、重設密碼跟產生 API token 只能在看板上做，因為交給 AI 的東西會留在它的對話紀錄裡。一張夾帶惡意文字的卡片，可能會試著說服 AI client 去改別人的權限，所以請讓你的 client 改東西之前先問你。
 
 ## 第一個 admin
 

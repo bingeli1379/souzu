@@ -4,7 +4,7 @@ Cards, the tasks under a card, and the Runs an agent leaves behind each time it 
 
 ## Cards
 
-A card is one work ticket in your tracker. With built-in SQLite it's a record Souzu keeps itself. With Jira it's an issue. If you pull in GitHub or GitLab issues, it's that issue. A few places in the UI say "item"; it means the same thing.
+A card is one work ticket in your tracker. With built-in SQLite it's a record Souzu keeps itself. With Jira it's an issue. With GitHub or GitLab issues it's a record Souzu keeps, tied to the issue it came from. A few places in the UI say "item"; it means the same thing.
 
 A card has a title, a body (markdown), comments, attachments and the column it sits in. The column is the card's status, and Souzu reads it to know whose turn it is. How columns are laid out and who handles each one is in [Flow](/guide/concepts/flow).
 
@@ -37,7 +37,7 @@ Who moves a task depends on how the rule runs:
 
 - When one agent orchestrates the whole card (see [Rules](/guide/concepts/rules)), the agent walks the diagram itself. Every move needs a one-line reason, which becomes a system comment on the task, so you can see why it moved. If the agent decides a step needs a person, it turns the task into **Manual**.
 - With a `dispatch` rule, Souzu moves each task from the result the agent reports, and the agent can't move it. This mode skips **In Review**: when the agent reports it's done, the task goes straight to **Done**.
-- You can take a task over (**To Do** or **In Progress** to **Manual**), finish a **Manual** one by moving it to **Done**, or hand it back to **To Do**. If you marked one **Done** by mistake, you can move it back to **To Do** or **Manual**, but only while no agent is running on the card.
+- You move a task with the buttons in its detail. **Take over** turns a **To Do** or **In Progress** one into **Manual**. On a **Manual** one, **Mark done** finishes it and **Hand back** returns it to **To Do**. If you marked one **Done** by mistake, **Reopen as To Do** or **Reopen as Manual** brings it back, but only while no agent is running on the card.
 
 Neither the agent nor Souzu ever moves a **Manual** task out of **Manual** or reopens a **Done** task. Work that needs another pass always becomes a new task.
 

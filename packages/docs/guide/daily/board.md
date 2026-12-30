@@ -14,6 +14,8 @@ An admin adds, renames and removes boards on the **Boards** page. If sign-in is 
 
 Each column is one status of the flow, in the order the flow lists them. The number on the right of a column title is how many cards are in it. Each status has its own color, set in the flow settings: its badge on the Backlog page, the roadmap and a card's detail wears it.
 
+![The board with a sprint under way](/images/board.webp)
+
 A small icon in front of the title tells you who moves cards out of that column. A radar means an agent picks cards up from there on its own. An eye means the card is waiting for a person. Columns with neither icon are quiet: nobody is waiting on them. Hover the icon to read the same thing as a tooltip.
 
 Each card shows its ref, its title, and a few badges when they apply:
@@ -56,7 +58,9 @@ If the board's cards come from GitHub or GitLab issues, moving a card to the fin
 
 ## Card detail
 
-Click a card to open its detail. The header shows the ref and the current status. The epic, the assignee, the estimate and the due date are on the right, or under the description on a phone. When the card lives on Jira, or came in from a GitHub or GitLab issue, an arrow icon next to the ref opens the original in a new tab. Below it are the title, the body, and these buttons:
+Click a card to open its detail. The header shows the ref and the current status. The epic, the assignee, the estimate and the due date are on the right, or under the description on a phone. When the card lives on Jira, or came in from a GitHub or GitLab issue, an arrow icon next to the ref opens the original in a new tab. Below it are the title, the body, and the buttons in the table under the picture.
+
+![A card in review, with its tasks, comments and activity](/images/card.webp)
 
 | Button                 | What it does                                                                                                                                                                             |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -81,6 +85,8 @@ Choose the scale under **Estimates** on the **Planning** page in the gear menu:
 - **XS, S, M, L, XL**, worth 1, 2, 3, 5 and 8 points.
 - **A scale of your own**, such as `1, 2, 4` or `S=1, M=3, L=8`.
 - **No estimates**, which hides them.
+
+![The Planning page](/images/planning.webp)
 
 Souzu always keeps points, so you can switch scales later without estimating anything again.
 
@@ -181,7 +187,7 @@ The **General** page has the poll interval and these limits:
 
 ### Agents, Repositories, Tracker and Store
 
-On **Agents** you click **Add agent** and give it a name and what it **Runs on** (Claude Code, Codex, or another plugin). An agent's name can't be changed, because rules refer to it by name. To rename one, use **Duplicate**, which copies it with its secrets, point the rules at the copy, and remove the old one. You can't remove an agent while a rule still uses it. [Agents](/guide/ai/agents) explains what to put in them.
+On **Agents** you click **Add agent** and give it a name and what it **Runs on** (Claude Code, Codex, or another plugin). An agent's name can't be changed, because rules refer to it by name. To rename one, use **Duplicate**, which copies it with its secrets, point the rules at the copy, and remove the old one. You can't remove an agent while a rule still uses it. [Agents](/guide/ai/agents#the-agents-page) explains what to put in them.
 
 On **Repositories** you list the git repositories agents work in, by name and URL. Souzu keeps a clone of each and fetches it before a run. A URL like `acme/*` stands for a whole account, and each repository under it is cloned the first time an agent asks for it. SSH keys are pasted once and stored encrypted. Each repository can say which key it uses.
 
@@ -191,7 +197,7 @@ On **Store** you pick the database for the engine's own data. Switching needs no
 
 ### Export and import settings
 
-**Export settings** lists the parts of your settings: the General settings, the agents, the repository list, the board list, and each board's workflow and tracker. All of them start ticked. Untick the ones you don't want and click **Download** to save `souzu-settings.json` with the rest. It has no secrets, no accounts and no cards.
+**Export settings** lists the parts of your settings: the General settings, the agents, the assistant, the repository list, the board list, and each board's workflow, roadmap settings and tracker. All of them start ticked. Untick the ones you don't want and click **Download** to save `souzu-settings.json` with the rest. It has no secrets, no accounts and no cards.
 
 **Import settings** reads such a file and shows its parts, so you tick the ones you want. Every part you take replaces the one here as a whole, and the old one stays in its history. The page asks for the secrets those parts need, since the file carries none. Leave one blank to keep the value already set here. The engine starts again on the new settings. If the file needs a plugin this machine doesn't have, the page tells you what to install first.
 

@@ -3,9 +3,11 @@
   "compilerOptions": {
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "isolatedDeclarations": false,
-    "declaration": false
+    "declaration": false,
+    // screenshots/ is run by node as it is, which wants the extension on an import.
+    "allowImportingTsExtensions": true
   },
   // Unknown props and events on components are errors, not silent fallthrough attrs.
   "vueCompilerOptions": { "strictTemplates": true },
-  "include": ["src", "e2e", "*.d.ts", "vite.config.ts", "playwright.config.ts"]
+  "include": ["src", "e2e", "screenshots", "*.d.ts", "vite.config.ts", "playwright.config.ts"]
 }

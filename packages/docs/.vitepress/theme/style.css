@@ -8,3 +8,49 @@
   font-size: 12px;
   line-height: 20px;
 }
+
+/* The board's light grey is close to the page's white, so a picture gets an edge of its own. */
+.vp-doc a.screenshot {
+  display: block;
+}
+
+.vp-doc a.screenshot img,
+.home-picture img {
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+}
+
+/* As wide as the features under it. */
+.home-picture {
+  max-width: 1152px;
+  margin: 0 auto 48px;
+}
+
+@media (max-width: 1280px) {
+  .home-picture {
+    padding: 0 24px;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1280px) {
+  .home-picture {
+    padding: 0 48px;
+  }
+}
+
+@media (min-width: 960px) and (max-width: 1280px) {
+  .home-picture {
+    padding: 0 64px;
+  }
+}
+
+.home-pictures {
+  display: grid;
+  gap: 0 24px;
+}
+
+@media (min-width: 768px) {
+  .home-pictures {
+    grid-template-columns: 1fr 1fr;
+  }
+}

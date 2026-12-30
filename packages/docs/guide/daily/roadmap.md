@@ -8,16 +8,7 @@ Pick **Roadmap** in the **View** menu in the header, and **Board**, or the Souzu
 
 ## What it shows
 
-```
-┌ Roadmap ─────────────────────────────────────── [Week|Month|Quarter] ┐
-│ Epic / Category       │Dec 7 │Dec 14│Dec 21│Dec 28│Jan 4 │ ...      │
-│ User Journey          │      │      │░░░░░░│      │      │          │
-│   SMS           [MVP] │[Research───][Dev─────────]      │          │
-│ No category           │      │      │░░░░░░│      │      │          │
-│   Permission          │             │░[Dev]│      │      │          │
-│ Dev at once           │  0      0      2      1      0              │
-└──────────────────────────────────────────────────────────────────────┘
-```
+![The roadmap by week: epics under their categories, with their phases, a holiday and today](/images/roadmap.webp)
 
 - Each row is an epic, under its category. Epics in none come last, under **No category**. A tag such as **MVP** sits next to the name.
 - Each colored bar is a phase: a stretch of the epic with a type, a first day and a last day. Hover it to see the days. An epic can have several, with gaps between them.

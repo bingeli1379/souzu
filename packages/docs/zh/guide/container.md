@@ -40,6 +40,8 @@ docker run -d --name souzu -p 127.0.0.1:8787:8787 \
 
 匯出的檔案不會包含 token。需要 token 的地方寫成 `${變數名}`，Souzu 會從容器的環境變數讀進來。
 
+要換成新版的 image，看[升級](/zh/guide/daily/upgrade#用-docker-跑的)。
+
 ## 從原始碼建置
 
 ```sh
