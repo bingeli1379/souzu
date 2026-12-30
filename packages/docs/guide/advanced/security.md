@@ -61,18 +61,20 @@ After 5 failed logins on one account in a row, each next try is delayed: 1 secon
 
 ## Access levels
 
+![The Accounts page, with one person at each level](/images/accounts.webp)
+
 | Level        | Can do                                                                                                                                                                                       |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `viewer`     | Looks at the board, the cards and the roadmap, and changes nothing. Their AI client only gets the tools that read. They can still change their own password and make API tokens              |
 | `member`     | Use the board and your AI client: create, move and comment on cards, stop, hold, delete, approve or deny an agent's tool call                                                                |
-| `maintainer` | Everything a member can, plus edit the **Workflow** page                                                                                                                                     |
+| `maintainer` | Everything a member can, plus edit the **Workflow** page, run sprints, change epics and the roadmap, and import cards from Jira                                                              |
 | `admin`      | Everything a maintainer can, plus manage accounts, change the tracker, agents, repositories, the store, boards and General settings, **Always allow** a tool, and export and import settings |
 
 The level is one per person across the whole engine, not per board. What a board shows to whom is set by **Who sees it** on the Boards page.
 
 A maintainer can change the flow and the prompts but not what an agent is allowed to do on the machine. That is set on the Agents page, which only admins reach.
 
-Account tasks are admin-only and happen on the board:
+Account tasks are admin-only:
 
 - Resetting a password, disabling or deleting an account, and changing someone's access level are all done from the Accounts page.
 - A disabled account can't sign in, and its sessions and API tokens stop working at once.
@@ -80,7 +82,7 @@ Account tasks are admin-only and happen on the board:
 - The last active admin can't be demoted, disabled or deleted.
 - You can't delete yourself.
 
-Managing accounts, API tokens and settings export aren't available through your AI client on purpose. A card with hostile text could otherwise talk your AI client into creating an account for someone.
+An admin's AI client can change access levels, disable or delete accounts, and add people from an external sign-in. Creating an account with a password, resetting a password and making API tokens are only on the board, because whatever an AI is given stays in its conversation log. A card with hostile text can try to talk an AI client into changing someone's access, so have your client ask you before it changes anything.
 
 ## The first admin
 

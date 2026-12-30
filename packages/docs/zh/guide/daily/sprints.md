@@ -12,6 +12,8 @@
 
 從 header 的 **View** 選單選 **Backlog** 換到這頁，選 **Board** 或點左上角的 Souzu logo 回看板。網址會帶 `?view=backlog`，重新整理還是停在同一頁。最下面是 backlog，上面是會出現在看板上的卡：沒跑 sprint 的版子是 **Board** 一段，有跑 sprint 的版子是每個還沒完成的 sprint 一段，進行中的在最上面，接著照開始日排，沒有日期的放最後。
 
+![Backlog 頁，進行中的 sprint、下一個 sprint 跟裡面的卡](/images/backlog.webp)
+
 - 每一列有卡片的編號、標題、status，有掛 epic 的也會顯示 epic。點一下就會打開卡片。
 - 上面的搜尋框可以用標題或編號找卡，每一段只留對得上的。
 - 卡片可以拖到別段，也可以按每列右邊的按鈕選要搬去哪裡。上下拖可以排先後順序，放在另一張卡的上半部就排在它前面。
@@ -53,6 +55,8 @@ Admin 跟 maintainer 在看板上方的 sprint 那一條，或 Backlog 頁進行
 
 在完成那一站的卡會跟著 sprint 一起結束。其他的卡要選去哪裡：下一個還沒開始的 sprint、開一個新的 sprint，或是 backlog。還沒排下一個的時候，會先幫你選好新的，寫成 **Sprint 4 (new)**，按下完成就會建好，準備好了再開始。如果這些卡上有 agent 正在工作，agent 會停下來，跳出來的視窗會先列出是哪幾張。結束的 sprint 不能再打開。
 
+![完成 sprint：沒做完的卡去哪、哪些 agent 會停下來](/images/complete-sprint.webp){width=520}
+
 完成之後，看板會直接顯示下一個排好的 sprint，標著 **Not started**，可以先看看有哪些卡。按 **Start sprint** 之前 agent 不會動，卡片上也先不會顯示 task 做完幾個。沒有排下一個的話，看板是空的。
 
 ## History 與封存
@@ -63,6 +67,8 @@ Admin 跟 maintainer 在看板上方的 sprint 那一條，或 Backlog 頁進行
 - 沒跑 sprint 的版子：完成那站的所有卡，在看板上按過 Clear 的也在。
 
 有掛 epic 的卡，標題旁邊會顯示它的 epic。
+
+![History 頁，展開其中一個 sprint](/images/history.webp)
 
 上面的搜尋框會一起找所有關掉的 sprint 跟封存區。
 

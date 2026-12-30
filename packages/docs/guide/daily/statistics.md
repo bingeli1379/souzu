@@ -10,6 +10,8 @@ Pick **Statistics** in the **View** menu in the header, and **Board**, or the So
 
 On a board that runs [sprints](/guide/daily/sprints), the page opens on the sprint under way. Pick another one from the list at the top.
 
+![The numbers of the sprint under way](/images/statistics.webp)
+
 - **Planned**: cards in the sprint at the moment it started. On Jira, cards added any time on the first day count too, because Jira only tells which day it was.
 - **Added mid-sprint**: cards that came in after the start.
 - **Done**: how many of the cards still in it were done when it ended, or are done now.
@@ -20,6 +22,8 @@ On a board that runs [sprints](/guide/daily/sprints), the page opens on the spri
 Once any card has an [estimate](/guide/daily/board#estimates), the points show beside the number of cards.
 
 ## The last sprints
+
+![The last 8 sprints, the time in each status and how often a rule got a card done on the first try](/images/statistics-sprints.webp)
 
 - **Planned and done**: the last 8 sprints, in cards or points. Cards added mid-sprint sit on top of the planned ones. Click a sprint to see it above. The line over the chart says how much a sprint usually gets done, to plan the next one by.
 - **Time in each status**: the big number is how long a card usually takes from leaving the first status to done. The bars are how long cards usually stay in each one, leaving out the first, where they only queue. The slowest status has the darker bar.

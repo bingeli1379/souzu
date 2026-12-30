@@ -14,6 +14,8 @@ Souzu 寫的留言開頭會多一行「souzu · agent」之類的標記，看得
 
 打開齒輪選單的 **Tracker**（要 admin 才看得到），**Kind** 選 Jira。
 
+![Tracker 頁，填好一個 Jira project](/images/tracker-jira.webp)
+
 | 欄位                            | 填什麼                                                                                                                             |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | **Jira URL**                    | 你的 Jira 網址，像 `https://<site>.atlassian.net`                                                                                  |
@@ -26,7 +28,7 @@ Souzu 寫的留言開頭會多一行「souzu · agent」之類的標記，看得
 | **Only items assigned to**      | 選填。選了人，AI 只接指派給他的卡，空著就是大家的卡                                                                                |
 | **More text fields to read**    | 選填。要一起讀的 Paragraph 欄位，會顯示在描述上面，也會跟描述一起交給 AI。在卡片上改了會存回 Jira，所以 issue 的畫面上要有這個欄位 |
 
-你不用自己去 Jira 抄 id。**Jira URL**、**Email**、**API token** 跟 **Project key** 填好、游標離開欄位後，Souzu 會自動去 Jira 查，下面幾個選單就會列出名字。必填的選單查完會先幫你選好，不對再改。**Issue types for items** 預設全選，Epic 這種比一般 issue 高一層的 type 不會列出來。
+你不用自己去 Jira 抄 id。**Jira URL**、**Email**、**API token** 跟 **Project key** 填好、游標離開欄位後，Souzu 會自動去 Jira 查，下面幾個選單就會列出名字。必填的選單查完會先幫你選好，不對再改。只有一個選項的就直接填好、不顯示，sub-task type 跟 link type 常常是這樣。**Issue types for items** 預設全選，Epic 這種比一般 issue 高一層的 type 不會列出來。
 
 **Only items assigned to** 只決定 AI 接誰的卡。看板上要看誰的卡，是在看板上自己選，跟這個欄位無關。
 
@@ -153,6 +155,9 @@ markdown 表達不了的，像 @提到某人、表格、panel、表情符號、�
 1. 在 Jira 列出要搬的卡，匯出成 CSV，選全部欄位。只匯出目前欄位也可以，但不會有描述跟留言。
 2. 在 Souzu 打開齒輪選單，選 **Import from Jira**，挑剛剛的檔案。
 3. 看一下 Souzu 猜得對不對：每種 issue type 要變成卡片、epic、卡片底下的 task，還是不要；每個 Jira status 要放到哪一欄。自訂欄位可以勾起來接在描述下面。版子有打開 **Acceptance criteria** 的話，驗收條件會放進那一欄。
+
+   ![Souzu 從匯出檔猜的對應：issue type 跟 status](/images/import-jira.webp)
+
 4. 選要放到看板還是 backlog，按 **Import**。
 
 卡號會照 Jira 的，像 `CDPP-12`。標題、描述、epic、sub-task、label、到期日、Story points 跟留言都會一起過來。版子上剛好有一個同名的人，就會指派給他。附件、sprint 跟優先順序不會過來。

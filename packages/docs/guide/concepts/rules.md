@@ -23,6 +23,10 @@ Only one rule can watch a column. If two rules watched the same one, Souzu could
 
 A rule's agent has to be a name on the **Agents** page, which also means you can't delete an agent a rule still uses.
 
+This is the default **execute** rule on the Workflow page:
+
+![The execute rule: what it watches, its agent, where the item goes for each result, and its prompt](/images/rule.webp)
+
 ## How a Run goes
 
 ```

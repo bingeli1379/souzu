@@ -6,7 +6,9 @@ Souzu 在 `/mcp` 提供一個 MCP 入口，給你自己的 Claude Code 或 Codex
 
 你的 AI client 是以你的身分登入的。看板上你能做的事，它大多也能做：列出卡片、新增跟編輯、在 status 之間移動、留言、傳附件、hold 跟 release、停掉一次執行、暫停跟恢復 engine，還有核准或拒絕 agent 要用的工具。移動、hold、停止這類動作，都會當成你做的記在 Activity 裡，權限也不會超過你自己的。
 
-有幾件事只能在看板上做，MCP 裡沒有：管理帳號、個人 API token、Workflow 頁，還有匯出跟匯入設定。這些會動到誰能做什麼，或是 agent 拿到的指示。要是讀到一張夾帶惡意文字的卡片，就能叫你的 AI client 去改這些，那就麻煩了。
+設定頁它也能改，像流程、tracker、agent 跟別人的權限，前提是你自己的權限改得了。這些修改 Souzu 不會像[看板上的助理](/zh/guide/ai/assistant#確認修改)那樣跳出來等你確認，所以請讓你的 client 在呼叫會改東西的工具之前先問你。不然讀到一張夾帶惡意文字的卡片，它可能就照著改了。
+
+secret 只能在看板上填：token、密碼、SSH key 不會給 client 看，它送過來也會被拒絕。同樣的原因，建立有密碼的帳號、重設密碼跟個人 API token 也只能在看板上做。
 
 所有工具的清單，見 [User MCP 工具](/zh/reference/user-mcp-tools)。
 

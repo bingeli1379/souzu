@@ -14,6 +14,8 @@ Comments Souzu writes start with a marker line such as "souzu · agent", so you 
 
 Open **Tracker** from the gear menu (you need to be an admin) and set **Kind** to Jira.
 
+![The Tracker page filled in for a Jira project](/images/tracker-jira.webp)
+
 | Field                           | What to enter                                                                                                                                                                                          |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Jira URL**                    | Your Jira address, like `https://<site>.atlassian.net`                                                                                                                                                 |
@@ -26,7 +28,7 @@ Open **Tracker** from the gear menu (you need to be an admin) and set **Kind** t
 | **Only items assigned to**      | Optional. Pick a person and the AI only takes cards assigned to them. Left empty, it takes everyone's                                                                                                  |
 | **More text fields to read**    | Optional. Paragraph fields to read too. They show above the description and go to the AI along with it. Editing them on the card writes them back to Jira, which needs the field on the issue's screen |
 
-You don't copy ids out of Jira. Once **Jira URL**, **Email**, **API token** and **Project key** are filled and you leave a field, Souzu looks things up in Jira and the dropdowns below list names. Required dropdowns are filled in for you after the lookup, so change them if the pick is wrong. **Issue types for items** starts with every type selected. Types one level above a normal issue, like Epic, aren't listed.
+You don't copy ids out of Jira. Once **Jira URL**, **Email**, **API token** and **Project key** are filled and you leave a field, Souzu looks things up in Jira and the dropdowns below list names. Required dropdowns are filled in for you after the lookup, so change them if the pick is wrong. One that has only a single choice isn't shown at all, which is common for the sub-task type and the link type. **Issue types for items** starts with every type selected. Types one level above a normal issue, like Epic, aren't listed.
 
 **Only items assigned to** decides whose cards the AI takes. Whose cards you see on the board is a separate choice you make on the board itself.
 
@@ -153,6 +155,9 @@ If you would rather keep the cards in Souzu than connect Jira, bring them over w
 1. In Jira, list the issues you want and export them as CSV with all fields. An export with only the current fields works too, but has no descriptions or comments.
 2. In Souzu, open the gear menu, pick **Import from Jira**, and choose the file.
 3. Look over what Souzu guessed: what each issue type becomes (a card, an epic, a task of a card, or left out), and which status each Jira status goes to. Custom fields can go under the description. If the board has **Acceptance criteria** turned on, those go into that field instead.
+
+   ![What Souzu guessed from an export: issue types and statuses](/images/import-jira.webp)
+
 4. Pick the board or the backlog, and press **Import**.
 
 Cards keep their Jira refs, like `CDPP-12`. Titles, descriptions, epics, sub-tasks, labels, due dates, story points and comments come along. A card is assigned when exactly one person on the board has the same name. Attachments, sprints and priorities don't come along.

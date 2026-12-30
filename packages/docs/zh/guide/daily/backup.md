@@ -15,11 +15,11 @@
   store.db               執行、設定、帳號，store 是 SQLite 時才有
   logs/
   boards/<版子 id>/      每個版子一個
-    tracker.db           這個版子的 tracker 是 SQLite 時才有
+    tracker.db           這個版子的卡片放在 SQLite 時才有
     workspaces/          每張卡一個工作資料夾
 ```
 
-卡片放在 tracker 裡。Jira、GitHub、GitLab 的卡片在它們各自的服務上，要在那邊備份。用 SQLite 的話，卡片就在 `tracker.db`。
+卡片放在 tracker 裡。接 Jira 的話，卡片就是 Jira 上的 issue，要在那邊備份。用 SQLite 的話，卡片在 `tracker.db`。從 GitHub、GitLab 的 issue 拉卡的版子，卡片也是 Souzu 自己存的，放在 `tracker.db`，store 不是 SQLite 的話就在 store 那顆資料庫。在 GitHub、GitLab 上的只有 issue 本身。
 
 設定、帳號跟執行紀錄放在 store 裡。預設是 `store.db`，或是你在 Store 頁選的資料庫。
 
@@ -66,6 +66,8 @@ Store 用 Postgres、MySQL、SQL Server 或 MongoDB 的話，設定、帳號跟�
 
 每一塊一開始都勾著，檔案裡只會有你留著勾的那幾塊。匯入時也只會列出檔案裡有的。檔案只帶某個版子的流程、沒帶版子清單的話，目標上的版子維持原樣。
 
+![Export settings 可以選的部分](/images/export-settings.webp)
+
 沒帶的：secret、帳號、session、API token、SSH key、卡片，還有 roadmap 上的 epic 跟 phase。
 
 匯入的時候，你勾要的那幾塊。勾了的每一塊，都會整塊蓋掉目標原本的，舊的版本還留在歷史裡。接著畫面會列出這幾塊需要的 secret，用跟設定頁一樣的密碼框。目標上已經有同一個 plugin 的話，留空就是沿用原本的值。檔案裡寫成 `${NAME}` 的 secret，匯入時會去讀環境變數，加密之後存起來。
@@ -82,9 +84,10 @@ souzu start --import souzu-settings.json
 
 也可以改設環境變數 `SOUZU_IMPORT`。只有全新的 instance 才會匯入，已經存過設定的 instance 會直接略過。
 
-匯出跟匯入只有 admin 能做，你的 AI client 也碰不到設定檔。
+匯出跟匯入只有 admin 能做，admin 的 [AI client](/zh/reference/user-mcp-tools#設定) 也可以。
 
 ## 相關頁面
 
+- 要升到新版，看[升級](/zh/guide/daily/upgrade)
 - 要把 store 換成別的資料庫，看 [Store](/zh/guide/advanced/stores)
 - Secret 怎麼加密，看[登入與安全](/zh/guide/advanced/security)

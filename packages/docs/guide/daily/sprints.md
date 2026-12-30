@@ -12,6 +12,8 @@ How to split the cards between the board and the backlog: the board holds what y
 
 Pick **Backlog** in the **View** menu in the header to switch to it, and **Board**, or the Souzu logo at the top left, to go back. The address carries `?view=backlog`, so a reload stays on it. The backlog is at the bottom; above it is what shows on the board: a **Board** section on a board without sprints, or a section for each sprint that is not complete: the one under way on top, then the rest by start day, the undated last.
 
+![The Backlog page, with the sprint under way, the next one and their cards](/images/backlog.webp)
+
 - Each row shows the card's ref, its title, its epic if it has one, and its status. Click a row to open the card.
 - The search field at the top finds cards by title or ref, leaving in each section only the ones that match.
 - Drag a card to another section, or use the button at the end of its row to pick where it goes. Drag cards up and down to order them: dropped on the top half of another card, it goes just before it.
@@ -53,6 +55,8 @@ Admins and maintainers press **Complete sprint** on the sprint's strip above the
 
 Cards in the done station end with the sprint. For the others you pick where they go: the next sprint that has not started, a new sprint, or the backlog. When none is planned yet, a new one is picked for you, shown as **Sprint 4 (new)**. It is made when you complete, and you start it when you are ready. Agents working on those cards stop, and the dialog lists which cards they are first. A completed sprint can't be opened again.
 
+![Completing a sprint: where the unfinished cards go, and whose agents stop](/images/complete-sprint.webp){width=520}
+
 After that the board shows the next sprint planned, marked **Not started**, so you can look its cards over. Agents wait until you press **Start sprint**. Cards don't show how many of their tasks are done until then. With no sprint planned, the board is empty.
 
 ## History and archiving
@@ -63,6 +67,8 @@ Pick **History** in the **View** menu to look back at done work. Every board has
 - Without sprints: every card in the done station, the ones cleared off the board too.
 
 A card under an epic shows its epic next to its title.
+
+![The History page with one sprint open](/images/history.webp)
 
 The search field looks through every closed sprint and the archived cards at once.
 

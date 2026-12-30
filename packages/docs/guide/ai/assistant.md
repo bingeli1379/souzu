@@ -11,7 +11,7 @@ Click the button at the bottom right of the board. A chat opens beside the board
 - The arrows at the top right make the chat fill the window, and shrink it back.
 - Click **New chat** to clear the conversation and start a new one.
 
-The conversation is yours alone. It stays while you switch between Board, Backlog and History and when you reload the page, and it is gone once the engine restarts. Closing the page while it answers stops that answer.
+The conversation is yours alone. It stays while you switch between the pages of the board and when you reload, and it is gone once the engine restarts. Closing the page while it answers stops that answer.
 
 The engine being paused does not stop it, so you can still ask what is going on.
 
@@ -26,6 +26,8 @@ It can change the settings pages too, such as the flow, the tracker, the agents 
 ## Confirming a change
 
 Some changes wait for you in the chat: a card shows the tool and everything it would send, with **Decline** and **Confirm** under it. Nothing happens until you click **Confirm**. **Decline** tells the assistant you said no, and it asks what you want instead. A card left unanswered when the reply ends counts as declined.
+
+![The assistant waiting for a yes before it saves two holidays](/images/assistant.webp){width=420}
 
 These wait for you:
 

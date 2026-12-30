@@ -37,6 +37,8 @@ Souzu checks your board in the background on a timer. Each **rule** watches a co
 
 When the agent finishes, it reports an outcome, such as "done", "I have a question for you" or "I'm stuck". The rule uses that outcome to decide which column the card goes to, so where a card sits always tells you whose turn it is.
 
+![The board, with cards waiting for a person, being worked on and in review](/images/board.webp)
+
 ## Walk a card through the default flow
 
 A new board comes with a default flow. The columns marked (AI) are handled by Souzu. The ones marked (you) wait for a person:

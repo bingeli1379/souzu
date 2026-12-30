@@ -52,6 +52,8 @@ const guide = (p: string, t: Labels): DefaultTheme.SidebarItem[] => [
       { text: t.statistics, link: `${p}/guide/daily/statistics` },
       { text: t.stop, link: `${p}/guide/daily/stop-and-recover` },
       { text: t.backup, link: `${p}/guide/daily/backup` },
+      { text: t.upgrade, link: `${p}/guide/daily/upgrade` },
+      { text: t.trouble, link: `${p}/guide/daily/troubleshooting` },
     ],
   },
   {
@@ -113,6 +115,8 @@ const en: Labels = {
   assistant: 'The Board Assistant',
   stop: 'Stop and Recover',
   backup: 'Backup',
+  upgrade: 'Upgrade',
+  trouble: 'Troubleshooting',
   advanced: 'Advanced',
   customFlow: 'Custom Flow',
   stores: 'Store',
@@ -154,6 +158,8 @@ const zh: Labels = {
   assistant: '看板上的助理',
   stop: '停止與復原',
   backup: '備份與搬家',
+  upgrade: '升級',
+  trouble: '疑難排解',
   advanced: '進階',
   customFlow: '自訂流程',
   stores: 'Store',
@@ -171,10 +177,12 @@ const zh: Labels = {
   publish: '發佈',
 }
 
+// Served from GitHub Pages as a project site: bingeli1379.github.io/souzu/.
+const base = '/souzu/'
+
 export default defineConfig({
   title: 'Souzu',
-  // Served from GitHub Pages as a project site: bingeli1379.github.io/souzu/.
-  base: '/souzu/',
+  base,
   cleanUrls: true,
   lastUpdated: true,
   sitemap: { hostname: siteUrl },
@@ -234,6 +242,18 @@ export default defineConfig({
       ['meta', { property: 'og:description', content: pageData.description || siteDescription }],
       ['meta', { name: 'twitter:card', content: 'summary' }],
     )
+  },
+  markdown: {
+    config(md) {
+      // A screenshot is shrunk to the text's width, so it opens in full on a click.
+      const image = md.renderer.rules.image!
+      md.renderer.rules.image = (tokens, i, ...rest) => {
+        const src = tokens[i]?.attrGet('src') ?? ''
+        const shown = image(tokens, i, ...rest)
+        if (!src.startsWith('/images/')) return shown
+        return `<a class="screenshot" href="${base}${src.slice(1)}" target="_blank">${shown}</a>`
+      }
+    },
   },
   themeConfig: {
     logo: '/favicon.svg',

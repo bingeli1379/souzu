@@ -15,11 +15,11 @@ One instance is one folder: `~/.souzu`, or the folder `SOUZU_DATA_DIR` points to
   store.db               runs, settings, accounts, if the store is SQLite
   logs/
   boards/<board id>/     one per board
-    tracker.db           if this board's tracker is SQLite
+    tracker.db           if this board's cards are kept in SQLite
     workspaces/          one working folder per card
 ```
 
-Cards live in the tracker. For Jira, GitHub and GitLab they're in the service, and you back them up there. For SQLite they're in `tracker.db`.
+Cards live in the tracker. On Jira they're Jira's issues, and you back them up there. On SQLite they're in `tracker.db`. On a board fed by GitHub or GitLab issues, the cards are Souzu's own too: they're in `tracker.db`, or in the store's database when the store isn't SQLite. Only the issues themselves are on GitHub or GitLab.
 
 Settings, accounts and run history live in the store. That's `store.db` by default, or the database you picked on the Store page.
 
@@ -66,6 +66,8 @@ It can carry:
 
 Every part starts ticked, and the file has only the ones you leave ticked. The import then offers only the parts the file has. A file with one board's workflow but no board list leaves the target's boards as they are.
 
+![The parts Export settings offers](/images/export-settings.webp)
+
 It doesn't carry secrets, accounts, sessions, API tokens, SSH keys, cards, or the epics and phases on a roadmap.
 
 On import, you tick the parts you want. Each one replaces what the target has, as a whole, and the old version stays in its history. Then the page asks for the secrets those parts need, with the same password boxes as the settings pages. Leave one blank to keep the value already set on the target, if it has the same plugin. A secret written as `${NAME}` in the file is read from the environment when you import, then encrypted and stored.
@@ -82,9 +84,10 @@ souzu start --import souzu-settings.json
 
 You can set `SOUZU_IMPORT` instead. The import happens only if the instance is new. On an instance that already has saved settings, the option is ignored.
 
-Only admins can export and import, and the settings file isn't available through your AI client.
+Only admins can export and import. An admin's [AI client](/reference/user-mcp-tools#settings) can do both too.
 
 ## Related
 
+- [Upgrade](/guide/daily/upgrade) for moving to a newer version
 - [Store](/guide/advanced/stores) for switching the store to another database
 - [Sign-in and Security](/guide/advanced/security) for how secrets are encrypted

@@ -10,6 +10,8 @@
 
 有跑 [sprint](/zh/guide/daily/sprints) 的版子，打開會先看到進行中的 sprint。要看別的，從最上面的選單選。
 
+![進行中 sprint 的數字](/images/statistics.webp)
+
 - **Planned**：sprint 開始那一刻就在裡面的卡。接 Jira 時，開始那天之內加進來的都算，因為 Jira 只說得出是哪一天。
 - **Added mid-sprint**：開始之後才加進來的卡。
 - **Done**：還在這個 sprint 裡的卡，結束時做完幾張。還在跑的就看現在。
@@ -20,6 +22,8 @@
 只要有卡片[估過點](/zh/guide/daily/board#估點)，張數旁邊就會顯示點數。
 
 ## 最近幾個 sprint
+
+![最近 8 個 sprint、每個 status 停多久，還有每條規則一次就過的比例](/images/statistics-sprints.webp)
 
 - **Planned and done**：最近 8 個 sprint，可以切成看張數或看點數。後來加的疊在原本排的上面。點一個 sprint，上面就換成它。圖上面那行字會說一個 sprint 通常做完多少，排下一個時可以參考。
 - **Time in each status**：大的數字是一張卡從離開第一個 status 到做完通常要幾天，長條是在每個 status 停多久。第一個 status 只是在排隊，不列。最慢的那個長條顏色比較深。

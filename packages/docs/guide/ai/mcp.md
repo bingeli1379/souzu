@@ -6,7 +6,9 @@ Souzu has an MCP endpoint at `/mcp` for your own Claude Code or Codex. This page
 
 Your AI client signs in as you. It can do what you can do on the board: list cards, create and edit them, move them between statuses, comment, attach files, hold and release, stop a run, pause and resume the engine, and approve or deny an agent's tool calls. Moves, holds, stops and similar actions show up in Activity as yours, and it can't go beyond your access level.
 
-A few things stay on the board and aren't available over MCP: managing accounts, personal API tokens, the Workflow page, and Export and Import settings. These can reshape who may do what, or change the instructions agents get, and a card with hostile text in it shouldn't be able to steer your AI client into doing that.
+It can change the settings pages too, such as the workflow, the tracker, the agents and people's access, if your access level lets you. Souzu doesn't ask you to confirm these the way the [board assistant](/guide/ai/assistant#confirming-a-change) does, so keep your client asking before it calls a tool that changes something. A card with hostile text in it could otherwise steer it.
+
+Secrets stay on the board: tokens, passwords and SSH keys are never shown to the client and are refused when it sends one. Creating an account with a password, resetting a password and personal API tokens are only on the board for the same reason.
 
 [User MCP Tools](/reference/user-mcp-tools) lists every tool.
 

@@ -8,16 +8,7 @@ Roadmap 頁排的是 sprint 再往上一層的計畫：一個 epic 一列，依 
 
 ## 上面有什麼
 
-```
-┌ Roadmap ─────────────────────────────────────── [Week|Month|Quarter] ┐
-│ Epic / Category       │Dec 7 │Dec 14│Dec 21│Dec 28│Jan 4 │ ...      │
-│ User Journey          │      │      │░░░░░░│      │      │          │
-│   SMS           [MVP] │[Research───][Dev─────────]      │          │
-│ No category           │      │      │░░░░░░│      │      │          │
-│   Permission          │             │░[Dev]│      │      │          │
-│ Dev at once           │  0      0      2      1      0              │
-└──────────────────────────────────────────────────────────────────────┘
-```
+![以週為單位的 roadmap：epic 依 category 分組，有 phase、假日跟今天的線](/images/roadmap.webp)
 
 - 每一列是一個 epic，放在它的 category 底下。沒有 category 的放在最後的 **No category**。像 **MVP** 這種 tag 會標在名字旁邊。
 - 每一段色塊是一個 phase，也就是 epic 裡的一段時間，有種類、開始日跟結束日。滑鼠移上去看得到日期。一個 epic 可以有好幾段，中間可以空著。
