@@ -332,6 +332,13 @@ const activity = computed((): Activity[] => {
       .map((c) => ({ kind: 'log' as const, at: c.createdAt, comment: c })),
   ].sort((a, b) => b.at.localeCompare(a.at))
 })
+// A long history would stretch the narrow side far past the rest of the card, so the older
+// lines wait behind a button.
+const ACTIVITY_SHOWN = 5
+const allActivity = ref(false)
+const shownActivity = computed(() =>
+  allActivity.value ? activity.value : activity.value.slice(0, ACTIVITY_SHOWN),
+)
 // An agent stopped here and asked: the answer goes back to where its Run started.
 const answerTo = computed(() => detail.value?.answerTo)
 
@@ -358,6 +365,7 @@ watch(
   async ([isOpen]) => {
     if (!isOpen) return
     detail.value = undefined
+    allActivity.value = false
     editing.value = false
     commentDraft.value = ''
     timing.value = undefined
@@ -1477,7 +1485,10 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                   v-if="activity.length > 0"
                   class="ms-1 flex flex-col gap-4 border-s border-default ps-4"
                 >
-                  <template v-for="a in activity" :key="a.kind === 'run' ? a.run.id : a.comment.id">
+                  <template
+                    v-for="a in shownActivity"
+                    :key="a.kind === 'run' ? a.run.id : a.comment.id"
+                  >
                     <li
                       v-if="a.kind === 'run'"
                       :aria-label="`Run ${a.run.rule} attempt ${a.run.attempt}`"
@@ -1555,6 +1566,18 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
                     <ActivityLine v-else :comment="a.comment" :unit-ref="detail.item.ref" />
                   </template>
                 </ul>
+                <UButton
+                  v-if="activity.length > ACTIVITY_SHOWN"
+                  :label="
+                    allActivity ? 'Show fewer' : `Show ${activity.length - ACTIVITY_SHOWN} earlier`
+                  "
+                  :icon="allActivity ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+                  color="neutral"
+                  variant="ghost"
+                  size="sm"
+                  class="-ms-2 self-start"
+                  @click="allActivity = !allActivity"
+                />
               </section>
             </aside>
           </div>

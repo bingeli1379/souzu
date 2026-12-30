@@ -1306,6 +1306,35 @@ test('a person adds an epic from the detail, and the card carries it', async ({
   expect(epics.epics.map((e) => e.title)).toContain(epic)
 })
 
+test('a long Activity shows its newest five, and the rest on asking', async ({ page, request }) => {
+  test.skip(test.info().project.name !== 'sqlite', 'makes epics of its own (D207)')
+  const title = `Busy ${Date.now()}`
+  const ref = await createThroughApi(request, title)
+  const epics: string[] = []
+  for (const name of ['First', 'Second']) {
+    const made = await request.post('/api/boards/main/epics', {
+      data: { title: `${name} ${title}` },
+    })
+    epics.push(((await made.json()) as { ref: string }).ref)
+  }
+  for (let i = 0; i < 7; i++) {
+    const put = await request.put(`/api/boards/main/items/${ref}/epic`, {
+      data: { epic: epics[i % 2] },
+    })
+    expect(put.ok(), await put.text()).toBe(true)
+  }
+  await page.goto('/')
+  const card = page.getByRole('article', { name: title })
+  await reloadUntilVisible(page, card)
+  await card.getByRole('button', { name: title, exact: true }).click()
+  const activity = page.getByRole('dialog').getByRole('region', { name: 'Activity' })
+  await expect(activity.getByRole('listitem')).toHaveCount(5)
+  await activity.getByRole('button', { name: /^Show \d+ earlier$/ }).click()
+  await expect.poll(() => activity.getByRole('listitem').count()).toBeGreaterThanOrEqual(7)
+  await activity.getByRole('button', { name: 'Show fewer' }).click()
+  await expect(activity.getByRole('listitem')).toHaveCount(5)
+})
+
 // D220: the cards shown narrow to what is typed or picked, and nothing else changes.
 test('cards narrow by words, epic, category and tag, and come back when cleared', async ({
   page,

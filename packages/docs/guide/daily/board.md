@@ -119,7 +119,7 @@ The two sections are different on purpose.
 
 **Comments** holds what people and agents said to each other: your notes, the agent's questions, a review. The box for a new comment is at the top. Below it a line like **3 comments · Show** opens the list, newest first. Each comment shows who wrote it. A person's comment wears their face from the tracker when their name matches someone the board lists, and their initials otherwise. An agent's comment has a robot icon, and the engine's a gear. A comment that isn't a plain note carries a small label such as `question`. You can delete a comment with the bin icon, after a confirmation.
 
-**Activity** is the log of what happened, newest first. It mixes the agent runs (which rule ran, which attempt, how it ended, which status it moved the card from and to) with records of your own actions and the engine's, such as moving the card, deleting an attachment or resuming a blocked card automatically.
+**Activity** is the log of what happened, newest first. It shows the latest five; the button under them brings up the earlier ones. It mixes the agent runs (which rule ran, which attempt, how it ended, which status it moved the card from and to) with records of your own actions and the engine's, such as moving the card, deleting an attachment or resuming a blocked card automatically.
 
 When an agent stopped and asked you something, the comment box changes to **Answer the agent**. **Comment** just adds your answer. **Answer and send to** a status adds it and moves the card back to where the agent's rule watches, so the agent picks it up again.
 
