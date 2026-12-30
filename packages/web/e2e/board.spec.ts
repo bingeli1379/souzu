@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { addBoard, removeBoard } from './own-board'
 
 const created: string[] = []
 
@@ -1932,4 +1933,42 @@ test('a person archives a card and undoes it, then deletes it for good', async (
   await page.reload()
   await expect(page.getByRole('region', { name: /^To Do/ })).toBeVisible()
   await expect(page.getByRole('article', { name: title })).toHaveCount(0)
+})
+
+// D158: a board fed by issues, as far as the page can tell; the real ones are in issues.spec.
+test('the Done button in a card asks what to leave on its issue, as moving it there does', async ({
+  page,
+  request,
+}) => {
+  const board = await addBoard(request, 'Issues')
+  try {
+    const title = `e2e from an issue ${Date.now()}`
+    const at = `/api/boards/${board}/items`
+    const made = await request.post(at, { data: { title } })
+    const { ref } = (await made.json()) as { ref: string }
+    await request.post(`${at}/${ref}/transition`, { data: { from: 'to-do', to: 'in-review' } })
+    await page.route(`**/api/boards/${board}/board`, async (route) => {
+      const response = await route.fetch()
+      const json = { ...((await response.json()) as object), sourced: true }
+      await route.fulfill({ response, json })
+    })
+    await page.route(`**${at}/${ref}/closing`, (route) =>
+      route.fulfill({
+        json: { issue: { name: '#12', url: 'https://x.test/12' }, draft: 'Did it' },
+      }),
+    )
+    await page.goto(`/?board=${board}`)
+    await page.getByRole('button', { name: title, exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: '→ Done' }).click()
+    const asked = page.getByRole('dialog', { name: 'Close #12' })
+    await expect(asked.getByRole('textbox', { name: 'Comment' })).toHaveValue('Did it')
+    const sent = page.waitForRequest(`**${at}/${ref}/transition`)
+    await asked.getByRole('button', { name: 'Close issue' }).click()
+    expect((await sent).postDataJSON()).toMatchObject({ to: 'done', closing: 'Did it' })
+    await expect(
+      page.getByRole('region', { name: /^Done/ }).getByRole('article', { name: title }),
+    ).toBeVisible()
+  } finally {
+    await removeBoard(request, board)
+  }
 })

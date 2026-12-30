@@ -57,6 +57,8 @@ const props = defineProps<{
   staleDays?: number | undefined
   // Where items are finished: past its due day one is then no longer late.
   doneStatus?: string | undefined
+  // Its items came from issues: the board asks what to leave on one before it is done (D158).
+  sourced: boolean
 }>()
 const emit = defineEmits<{
   updated: [item: Item]
@@ -677,6 +679,11 @@ const outcomes = computed(() =>
 async function decide(to: string): Promise<void> {
   const current = detail.value
   if (!current) return
+  if (props.sourced && to === props.doneStatus) {
+    open.value = false
+    emit('move', to, current.item)
+    return
+  }
   moving.value = true
   try {
     const ref = encodeURIComponent(current.item.ref)
