@@ -1168,6 +1168,7 @@ onMounted(start)
               :items="pickable"
               value-key="value"
               multiple
+              clear
               placeholder="Everyone"
               :search-input="{ placeholder: 'Search people' }"
               :content="{ align: 'end' }"
@@ -1192,6 +1193,19 @@ onMounted(start)
                 <UAvatarGroup :max="3" size="xs" :ui="{ base: '-me-2' }">
                   <UAvatar v-for="p in pickedFaces" :key="p.value" v-bind="p.avatar" />
                 </UAvatarGroup>
+              </template>
+              <!-- A phone's header has no room for the clear button beside the faces. -->
+              <template v-if="picked.length > 0" #content-bottom>
+                <div class="border-t border-default p-1 sm:hidden">
+                  <UButton
+                    label="Clear"
+                    icon="i-lucide-x"
+                    color="neutral"
+                    variant="ghost"
+                    block
+                    @click="picked = []"
+                  />
+                </div>
               </template>
             </USelectMenu>
             <!-- One menu, not a button per page, so the header still fits on a phone. -->

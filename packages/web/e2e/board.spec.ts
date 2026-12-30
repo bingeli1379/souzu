@@ -262,6 +262,25 @@ test("a card shows its person's face and its epic, and only its column scrolls",
     .getByRole('button', { name: /Eli Ye/ })
     .boundingBox())!.width
   expect(after).toBe(before)
+
+  // Everyone picked goes at once: from the picker, and on a phone from its menu.
+  const chosen = page.getByRole('banner').getByRole('button', { name: /Eli Ye/ })
+  const saved = () => page.evaluate(() => localStorage.getItem('souzu-board-people'))
+  await chosen.click()
+  await page.getByRole('option', { name: 'Unassigned' }).click()
+  await page.keyboard.press('Escape')
+  await expect.poll(saved).toBe('["acc-1","_unassigned"]')
+  await chosen.locator('[data-slot="trailingClear"]').click()
+  await expect(picker).toBeVisible()
+  await expect(page.getByRole('listbox')).toBeHidden()
+  await expect.poll(saved).toBe('[]')
+  await page.setViewportSize({ width: 360, height: 740 })
+  await picker.click()
+  await page.getByRole('option', { name: 'Eli Ye' }).click()
+  await page.getByRole('option', { name: 'Unassigned' }).click()
+  await page.getByRole('button', { name: 'Clear', exact: true }).click()
+  await expect(page.getByRole('option', { selected: true })).toHaveCount(0)
+  await expect.poll(saved).toBe('[]')
 })
 
 // The board's own reads, each by its query: whose cards it asked for.
