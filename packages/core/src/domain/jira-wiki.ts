@@ -8,7 +8,13 @@ export function wikiToMarkdown(wiki: string): string {
   const fenced = (code: string, language = ''): string =>
     `\n${keep(`\`\`\`${language}\n${code.replace(/^\n|\n$/g, '')}\n\`\`\``)}\n`
 
+  // What was kept may hold something kept before it, as code in the text of a link.
+  const restore = (s: string): string =>
+    s.replace(/\u0000(\d+)\u0000/g, (_, i) => restore(kept[Number(i)] ?? ''))
+
   const text = wiki
+    // One in the text itself would be taken for a mark of ours.
+    .replaceAll('\u0000', '')
     .replace(/\r\n?/g, '\n')
     .replace(/\{code(?::([^}]*))?\}([\s\S]*?)\{code\}/g, (_, options: string | undefined, code) =>
       fenced(String(code), /^[\w+#-]+(?=\||$)/.exec(options ?? '')?.[0]),
@@ -67,9 +73,7 @@ export function wikiToMarkdown(wiki: string): string {
     }
     plain = false
   }
-  return out
-    .join('\n')
-    .replace(/\u0000(\d+)\u0000/g, (_, i) => kept[Number(i)] ?? '')
+  return restore(out.join('\n'))
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 }
