@@ -3,6 +3,7 @@ import type { Rule } from '../../domain/rule'
 import type { Outcome, Run } from '../../domain/run'
 import type { WorkUnit } from '../../domain/work-unit'
 import { storeStub } from '../../testing/store-stub'
+import { unfailing } from '../../testing/unfailing'
 import { trackerStub } from '../../testing/tracker-stub'
 import type { NewComment } from '../ports/tracker'
 import { StatusConflict } from '../status-conflict'
@@ -57,6 +58,7 @@ const setup = (opts: {
   const comments: NewComment[] = []
   const deps = {
     named: (s: string) => s,
+    failed: unfailing,
     tracker: trackerStub({
       list: () => Promise.resolve([unit('X-1', opts.item)]),
       children: () =>
@@ -116,7 +118,11 @@ describe('resumeBlocked', () => {
   it('asks the tracker nothing while no Run stopped at manual tasks', async () => {
     const store = storeStub({ latestRunsEndedIn: () => Promise.resolve([]) })
     expect(
-      await resumeBlocked({ tracker: trackerStub({}), store, named: (s) => s }, [execute], 'hold'),
+      await resumeBlocked(
+        { tracker: trackerStub({}), store, named: (s) => s, failed: unfailing },
+        [execute],
+        'hold',
+      ),
     ).toEqual([])
   })
 
@@ -128,7 +134,7 @@ describe('resumeBlocked', () => {
     }
     expect(
       await resumeBlocked(
-        { tracker: trackerStub({}), store: storeStub({}), named: (s) => s },
+        { tracker: trackerStub({}), store: storeStub({}), named: (s) => s, failed: unfailing },
         [split],
         'hold',
       ),

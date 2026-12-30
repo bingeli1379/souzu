@@ -2982,3 +2982,19 @@
   - 匯入 Jira 選看板、沒有 sprint 在跑時，卡進下一個 sprint，跟在看板上新增的一樣（D234）。
   - 刪掉卡時封存紀錄一起刪，不然同一個卡號再匯入（D229）時一進來就是封存的。
 - 重新檢視：封存的卡多到擋住改流程很煩時，改成存檔時一起搬。
+
+## D242 一張卡失敗不拖累整輪，agent 做完的結果不因 tracker 失敗丟掉
+
+- 背景：2026-12-30 掃 bug 時重現了四個問題。tracker 的請求沒有重試，`StatusConflict` 以外的錯誤會一路丟到整輪結束：
+  - 一張卡認領不了（例如 Jira 那種 issue type 的 workflow 沒有 claim 那一站），同一輪已經認領的卡都沒起 agent，等 lease 過期再來，幾輪後全部 `max_attempts` 進 `blocked`。
+  - agent 回報了結果，收尾移卡時 tracker 失敗一次，Run 變成 `abandoned`，整份工作重做。
+  - lease 過期但 agent 還活著（用假時鐘重現，實際最可能是電腦睡著），同一個 workspace 起了第二個 agent，舊的也沒人停。
+  - issue 留言成功但關不掉，每輪同步都再留一次同樣的話。
+- 決定：
+  - 每輪裡逐張處理的迴圈（復原、偵測移走、自動接回、`dispatch` 收尾、認領、issue 同步）都用 `apart` 包起來，一張失敗就記 log、換下一張。整份清單讀不到時照舊整輪結束。
+  - 認領到一半失敗的 Run 不馬上結束，等 lease 過期。請求逾時的時候 tracker 可能已經移了，馬上結束的話 item 會卡在 claim status 沒人送回去。一直被拒的卡最後照 `maxAttempts` 出去。
+  - engine 記著自己手上的 Run，每輪復原之前先續約；收尾失敗的每輪再試，30 分鐘後放手給復原。
+  - 收尾撞上 `StatusConflict`，但 item 已經在要去的那一站，當作自己上次移成功了，不記 `cancelled`。
+  - 留言一成功就清掉 link 上的 `closing`，再關 issue。
+- 沒選的：在 tracker 的 client 裡重試。寫入逾時不知道有沒有成功，盲目重送可能重複留言或重複建卡。
+- 重新檢視：30 分鐘常常不夠，或想讓 engine 重啟後也接著收尾時（現在重啟就走復原）。

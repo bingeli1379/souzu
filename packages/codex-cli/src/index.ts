@@ -342,10 +342,10 @@ const plugin: Plugin = definePlugin({
                 ? spec.prompt
                 : `${spec.prompt}\n\n${options.appendSystemPrompt}`,
             )
-            proc.stdout.on('data', (chunk: Buffer) => {
+            proc.stdout.setEncoding('utf8').on('data', (chunk: string) => {
               log.write(chunk)
               spec.onActivity()
-              buffered += chunk.toString()
+              buffered += chunk
               const lines = buffered.split('\n')
               buffered = lines.pop() ?? ''
               // Codex names the session itself, in the first event, rather than taking one.
@@ -360,8 +360,8 @@ const plugin: Plugin = definePlugin({
                 }
               }
             })
-            proc.stderr.on('data', (chunk: Buffer) => {
-              stderr += chunk.toString()
+            proc.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+              stderr += chunk
               log.write(chunk)
               spec.onActivity()
             })

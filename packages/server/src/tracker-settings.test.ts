@@ -738,7 +738,9 @@ export default {
     await live.save(admin, undefined, './issues.mjs', {})
     expect(await live.planning()).toMatchObject({ localSprints: true })
     open([1])
-    await live.sync()
+    await live.sync((_, e) => {
+      throw e
+    })
     const all = ['to-do', 'done']
     expect(await live.port.list('item', all)).toEqual([])
     const backlog = ((await live.port.plan?.('done')) ?? []).at(-1)
@@ -748,7 +750,9 @@ export default {
     // Closed over there while it waits in the backlog: it still goes to done, and off the
     // backlog with it, as a done item does.
     open([])
-    await live.sync()
+    await live.sync((_, e) => {
+      throw e
+    })
     expect((await live.port.get(ref)).status).toBe('done')
     expect(((await live.port.plan?.('done')) ?? []).at(-1)?.items).toEqual([])
   })

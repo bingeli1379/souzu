@@ -273,7 +273,7 @@ async function boot(
       logDir: join(config.dataDir, 'logs'),
       runners: () => agents.runners(),
       blockedAgents: () => agents.blocked(),
-      syncSource: () => tracker.sync(),
+      syncSource: (failed) => tracker.sync(failed),
       othersLive: async () =>
         (await store.liveRuns()).length - (await boardStore.liveRuns()).length,
       tokens,

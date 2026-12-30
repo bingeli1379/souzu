@@ -2198,3 +2198,110 @@ describe('the flow saved on the settings page (D91)', () => {
     ])
   })
 })
+
+describe('a tracker that fails on the way (D242)', () => {
+  // Every move the test names is refused, as Jira does when the workflow lacks it or is down.
+  const refusing = (t: ReturnType<typeof setup>, refused: (ref: string, to: string) => boolean) => {
+    const real = t.tracker.transition.bind(t.tracker)
+    t.tracker.transition = async (ref, from, to) => {
+      if ((await t.tracker.get(ref)).status === from && refused(ref, to))
+        throw new Error('the tracker said no')
+      return real(ref, from, to)
+    }
+  }
+
+  it('starts the agents of the other items when one cannot be claimed', async () => {
+    const t = setup()
+    t.scripts.push(hang, hang)
+    const items = [await t.readyItem('A'), await t.readyItem('B'), await t.readyItem('C')]
+    const [a, b, c] = items.map((i) => i.ref)
+    refusing(t, (ref) => ref === b)
+    await t.engine([split], 5).tick()
+    expect(t.started.map((s) => s.target).sort()).toEqual([a, c])
+    expect(t.logs).toEqual([`${b}: the tracker said no`])
+  })
+
+  it('claims the rest when an item left in a claim status cannot be sent back', async () => {
+    const t = setup()
+    t.scripts.push(hang)
+    const stuck = await t.readyItem()
+    await t.engine().tick()
+    const second = setup(t.storeDb, t.trackerDb, t.now)
+    second.scripts.push(hang)
+    second.now.t += 121_000
+    refusing(second, (ref) => ref === stuck.ref)
+    const next = await second.readyItem('Next')
+    await second.engine().tick()
+    expect(second.started.map((s) => s.target)).toEqual([next.ref])
+  })
+
+  it('starts no second agent when the lease ran out while its own is alive, e.g. asleep', async () => {
+    const t = setup()
+    t.scripts.push(hang, hang)
+    const item = await t.readyItem()
+    const engine = t.engine()
+    await engine.tick()
+    t.now.t += 30 * 60_000
+    await engine.tick()
+    expect(t.started).toHaveLength(1)
+    expect(await t.store.runsFor(item.ref)).toMatchObject([{ attempt: 1, state: 'running' }])
+  })
+
+  it('finishes on what the agent reported once the tracker answers again', async () => {
+    const t = setup()
+    t.scripts.push(splitInto())
+    const item = await t.readyItem()
+    let down = true
+    refusing(t, (_, to) => down && to === 'split-review')
+    const engine = t.engine()
+    await engine.tick()
+    await engine.settled()
+    t.now.t += 121_000
+    await engine.tick()
+    expect(await t.store.runsFor(item.ref)).toMatchObject([{ state: 'running' }])
+    down = false
+    await engine.tick()
+    expect((await t.tracker.get(item.ref)).status).toBe('split-review')
+    expect(await t.store.runsFor(item.ref)).toMatchObject([{ attempt: 1, outcome: 'succeeded' }])
+    expect(t.started).toHaveLength(1)
+  })
+
+  it('takes a move whose answer was lost for its own, not a person’s', async () => {
+    const t = setup()
+    t.scripts.push(splitInto())
+    const item = await t.readyItem()
+    const real = t.tracker.transition.bind(t.tracker)
+    let lost = true
+    t.tracker.transition = async (ref, from, to) => {
+      const moved = await real(ref, from, to)
+      if (to === 'split-review' && lost) {
+        lost = false
+        throw new Error('fetch failed')
+      }
+      return moved
+    }
+    const engine = t.engine()
+    await engine.tick()
+    await engine.settled()
+    await engine.tick()
+    expect(await t.store.runsFor(item.ref)).toMatchObject([{ outcome: 'succeeded' }])
+  })
+
+  it('starts the work over once a Run could not be finished for half an hour', async () => {
+    const t = setup()
+    t.scripts.push(splitInto(), hang)
+    const item = await t.readyItem()
+    refusing(t, (_, to) => to === 'split-review')
+    const engine = t.engine()
+    await engine.tick()
+    await engine.settled()
+    t.now.t += 31 * 60_000
+    await engine.tick()
+    t.now.t += 121_000
+    await engine.tick()
+    expect(await t.store.runsFor(item.ref)).toMatchObject([
+      { attempt: 2, state: 'running' },
+      { attempt: 1, outcome: 'abandoned' },
+    ])
+  })
+})

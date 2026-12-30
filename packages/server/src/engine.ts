@@ -14,6 +14,7 @@ import {
   settleDispatched,
   type Claimed,
   type Clock,
+  type Failed,
   type RunExit,
   type RunHandle,
   type RunnerPort,
@@ -35,6 +36,9 @@ const SWEEP_EVERY_MS = 10 * 60 * 1000
 
 // A clone fetched this recently is fresh enough for a Run starting now.
 const FETCH_MAX_AGE_MS = 60 * 1000
+
+// How long finishing a Run is tried again after the tracker failed it (D242).
+const FINISH_FOR_MS = 30 * 60 * 1000
 
 const TAIL_LINES = 20
 const TAIL_CHARS = 2000
@@ -65,7 +69,7 @@ export interface EngineDeps {
   blockedAgents?: () => ReadonlySet<string>
   // Brings a source's issues onto the board and closes the finished ones, first thing each
   // round (D154).
-  syncSource?: () => Promise<void>
+  syncSource?: (failed: Failed) => Promise<void>
   tokens: RunTokens
   // What its agents wait on a person for; denied once their Run is over (D107).
   approvals: Approvals
@@ -98,6 +102,15 @@ export function createEngine(deps: EngineDeps): Engine {
   const inFlight = new Set<Promise<void>>()
   // The agents this engine started that have not exited yet, by Run id.
   const agents = new Map<string, { handle: RunHandle; termAt?: number; killed?: boolean }>()
+  // The Runs this engine started and has not finished: while it is here their leases hold,
+  // however late a timer fires, e.g. after the machine slept.
+  const held = new Set<string>()
+  // Of those, the ones whose agent has exited but could not be finished yet, by Run id.
+  const unfinished = new Map<
+    string,
+    { since: number; finish: () => Promise<void>; letGo: () => void }
+  >()
+  const failed: Failed = (ref, e) => log(`${ref}: ${e instanceof Error ? e.message : String(e)}`)
   let ticking = false
   let enforcing = false
   let heartbeatFailing = false
@@ -146,6 +159,20 @@ export function createEngine(deps: EngineDeps): Engine {
     for (const d of dirs) await rm(d, { recursive: true, force: true })
   }
 
+  // What an agent reported outlives a tracker that was down as it exited: tried again each round,
+  // and given up to recovery, which starts the work over, only once that goes on too long.
+  async function finishLeft(): Promise<void> {
+    for (const id of held) await store.renewLease(id, limits().leaseSeconds)
+    for (const [id, { since, finish, letGo }] of unfinished) {
+      if (clock.now().getTime() - since > FINISH_FOR_MS) {
+        log(`run ${id}: could not be finished, left to start over`)
+        letGo()
+        continue
+      }
+      await finish().catch((e: unknown) => log(`run ${id}: ${String(e)}`))
+    }
+  }
+
   // Apart from the round's own work: a history that fails to catch up holds nothing back.
   const observe = (stations: readonly string[]): Promise<void> =>
     observeStatuses({ tracker, store, clock }, stations).catch((e: unknown) =>
@@ -180,6 +207,12 @@ export function createEngine(deps: EngineDeps): Engine {
       )
     }
     scheduleRenew()
+    held.add(run.id)
+    const letGo = (): void => {
+      clearTimeout(renew)
+      held.delete(run.id)
+      unfinished.delete(run.id)
+    }
     const logPath = join(deps.logDir, `${run.id}.log`)
     let exit: Promise<RunExit>
     try {
@@ -244,12 +277,21 @@ export function createEngine(deps: EngineDeps): Engine {
     return {
       done: exit.then(async (result) => {
         agents.delete(run.id)
-        clearTimeout(renew)
         tokens.revoke(run.id)
         deps.approvals.drop(run.id)
         if (result.denials !== undefined)
           await store.recordDenials(run.id, result.denials).catch((e: unknown) => log(String(e)))
-        await finishRun({ tracker, store, named }, rule, run.id, result, await logTail(logPath))
+        const tail = await logTail(logPath)
+        const finish = async (): Promise<void> => {
+          await finishRun({ tracker, store, named }, rule, run.id, result, tail)
+          letGo()
+        }
+        try {
+          await finish()
+        } catch (e) {
+          unfinished.set(run.id, { since: clock.now().getTime(), finish, letGo })
+          throw e
+        }
       }),
     }
   }
@@ -280,19 +322,20 @@ export function createEngine(deps: EngineDeps): Engine {
         if (deps.flow.unmatched.length > 0) return
         // A source that cannot be reached leaves the board as it is; the round goes on.
         await deps
-          .syncSource?.()
+          .syncSource?.(failed)
           .catch((e: unknown) =>
             log(`syncing issues: ${e instanceof Error ? e.message : String(e)}`),
           )
         const { workflow, rules, holdLabel } = deps.flow.current()
         const named = itemStatusNames(workflow)
-        await recoverRuns({ tracker, store, clock, named }, rules)
-        await detectOverrides({ tracker, store }, rules, holdLabel)
+        await finishLeft()
+        await recoverRuns({ tracker, store, clock, named, failed }, rules)
+        await detectOverrides({ tracker, store, failed }, rules, holdLabel)
         // Before claiming, so an item resumed this round is picked up in the same round.
-        await resumeBlocked({ tracker: mine, store, named }, rules, holdLabel)
-        await resumeReleased({ tracker: mine, store, named }, rules, holdLabel)
+        await resumeBlocked({ tracker: mine, store, named, failed }, rules, holdLabel)
+        await resumeReleased({ tracker: mine, store, named, failed }, rules, holdLabel)
         // No agent behind it, so a paused engine still moves an item whose tasks are through.
-        await settleDispatched({ tracker: mine, store, named }, rules, {
+        await settleDispatched({ tracker: mine, store, named, failed }, rules, {
           leaseSeconds: limits().leaseSeconds,
           workspaceRoot: deps.workspaceRoot,
           holdLabel,
@@ -305,7 +348,7 @@ export function createEngine(deps: EngineDeps): Engine {
         if (await store.isPaused()) return await observe(stations)
         const blocked = deps.blockedAgents?.() ?? new Set<string>()
         const ready = rules.filter((r) => !blocked.has(r.agent))
-        const claimed = await claimItems({ tracker: mine, store, named }, ready, {
+        const claimed = await claimItems({ tracker: mine, store, named, failed }, ready, {
           maxConcurrentRuns: limits().maxConcurrentRuns - ((await deps.othersLive?.()) ?? 0),
           leaseSeconds: limits().leaseSeconds,
           workspaceRoot: deps.workspaceRoot,

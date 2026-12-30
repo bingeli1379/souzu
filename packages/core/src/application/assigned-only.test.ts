@@ -3,6 +3,7 @@ import type { Rule } from '../domain/rule'
 import type { CancelReason, Run } from '../domain/run'
 import type { WorkUnit } from '../domain/work-unit'
 import { storeStub } from '../testing/store-stub'
+import { unfailing } from '../testing/unfailing'
 import { trackerStub } from '../testing/tracker-stub'
 import { assignedOnly } from './assigned-only'
 import { detectOverrides } from './use-cases/detect-overrides'
@@ -129,10 +130,18 @@ describe('only one person’s items (D133)', () => {
       },
     })
     const get = (ref: string) => Promise.resolve(ref === 'X-1' ? mine : amys)
-    await detectOverrides({ tracker: tracker('eli', { get }), store }, [execute], 'hold')
+    await detectOverrides(
+      { tracker: tracker('eli', { get }), store, failed: unfailing },
+      [execute],
+      'hold',
+    )
     expect(asked).toEqual([['X-3', 'moved']])
     asked.splice(0)
-    await detectOverrides({ tracker: tracker(undefined, { get }), store }, [execute], 'hold')
+    await detectOverrides(
+      { tracker: tracker(undefined, { get }), store, failed: unfailing },
+      [execute],
+      'hold',
+    )
     expect(asked).toEqual([])
   })
 })
