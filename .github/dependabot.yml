@@ -1,6 +1,6 @@
-# Dependencies are pinned (D62); this proposes the updates. Security fixes open on their
-# own as soon as an advisory lands; that needs "Dependabot security updates" turned on
-# in the repository settings.
+# Dependencies are pinned (D62); this proposes the updates. Keep "Dependabot security updates"
+# off in the repository settings: they skip the cooldown below, so pnpm refuses to install what
+# they propose and the PR cannot be merged. A fix comes in with the next run here instead.
 version: 2
 updates:
   - package-ecosystem: npm # pnpm workspaces are handled under npm
