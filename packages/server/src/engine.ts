@@ -127,9 +127,13 @@ export function createEngine(deps: EngineDeps): Engine {
       asked++
       // Only a tracker saying it is not there: a failed request is not a deleted item, and one
       // that is another project's or type's now may be changed back (D153).
-      await tracker.get(ref).catch((e: unknown) => {
+      const item = await tracker.get(ref).catch((e: unknown) => {
         if (e instanceof NotFound && !e.foreign) missing.push(ref)
+        return undefined
       })
+      // The list holds only what the board shows: one finished in a sprint since completed, or
+      // archived, is not in it.
+      if (done !== undefined && item?.status === done) gone.push(ref)
     }
     // Every item asked about gone at once looks like the tracker lost sight of them, as Jira
     // answers 404 to a token that can no longer browse the project, not like people deleting

@@ -35,7 +35,7 @@ git 策略算實作，會因人而異，所以 engine 不管 git 策略：branch
 
 不給選，一律刪：agent commit 過的在遠端或 clone 的 branch 上，Run 的 log 另外留著，跟著資料夾消失的只有沒 commit 的半成品，人收進 done 就是不要了。engine 每十分鐘（啟動後第一輪就看）找一次工作目錄底下的資料夾，沒有存活 Run 的，符合其中一個就刪：
 
-- item 在流程 `done` 角色那站。流程沒設 `done` 就不看這條。
+- item 在流程 `done` 角色那站，已經不在看板上的也算（sprint 完成了、封存了），所以看板沒列的會一張一張問 tracker。流程沒設 `done` 就不看這條。
 - tracker 說這張 item 不存在（`NotFound`）：被刪了、Jira 上移出 project、或換了 tracker。request 失敗不算，網路斷一下不會刪掉人的東西。
 
 刪之前先把資料夾裡的 worktree 從每份 clone 拆掉（`git worktree remove`），它們的本地 branch 一起刪，遠端的 branch 不動，所以 clone 不會越積越多 `feature/*`。Repositories 頁拿掉的 repo，key 當下刪，clone 等上面沒有 worktree 時刪（存檔當下沒有就當下刪）。打回之後還要接著用，所以 Run 結束時不刪；刪過之後 item 又被拉回來，下一個 Run 從遠端的 branch 重開 worktree。
