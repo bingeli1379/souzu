@@ -1306,6 +1306,51 @@ test('a person adds an epic from the detail, and the card carries it', async ({
   expect(epics.epics.map((e) => e.title)).toContain(epic)
 })
 
+test('a field changed in the detail leaves its line in Activity at once, and the others as they were', async ({
+  page,
+  request,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'makes epics of its own (D207)')
+  const title = `Fields ${Date.now()}`
+  const ref = await createThroughApi(request, title)
+  for (const name of ['First', 'Second'])
+    await request.post('/api/boards/main/epics', { data: { title: `${name} ${title}` } })
+  await page.goto('/')
+  const card = page.getByRole('article', { name: title })
+  await reloadUntilVisible(page, card)
+  await card.getByRole('button', { name: title, exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  // Behind the dialog the board is hidden from roles, not from sight.
+  const behind = page.getByRole('article', { name: title, includeHidden: true })
+  const activity = dialog.getByRole('region', { name: 'Activity' })
+  const epic = dialog.getByRole('button', { name: 'Epic' })
+  for (const name of ['First', 'Second']) {
+    await epic.click()
+    await page.getByRole('option', { name: `${name} ${title}` }).click()
+    await expect(epic).toContainText(name)
+    await expect(activity.getByRole('listitem').first()).toContainText(`${name} ${title}`)
+    await expect(behind.getByText(`${name} ${title}`)).toBeVisible()
+  }
+  await dialog.getByRole('button', { name: 'Due date' }).click()
+  await page.locator('[data-reka-calendar-cell-trigger]:not([data-outside-view])').first().click()
+  await expect(activity.getByRole('listitem').first()).toContainText(/Due \d{4}-\d{2}-01/)
+  await expect(epic).toContainText('Second')
+  await dialog.getByRole('button', { name: `Estimate of ${ref}` }).click()
+  await page.getByRole('menuitemcheckbox').first().click()
+  await expect(activity.getByRole('listitem').first()).toContainText('Estimated at')
+  await expect(epic).toContainText('Second')
+  await expect(behind.getByText(`Second ${title}`)).toBeVisible()
+
+  // Changed elsewhere while it is open: it comes in with the board's next read.
+  const { epics } = (await (await request.get('/api/boards/main/epics')).json()) as {
+    epics: { ref: string; title: string }[]
+  }
+  await request.put(`/api/boards/main/items/${ref}/epic`, {
+    data: { epic: epics.find((e) => e.title === `First ${title}`)?.ref },
+  })
+  await expect(epic).toContainText('First', { timeout: 15_000 })
+})
+
 test('a long Activity shows its newest five, and the rest on asking', async ({ page, request }) => {
   test.skip(test.info().project.name !== 'sqlite', 'makes epics of its own (D207)')
   const title = `Busy ${Date.now()}`

@@ -1420,6 +1420,9 @@
 - 代價：ownership 靠顯示名稱比對，改了名字的人刪不到自己以前的留言。沒開登入時，別人直接在 Jira 寫的 note 也會有垃圾桶，engine 的 Jira 帳號沒有權限刪時照 Jira 回的錯誤顯示。
 - 重新檢視：有人需要刪別人的留言（管理員）時；Jira 使用者要 task list 時（要先讓 ADF 轉換認得它）。
 - 後續（2026-12-30，作者自測）：卡片動過很多次之後，右邊的 Activity 比左邊長很多，左邊空一大片。item 詳情先列最新的五筆，更早的收在「Show N earlier」後面，每次打開都從收起來開始。task 詳情只有一欄、Activity 在最底下，不會擠出空白，照舊全列。
+- 後續（2026-12-30，作者自測）：在詳情換 epic，Activity 沒有馬上多一行。往下查是兩個原因：
+  - 詳情靠看板看到的變化決定要不要重讀，epic、到期日、估點在本機看板上改了不會換版本，沒列進去。補上，並且在詳情改這幾欄之後，看板沒有那張卡時自己重讀。Roadmap 展開的清單也跟著詳情的改動更新。
+  - 包在 tracker 外面的每一層各自接 `assign`、`setEpic`、`setDueDate`、`setEstimate`，各漏了幾個：設到期日或估點回來的 item 沒有 epic；幾站共用一個 tracker status 時（D104）或沒對到站的（D134），回來的是錯的站。四個收成 `decorated-items.ts` 的 `fieldChanges`，之後新增一種改單一欄位的方法，加在那裡。
 
 ## D126 規則的 prompt 像終端機一樣補完 skill
 

@@ -442,6 +442,43 @@ test('an item opened from the roadmap off the board is edited and moved where it
   await expect(page.getByRole('article', { name: `Renamed ${stamp}` })).toHaveCount(0)
 })
 
+test('an item put under another epic from the roadmap goes to that one’s list', async ({
+  page,
+  request,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'makes epics of its own (D207)')
+  const stamp = Date.now()
+  const [from, to] = [`From ${stamp}`, `To ${stamp}`]
+  const epic = await send<{ ref: string }>(request, 'post', '/epics', { title: from })
+  await send(request, 'post', '/epics', { title: to })
+  // Off the board, so nothing the board reads brings the change in.
+  const item = await send<{ ref: string }>(request, 'post', '/items', {
+    title: `Wanders ${stamp}`,
+    body: '',
+    backlog: true,
+  })
+  await send(request, 'put', `/items/${item.ref}/epic`, { epic: epic.ref })
+  await page.goto('/?view=roadmap')
+  await page.getByRole('button', { name: `Open ${from}` }).click()
+  await page.getByRole('button', { name: `Open ${to}` }).click()
+  const row = page.getByRole('button', { name: new RegExp(`^${item.ref}`) })
+  const above = async () => (await row.boundingBox())?.y ?? 0
+  const heading = page.getByRole('button', { name: new RegExp(`^(Open|Close) ${to}$`) })
+  const toAt = async () => (await heading.boundingBox())?.y ?? 0
+  await expect(row).toBeVisible()
+  const below = (await above()) > (await toAt())
+  await row.click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Epic' }).click()
+  await page.getByRole('option', { name: to }).click()
+  await expect(
+    dialog.getByRole('region', { name: 'Activity' }).getByRole('listitem').first(),
+  ).toContainText(to)
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(row).toHaveCount(1)
+  expect((await above()) > (await toAt())).toBe(!below)
+})
+
 // D221: finished items are counted on their epic and its category.
 test('an epic and its category say how many of their items are done', async ({ page, request }) => {
   test.skip(test.info().project.name !== 'sqlite', 'makes epics of its own (D207)')

@@ -359,7 +359,9 @@ const boardEl = useTemplateRef('boardEl')
 // The page with a list of its own, when one is open: what the detail changes shows there too.
 const backlogPage = useTemplateRef('backlogPage')
 const historyPage = useTemplateRef('historyPage')
-const lists = () => [backlogPage.value, historyPage.value].filter((p) => p !== null)
+const roadmapPage = useTemplateRef('roadmapPage')
+const lists = () =>
+  [backlogPage.value, historyPage.value, roadmapPage.value].filter((p) => p !== null)
 
 const allItems = computed(() => columns.value.flatMap((c) => c.items))
 // Narrows the cards drawn and nothing else (D220): moves, notifications and the detail still
@@ -374,13 +376,16 @@ const shows = (item: Item): boolean => passesFilter(item, cardFilter.value, plac
 const shownColumns = computed(() =>
   columns.value.map((c) => ({ ...c, total: c.items.length, items: c.items.filter(shows) })),
 )
+// Kept beside the item on a local board, so each changes there without a new version.
+const kept = (i: Item): string =>
+  `${i.assignee ?? ''}|${i.dueDate ?? ''}|${i.estimate ?? ''}|${i.epic?.ref ?? ''}`
 const detailItem = computed(() => allItems.value.find((i) => i.ref === detailRef.value))
 // What the board knows about the open item; the detail reads itself again when it changes.
 const detailSeen = computed(() => {
   const i = detailItem.value
   const r = detailRef.value
   return i
-    ? `${i.status}|${i.version}|${i.labels.join()}|${i.assignee ?? ''}|${running.value.includes(r)}|${stopping.value.includes(r)}|${waitingOn(r).length}`
+    ? `${i.status}|${i.version}|${i.labels.join()}|${kept(i)}|${running.value.includes(r)}|${stopping.value.includes(r)}|${waitingOn(r).length}`
     : ''
 })
 
@@ -389,11 +394,8 @@ const detailSeen = computed(() => {
 // moment. `before` is what the board showed then: once it lists anything else, it is newer
 // than us, the engine's move included, and wins.
 const recent = new Map<string, { item: Item | null; before: string | undefined; at: number }>()
-// The assignee and the due day too: on a local board they change without a new version.
 const stateOf = (i: Item | undefined): string | undefined =>
-  i === undefined
-    ? undefined
-    : `${i.status}|${i.version}|${i.assignee ?? ''}|${i.dueDate ?? ''}|${i.estimate ?? ''}`
+  i === undefined ? undefined : `${i.status}|${i.version}|${kept(i)}`
 function remember(item: Item | null, ref: string, before: Item | undefined): void {
   recent.set(ref, { item, before: stateOf(before), at: Date.now() })
 }
@@ -1559,6 +1561,7 @@ onMounted(start)
           />
           <Roadmap
             v-if="shownView === 'roadmap' && boardKnown"
+            ref="roadmapPage"
             :names="stationNames"
             :colour="statusColour"
             @open="openDetail"
@@ -1916,6 +1919,7 @@ onMounted(start)
             // Archiving it was our own write, which would keep it off the board a minute.
             recent.delete(ref)
             void load()
+            void roadmapPage?.load()
             backlogRound++
           }
         "
