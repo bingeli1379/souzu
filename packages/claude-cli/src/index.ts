@@ -522,8 +522,8 @@ function readInit(options: ClaudeOptions, cwd: string): Promise<Init | string> {
       () => end(`printed no init line within ${INIT_TIMEOUT_MS / 1000}s`),
       INIT_TIMEOUT_MS,
     )
-    proc.stdout.on('data', (chunk: Buffer) => {
-      buffered += chunk.toString()
+    proc.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+      buffered += chunk
       const lines = buffered.split('\n')
       buffered = lines.pop() ?? ''
       for (const line of lines) {
@@ -720,16 +720,16 @@ const plugin: Plugin = definePlugin({
             })
             child = proc
             if (proc.pid !== undefined) spec.onSpawn(proc.pid)
-            proc.stdout.on('data', (chunk: Buffer) => {
+            proc.stdout.setEncoding('utf8').on('data', (chunk: string) => {
               log.write(chunk)
               spec.onActivity()
-              buffered += chunk.toString()
+              buffered += chunk
               const lines = buffered.split('\n')
               buffered = lines.pop() ?? ''
               for (const line of lines) read(line)
             })
-            proc.stderr.on('data', (chunk: Buffer) => {
-              stderr += chunk.toString()
+            proc.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+              stderr += chunk
               log.write(chunk)
               spec.onActivity()
             })
@@ -830,13 +830,13 @@ const plugin: Plugin = definePlugin({
             stdio: ['ignore', 'pipe', 'pipe'],
           })
           child = proc
-          proc.stdout.on('data', (chunk: Buffer) => {
-            buffered += chunk.toString()
+          proc.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+            buffered += chunk
             const lines = buffered.split('\n')
             buffered = lines.pop() ?? ''
             for (const line of lines) read(line)
           })
-          proc.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()))
+          proc.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk))
           proc.on('error', (e) =>
             resolve({ code: null, stderr: `could not start ${options.command}: ${e.message}` }),
           )

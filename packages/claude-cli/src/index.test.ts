@@ -85,6 +85,11 @@ if (process.env.FAKE === 'init' && !args.includes('--version')) {
   console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'mcp__souzu__list_board' }] } }))
   console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Two items wait in To Do.' }] } }))
   console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false }))
+} else if (process.env.FAKE === 'chat-cut') {
+  const line = Buffer.from(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: '搬' }] } }) + '\\n')
+  const cut = line.indexOf(Buffer.from('搬')) + 1
+  process.stdout.write(line.subarray(0, cut))
+  setTimeout(() => process.stdout.write(line.subarray(cut)), 100)
 } else if (process.env.FAKE === 'chat-error') {
   console.log(JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'Credit balance is too low' }))
 } else {
@@ -647,6 +652,13 @@ describe('claude-cli assistant chat (D205)', () => {
     const [first, second] = t.calls()
     expect(t.arg(first?.args ?? [], '--resume')).toBe('old')
     expect(second?.args).toContain('--session-id')
+  })
+
+  it('reads a character the pipe cut in two as one', async () => {
+    const t = setup('chat-cut')
+    const { handle, events } = chat(t)
+    await handle?.done
+    expect(events).toEqual<ChatEvent[]>([{ type: 'text', text: '搬' }])
   })
 
   it("says why a turn failed in the CLI's own words", async () => {

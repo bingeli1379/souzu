@@ -143,8 +143,8 @@ function git(args: string[]): Promise<string> {
     })
     let out = ''
     let err = ''
-    proc.stdout.on('data', (d: Buffer) => (out += d.toString()))
-    proc.stderr.on('data', (d: Buffer) => (err += d.toString()))
+    proc.stdout.setEncoding('utf8').on('data', (d: string) => (out += d))
+    proc.stderr.setEncoding('utf8').on('data', (d: string) => (err += d))
     const timer = setTimeout(() => proc.kill('SIGKILL'), GIT_TIMEOUT_MS)
     proc.on('error', (e) => {
       clearTimeout(timer)
