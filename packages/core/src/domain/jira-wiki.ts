@@ -73,9 +73,13 @@ export function wikiToMarkdown(wiki: string): string {
     }
     plain = false
   }
-  return restore(out.join('\n'))
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
+  // Before the code is back in: blank lines are its own there.
+  return restore(
+    out
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim(),
+  )
 }
 
 function inline(text: string, keep: (text: string) => string): string {
