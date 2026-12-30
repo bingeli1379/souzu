@@ -281,6 +281,10 @@ async function showWeek(day: string): Promise<void> {
               <UProgress
                 :model-value="percent(r.firstTime, r.cards)"
                 :aria-label="`${r.rule}: ${r.firstTime} of ${plural(r.cards, 'card')} in one run`"
+                :ui="{
+                  base: 'h-3.5 rounded-s-none rounded-e',
+                  indicator: 'rounded-s-none rounded-e',
+                }"
               />
               <span class="text-end font-medium tabular-nums">
                 {{ percent(r.firstTime, r.cards) }}%
