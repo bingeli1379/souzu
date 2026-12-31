@@ -1139,7 +1139,13 @@ async function openBoard(): Promise<void> {
     error.value = 'There is no board you can see: ask an admin to add you to one.'
     return
   }
-  showBoard(boards.value.some((b) => b.id === currentBoard()) ? currentBoard() : first.id)
+  const there = boards.value.some((b) => b.id === currentBoard())
+  // The board on the page was removed: another is a page of its own, as when one is picked.
+  if (!there && boardKnown.value) {
+    location.assign(boardLink(first.id))
+    return
+  }
+  showBoard(there ? currentBoard() : first.id)
   boardKnown.value = true
   await Promise.all([load(), loadPeople(), loadPlaces()])
 }

@@ -2123,3 +2123,26 @@ test('a card moved while it is being edited is no conflict: nobody touched its t
   await expect(dialog.getByRole('heading', { name: `${title} mine` })).toBeVisible()
   await expect(page.getByText('was changed by someone else')).toHaveCount(0)
 })
+
+test('removing the board on the page goes to another, whatever page it was on', async ({
+  page,
+  request,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'the same page on every tracker')
+  const id = await addBoard(request, 'Leaving')
+  const epic = `Only here ${Date.now()}`
+  const made = await request.post(`/api/boards/${id}/epics`, { data: { title: epic } })
+  expect(made.ok(), await made.text()).toBe(true)
+  await page.goto(`/?board=${id}&view=roadmap`)
+  await expect(page.getByText(epic).first()).toBeVisible()
+  await page.getByRole('banner').getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('menuitem', { name: 'Boards' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Boards' })
+  await removeBoard(request, id)
+  await page.route('**/api/boards', async (route) =>
+    route.request().method() === 'PUT' ? route.fulfill({ json: { version: 1 } }) : route.continue(),
+  )
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(page).not.toHaveURL(new RegExp(`board=${id}`))
+  await expect(page.getByText(epic)).toHaveCount(0)
+})
