@@ -71,6 +71,8 @@ const git = (args: string[], sshCommand?: string): Promise<string> =>
       env: {
         ...process.env,
         GIT_TERMINAL_PROMPT: '0',
+        // In English whatever the machine's language, for what it says to be found below.
+        LC_ALL: 'C',
         ...(sshCommand === undefined ? {} : { GIT_SSH_COMMAND: sshCommand }),
       },
       stdio: ['ignore', 'pipe', 'pipe'],
