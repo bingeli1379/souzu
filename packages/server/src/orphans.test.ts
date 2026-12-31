@@ -2,7 +2,7 @@ import { createSqliteStore, migrate, openDatabase, STORE_MIGRATIONS } from '@sou
 import { spawn } from 'node:child_process'
 import { hostname } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { describe, expect, it } from 'vite-plus/test'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { endOrphans } from './orphans'
 
 const alive = (pid: number): boolean => {
@@ -41,6 +41,24 @@ const setup = (now: () => Date) => {
 }
 
 describe('agents a dead engine left running (D137)', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  // macOS writes the start time in the machine's language, 四 12月/31, which is no date to read.
+  it('finds it on a machine set to Chinese', async () => {
+    vi.stubEnv('LC_ALL', 'zh_TW.UTF-8')
+    const { store, run } = setup(() => new Date())
+    const left = await run('T-1')
+    const pid = agent()
+    try {
+      await store.recordProcess(left.id, hostname(), pid)
+      const clock = { now: () => new Date(Date.now() + 60_000) }
+      expect((await endOrphans(store, clock)).map((r) => r.target)).toEqual(['T-1'])
+      await sleep(200)
+    } finally {
+      if (alive(pid)) process.kill(-pid, 'SIGKILL')
+    }
+  })
+
   it('ends the one on this machine that started with its Run, and nothing else', async () => {
     const pids: number[] = []
     try {
