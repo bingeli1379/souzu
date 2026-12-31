@@ -41,6 +41,26 @@ const trackerOn = (jira: JiraRequest) => ({
   ),
 })
 
+describe('jira-cloud options', () => {
+  it('takes what a person typed as the lookup does: trimmed, the project key in upper case', () => {
+    expect(
+      parseOptions({
+        baseUrl: ' https://x.atlassian.net/ ',
+        email: ' e ',
+        apiToken: ' t ',
+        project: ' kan ',
+        issueTypes: { items: ['10'], task: '11' },
+        dependencyLinkType: '1',
+      }),
+    ).toMatchObject({
+      baseUrl: 'https://x.atlassian.net',
+      email: 'e',
+      apiToken: 't',
+      project: 'KAN',
+    })
+  })
+})
+
 describe('jira-cloud allowsMove', () => {
   const workflow = {
     name: 'w',
@@ -707,11 +727,146 @@ describe('jira-cloud sprints from souzu (D201)', () => {
   })
 })
 
+describe('jira-cloud images in a list', () => {
+  type Card = { key: string; media: string[]; files: string[]; text?: string }
+  // linked: Jira names the media id in the link around each image, else a plain <img> (D182).
+  const fake = (cards: Card[], linked = true) => {
+    const rendered: string[] = []
+    let failing = false
+    // What the description says by the time it is rendered, after the list was read.
+    let meanwhile: string | undefined
+    const issue = ({ key, media, files, text = 'see' }: Card) => ({
+      key,
+      fields: {
+        summary: key,
+        description: {
+          type: 'doc',
+          version: 1,
+          content: [
+            { type: 'paragraph', content: [{ type: 'text', text }] },
+            ...media.map((id) => ({
+              type: 'mediaSingle',
+              content: [{ type: 'media', attrs: { type: 'file', id, collection: '' } }],
+            })),
+          ],
+        },
+        status: { id: '1' },
+        labels: [],
+        issuetype: { id: '10' },
+        project: { key: 'S' },
+        attachment: files.map((id) => ({ id, filename: `${id}.png` })),
+      },
+    })
+    const { tracker } = trackerOn((async (_method: string, path: string) => {
+      if (path.startsWith('/rest/agile/1.0/board?')) return { values: [] }
+      if (path === '/search/jql') return { issues: cards.map(issue) }
+      const card = cards.find((c) => path.startsWith(`/issue/${c.key}?`))
+      if (card === undefined || !path.includes('renderedFields'))
+        throw new Error(`unexpected ${path}`)
+      rendered.push(card.key)
+      if (failing) throw new JiraHttpError('busy', 503)
+      // Its nth image is of its nth file.
+      const description = card.files
+        .slice(0, card.media.length)
+        .map((id, i) => {
+          const at = `/rest/api/3/attachment/content/${id}`
+          return linked
+            ? `<a href="${at}"><img data-media-services-id="${card.media[i]}"></a>`
+            : `<img src="https://x.atlassian.net${at}">`
+        })
+        .join('')
+      return {
+        ...issue(meanwhile === undefined ? card : { ...card, text: meanwhile }),
+        renderedFields: { description },
+      }
+    }) as JiraRequest)
+    return {
+      rendered,
+      fail: (on: boolean) => (failing = on),
+      editMeanwhile: (text: string | undefined) => (meanwhile = text),
+      bodies: async () => (await tracker.list('item', ['todo'])).map((u) => u.body),
+    }
+  }
+
+  it.each([
+    ['the media id is in the link around the image', true],
+    ['the images are plain ones, matched by their order (D182)', false],
+  ])('renders an issue once, however often it is listed: %s', async (_, linked) => {
+    const cards = Array.from({ length: 30 }, (_, i) => ({
+      key: `S-${i}`,
+      media: [`m${i}`],
+      files: [`${i}`],
+    }))
+    const { bodies, rendered } = fake(cards, linked)
+    const first = await bodies()
+    expect(first[7]).toBe('see\n\n![7.png](attachment:7)')
+    expect(rendered).toHaveLength(30)
+    expect(await bodies()).toEqual(first)
+    expect(rendered).toHaveLength(30)
+  })
+
+  it('renders again once its images or its attachments change', async () => {
+    const card = { key: 'S-1', media: ['a'], files: ['1'] }
+    const { bodies, rendered } = fake([card])
+    await bodies()
+    card.files = ['2', '1']
+    expect(await bodies()).toEqual(['see\n\n![2.png](attachment:2)'])
+    card.media = ['a', 'b']
+    expect(await bodies()).toEqual(['see\n\n![2.png](attachment:2)\n\n![1.png](attachment:1)'])
+    expect(rendered).toHaveLength(3)
+  })
+
+  it('renders again once the text around the images changes, and only then', async () => {
+    const card = { key: 'S-1', media: ['a'], files: ['1'], text: 'see' }
+    const { bodies, rendered } = fake([card], false)
+    await bodies()
+    card.text = 'look'
+    expect(await bodies()).toEqual(['look\n\n![1.png](attachment:1)'])
+    await bodies()
+    expect(rendered).toHaveLength(2)
+  })
+
+  it('keeps nothing from a failed or partial answer, or one of an issue edited meanwhile', async () => {
+    const failed = fake([{ key: 'S-1', media: ['a'], files: ['1'] }])
+    failed.fail(true)
+    await expect(failed.bodies()).rejects.toThrow('busy')
+    failed.fail(false)
+    expect(await failed.bodies()).toEqual(['see\n\n![1.png](attachment:1)'])
+
+    const partial = fake([{ key: 'S-1', media: ['a', 'b'], files: ['1'] }])
+    await partial.bodies()
+    await partial.bodies()
+    expect(partial.rendered).toHaveLength(2)
+
+    const edited = fake([{ key: 'S-1', media: ['a'], files: ['1'] }], false)
+    edited.editMeanwhile('new')
+    await edited.bodies()
+    edited.editMeanwhile(undefined)
+    await edited.bodies()
+    await edited.bodies()
+    expect(edited.rendered).toHaveLength(2)
+  })
+
+  it('forgets the issue read longest ago past 2000 of them', async () => {
+    const cards = Array.from({ length: 2001 }, (_, i) => ({
+      key: `S-${i}`,
+      media: [`m${i}`],
+      files: [`${i}`],
+    }))
+    const { bodies, rendered } = fake(cards)
+    await bodies()
+    cards.splice(1)
+    await bodies()
+    expect(rendered).toHaveLength(2002)
+  })
+})
+
 describe('jira-cloud on a kanban board with a backlog (D203)', () => {
   // A fake Jira: board 7 without sprints, its backlog turned on and holding K-2; K-1 and K-2 are
   // every search's hits, K-3 a task of K-2.
   // backlog: whether the feature starts on; refuse: Jira says 403 to turning it on.
-  const fake = ({ backlog = true, refuse = false } = {}) => {
+  // unkeyed: K-1 and K-2 sit in a status no station is keyed to.
+  const fake = ({ backlog = true, refuse = false, unkeyed = false } = {}) => {
     let state = backlog ? 'ENABLED' : 'DISABLED'
     const calls: { method: string; path: string; body?: unknown }[] = []
     const issue = (key: string, type = '10', parent?: string) => ({
@@ -719,7 +874,7 @@ describe('jira-cloud on a kanban board with a backlog (D203)', () => {
       fields: {
         summary: key,
         description: null,
-        status: { id: '1' },
+        status: { id: unkeyed ? '9' : '1' },
         labels: [],
         issuetype: { id: type, ...(parent === undefined ? {} : { subtask: true }) },
         project: { key: 'S' },
@@ -807,6 +962,11 @@ describe('jira-cloud on a kanban board with a backlog (D203)', () => {
       ['board', ['K-1']],
       [undefined, ['K-2']],
     ])
+  })
+
+  it('keeps the backlog off the board in a status no station is keyed to as well', async () => {
+    const { tracker } = fake({ unkeyed: true })
+    expect((await tracker.listUnkeyed?.())?.map((u) => u.ref)).toEqual(['K-1'])
   })
 
   it('moves items with the board-scoped calls, and keeps one made on the board there', async () => {
@@ -1630,7 +1790,8 @@ describe('jira-cloud with several issue types for items (D152)', () => {
 
 describe('jira-cloud pushes the stations and task statuses (D149)', () => {
   // A team-managed project holding To Do and Ready to Split; a push adds what it lacks.
-  const fake = () => {
+  // board: with a board that gives every status held a column of its name.
+  const fake = ({ board = false } = {}) => {
     const statuses = [
       { id: '1', name: 'To Do', statusCategory: 'TODO', statusReference: '1' },
       { id: '2', name: 'Ready to Split', statusCategory: 'IN_PROGRESS', statusReference: '2' },
@@ -1661,7 +1822,16 @@ describe('jira-cloud pushes the stations and task statuses (D149)', () => {
         }
         return {}
       }
-      if (path.startsWith('/rest/agile/1.0/board?')) return { values: [] }
+      if (path.startsWith('/rest/agile/1.0/board?'))
+        return { values: board ? [{ id: 7, name: 'S board' }] : [] }
+      if (path === '/rest/agile/1.0/board/7/configuration')
+        return {
+          columnConfig: { columns: statuses.map(({ id, name }) => ({ name, statuses: [{ id }] })) },
+        }
+      if (path === '/project/S/statuses')
+        return [
+          { id: '10', name: 'Task', statuses: statuses.map(({ id, name }) => ({ id, name })) },
+        ]
       throw new Error(`unexpected ${method} ${path}`)
     }) as JiraRequest
     const tracker = createJiraTracker(
@@ -1713,6 +1883,18 @@ describe('jira-cloud pushes the stations and task statuses (D149)', () => {
     expect(pushed?.added).toEqual([
       { name: 'In Review', key: '900' },
       { name: 'Manual', key: '901' },
+    ])
+  })
+
+  it('shows the columns as the push left them, though they were read a moment before', async () => {
+    const { tracker } = fake({ board: true })
+    await tracker.listStatuses?.('item')
+    await tracker.pushStatuses?.(stations, false)
+    expect((await tracker.listStatuses?.('item'))?.map((s) => s.column)).toEqual([
+      'To Do',
+      'Ready to Split',
+      'In Review',
+      'Manual',
     ])
   })
 

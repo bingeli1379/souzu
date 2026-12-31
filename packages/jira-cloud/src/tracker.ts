@@ -131,6 +131,8 @@ interface EpicIssue {
     components?: { name: string }[]
   }
 }
+// Issues whose images' attachments are remembered; the one read longest ago makes way.
+const IMAGES_KEPT = 2000
 // How long a search can go on missing a write; seconds, as seen (D54).
 const SEARCH_CATCHES_UP = 60_000
 
@@ -361,16 +363,52 @@ export function createJiraTracker(
       .sort((a, b) => keys.indexOf(a.key) - keys.indexOf(b.key))
   }
 
+  // By issue and field, the maps rendering gave, each good for the text and attachments it was
+  // made from. A list reads every card, and without this renders each one with an image again.
+  const images = new Map<string, { from: string; map: MediaMap }>()
+  const madeFrom = (issue: Issue, field: string): string =>
+    createHash('sha256')
+      .update(
+        JSON.stringify([
+          (issue as WithParagraphs).fields[field],
+          issue.fields.attachment.map((a) => [a.id, a.filename]),
+        ]),
+      )
+      .digest('base64url')
+  function keptImages(at: string, from: string): MediaMap | undefined {
+    const kept = images.get(at)
+    if (kept === undefined) return undefined
+    images.delete(at)
+    if (kept.from !== from) return undefined
+    images.set(at, kept)
+    return kept.map
+  }
+  function keepImages(at: string, from: string, map: MediaMap): void {
+    images.delete(at)
+    images.set(at, { from, map })
+    const [oldest] = images.keys()
+    if (images.size > IMAGES_KEPT && oldest !== undefined) images.delete(oldest)
+  }
+
   async function toWorkUnit(issue: Issue): Promise<WorkUnit> {
     const description = issue.fields.description
     // Rendering costs Jira a pass over the issue, so it is asked for only when there are images,
     // and once for all its fields.
     let rendered = issue.renderedFields === undefined ? undefined : Promise.resolve(issue)
     const imagesOf = async (field: string, doc: AdfDoc | null): Promise<MediaMap> => {
-      if (mediaIds(doc).length === 0) return new Map()
+      const ids = mediaIds(doc)
+      if (ids.length === 0) return new Map()
+      const at = `${issue.key} ${field}`
+      const from = madeFrom(issue, field)
+      const kept = keptImages(at, from)
+      if (kept !== undefined) return kept
       rendered ??= getIssue(issue.key, true)
-      const html = (await rendered).renderedFields?.[field]
-      return mediaMapFrom(html, issue.fields.attachment, [doc])
+      const answer = await rendered
+      const map = mediaMapFrom(answer.renderedFields?.[field], issue.fields.attachment, [doc])
+      // Edited since it was listed, the images rendered may be others.
+      if (ids.every((id) => map.has(id)) && madeFrom(answer, field) === from)
+        keepImages(at, from, map)
+      return map
     }
     const mediaMap = await imagesOf('description', description)
     const key = issue.fields.status.id
@@ -1559,6 +1597,7 @@ export function createJiraTracker(
       const ordered = await orderBoard(order)
       layoutRead = undefined
       typesRead = undefined
+      configurations.clear()
       return {
         added: missing.map(({ name }) => {
           const key = byName.get(name.toLowerCase())
@@ -1577,7 +1616,10 @@ export function createJiraTracker(
       const issues = await search(
         `project = "${options.project}" AND ${typeIn('item')}${keys.length > 0 ? ` AND status not in (${keys.join(', ')})` : ''}${scope} ORDER BY Rank ASC`,
       )
-      return Promise.all(issues.map(toWorkUnit))
+      // Most boards have none, and the backlog is one more request on every round.
+      if (issues.length === 0) return []
+      const kanban = await kanbanBacklog()
+      return Promise.all(issues.filter((i) => kanban?.keys.has(i.key) !== true).map(toWorkUnit))
     },
 
     async doctor(transitions) {

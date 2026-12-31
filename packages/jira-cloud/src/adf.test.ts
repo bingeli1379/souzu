@@ -31,6 +31,93 @@ describe('markdown <-> ADF', () => {
     expect(await roundTrip(markdown)).toBe(markdown)
   })
 
+  // [Jira's text with its marks, the markdown, and what is read back when a mark gave way]
+  type Span = [text: string, ...marks: string[]]
+  const span = ([text, ...marks]: Span): AdfNode => ({
+    type: 'text',
+    text,
+    ...(marks.length === 0 ? {} : { marks: marks.map((type) => ({ type })) }),
+  })
+  const paragraph = (...spans: Span[]): AdfNode => ({ type: 'paragraph', content: spans.map(span) })
+  it.each<[string, Span[], string, Span[]?]>([
+    [
+      'bold ending in a space',
+      [['Note: ', 'strong'], ['read']],
+      '**Note:** read',
+      [['Note:', 'strong'], [' read']],
+    ],
+    [
+      'bold ending in punctuation before a letter',
+      [['重點：', 'strong'], ['先看這裡']],
+      '**重點**：先看這裡',
+      [['重點', 'strong'], ['：先看這裡']],
+    ],
+    [
+      'bold in brackets between letters',
+      [['看'], ['「重點」', 'strong'], ['再做']],
+      '看「**重點**」再做',
+      [['看「'], ['重點', 'strong'], ['」再做']],
+    ],
+    [
+      'bold ending in punctuation before a space',
+      [['Note:', 'strong'], [' read']],
+      '**Note:** read',
+    ],
+    ['italic inside words', [['這是'], ['重點', 'em'], ['文字']], '這是*重點*文字'],
+    ['bold italic inside words', [['un'], ['do', 'em', 'strong'], ['ing']], 'un***do***ing'],
+    [
+      'struck bold inside words keeps the strike',
+      [['這'], ['重點', 'strong', 'strike'], ['是']],
+      '這~~重點~~是',
+      [['這'], ['重點', 'strike'], ['是']],
+    ],
+    ['a backtick in inline code', [['run '], ['a`b', 'code']], 'run ``a`b``'],
+  ])('%s', async (_, spans, markdown, back = spans) => {
+    expect(adfToMarkdown(doc(paragraph(...spans)))).toBe(markdown)
+    expect((await markdownToAdf(markdown, noMedia)).content).toEqual([paragraph(...back)])
+  })
+
+  it.each([
+    ['T\n---\nx', 'T\n\\---\nx'],
+    ['T\n===', 'T\n\\==='],
+    ['a | b\n--- | ---', 'a | b\n\\--- | ---'],
+    ['-5 x\na - b', '-5 x\na - b'],
+  ])('the lines %j stay text', async (text, markdown) => {
+    const lines = text
+      .split('\n')
+      .flatMap((line, i): AdfNode[] => [
+        ...(i === 0 ? [] : [{ type: 'hardBreak' }]),
+        { type: 'text', text: line },
+      ])
+    expect(adfToMarkdown(doc({ type: 'paragraph', content: lines }))).toBe(markdown)
+    const [back, ...rest] = (await markdownToAdf(markdown, noMedia)).content
+    expect(rest).toEqual([])
+    expect(back?.type).toBe('paragraph')
+    expect(back?.content?.map((n) => n.text ?? '\n').join('')).toBe(text)
+  })
+
+  it('code holding fences of its own stays one block, wherever it sits', async () => {
+    const text = 'a\n~~~\nx\ny\n~~~\n```ts\nz\nw\n```\nb'
+    const code: AdfNode = {
+      type: 'codeBlock',
+      attrs: { language: 'markdown' },
+      content: [{ type: 'text', text }],
+    }
+    const after: AdfNode = {
+      type: 'paragraph',
+      content: [{ type: 'text', text: 'c' }, { type: 'hardBreak' }, { type: 'text', text: 'd' }],
+    }
+    const original = doc(
+      code,
+      { type: 'bulletList', content: [{ type: 'listItem', content: [code] }] },
+      { type: 'blockquote', content: [code] },
+      after,
+    )
+    const markdown = adfToMarkdown(original)
+    expect(markdown.startsWith('````markdown\n')).toBe(true)
+    expect((await markdownToAdf(markdown, noMedia)).content).toEqual(original.content)
+  })
+
   it('an image of an attachment becomes a Jira media node and comes back', async () => {
     const adf = await markdownToAdf('see\n\n![shot.png](attachment:7)', (id) =>
       Promise.resolve(`media-${id}`),

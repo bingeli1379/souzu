@@ -76,33 +76,170 @@ function escapeText(text: string): string {
   )
 }
 
-// Line starts that markdown would read as a block (heading, list, quote, rule).
-// A backslash only escapes punctuation, so a numbered line escapes its dot, not the digit.
+// Line starts that markdown would read as a block (heading, list, quote, rule, the line under a
+// heading or a table's header). A backslash only escapes punctuation, so a numbered line escapes
+// its dot, not the digit.
 const escapeLineStarts = (text: string): string =>
-  text.replace(/^(\s*)(#{1,6}\s|>|[-+]\s)/gm, '$1\\$2').replace(/^(\s*\d+)([.)]\s)/gm, '$1\\$2')
+  text
+    .replace(/^(\s*)(#{1,6}(?:\s|$)|>|[-+]\s|[-+=|:][-=|: \t]*$)/gm, '$1\\$2')
+    .replace(/^(\s*\d+)([.)](?:\s|$))/gm, '$1\\$2')
 
-function withMarks(node: AdfNode): string {
-  const marks = node.marks ?? []
-  const has = (type: string): boolean => marks.some((m) => m.type === type)
-  let out = has('code') ? `\`${node.text ?? ''}\`` : escapeText(node.text ?? '')
-  if (has('strike')) out = `~~${out}~~`
-  if (has('em')) out = `_${out}_`
-  if (has('strong')) out = `**${out}**`
-  const link = marks.find((m) => m.type === 'link')
-  if (link) out = `[${out}](${str(link.attrs?.['href'])})`
+const STRONG = 1
+const EM = 2
+const STRIKE = 4
+const MARK_BITS: Record<string, number> = { strong: STRONG, em: EM, strike: STRIKE }
+
+// One character with the marks it carries, or a piece already written, e.g. a link.
+interface Piece {
+  text: string
+  marks: number
+  written?: true
+}
+
+const isSpace = (p: Piece | undefined): boolean => p === undefined || /^\s$/.test(p.text)
+const isPunctuation = (p: Piece | undefined): boolean =>
+  p?.written === true || (p !== undefined && /^[\p{P}\p{S}]$/u.test(p.text))
+const isWord = (p: Piece | undefined): boolean => !isSpace(p) && !isPunctuation(p)
+
+const runEnd = (pieces: readonly Piece[], from: number, to: number, bit: number): number => {
+  let end = from
+  while (end < to && (pieces[end]!.marks & bit) !== 0) end++
+  return end
+}
+
+const runsOf = (pieces: readonly Piece[], bit: number): [from: number, to: number][] => {
+  const runs: [number, number][] = []
+  for (let i = 0; i < pieces.length; i++) {
+    const to = runEnd(pieces, i, pieces.length, bit)
+    if (to > i) runs.push([i, to])
+    i = to
+  }
+  return runs
+}
+
+const unmark = (pieces: readonly Piece[], from: number, to: number, bit: number): void => {
+  for (const p of pieces.slice(from, to)) p.marks &= ~bit
+}
+
+// Markdown reads ** as a marker only with no space on its inner side, and with punctuation
+// there only when no letter is on its outer side: **Note:**read stays as typed, common in
+// Chinese, which has no spaces. The mark gives up those characters at its edges, so the words
+// keep it and no asterisk shows.
+function fitMarks(pieces: readonly Piece[], bit: number): void {
+  // The parser behind markdownToAdf does not count ~ as punctuation, so ~~ is like a letter.
+  const struck = (p: Piece | undefined): number => (p?.marks ?? 0) & STRIKE
+  const fits = (inner: Piece | undefined, outer: Piece | undefined): boolean =>
+    !isSpace(inner) &&
+    !(
+      isPunctuation(inner) &&
+      (isWord(outer) || (bit !== STRIKE && struck(inner) !== struck(outer)))
+    )
+  for (const [start, stop] of runsOf(pieces, bit)) {
+    let from = start
+    let to = stop
+    while (from < to && !fits(pieces[from], pieces[from - 1])) from++
+    while (to > from && !fits(pieces[to - 1], pieces[to])) to--
+    unmark(pieces, start, from, bit)
+    unmark(pieces, to, stop, bit)
+  }
+}
+
+// Markers of two marks meeting inside a word, or marks that overlap without one holding the
+// other, are read in ways nobody meant. There the strike stays before bold, and bold before
+// italic.
+function untangle(pieces: readonly Piece[]): void {
+  fitMarks(pieces, STRIKE)
+  fitMarks(pieces, STRONG)
+  const strikes = runsOf(pieces, STRIKE)
+  for (const [from, to] of runsOf(pieces, STRONG))
+    for (const [start, stop] of strikes) {
+      if (stop <= from || start >= to) continue
+      const crosses = (start < from && stop < to) || (start > from && stop > to)
+      const meets =
+        (start === from && isWord(pieces[from - 1])) || (stop === to && isWord(pieces[to]))
+      if (crosses || meets) unmark(pieces, Math.max(from, start), Math.min(to, stop), STRONG)
+    }
+  fitMarks(pieces, STRONG)
+  fitMarks(pieces, EM)
+  const strongs = runsOf(pieces, STRONG)
+  for (const [from, to] of runsOf(pieces, EM)) {
+    const inWord = isWord(pieces[from - 1]) || isWord(pieces[to])
+    const whole = strongs.some(([start, stop]) => start === from && stop === to)
+    const held = pieces.slice(from, to).map((p) => p.marks & ~EM)
+    const beside = [pieces[from - 1], pieces[to]].some((p) => (p?.marks ?? 0) !== 0)
+    const alone = !beside && held.every((marks) => marks === (whole ? STRONG : 0))
+    // Three deep, marklassian hands the inner markers back as text.
+    const deep = held.includes(STRONG | STRIKE)
+    if (deep || (inWord ? !alone : held.some((marks) => marks !== held[0])))
+      unmark(pieces, from, to, EM)
+  }
+}
+
+function writeMarks(pieces: readonly Piece[], from: number, to: number, within: number): string {
+  let out = ''
+  let plain = ''
+  const flush = (): void => {
+    out += escapeText(plain)
+    plain = ''
+  }
+  for (let i = from; i < to;) {
+    const piece = pieces[i]!
+    const own = [STRONG, EM, STRIKE].filter((bit) => (piece.marks & ~within & bit) !== 0)
+    if (own.length === 0) {
+      if (piece.written === true) {
+        flush()
+        out += piece.text
+      } else plain += piece.text
+      i++
+      continue
+    }
+    flush()
+    // The mark that goes on longest is the outer one.
+    const [bit, end] = own
+      .map((b) => [b, runEnd(pieces, i, to, b)] as const)
+      .reduce((a, b) => (b[1] > a[1] ? b : a))
+    // An underscore inside a word is not emphasis.
+    const inWord = isWord(pieces[i - 1]) || isWord(pieces[end])
+    const marker = bit === STRONG ? '**' : bit === STRIKE ? '~~' : inWord ? '*' : '_'
+    out += marker + writeMarks(pieces, i, end, within | bit) + marker
+    i = end
+  }
+  flush()
   return out
 }
 
-function inline(nodes: AdfNode[] | undefined): string {
-  const text = (nodes ?? [])
-    .map((n) => {
-      if (n.type === 'text') return withMarks(n)
-      if (n.type === 'hardBreak') return '\n'
-      return embed(n)
-    })
-    .join('')
-  return escapeLineStarts(text)
+const longestTicks = (text: string): number =>
+  Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length))
+
+function code(text: string): string {
+  const fence = '`'.repeat(longestTicks(text) + 1)
+  const pad = /^`|`$/.test(text) ? ' ' : ''
+  return `${fence}${pad}${text}${pad}${fence}`
 }
+
+function piecesOf(node: AdfNode): Piece[] {
+  if (node.type === 'hardBreak') return [{ text: '\n', marks: 0 }]
+  if (node.type !== 'text') return [{ text: embed(node), marks: 0, written: true }]
+  const marks = node.marks ?? []
+  const text = node.text ?? ''
+  const link = marks.find((m) => m.type === 'link')
+  const isInlineCode = marks.some((m) => m.type === 'code')
+  const bits = marks.reduce((all, m) => all | (MARK_BITS[m.type] ?? 0), 0)
+  // Jira's code carries no other mark but a link.
+  const own: Piece[] = isInlineCode
+    ? [{ text: code(text), marks: 0, written: true }]
+    : Array.from(text, (char) => ({ text: char, marks: bits }))
+  if (link === undefined) return own
+  return [{ text: `[${withMarks(own)}](${str(link.attrs?.['href'])})`, marks: 0, written: true }]
+}
+
+function withMarks(pieces: Piece[]): string {
+  untangle(pieces)
+  return writeMarks(pieces, 0, pieces.length, 0)
+}
+
+const inline = (nodes: AdfNode[] | undefined): string =>
+  escapeLineStarts(withMarks((nodes ?? []).flatMap(piecesOf)))
 
 const indent = (text: string, by: number): string =>
   text
@@ -145,8 +282,11 @@ function block(node: AdfNode, mediaMap: MediaMap): string | undefined {
         })
         .join('\n')
     }
-    case 'codeBlock':
-      return `\`\`\`${str(node.attrs?.['language'])}\n${(node.content ?? []).map((t) => t.text ?? '').join('')}\n\`\`\``
+    case 'codeBlock': {
+      const text = (node.content ?? []).map((t) => t.text ?? '').join('')
+      const fence = '`'.repeat(Math.max(3, longestTicks(text) + 1))
+      return `${fence}${str(node.attrs?.['language'])}\n${text}\n${fence}`
+    }
     case 'blockquote':
       return blocks(node.content, mediaMap)
         .split('\n')
@@ -226,21 +366,30 @@ export function mediaMapFrom(
 
 // ---- markdown -> ADF ----
 
-const FENCE = /^\s*(```|~~~)/
+// Where a line's own text starts, inside any quotes and list items.
+const PREFIX = /^(?:\s*(?:>|(?:[-+*]|\d+[.)])\s))*\s*/
+// A line of backticks with one more after them is code in a sentence, not a fence.
+const FENCE = /^(`{3,}(?=[^`]*$)|~{3,})/
 const BLOCK_START = /^\s*([-+*]\s|\d+[.)]\s|#{1,6}\s|```|~~~|>|\||(-{3,}|\*{3,}|_{3,}|=+)\s*$)/
 
 // People press Enter for a new line, so a single newline inside a paragraph becomes a
 // markdown hard break (a trailing backslash). Code blocks and block starts are left alone.
 function hardenLineBreaks(markdown: string): string {
   const lines = markdown.split('\n')
-  let inFence = false
+  // The marker of the code block a line is in, which only as many of the same or more close.
+  let fence: string | undefined
   return lines
     .map((line, i) => {
-      if (FENCE.test(line)) inFence = !inFence
-      const next = lines[i + 1]
-      if (inFence || next === undefined || line.trim() === '' || next.trim() === '') return line
-      if (/^\s*(#{1,6}\s|\||(-{3,}|\*{3,}|_{3,}|=+)\s*$)/.test(line) || FENCE.test(line))
+      if (fence !== undefined) {
+        const text = line.replace(/^[\s>]*/, '').trimEnd()
+        if (text.startsWith(fence) && text === text.charAt(0).repeat(text.length)) fence = undefined
         return line
+      }
+      fence = FENCE.exec(line.replace(PREFIX, ''))?.[1]
+      const next = lines[i + 1]
+      if (fence !== undefined || next === undefined || line.trim() === '' || next.trim() === '')
+        return line
+      if (/^\s*(#{1,6}\s|\||(-{3,}|\*{3,}|_{3,}|=+)\s*$)/.test(line)) return line
       const quoted = /^\s*>/.test(line) && /^\s*>/.test(next)
       const nextContent = quoted ? next.replace(/^\s*>\s?/, '') : next
       if (nextContent.trim() === '' || (!quoted && BLOCK_START.test(next))) return line
