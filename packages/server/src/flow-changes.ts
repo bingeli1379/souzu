@@ -59,6 +59,12 @@ export function describeChanges(before: unknown, after: unknown): SettingChange[
     field(`${what} name`, name(old), name(s))
     field(`${what} tracker status`, old['key'], s['key'])
     field(`${what} colour`, old['colour'], s['colour'])
+    field(
+      `${what} flag after, in working days`,
+      old['staleAfterDays'],
+      s['staleAfterDays'],
+      'never',
+    )
     if (old['handledBy'] !== s['handledBy'])
       add(
         s['handledBy'] === 'person'
@@ -77,6 +83,12 @@ export function describeChanges(before: unknown, after: unknown): SettingChange[
   field('New items start in', oldRoles['entry'], newRoles['entry'])
   field('When an agent fails, the item goes to', oldRoles['failure'], newRoles['failure'])
   field('Finished items are in', oldRoles['done'], newRoles['done'], 'none')
+  field(
+    'Cards in a status no station has show in',
+    oldRoles['unmapped'],
+    newRoles['unmapped'],
+    'where new items start',
+  )
 
   const oldTasks = obj(was['taskStatuses'])
   const newTasks = obj(now['taskStatuses'])

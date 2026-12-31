@@ -74,6 +74,25 @@ describe('describeChanges', () => {
       ['Status ready colour: none → teal'],
     ],
     [
+      'when cards are flagged, and where the ones no status holds show',
+      {
+        ...flow(),
+        workflow: {
+          ...flow().workflow,
+          statuses: [
+            { id: 'refining', outcomes: ['ready'] },
+            { id: 'ready', name: 'Ready', key: '10001', staleAfterDays: 3, outcomes: [] },
+            { id: 'done', outcomes: [] },
+          ],
+          roles: { entry: 'refining', failure: 'done', unmapped: 'ready' },
+        },
+      },
+      [
+        'Status ready flag after, in working days: never → 3',
+        'Cards in a status no station has show in: where new items start → ready',
+      ],
+    ],
+    [
       'only the order moved',
       flow({
         statuses: [
