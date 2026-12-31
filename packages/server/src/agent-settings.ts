@@ -172,7 +172,8 @@ export async function readAgentSettings(
   return { settings, version: latest.version }
 }
 
-async function buildAll(
+// Throws InvalidInput with the plugin's own words on options it turns down.
+export async function buildRunners(
   settings: AgentsSettings,
   ctx: PluginContext,
 ): Promise<Record<string, RunnerPort>> {
@@ -202,7 +203,7 @@ export async function createLiveAgents(
   const { store, flows, secrets, ctx } = deps
   let settings = initial.settings
   let version = initial.version
-  let runners = await buildAll(settings, ctx)
+  let runners = await buildRunners(settings, ctx)
   let blocked: ReadonlySet<string> = new Set()
   const live: LiveAgents = {
     runners: () => runners,
@@ -330,7 +331,7 @@ export async function createLiveAgents(
             .map((r) => `${r.id} (${r.agent})`)
             .join(', ')}`,
         )
-      const built = await buildAll(next, ctx)
+      const built = await buildRunners(next, ctx)
       const saved = await saveInstance(store, 'agents', actor, expected, sealed)
       runners = built
       settings = next

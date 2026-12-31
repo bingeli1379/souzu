@@ -618,8 +618,10 @@ export function registerSettingsTools(
         description:
           'Write the parts picked from a settings file over this engine, which then starts ' +
           "again on them. into maps the file's boards to boards here. A secret the file needs " +
-          'keeps the value this engine has; one it has none of is filled in by the person on ' +
-          'the settings page afterwards. Only an admin.',
+          'keeps the value this engine has. With none here, an agent or tracker that cannot run ' +
+          'without it is refused and nothing is written: write it as ${VAR}, read from this ' +
+          "engine's environment, or have the person import the file on the board, where it can " +
+          'be typed. Only an admin.',
         inputSchema: {
           file: options,
           picks: z.array(z.string()),

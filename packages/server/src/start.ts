@@ -1,4 +1,4 @@
-import { serve } from '@hono/node-server'
+import { serve, type ServerType } from '@hono/node-server'
 import {
   clearHeartbeat,
   needsSetup,
@@ -12,9 +12,10 @@ import { once } from 'node:events'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { createApp, type AppAuth } from './app'
 import { createLiveBoards, readBoards, type BoardRuntime, type LiveBoards } from './boards'
-import { isLoopback, loadConfig } from './config'
+import { isLoopback, loadConfig, type Config } from './config'
 import { createLiveAgents, readAgentSettings } from './agent-settings'
 import { createLiveAssistant } from './assistant'
 import { createLiveRepos, readRepoSettings } from './repos'
@@ -82,6 +83,40 @@ export async function startEngine(
 // What a stop signal does to the engine up now; bound once, whichever boot it is.
 let stopping: (() => Promise<void>) | undefined
 
+// The engine before this one can still be letting go of the port, as under `pnpm dev`.
+const PORT_TRIES = 30
+const PORT_RETRY_MS = 100
+
+// Listens, or says what has the port. fetch answers from then on.
+export async function takePort(
+  { host, port, dataDir }: Pick<Config, 'host' | 'port' | 'dataDir'>,
+  fetch: Parameters<typeof serve>[0]['fetch'],
+): Promise<ServerType> {
+  for (let left = PORT_TRIES; ; left--) {
+    const server = serve({ fetch, port, hostname: host })
+    try {
+      await once(server, 'listening')
+      return server
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw e
+      if (left > 0) {
+        await sleep(PORT_RETRY_MS)
+        continue
+      }
+      const listening = urlOf(host, port)
+      const pid = runningPid(dataDir)
+      throw new Error(
+        pid === undefined
+          ? `${listening} is taken by another program: free it, or set server.port`
+          : `souzu is already running on ${dataDir} (pid ${pid}): open ${listening}, or souzu stop first`,
+      )
+    }
+  }
+}
+
+const urlOf = (host: string, port: number): string =>
+  `http://${host.includes(':') ? `[${host}]` : host}:${port}`
+
 // Resolves once the engine is up. restarting settles after a restart was asked for and this
 // engine is down; it is wrapped, as an async function returning a promise would wait for it.
 async function boot(
@@ -90,6 +125,13 @@ async function boot(
   options: StartOptions,
 ): Promise<{ restarting: Promise<void> }> {
   const config = loadConfig(configPath, undefined, { host: options.host === true })
+  // Before the store, the agents left running and the trackers: with an engine already on this
+  // port, all of them are that engine's. What is asked meanwhile waits for the board.
+  let serveApp: (app: ReturnType<typeof createApp>) => void = () => {}
+  const app = new Promise<ReturnType<typeof createApp>>((r) => {
+    serveApp = r
+  })
+  const server = await takePort(config, async (request, env) => (await app).fetch(request, env))
   const base = { clock, configDir: config.configDir, dataDir: config.dataDir }
   // The store holds the flows, and a flow says how its tracker keys its statuses, so the store
   // comes first; the mapping it hands plugins follows every save (D91). A store sees none of it.
@@ -134,7 +176,9 @@ async function boot(
   const importDeps: ImportDeps = {
     store,
     secrets,
+    clock,
     configDir: config.configDir,
+    dataDir: config.dataDir,
     storePlugin: config.store.plugin,
     probeTracker,
   }
@@ -343,12 +387,12 @@ async function boot(
     }
   }
 
-  const listening = `http://${config.host.includes(':') ? `[${config.host}]` : config.host}:${config.port}`
+  const listening = urlOf(config.host, config.port)
   // Bound to every address, this machine opens it at localhost: 0.0.0.0 is no address to open.
   const local = wildcard ? `http://localhost:${config.port}` : listening
   const boardUrl = config.publicUrl ?? (options.webDir === undefined ? undefined : local)
-  const server = serve({
-    fetch: createApp({
+  serveApp(
+    createApp({
       clock,
       boards: live,
       store,
@@ -364,23 +408,8 @@ async function boot(
       ...(config.publicUrl === undefined ? {} : { publicUrl: config.publicUrl }),
       ...(agentHost === '127.0.0.1' ? {} : { agentHost }),
       ...(options.webDir === undefined ? {} : { webDir: options.webDir }),
-    }).fetch,
-    port: config.port,
-    hostname: config.host,
-  })
-  // Up before the first round: an engine that cannot take the port must not poll on the way
-  // to failing, and its error must say why rather than end the process as an unhandled one.
-  try {
-    await once(server, 'listening')
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw e
-    const pid = runningPid(config.dataDir)
-    throw new Error(
-      pid === undefined
-        ? `${listening} is taken by another program: free it, or set server.port`
-        : `souzu is already running on ${config.dataDir} (pid ${pid}): open ${listening}, or souzu stop first`,
-    )
-  }
+    }),
+  )
   // A clean stop frees each board's project at once instead of three poll rounds later.
   const release = async (): Promise<void> => {
     for (const r of live.all())
@@ -394,7 +423,11 @@ async function boot(
         releasePidFile(config.dataDir)
         void stopping?.().finally(() => process.exit(0))
       })
-  stopping = release
+  stopping = () => {
+    // The port first: the next engine may already be waiting for it.
+    server.close()
+    return release()
+  }
   // One round goes through the boards one after another, so two never claim the same free slot
   // under the machine's limit (D155).
   const round = async (): Promise<void> => {

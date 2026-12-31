@@ -7,11 +7,14 @@ import {
   strandedUnits,
   type Account,
   type Board,
+  type Clock,
   type EstimateScale,
   type OptionsForm,
   type StorePort,
 } from '@souzu/core'
-import { readAgentSettings, type AgentsSettings } from './agent-settings'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { buildRunners, readAgentSettings, type AgentsSettings } from './agent-settings'
 import { readBoards, type LiveBoards } from './boards'
 import { configFileIn, souzuHome } from './config'
 import { defaultFlow, parseFlow } from './flow'
@@ -29,8 +32,14 @@ import {
   type Raw,
 } from './options-form'
 import { officialPluginSpec } from './plugin-catalog'
-import { loadRunnerForm, loadTrackerForm, pluginInstalled } from './plugin-loader'
-import { parseRepos, readRepoSettings, type ReposSettings } from './repos'
+import { loadRunnerForm, loadTrackerForm, NO_STATUSES, pluginInstalled } from './plugin-loader'
+import {
+  gitAccessOf,
+  parseRepos,
+  readRepoSettings,
+  writeKeyFiles,
+  type ReposSettings,
+} from './repos'
 import type { Secrets } from './secrets'
 import {
   parseSprintWeeks,
@@ -122,7 +131,9 @@ export interface ImportDeps {
   // The whole store, accounts and every board's share.
   store: StorePort
   secrets: Secrets
+  clock: Clock
   configDir: string
+  dataDir: string
   // The store's plugin, whose tracker a board that never saved one runs on (D131).
   storePlugin: string
   // Opens a tracker as the board would and answers what keeps it from running there: it does
@@ -366,7 +377,7 @@ function expanded(value: string, where: string): string {
 function notLiteral(value: string, where: string, literals: boolean): string {
   if (!literals && value.replace(VAR, '').trim() !== '')
     fail(
-      `${where}: a secret never goes through a conversation: leave it empty or write it as \${VAR}, and fill it in on the settings page after the import`,
+      `${where}: a secret never goes through a conversation: leave it empty to keep the one set here, write it as \${VAR}, or import the file on the board and type it there`,
     )
   return value
 }
@@ -540,6 +551,30 @@ export async function previewImport(deps: ImportDeps, raw: unknown): Promise<Imp
   }
 }
 
+// Builds the agents as the next start will, and lets them go again: one its runner turns down
+// would keep the engine from coming up, and with it the page to put the agent right on.
+async function tryAgents(
+  deps: ImportDeps,
+  agents: AgentsSettings,
+  repos: ReposSettings,
+): Promise<void> {
+  mkdirSync(deps.dataDir, { recursive: true })
+  // The keys the file brings are only in place after that start, and a plugin may need one.
+  const keyed = mkdtempSync(join(deps.dataDir, 'import-'))
+  try {
+    writeKeyFiles(keyed, repos.keys)
+    await buildRunners(agents, {
+      clock: deps.clock,
+      configDir: deps.configDir,
+      dataDir: deps.dataDir,
+      statuses: NO_STATUSES,
+      gitAccess: (url) => gitAccessOf(repos, keyed, url),
+    })
+  } finally {
+    rmSync(keyed, { recursive: true, force: true })
+  }
+}
+
 // Checks the whole import against this instance before writing any of it, then writes the
 // picked parts as new versions of their documents (D167). A board's flow and tracker go into
 // the board of the same id here, or the one `into` names for it (D197). The engine has to read
@@ -561,8 +596,11 @@ export async function applyImport(
   if (picks.length === 0) fail('pick at least one part to import')
   const picked = (p: string) => picks.includes(p)
   // A Run belongs to the settings it started on, as on a store switch (D131).
-  if ((await store.liveRuns()).length > 0)
-    fail('agents are running: stop them before importing settings')
+  const refuseRuns = async (): Promise<void> => {
+    if ((await store.liveRuns()).length > 0)
+      fail('agents are running: stop them before importing settings')
+  }
+  await refuseRuns()
   const needed = [
     ...(picked('agents') ? Object.values(file.agents ?? {}).map((a) => a.plugin) : []),
     ...Object.entries(file.trackers ?? {})
@@ -803,6 +841,12 @@ export async function applyImport(
     }
     const problem = await deps.probeTracker(id, settings)
     if (problem !== undefined) fail(`${name} tracker: ${problem}`)
+  }
+
+  if (picked('agents')) {
+    await tryAgents(deps, agents, repos)
+    // Fetching a plugin can take minutes, with rounds going on.
+    await refuseRuns()
   }
 
   // Everything checked: written one document after another, each a new version in its history.
