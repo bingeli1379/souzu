@@ -1,11 +1,5 @@
 import { canRun, exitFor, outcomeOf, type Rule, type RunExit } from '../../domain/rule'
-import {
-  nextTaskAttempt,
-  runReport,
-  type CancelReason,
-  type Outcome,
-  type Run,
-} from '../../domain/run'
+import { nextTaskAttempt, type Run } from '../../domain/run'
 import { DISPATCH_MOVES, isDispatchable } from '../../domain/task'
 import { taskStatusName, type StatusNames } from '../../domain/workflow'
 import type { Ref, WorkUnit } from '../../domain/work-unit'
@@ -16,6 +10,8 @@ import type { StorePort } from '../ports/store'
 import type { TrackerPort } from '../ports/tracker'
 import { StatusConflict } from '../status-conflict'
 import { listTasks } from './list-tasks'
+import { cancelledComment, endedComment } from './run-comment'
+import { wrapUp, type Ended, type WrapUp } from './wrap-up'
 
 // A dispatch rule (M2, D102): the engine starts one Run per task the graph lets run, and
 // decides where the item goes once none is left running (state-machine.md, Dispatch).
@@ -181,13 +177,6 @@ export async function settleDispatched(
   return moved
 }
 
-const WHY: Record<CancelReason, string> = {
-  stop: 'a person pressed Stop',
-  hold: 'its item was put on hold',
-  moved: 'it or its item was moved while it ran',
-  pause: 'the engine was paused with every run stopped',
-}
-
 // The worker's process is gone: move its task by the verdict. The item stays where it is;
 // settleDispatched decides about it once no task is running.
 export async function finishTaskRun(
@@ -196,19 +185,14 @@ export async function finishTaskRun(
   run: Run,
   exit: RunExit,
   logTail: string,
-): Promise<Outcome> {
+): Promise<Ended> {
   if (run.cancelRequestedAt !== undefined) {
     await store.finishRun(run.id, 'cancelled')
-    const lines = [
-      `${runReport(rule.id, run.attempt)} \`cancelled\`, ${WHY[run.cancelRequestedBy ?? 'stop']}. The engine moved nothing.`,
-    ]
-    for (const note of exit.notes ?? []) lines.push(`Note: ${note}`)
-    if (run.summary !== undefined && run.summary !== '') lines.push('', run.summary)
-    // Stopped because the task or its item is gone: there is nothing left to write on (D153).
-    await engineSays(tracker, run.target, lines.join('\n')).catch((e: unknown) => {
-      if (!(e instanceof NotFound)) throw e
-    })
-    return 'cancelled'
+    const body = cancelledComment(rule, run, exit)
+    return {
+      outcome: 'cancelled',
+      wrapUp: wrapUp([() => engineSays(tracker, run.target, body)]),
+    }
   }
   const { outcome, reason } = outcomeOf(run.verdict, exit)
   const to = DISPATCH_MOVES[outcome] ?? 'to-do'
@@ -218,19 +202,16 @@ export async function finishTaskRun(
     (await tracker.get(run.target)).status !== to
   ) {
     await store.finishRun(run.id, 'cancelled')
-    return 'cancelled'
+    return { outcome: 'cancelled', wrapUp: wrapUp([]) }
   }
   await store.finishRun(run.id, outcome, to)
-  const lines = [
-    `${runReport(rule.id, run.attempt)} \`${outcome}\`. ${taskStatusName('in-progress')} → ${taskStatusName(to)}.`,
-  ]
-  if (reason !== undefined) lines.push(`Why: ${reason}.`)
-  for (const note of exit.notes ?? []) lines.push(`Note: ${note}`)
-  if (run.summary !== undefined && run.summary !== '') lines.push('', run.summary)
-  if ((exit.code !== 0 || run.verdict === undefined) && logTail.trim() !== '')
-    lines.push('', 'The end of the log:', '', '```', logTail.trimEnd(), '```')
-  await engineSays(tracker, run.target, lines.join('\n'))
-  return outcome
+  const body = endedComment(rule, run, exit, {
+    outcome,
+    went: `${taskStatusName('in-progress')} → ${taskStatusName(to)}.`,
+    reason,
+    logTail,
+  })
+  return { outcome, wrapUp: wrapUp([() => engineSays(tracker, run.target, body)]) }
 }
 
 // The lease of a task's Run ran out: the task goes back to to-do for the next attempt.
@@ -238,7 +219,7 @@ export async function recoverTaskRun(
   { tracker, store }: DispatchDeps,
   rule: Rule | undefined,
   run: Run,
-): Promise<void> {
+): Promise<WrapUp> {
   const task = await tracker.get(run.target).catch((e: unknown) => {
     if (e instanceof NotFound) return undefined
     throw e
@@ -246,12 +227,9 @@ export async function recoverTaskRun(
   const back =
     task?.status === 'in-progress' && (await moveTask(tracker, run.target, 'in-progress', 'to-do'))
   await store.finishRun(run.id, 'abandoned')
-  if (back && rule !== undefined)
-    await engineSays(
-      tracker,
-      run.target,
-      `Moved ${taskStatusName('in-progress')} → ${taskStatusName('to-do')}: the agent stopped answering on attempt ${run.attempt} of \`${rule.id}\`.`,
-    )
+  if (!back || rule === undefined) return wrapUp([])
+  const body = `Moved ${taskStatusName('in-progress')} → ${taskStatusName('to-do')}: the agent stopped answering on attempt ${run.attempt} of \`${rule.id}\`.`
+  return wrapUp([() => engineSays(tracker, run.target, body)])
 }
 
 // false when a person moved it meanwhile: theirs wins.

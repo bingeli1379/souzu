@@ -9,6 +9,7 @@ import { NotFound } from '../not-found'
 import { StatusConflict } from '../status-conflict'
 import { recoverTaskRun } from './dispatch'
 import { releaseTasks } from './release-tasks'
+import { wrapUp, type Step, type WrapUp } from './wrap-up'
 
 export interface RecoverDeps {
   tracker: TrackerPort
@@ -20,18 +21,20 @@ export interface RecoverDeps {
 
 // Runs whose lease ran out are abandoned. An item left in the claim status goes back to the
 // watch status, where the next round picks it up as the next attempt (stop-and-recovery.md).
-// Returns the ids of the Runs it abandoned.
+// Returns the Runs it abandoned, each with what the caller still has to write on the tracker.
 export async function recoverRuns(
   { tracker, store, clock, named, failed }: RecoverDeps,
   rules: readonly Rule[],
-): Promise<string[]> {
+): Promise<{ id: string; wrapUp: WrapUp }[]> {
   const now = clock.now().getTime()
   const expired = (await store.liveRuns()).filter((r) => Date.parse(r.leaseUntil) < now)
+  const abandoned: { id: string; wrapUp: WrapUp }[] = []
+  const over = (id: string, steps: WrapUp) => abandoned.push({ id, wrapUp: steps })
   for (const run of expired) {
     await apart(run.target, failed, async () => {
       const rule = rules.find((r) => r.id === run.rule)
       if (run.target !== run.item) {
-        await recoverTaskRun({ tracker, store }, rule, run)
+        over(run.id, await recoverTaskRun({ tracker, store }, rule, run))
         return
       }
       // Deleted from the tracker while its Run was alive: nothing is left to send back, and
@@ -42,6 +45,7 @@ export async function recoverRuns(
       })
       if (item === undefined) {
         await store.finishRun(run.id, 'abandoned')
+        over(run.id, wrapUp([]))
         return
       }
       // Without a claim status the item never left watch, unless a person moved it.
@@ -57,18 +61,24 @@ export async function recoverRuns(
           if (!(e instanceof StatusConflict)) throw e
         }
       }
+      const tasks = await tracker.children(run.target)
       await store.finishRun(run.id, 'abandoned')
-      if (rule !== undefined && (back || retried))
-        await tracker.addComment({
-          target: run.target,
-          author: 'engine',
-          kind: 'system',
-          body: back
-            ? `Moved ${named(rule.claim ?? rule.watch)} → ${named(rule.watch)}: the agent stopped answering on attempt ${run.attempt} of \`${rule.id}\`.`
-            : `${runReport(rule.id, run.attempt)} the agent stopped answering. The next round tries again.`,
-        })
-      await releaseTasks(tracker, await tracker.children(run.target), 'the agent stopped answering')
+      const steps: Step[] = releaseTasks(
+        { tracker, store },
+        run,
+        tasks,
+        'the agent stopped answering',
+      )
+      if (rule !== undefined && (back || retried)) {
+        const body = back
+          ? `Moved ${named(rule.claim ?? rule.watch)} → ${named(rule.watch)}: the agent stopped answering on attempt ${run.attempt} of \`${rule.id}\`.`
+          : `${runReport(rule.id, run.attempt)} the agent stopped answering. The next round tries again.`
+        steps.push(() =>
+          tracker.addComment({ target: run.target, author: 'engine', kind: 'system', body }),
+        )
+      }
+      over(run.id, wrapUp(steps))
     })
   }
-  return expired.map((r) => r.id)
+  return abandoned
 }

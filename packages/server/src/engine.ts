@@ -14,6 +14,7 @@ import {
   settleDispatched,
   type Claimed,
   type Clock,
+  type Ended,
   type Failed,
   type RunExit,
   type RunHandle,
@@ -95,6 +96,14 @@ export interface Engine {
   settled(): Promise<void>
 }
 
+interface Unfinished {
+  since: number
+  // Resolves once nothing of it is left to write.
+  finish: () => Promise<void>
+  // What to say, and do, when it goes on too long.
+  giveUp: () => string
+}
+
 export function createEngine(deps: EngineDeps): Engine {
   const { tracker, store, clock, limits, tokens, log = console.error } = deps
   // Claims and resumes only the items of whoever the tracker is set to, if anyone (D133).
@@ -105,11 +114,8 @@ export function createEngine(deps: EngineDeps): Engine {
   // The Runs this engine started and has not finished: while it is here their leases hold,
   // however late a timer fires, e.g. after the machine slept.
   const held = new Set<string>()
-  // Of those, the ones whose agent has exited but could not be finished yet, by Run id.
-  const unfinished = new Map<
-    string,
-    { since: number; finish: () => Promise<void>; letGo: () => void }
-  >()
+  // The Runs whose agent is gone but whose end the tracker did not take yet, by Run id.
+  const unfinished = new Map<string, Unfinished>()
   const failed: Failed = (ref, e) => log(`${ref}: ${e instanceof Error ? e.message : String(e)}`)
   let ticking = false
   let enforcing = false
@@ -163,15 +169,28 @@ export function createEngine(deps: EngineDeps): Engine {
   // and given up to recovery, which starts the work over, only once that goes on too long.
   async function finishLeft(): Promise<void> {
     for (const id of held) await store.renewLease(id, limits().leaseSeconds)
-    for (const [id, { since, finish, letGo }] of unfinished) {
+    for (const [id, { since, finish, giveUp }] of unfinished) {
       if (clock.now().getTime() - since > FINISH_FOR_MS) {
-        log(`run ${id}: could not be finished, left to start over`)
-        letGo()
+        unfinished.delete(id)
+        log(`run ${id}: ${giveUp()}`)
         continue
       }
-      await finish().catch((e: unknown) => log(`run ${id}: ${String(e)}`))
+      await finish().then(
+        () => unfinished.delete(id),
+        (e: unknown) => log(`run ${id}: ${String(e)}`),
+      )
     }
   }
+  // Runs finish, and keeps it for finishLeft when it fails.
+  async function finishOrKeep(id: string, left: Omit<Unfinished, 'since'>): Promise<void> {
+    try {
+      await left.finish()
+    } catch (e) {
+      unfinished.set(id, { since: clock.now().getTime(), ...left })
+      throw e
+    }
+  }
+  const unwritten = () => 'how it ended could not be written on the tracker'
 
   // Apart from the round's own work: a history that fails to catch up holds nothing back.
   const observe = (stations: readonly string[]): Promise<void> =>
@@ -211,7 +230,6 @@ export function createEngine(deps: EngineDeps): Engine {
     const letGo = (): void => {
       clearTimeout(renew)
       held.delete(run.id)
-      unfinished.delete(run.id)
     }
     const logPath = join(deps.logDir, `${run.id}.log`)
     let exit: Promise<RunExit>
@@ -282,16 +300,21 @@ export function createEngine(deps: EngineDeps): Engine {
         if (result.denials !== undefined)
           await store.recordDenials(run.id, result.denials).catch((e: unknown) => log(String(e)))
         const tail = await logTail(logPath)
-        const finish = async (): Promise<void> => {
-          await finishRun({ tracker, store, named }, rule, run.id, result, tail)
-          letGo()
-        }
-        try {
-          await finish()
-        } catch (e) {
-          unfinished.set(run.id, { since: clock.now().getTime(), finish, letGo })
-          throw e
-        }
+        let ended: Ended | undefined
+        await finishOrKeep(run.id, {
+          finish: async () => {
+            if (ended === undefined) {
+              ended = await finishRun({ tracker, store, named }, rule, run.id, result, tail)
+              letGo()
+            }
+            await ended.wrapUp()
+          },
+          giveUp: () => {
+            if (ended !== undefined) return unwritten()
+            letGo()
+            return 'could not be finished, left to start over'
+          },
+        })
       }),
     }
   }
@@ -329,7 +352,13 @@ export function createEngine(deps: EngineDeps): Engine {
         const { workflow, rules, holdLabel } = deps.flow.current()
         const named = itemStatusNames(workflow)
         await finishLeft()
-        await recoverRuns({ tracker, store, clock, named, failed }, rules)
+        for (const { id, wrapUp } of await recoverRuns(
+          { tracker, store, clock, named, failed },
+          rules,
+        ))
+          await finishOrKeep(id, { finish: wrapUp, giveUp: unwritten }).catch((e: unknown) =>
+            log(`run ${id}: ${String(e)}`),
+          )
         await detectOverrides({ tracker, store, failed }, rules, holdLabel)
         // Before claiming, so an item resumed this round is picked up in the same round.
         await resumeBlocked({ tracker: mine, store, named, failed }, rules, holdLabel)

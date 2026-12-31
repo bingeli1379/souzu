@@ -2304,4 +2304,96 @@ describe('a tracker that fails on the way (D242)', () => {
       { attempt: 1, outcome: 'abandoned' },
     ])
   })
+
+  // An agent that leaves its task in progress and reports the item done.
+  const leavesTask =
+    (task: string): Script =>
+    async (mcp, spec) => {
+      await move(mcp, task, 'in-progress')
+      return report('succeeded')(mcp, spec)
+    }
+  const silenced = (t: ReturnType<typeof setup>, silent: (body: string) => boolean) => {
+    const real = t.tracker.addComment.bind(t.tracker)
+    t.tracker.addComment = async (c) => {
+      if (silent(c.body)) throw new Error('the tracker said no')
+      return real(c)
+    }
+  }
+  const bodies = async (t: ReturnType<typeof setup>, ref: string) =>
+    (await t.tracker.comments(ref)).map((c) => c.body)
+
+  it('hands back the tasks and says how a Run ended once the comment it lost goes through', async () => {
+    const t = setup()
+    const [item, task] = (await t.approvedItem(['Schema', 'to-do'])) as [WorkUnit, WorkUnit]
+    t.scripts.push(leavesTask(task.ref))
+    let down = true
+    silenced(t, (body) => down && body.startsWith('Rule `execute`'))
+    const engine = t.engine([execute])
+    await engine.tick()
+    await engine.settled()
+    expect((await t.tracker.get(item.ref)).status).toBe('in-review')
+    expect((await t.tracker.get(task.ref)).status).toBe('to-do')
+    expect(await bodies(t, item.ref)).toEqual([])
+    down = false
+    await engine.tick()
+    await engine.tick()
+    expect(await bodies(t, item.ref)).toEqual([
+      expect.stringContaining('Rule `execute`, attempt 1: `succeeded`'),
+    ])
+  })
+
+  it('leaves a task alone that the next Run took up before it could be handed back', async () => {
+    const t = setup()
+    const [item, task] = (await t.approvedItem(['Schema', 'to-do'])) as [WorkUnit, WorkUnit]
+    t.scripts.push(leavesTask(task.ref), hang)
+    let down = true
+    refusing(t, (_, to) => down && to === 'to-do')
+    const engine = t.engine([execute, review])
+    await engine.tick()
+    await engine.settled()
+    await engine.tick()
+    expect(t.started.map((s) => s.target)).toEqual([item.ref, item.ref])
+    down = false
+    await engine.tick()
+    expect((await t.tracker.get(task.ref)).status).toBe('in-progress')
+    expect(await bodies(t, item.ref)).toEqual([expect.stringContaining('`succeeded`')])
+  })
+
+  it('hands back the tasks of a Run that was abandoned once the tracker takes it', async () => {
+    const t = setup()
+    const [, task] = (await t.approvedItem(['Schema', 'to-do'])) as [WorkUnit, WorkUnit]
+    t.scripts.push(async (mcp) => {
+      await move(mcp, task.ref, 'in-progress')
+      return hang(mcp, t.started[0] as RunSpec)
+    })
+    await t.engine([execute]).tick()
+    await vi.waitFor(async () => expect((await t.tracker.get(task.ref)).status).toBe('in-progress'))
+    const second = setup(t.storeDb, t.trackerDb, t.now)
+    second.now.t += 121_000
+    let down = true
+    silenced(second, (body) => down && body.includes('stopped answering'))
+    // Nothing is claimed: the item waits for the check of its agent.
+    second.blocked.add('fake')
+    const engine = second.engine([execute])
+    await engine.tick()
+    down = false
+    await engine.tick()
+    expect((await second.tracker.get(task.ref)).status).toBe('to-do')
+    expect(await bodies(second, task.ref)).toContainEqual(
+      expect.stringContaining('the agent stopped answering'),
+    )
+  })
+
+  it('says on a dispatched task what its CLI refused it, as on an item (D107)', async () => {
+    const t = setup()
+    const [, task] = (await t.approvedItem(['Schema', 'to-do'])) as [WorkUnit, WorkUnit]
+    t.scripts.push(async (mcp, spec) => ({
+      ...(await report('succeeded')(mcp, spec)),
+      denials: [{ tool: 'Bash', input: { command: 'git push' } }],
+    }))
+    const engine = t.engine([{ ...execute, dispatch: true }])
+    await engine.tick()
+    await engine.settled()
+    expect((await bodies(t, task.ref)).at(-1)).toContain('Refused by its CLI:\n- Bash: `git push`')
+  })
 })
