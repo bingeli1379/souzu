@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.0.0-beta.17] - 2026-12-31
+
+### Changed
+
+- One GitHub repo or GitLab project feeds one board. A second board on the same one is refused, since both kept adding a new card for every issue. If you have two like that now, their sync stops until you change one.
+- Importing settings checks that every agent can start before it writes anything. An API key left blank used to be saved, and Souzu could not start again.
+- On MySQL without TLS on another machine, add `?allowPublicKeyRetrieval=true` to the connection string, or Souzu may fail to sign in after the MySQL server restarts.
+
+### Fixed
+
+- Keep your text when two people edit a card: saving shows what the other person wrote first, instead of replacing it unseen.
+- Keep work going when Jira, GitHub or the database has a bad moment. One failing card no longer holds up the others, an agent's finished work is no longer done over, its report is written once the tracker answers, and a dropped Postgres connection no longer stops Souzu.
+- Start Souzu a second time by mistake without killing the agents already at work, and stop an agent whose CLI left something running.
+- Stop losing cards that are off the board: removing a column or importing settings now looks in the backlog, in planned sprints and in the archive too. Cards also stay single when a repo is renamed, and stay with whoever you just assigned them to.
+- See Jira text the way it was written, with bold and italic next to punctuation and in Chinese text, and code blocks whole. Boards with many images load with far fewer requests to Jira.
+- Use the roadmap without surprises: Backspace in an open card no longer deletes a phase, undo puts an epic back where it was, Reload in its settings brings in what someone else saved, and changing an epic's tag no longer moves it to the top.
+- Get an answer instead of a page that hangs when git over SSH does not know the host, and fetch agent plugins again after a fetch that timed out.
+- Minor bug fixes and stability improvements.
+
 ## [1.0.0-beta.16] - 2026-12-30
 
 ### Added
