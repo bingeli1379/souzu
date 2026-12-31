@@ -1,6 +1,7 @@
 import { ATTACHMENT_SCHEME, EMBED_PATTERN } from '@souzu/core'
 import MarkdownIt from 'markdown-it'
 import { attachmentUrl } from './api'
+import { writeClipboard } from './clipboard'
 
 // html: false escapes any HTML in a ticket, and markdown-it refuses javascript: links, so
 // the output is safe for v-html. linkify stays off: it would split an embed token whose
@@ -60,10 +61,14 @@ export function copyCode(e: MouseEvent): void {
   const button = (e.target as Element | null)?.closest?.('.copy-code')
   const code = button?.parentElement?.querySelector('pre')?.textContent
   if (!button || code == null) return
-  void navigator.clipboard.writeText(code).then(() => {
-    button.textContent = 'Copied'
+  const say = (text: string): void => {
+    button.textContent = text
     setTimeout(() => (button.textContent = 'Copy'), 1500)
-  })
+  }
+  writeClipboard(code).then(
+    () => say('Copied'),
+    () => say('Select it to copy'),
+  )
 }
 
 md.renderer.rules.link_open = (tokens, idx, options, _env, self) => {

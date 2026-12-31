@@ -503,7 +503,7 @@ describe('a change that would lose cards off the board (D241)', () => {
   const importInto = (
     { dir, store, flow, live }: Awaited<ReturnType<typeof setup>>,
     file: Record<string, unknown>,
-    pick: string,
+    ...picks: string[]
   ) => {
     writeFileSync(configFileIn(dir), '{ "dataDir": "." }')
     return applyImport(
@@ -517,7 +517,7 @@ describe('a change that would lose cards off the board (D241)', () => {
       } as unknown as Parameters<typeof applyImport>[0],
       admin,
       { souzu: 'settings', version: 1, plugins: [], ...file },
-      [pick],
+      picks,
       {},
     )
   }
@@ -535,6 +535,16 @@ describe('a change that would lose cards off the board (D241)', () => {
     ).rejects.toThrow(t.ref)
     await expect(
       importInto(t, { flows: { main: { name: 'Main', flow: next } } }, 'flow@main'),
+    ).rejects.toThrow(t.ref)
+    // The tracker in the same file is the one in use, so its cards stay on the flow's stations.
+    const main = { name: 'Main', plugin: '@souzu/sqlite', options: {} }
+    await expect(
+      importInto(
+        t,
+        { flows: { main: { name: 'Main', flow: next } }, trackers: { main } },
+        'flow@main',
+        'tracker@main',
+      ),
     ).rejects.toThrow(t.ref)
   })
 

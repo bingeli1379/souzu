@@ -91,6 +91,22 @@ describe('the roadmap (D206, D208)', () => {
     })
   })
 
+  it('leaves an epic nobody put in order where it is when its tag or category changes', async () => {
+    const { store, tracker } = setup()
+    const deps = { tracker, store }
+    const refs = async () => (await readRoadmap(tracker, store)).epics.map((e) => e.ref)
+    await placeEpic(deps, admin, 'E-3', { tag: 'MVP' })
+    expect(await refs()).toEqual(['E-1', 'E-2', 'E-3'])
+    // One in order comes before those that are not, and keeps its place.
+    await placeEpic(deps, admin, 'E-2', { position: 0 })
+    await placeEpic(deps, admin, 'E-2', { tag: 'MVP' })
+    expect(await refs()).toEqual(['E-2', 'E-1', 'E-3'])
+    const cdp = await createCategory(deps, admin, 'CDP')
+    await placeEpic(deps, admin, 'E-2', { category: cdp.id })
+    await placeEpic(deps, admin, 'E-1', { category: cdp.id })
+    expect(await refs()).toEqual(['E-2', 'E-1', 'E-3'])
+  })
+
   it('groups epics by category in its order, none last, and orders phases by start', async () => {
     const { store, tracker } = setup()
     const journey = await createCategory({ tracker, store }, admin, ' User Journey ')

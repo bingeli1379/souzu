@@ -47,6 +47,8 @@ Store 頁選的結果加密存在資料夾的 `store.json`，比[設定檔](/zh/
 
 MongoDB 一定要是 replica set，因為 store 要用到 transaction。只有一個節點的 replica set 也可以。
 
+MySQL 在別台機器或別的 container 裡、又沒有開 TLS 的話，連線時可能會看到提到 RSA public key 的錯誤。在 connection string 最後面加上 `?allowPublicKeyRetrieval=true`，就會接受伺服器傳來的公鑰。中間的網路如果有人能動手腳，他可以換掉那把公鑰、拿到密碼，所以只在你信得過的網路這樣做，不然就開 TLS。MySQL 跟 Souzu 在同一台機器、用 `localhost` 連的，什麼都不用加。
+
 ## 換了之後
 
 資料不會跟著搬。換過去的是一個全新的 store，行為跟剛 `souzu init` 完一樣：

@@ -54,7 +54,7 @@ flowchart LR
 | phase | store，以 epic 的 ref 為鍵 | store |
 | tag | Jira 的 label，值就是 tag 的名字 | store |
 | category | 版子設定選一種：帶固定前綴的 label（預設，例如 `cat:CDP`，名字裡的空白換成 `-`），或 component | store |
-| 列的順序 | store | store |
+| 列的順序 | store；沒人排過的排在排過的後面，改 tag 或 category 不算排過 | 一樣 |
 | holiday | store（Jira 沒有這個概念） | store |
 | 今天、同期 Dev 數 | 畫面上算，不存 | 一樣 |
 

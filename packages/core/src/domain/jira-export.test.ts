@@ -97,6 +97,10 @@ describe('a Jira export (D229)', () => {
     expect(wikiToMarkdown('-1 to -5, a * b, {unknown}')).toBe('-1 to -5, a * b, {unknown}')
   })
 
+  it('keeps the blank lines inside code, and one between paragraphs', () => {
+    expect(wikiToMarkdown('a\n\n\n\n{code}\nx\n\n\ny\n{code}')).toBe('a\n\n```\nx\n\n\ny\n```')
+  })
+
   it('keeps code in the text of a link, and is not confused by a NUL in the file', () => {
     expect(wikiToMarkdown('see [{{pnpm dev}}|https://x.io] now')).toBe(
       'see [`pnpm dev`](https://x.io) now',

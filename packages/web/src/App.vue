@@ -1897,6 +1897,7 @@ onMounted(start)
         :people="people"
         :stale-days="stale[detailRef]"
         :done-status="doneStatus"
+        :sourced="sourced"
         @answered="load"
         @updated="updated"
         @assigned="assignedInDetail"

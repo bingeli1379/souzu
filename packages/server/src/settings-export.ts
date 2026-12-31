@@ -706,6 +706,21 @@ export async function applyImport(
     } else if (before !== undefined) trackers.set(b.id, before)
   }
 
+  // The boards running now that the file puts on another tracker, or on the same one elsewhere.
+  const moving = new Set<string>()
+  for (const [id, settings] of trackers) {
+    const was = deps.boards
+      ?.all()
+      .find((r) => r.board.id === id)
+      ?.tracker.current()
+    if (was === undefined || !trackerFrom.has(id)) continue
+    const form = await formOf('tracker', settings.plugin, configDir)
+    const secret = secretKeys(form, settings.options, was.options)
+    const strip = (o: Raw) => withoutSecrets(o, secret)
+    if (was.plugin !== settings.plugin || !sameOptions(strip(was.options), strip(settings.options)))
+      moving.add(id)
+  }
+
   const instanceRaw = picked('instance')
     ? file.instance
     : ((await store.latestSettings('instance'))?.value ?? {})
@@ -729,7 +744,7 @@ export async function applyImport(
       })
       // On a board running now with its tracker staying, the flow must not strand its cards.
       const runtime = deps.boards?.all().find((r) => r.board.id === b.id)
-      if (runtime !== undefined && inFile !== undefined && !trackerFrom.has(b.id)) {
+      if (runtime !== undefined && inFile !== undefined && !moving.has(b.id)) {
         const left = await strandedUnits(
           runtime.tracker.every,
           runtime.flow.current().statuses,
@@ -773,27 +788,18 @@ export async function applyImport(
     if (!trackerFrom.has(id)) continue
     const name = boards.find((b) => b.id === id)?.name ?? id
     const runtime = deps.boards?.all().find((r) => r.board.id === id)
-    if (runtime !== undefined) {
-      const was = runtime.tracker.current()
-      const form = await formOf('tracker', settings.plugin, configDir)
-      const secret = secretKeys(form, settings.options, was.options)
-      const strip = (o: Raw) => withoutSecrets(o, secret)
-      if (
-        was.plugin !== settings.plugin ||
-        !sameOptions(strip(was.options), strip(settings.options))
-      ) {
-        const ids = runtime.flow
-          .current()
-          .workflow.statuses.map((s) => s.id)
-          .filter((s) => !runtime.flow.unmatched.includes(s))
-        const left = await runtime.tracker.every.list('item', ids)
-        if (left.length > 0)
-          fail(
-            `${name}: empty the board before its tracker changes; its items do not move over: ${left
-              .map((i) => i.ref)
-              .join(', ')}`,
-          )
-      }
+    if (runtime !== undefined && moving.has(id)) {
+      const ids = runtime.flow
+        .current()
+        .workflow.statuses.map((s) => s.id)
+        .filter((s) => !runtime.flow.unmatched.includes(s))
+      const left = await runtime.tracker.every.list('item', ids)
+      if (left.length > 0)
+        fail(
+          `${name}: empty the board before its tracker changes; its items do not move over: ${left
+            .map((i) => i.ref)
+            .join(', ')}`,
+        )
     }
     const problem = await deps.probeTracker(id, settings)
     if (problem !== undefined) fail(`${name} tracker: ${problem}`)

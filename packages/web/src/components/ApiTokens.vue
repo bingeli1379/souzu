@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { call, messageOf, sendJson, type ApiToken } from '../api'
+import { writeClipboard } from '../clipboard'
 import DayPicker from './DayPicker.vue'
 
 const open = defineModel<boolean>('open', { required: true })
@@ -18,7 +19,7 @@ const copied = ref(false)
 async function copy(): Promise<void> {
   if (!made.value) return
   try {
-    await navigator.clipboard.writeText(made.value.token)
+    await writeClipboard(made.value.token)
     copied.value = true
     setTimeout(() => (copied.value = false), 2000)
   } catch (e) {

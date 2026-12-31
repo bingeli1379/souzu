@@ -52,10 +52,13 @@ describe('the engine pid file', () => {
 
   it('prints what the engine said when it dies while starting', async () => {
     const dir = home()
-    writeFileSync(join(dir, 'souzu.log'), 'an earlier run\n')
+    // Not all ASCII: what it said is found by bytes, not by characters.
+    writeFileSync(join(dir, 'souzu.log'), 'an earlier run: 先前那一次\n')
     await expect(
       startDetached(undefined, ['-e', 'console.error("no tracker"); process.exit(1)']),
     ).rejects.toThrow(/^souzu exited \(1\) while starting:\nno tracker$/)
-    expect(readFileSync(join(dir, 'souzu.log'), 'utf8')).toBe('an earlier run\nno tracker\n')
+    expect(readFileSync(join(dir, 'souzu.log'), 'utf8')).toBe(
+      'an earlier run: 先前那一次\nno tracker\n',
+    )
   })
 })

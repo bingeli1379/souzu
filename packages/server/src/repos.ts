@@ -138,7 +138,8 @@ function git(args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
     // Never a prompt for a password: a repository this machine cannot read fails instead.
     const proc = spawn('git', args, {
-      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+      // In English whatever the machine's language, for what it says to be found below.
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     let out = ''

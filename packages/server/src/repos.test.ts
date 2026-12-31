@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import { describe, expect, it } from 'vite-plus/test'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { createAgentMcpServer } from './agent-mcp'
@@ -61,6 +61,8 @@ const gitIn = (path: string, ...args: string[]) =>
   execFileSync('git', ['-C', path, ...args], { encoding: 'utf8' }).trim()
 
 describe('the repositories agents work in (D120)', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
   it('keeps a bare clone of each, its branches as origin/*, and lists it for the prompt', async () => {
     const repo = remote()
     const { live, dataDir } = setup()
@@ -102,6 +104,8 @@ describe('the repositories agents work in (D120)', () => {
   })
 
   it('shows a repository it cannot reach on the page, and saves it all the same', async () => {
+    // A git that speaks the machine's language is still read (it does on macOS with Homebrew's).
+    vi.stubEnv('LC_ALL', 'zh_TW.UTF-8')
     const { live } = setup()
     const missing = join(tmpdir(), 'souzu-no-such-repo')
     rmSync(missing, { recursive: true, force: true })

@@ -74,7 +74,8 @@ export async function startDetached(
   let exitCode: number | null | undefined
   child.on('exit', (code) => (exitCode = code))
   child.unref()
-  const said = (): string => readFileSync(logFile, 'utf8').slice(from).trimEnd()
+  // from counts bytes, so it is cut before it is read as text.
+  const said = (): string => readFileSync(logFile).subarray(from).toString('utf8').trimEnd()
   for (const deadline = Date.now() + START_TIMEOUT_MS; pidIn(dataDir) !== child.pid;) {
     if (exitCode !== undefined)
       throw new Error(`souzu exited (${exitCode}) while starting:\n${said()}`)

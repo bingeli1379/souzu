@@ -17,4 +17,11 @@ describe('parseJsonc', () => {
       q: 'say "hi" // ok',
     })
   })
+
+  it('keeps a comma before a bracket inside a string, as a password may have', () => {
+    expect(parseJsonc('{ "password": "a,}b, ]", "list": ["x,]",], }')).toEqual({
+      password: 'a,}b, ]',
+      list: ['x,]'],
+    })
+  })
 })

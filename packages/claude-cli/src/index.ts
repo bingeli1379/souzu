@@ -264,7 +264,6 @@ function chatArgs(
     .join('\n\n')
   return [
     '-p',
-    spec.message,
     '--output-format',
     'stream-json',
     '--verbose',
@@ -284,6 +283,9 @@ function chatArgs(
     ...(options.effort === undefined ? [] : ['--effort', options.effort]),
     ...loading(options),
     ...(instructions === '' ? [] : ['--append-system-prompt', instructions]),
+    // Typed by a person: one that starts with a dash, as a list does, is not an option.
+    '--',
+    spec.message,
   ]
 }
 

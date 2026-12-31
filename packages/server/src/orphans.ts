@@ -8,7 +8,10 @@ const run = promisify(execFile)
 // When the process started, or undefined when there is none: ps prints nothing and fails.
 async function startedAt(pid: number): Promise<number | undefined> {
   try {
-    const { stdout } = await run('ps', ['-o', 'lstart=', '-p', String(pid)])
+    // In English whatever the machine's language: Date.parse reads no 四 12月/31.
+    const { stdout } = await run('ps', ['-o', 'lstart=', '-p', String(pid)], {
+      env: { ...process.env, LC_ALL: 'C' },
+    })
     const at = Date.parse(stdout.trim())
     return Number.isNaN(at) ? undefined : at
   } catch {

@@ -40,7 +40,8 @@ const countedItems = computed(() =>
 function addType(): void {
   const used = new Set(draft.value.phaseTypes.map((t) => t.colour))
   draft.value.phaseTypes.push({
-    id: crypto.randomUUID().slice(0, 8),
+    // Not randomUUID, which a page on plain http does not have (souzu start --host).
+    id: crypto.getRandomValues(new Uint32Array(1))[0]!.toString(16).padStart(8, '0'),
     name: '',
     colour: PHASE_COLOURS.find((c) => !used.has(c)) ?? 'sky',
   })

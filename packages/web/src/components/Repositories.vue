@@ -166,16 +166,30 @@ function urlChanged(r: RepoRow, url: string): void {
 }
 
 // The server's rule (D177), said at the field rather than after Save.
-function nameProblem(r: RepoRow): string | false {
-  const name = r.name.trim()
+const twinOf = <T extends { name: string }>(row: T, rows: readonly T[]): T | undefined => {
+  const name = row.name.trim().toLowerCase()
+  return name === ''
+    ? undefined
+    : rows.find((o) => o !== row && o.name.trim().toLowerCase() === name)
+}
+function nameProblem<T extends { name: string }>(
+  row: T,
+  rows: readonly T[],
+  what: string,
+): string | false {
+  const name = row.name.trim()
   if (name === '') return false
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name))
     return 'Letters, digits, . - and _, starting with a letter or digit'
-  const twin = repos.value.find(
-    (o) => o !== r && o.name.trim().toLowerCase() === name.toLowerCase(),
-  )
-  return twin === undefined ? false : `Another repository is named ${twin.name.trim()}`
+  const twin = twinOf(row, rows)
+  return twin === undefined ? false : `Another ${what} is named ${twin.name.trim()}`
 }
+// Sent by name, two of one name would arrive as the last of them, a saved key lost with it.
+const clashes = computed(
+  () =>
+    keys.value.some((k) => twinOf(k, keys.value) !== undefined) ||
+    repos.value.some((r) => twinOf(r, repos.value) !== undefined),
+)
 
 // With a single key, a new repository most likely uses it.
 function addRepo(): void {
@@ -187,6 +201,8 @@ function addRepo(): void {
 function removeKey(i: number): void {
   const name = keys.value[i]?.name.trim()
   keys.value.splice(i, 1)
+  // One of two of the same name: the other still serves them.
+  if (keys.value.some((k) => k.name.trim() === name)) return
   for (const r of repos.value) if (r.key === name) r.key = MACHINE
 }
 </script>
@@ -224,7 +240,11 @@ function removeKey(i: number): void {
             class="flex flex-col gap-2 rounded-md border border-default p-3"
           >
             <div class="flex gap-2">
-              <UFormField label="Name" class="min-w-0 flex-1">
+              <UFormField
+                label="Name"
+                :error="!k.saved && nameProblem(k, keys, 'key')"
+                class="min-w-0 flex-1"
+              >
                 <UInput
                   v-model="k.name"
                   placeholder="github-me"
@@ -289,7 +309,7 @@ function removeKey(i: number): void {
               <UFormField
                 label="Name"
                 help="Agents open it by this name"
-                :error="nameProblem(r)"
+                :error="nameProblem(r, repos, 'repository')"
                 class="w-40 shrink-0"
               >
                 <UInput
@@ -361,7 +381,7 @@ function removeKey(i: number): void {
         <UButton
           :label="saving ? 'Saving and fetching…' : 'Save'"
           :loading="saving"
-          :disabled="!loaded"
+          :disabled="!loaded || clashes"
           @click="save"
         />
       </span>
