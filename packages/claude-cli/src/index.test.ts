@@ -618,7 +618,8 @@ describe('claude-cli assistant chat (D205)', () => {
     expect(await handle?.done).toEqual({})
     const [call] = t.calls()
     expect(call?.cwd).toBe(realpathSync(t.dir))
-    expect(t.arg(call?.args ?? [], '-p')).toBe('What waits in To Do?')
+    // Last, behind --: a message such as "- add a card" is no option of the CLI's.
+    expect(call?.args.slice(-2)).toEqual(['--', 'What waits in To Do?'])
     // Web search and fetch, and no shell or files on the engine's machine (D212).
     expect(t.arg(call?.args ?? [], '--tools')).toBe('WebSearch,WebFetch')
     expect(t.arg(call?.args ?? [], '--allowedTools')).toBe(
