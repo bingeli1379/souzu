@@ -10,6 +10,7 @@ import {
 } from '@souzu/core'
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -22,20 +23,23 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { describeRunnerContract } from '@souzu/testkit'
-import { describe, expect, it } from 'vite-plus/test'
+import { describe, expect, it, vi } from 'vite-plus/test'
 import plugin from './index'
 
 // Stands in for the claude CLI: records how it was started, then does what FAKE says.
 // no-session: refuses any --resume the way claude does. hang: starts a child of its own and
 // waits, so terminate has a process tree to end. refused: is refused Bash with nobody to ask,
 // over and over, the way claude 2.1.323 words it, until it is ended. denied: has one call
-// refused and lists it in its last line.
+// refused and lists it in its last line. leaves-child: exits, leaving a child on its output.
 const STAND_IN = `#!/usr/bin/env node
 const { writeFileSync, appendFileSync } = require('node:fs')
 const { spawn } = require('node:child_process')
 const args = process.argv.slice(2)
 appendFileSync(process.env.FAKE_OUT, JSON.stringify({ args, env: process.env, cwd: process.cwd() }) + '\\n')
 if ((process.env.FAKE === 'no-session' || process.env.FAKE === 'gone-bad-model') && args.includes('--resume')) {
+  // The line comes too, from claude 2.1.352.
+  console.log(JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true, num_turns: 0,
+    session_id: args[args.indexOf('--resume') + 1], permission_denials: [] }))
   console.error('No conversation found with session ID: ' + args[args.indexOf('--resume') + 1])
   process.exit(1)
 }
@@ -80,6 +84,10 @@ if (process.env.FAKE === 'init' && !args.includes('--version')) {
   const child = spawn('sleep', ['1000'], { stdio: 'ignore' })
   writeFileSync(process.env.FAKE_OUT + '.child', String(child.pid))
   setInterval(() => {}, 1000)
+} else if (process.env.FAKE === 'leaves-child') {
+  const child = spawn('sleep', ['20'], { stdio: 'inherit' })
+  writeFileSync(process.env.FAKE_OUT + '.child', String(child.pid))
+  process.exit(0)
 } else if (process.env.FAKE === 'chat') {
   console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: 's-1' }))
   console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'mcp__souzu__list_board' }] } }))
@@ -163,6 +171,13 @@ const alive = (pid: number): boolean => {
   } catch {
     return false
   }
+}
+
+// The child of a leaves-child stand-in, once the stand-in itself has exited.
+async function leftChild(out: string): Promise<number> {
+  await expect.poll(() => existsSync(`${out}.child`), { timeout: 5000 }).toBe(true)
+  await sleep(300)
+  return Number(readFileSync(`${out}.child`, 'utf8'))
 }
 
 describe('claude-cli runner', () => {
@@ -463,6 +478,20 @@ describe('claude-cli runner', () => {
     expect(alive(child)).toBe(false)
   })
 
+  it('ends what the CLI left behind on its output, and signals nothing once that is over', async () => {
+    const t = setup('leaves-child')
+    const handle = t.runner.start(t.spec())
+    const child = await leftChild(t.out)
+    expect(alive(child)).toBe(true)
+    handle.terminate('SIGTERM')
+    expect(await handle.exit).toEqual<RunExit>({ code: 0, signal: null })
+    await expect.poll(() => alive(child)).toBe(false)
+    const kill = vi.spyOn(process, 'kill')
+    handle.terminate('SIGKILL')
+    expect(kill).not.toHaveBeenCalled()
+    kill.mockRestore()
+  })
+
   it('exits with no code when the CLI is not there, which the engine records as not started', async () => {
     const t = setup()
     const runner = plugin.runner?.(
@@ -649,7 +678,8 @@ describe('claude-cli assistant chat (D205)', () => {
   it('carries on a conversation, and starts a new one when it is gone', async () => {
     const t = setup('no-session')
     const { handle } = chat(t, { resume: 'old' })
-    await handle?.done
+    // The first try's failure is not this answer's.
+    expect(await handle?.done).toEqual({})
     const [first, second] = t.calls()
     expect(t.arg(first?.args ?? [], '--resume')).toBe('old')
     expect(second?.args).toContain('--session-id')
@@ -660,6 +690,20 @@ describe('claude-cli assistant chat (D205)', () => {
     const { handle, events } = chat(t)
     await handle?.done
     expect(events).toEqual<ChatEvent[]>([{ type: 'text', text: '搬' }])
+  })
+
+  it('stops what the CLI left behind on its output', async () => {
+    const t = setup('leaves-child')
+    const { handle } = chat(t)
+    const child = await leftChild(t.out)
+    expect(alive(child)).toBe(true)
+    handle?.stop()
+    expect(await handle?.done).toEqual({})
+    await expect.poll(() => alive(child)).toBe(false)
+    const kill = vi.spyOn(process, 'kill')
+    handle?.stop()
+    expect(kill).not.toHaveBeenCalled()
+    kill.mockRestore()
   })
 
   it("says why a turn failed in the CLI's own words", async () => {

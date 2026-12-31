@@ -1,13 +1,20 @@
 import { createStatusMap, type RunnerPort, type RunSpec } from '@souzu/core'
 import { describeRunnerContract } from '@souzu/testkit'
-import { chmodSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vite-plus/test'
+import { describe, expect, it, vi } from 'vite-plus/test'
 import plugin from './index'
 
 // Stands in for the codex CLI: records how it was started and what came on stdin, then does
-// what FAKE says. Events are the ones codex-cli 0.169.0 prints with --json.
+// what FAKE says; leaves-child exits, leaving a child on its output. Events are the ones codex-cli 0.169.0 prints with --json.
 const STAND_IN = `#!/usr/bin/env node
 const { appendFileSync, writeFileSync } = require('node:fs')
 const { spawn } = require('node:child_process')
@@ -30,6 +37,11 @@ process.stdin.on('end', () => {
     writeFileSync(process.env.FAKE_OUT + '.child', String(child.pid))
     setInterval(() => {}, 1000)
     return
+  }
+  if (process.env.FAKE === 'leaves-child') {
+    const child = spawn('sleep', ['20'], { stdio: 'inherit' })
+    writeFileSync(process.env.FAKE_OUT + '.child', String(child.pid))
+    process.exit(0)
   }
   console.log(JSON.stringify({ type: 'item.completed', item: { id: 'item_0', type: 'agent_message', text: 'done' } }))
   console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } }))
@@ -210,6 +222,24 @@ describe('codex-cli runner', () => {
     expect(await handle.exit).toEqual({ code: null, signal: 'SIGTERM' })
     await new Promise((r) => setTimeout(r, 100))
     expect(alive(child)).toBe(false)
+  })
+
+  it('ends what the CLI left behind on its output, and signals nothing once that is over', async () => {
+    const t = setup('leaves-child')
+    const handle = t.runner.start(t.spec())
+    const file = join(t.dir, 'out.jsonl.child')
+    await expect.poll(() => existsSync(file), { timeout: 5000 }).toBe(true)
+    // The stand-in itself has exited by then.
+    await new Promise((r) => setTimeout(r, 300))
+    const child = Number(readFileSync(file, 'utf8'))
+    expect(alive(child)).toBe(true)
+    handle.terminate('SIGTERM')
+    expect(await handle.exit).toEqual({ code: 0, signal: null })
+    await expect.poll(() => alive(child)).toBe(false)
+    const kill = vi.spyOn(process, 'kill')
+    handle.terminate('SIGKILL')
+    expect(kill).not.toHaveBeenCalled()
+    kill.mockRestore()
   })
 
   it('refuses options it cannot honour', () => {
