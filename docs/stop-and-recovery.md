@@ -91,7 +91,7 @@ Codex App Server 提供 `turn/steer`（把指示加到進行中的 turn）與 `t
 - Run 已經記成結束、只剩 task 沒送回或留言沒寫成的，也留在 engine 手上每輪補寫，只補被拒的那幾筆，最多 30 分鐘。這時不續約，item 可以被下一條規則認領；下一個 Run 已經開始的話，task 就不送回（D244）。
 - 一輪裡某張 item、task 或 issue 失敗，只記 log、跳過它，其他的照做。認領到一半失敗的 Run 留到 lease 過期，因為不知道 tracker 到底移了沒（D242）。
 - 每次 Poller tick 掃描：`state = running` 且 `leaseUntil < now` 的 Run，標成 `abandoned` 並結束。
-- 啟動時先跑同一輪掃描。在那之前，先把上一個 engine 死掉時留下、還在跑的 agent 結束：runner 每次開 CLI 都回報它的 process group（`onSpawn`），engine 把電腦名稱與 pid 記在 Run 上；啟動時找還是 `running`、記在這台電腦上的 Run，程序還在而且開始的時間跟 Run 對得上（不早於 Run 開始前一分鐘，避免 pid 已經給了別的程式），就送 SIGKILL 給整個 group（D137）。收之前 engine 要先佔到自己的 port，不然那些 agent 是另一個還活著的 engine 的（D248）。
+- 啟動時先跑同一輪掃描。在那之前，先把上一個 engine 死掉時留下、還在跑的 agent 結束：runner 每次開 CLI 都回報它的 process group（`onSpawn`），engine 把電腦名稱與 pid 記在 Run 上；啟動時找還是 `running`、記在這台電腦上的 Run，程序還在而且開始的時間跟 Run 對得上（不早於 Run 開始前一分鐘，避免 pid 已經給了別的程式），就送 SIGKILL 給整個 group（D137）。收之前 engine 要先佔到自己的 port，也確認這個 `dataDir` 沒有別的 engine，不然那些 agent 是另一個還活著的 engine 的（D248）。
 - CLI 自己結束了，但它開的子程序還握著輸出時，Run 還算在跑，Stop 照樣對整個 process group 送訊號。輸出都關掉之後就不再送，免得 pid 已經給了別的程式（D248）。
 
 item 在 Run 被 `abandoned` 之後怎麼處理：

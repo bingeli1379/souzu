@@ -1,7 +1,7 @@
 import { createSqliteStore, migrate, openDatabase, STORE_MIGRATIONS } from '@souzu/sqlite'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { createServer, type AddressInfo } from 'node:net'
 import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -58,6 +58,42 @@ describe('starting the engine', () => {
     } finally {
       agent.kill('SIGKILL')
       other.close()
+    }
+  }, 30_000)
+
+  it('leaves the engine on its data dir alone when told another port', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'souzu-start-'))
+    const { other, port } = await taken()
+    other.close()
+    vi.stubEnv('SOUZU_DATA_DIR', dataDir)
+    vi.stubEnv('SOUZU_PORT', String(port))
+    const db = openDatabase(join(dataDir, 'store.db'))
+    migrate(db, STORE_MIGRATIONS)
+    const store = createSqliteStore(db, clock)
+    const agent = spawn('sleep', ['60'], { detached: true, stdio: 'ignore' })
+    const engine = spawn('sleep', ['60'], { stdio: 'ignore' })
+    const run = await store.createRun({
+      target: 'T-1',
+      item: 'T-1',
+      rule: 'execute',
+      agent: 'claude',
+      attempt: 1,
+      from: 'in-progress',
+      workspace: '/w',
+      leaseSeconds: 120,
+    })
+    await store.recordProcess(run.id, hostname(), agent.pid as number)
+    writeFileSync(join(dataDir, 'souzu.pid'), `${engine.pid}\n`)
+    try {
+      await expect(startEngine(undefined, clock)).rejects.toThrow(
+        `souzu is already running on ${dataDir} (pid ${engine.pid})`,
+      )
+      expect(alive(agent.pid as number)).toBe(true)
+      // The port is free again.
+      await expect(fetch(`http://127.0.0.1:${port}/`)).rejects.toThrow()
+    } finally {
+      agent.kill('SIGKILL')
+      engine.kill('SIGKILL')
     }
   }, 30_000)
 

@@ -22,7 +22,7 @@ import { createLiveRepos, readRepoSettings } from './repos'
 import { createApprovals } from './approvals'
 import { engineCheck, engineIdOf, printFindings, trackerChecks } from './doctor'
 import { createEngine } from './engine'
-import { releasePidFile, runningPid, writePidFile } from './engine-process'
+import { engineOn, releasePidFile, runningPid, writePidFile } from './engine-process'
 import { loadFlow } from './flow'
 import { loadInstance, pollDefaultFor } from './instance'
 import { loadAuth, loadStore, NO_STATUSES } from './plugin-loader'
@@ -114,6 +114,18 @@ export async function takePort(
   }
 }
 
+// Another port does not make it another engine: the store, the agents and the trackers are the
+// same. Given as long as the port, for one that is stopping.
+async function assertAlone(dataDir: string): Promise<void> {
+  for (let left = PORT_TRIES; ; left--) {
+    const pid = await engineOn(dataDir)
+    if (pid === undefined) return
+    if (left === 0)
+      throw new Error(`souzu is already running on ${dataDir} (pid ${pid}): souzu stop first`)
+    await sleep(PORT_RETRY_MS)
+  }
+}
+
 const urlOf = (host: string, port: number): string =>
   `http://${host.includes(':') ? `[${host}]` : host}:${port}`
 
@@ -132,6 +144,12 @@ async function boot(
     serveApp = r
   })
   const server = await takePort(config, async (request, env) => (await app).fetch(request, env))
+  try {
+    await assertAlone(config.dataDir)
+  } catch (e) {
+    server.close()
+    throw e
+  }
   const base = { clock, configDir: config.configDir, dataDir: config.dataDir }
   // The store holds the flows, and a flow says how its tracker keys its statuses, so the store
   // comes first; the mapping it hands plugins follows every save (D91). A store sees none of it.

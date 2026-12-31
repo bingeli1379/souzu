@@ -11,6 +11,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { loadConfig } from './config'
+import { startedAt } from './orphans'
 
 const START_TIMEOUT_MS = 60_000
 const STOP_GRACE_MS = 10_000
@@ -40,6 +41,18 @@ function pidIn(dataDir: string): number | undefined {
 export function runningPid(dataDir: string): number | undefined {
   const pid = pidIn(dataDir)
   return pid !== undefined && alive(pid) ? pid : undefined
+}
+
+// Another engine serving this data dir, for one about to start on it. A pid can be handed on to
+// another program after a crash or a restart of the machine: that one began after the file was
+// written, and must not keep souzu from starting.
+export async function engineOn(dataDir: string): Promise<number | undefined> {
+  const pid = runningPid(dataDir)
+  if (pid === undefined || pid === process.pid) return undefined
+  const written = statSync(pidFileIn(dataDir), { throwIfNoEntry: false })?.mtimeMs
+  const started = await startedAt(pid)
+  if (written === undefined || started === undefined || started > written) return undefined
+  return pid
 }
 
 // Written once the engine is up, so `souzu stop` and `status` find a foreground one too.
