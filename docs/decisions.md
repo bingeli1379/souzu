@@ -2522,6 +2522,7 @@
 - 實測：`pnpm check` 0 error；`pnpm test` 1091 條過、5 條 skip（codex-cli 沒有 `chat()`，testkit 的 4 條 chat 契約跳過）。server 多 4 條助理的（token 只活到回合結束、對話接下去且各人分開、離開頁面停下、選 agent 與存設定只給 `admin`）與 1 條整個 app 的（`member` 透過回合 token 進 `/mcp` 讀得到看板、建 sprint 被拒，回合結束後 401；拿掉 middleware 那段就紅）；claude-cli 多 3 條（沒有內建工具、只留 MCP 的 allowedTools、session 接不上就重開、失敗講原因）；設定匯出多 1 條。`pnpm e2e` 本地整組 51 條連跑兩次都過，含新的 assistant.spec（設定頁存檔、問、看到 `list_board`、放大縮回、重新整理還在、New chat）。整組跑時抓到對話框的時序問題：還沒讀回對話就送出，讀回來的空對話會蓋掉剛送的那句，改成送出先等讀取。另外起一台不登入的暫時 engine，用真的 claude（2.1.352，`inherit-login`）問「To Do 有什麼，然後把 TSK-1 移到 Refining」：依序呼叫 `list_board`、`move_item`，看板上 TSK-1 到了 Refining；第二句叫它跑 `ls ~`，它回自己只有 board 的 tool、跑不了。`--tools ""` 時 CLI 的 init 列出的 `tools` 是空的。
 - 代價：對話不落地，engine 重開就沒了；一回合要等 CLI 起來（幾秒），回覆是一則一則到，不是一個字一個字。codex 的 agent 不能當助理。
 - 重新檢視：要對話落地或看歷史對話時；要讓助理在對話中途問人能不能用某個 tool 時；codex 能關掉 shell 時；要逐字串流時（claude 的 `--include-partial-messages`）。
+- 後來（2026-12-31）：回答到一半才打開的頁面（第二個分頁）沒有那一回合的串流，原本會一直停在 Thinking…。現在對話框開著、而且這一回合不是從這一頁送出的，就每 2 秒重讀一次對話，直到回答完。
 
 ## D206 Roadmap 頁的方向：phase 存 souzu，Jira 只同步外框
 
@@ -3006,3 +3007,66 @@
 - 沒選的：一律自動帶。等於替所有人關掉 mysql2 剛補上的保護。
 - 代價：MySQL 在另一個 container（docker compose）的人升級後要改一次連線字串。
 - 重新檢視：很多人卡在這個錯誤時，改在 Store 頁給一個勾選。
+
+## D244 Run 結束後沒寫成的，每輪補寫到寫成為止
+
+- 背景：2026-12-31 健檢時重現：item 移好、Run 也記成結束之後，留言剛好被 tracker 擋下。D242 的重試看到 Run 已經結束就直接跳過，報告沒了，`in-progress` 的 task 也沒人送回去（違反不變量 3）。lease 過期的復原也一樣。
+- 決定：
+  - `finishRun` 與 `recoverRuns` 不自己寫最後那段，改成交回一個 `wrapUp`：送回 task、留報告。engine 跑它，被拒就每輪再跑，跟 D242 一樣最多 30 分鐘。
+  - 每一筆各寫各的，一張 task 一直被拒不會擋住報告；寫成的不會再寫一次。
+  - 這時 Run 已經結束，不續約，item 照樣可以被下一條規則認領。下一個 Run 開始了，task 就不送回，那是它的。
+  - `dispatch` 的 task Run 也列出被 CLI 擋下的指令（D107），兩種 Run 的報告用同一份 `run-comment.ts` 組。
+- 沒選的：先寫完再記 Run 結束。那段時間 item 已經在下一站，`detectOverrides` 會當成人移走，把 Run 記成 `cancelled`。
+- 重新檢視：engine 重啟時還沒寫成的也想補時（現在就丟了）。
+
+## D245 一個 repo 或 project 只能接一個版子，由 source 自己說它在哪
+
+- 背景：2026-12-31 健檢時重現：兩個版子接同一個 repo，每輪每個 open issue 都在兩邊各多一張卡。`source_link` 的主鍵是 issue，兩個版子互相蓋掉對方的對應。tracker 靠心跳擋第二個版子（D66、D155），source 沒有心跳。
+- 決定：
+  - `SourcePort` 多選填的 `place`，同一個 repo 或 project 不管網址怎麼打都是同一段字。存 Tracker 頁與匯入設定時，別的版子已經接同一處就拒絕。
+  - 已經重複的，兩邊的同步都停下來並印出原因，改掉其中一個就好。
+- 沒選的：比對設定欄位。GitLab 網址留空跟自己填 `gitlab.com` 是同一處，比不出來。
+- 重新檢視：要兩個版子分著接同一個 repo 時（要先決定一張 issue 算誰的）。
+
+## D246 資料庫斷線、同時寫入與同分的排序
+
+- 背景：2026-12-31 健檢時在真的資料庫上重現。postgres 斷線時，沒人聽的 `error` 事件會讓整個 engine 結束。MySQL 兩邊同時寫還不存在的列，會鎖住同一段間隙而 deadlock（兩張新卡同時放進 sprint，40 輪 40 次）。兩張卡 `rank` 一樣時，第三張排不進它們中間。
+- 決定：
+  - postgres 的 pool 與每條連線都掛 `error` listener，斷掉的連線由 pool 丟掉，之後的查詢照樣會報錯。mysql2、mssql、mongodb 實測斷線不會讓 process 結束，不用處理。
+  - MySQL 的 transaction 收成一個 `transaction()`，遇到 `ER_LOCK_DEADLOCK` 隔一小段隨機時間重跑，最多 10 次。會鎖間隙的單句寫入也走它。
+  - `rank` 遇到同分的卡先重新編號再排，五個 plugin 都一樣。
+  - 同一個 ref 給兩次的，core 先去重：有的資料庫會拒絕，`create_task` 還會在建好 task 之後才失敗。
+- 重新檢視：MySQL 重試 10 次還是失敗時（改用 READ COMMITTED，或先鎖同一列排隊）。
+
+## D247 Jira、GitHub、GitLab 讀寫的補洞
+
+- 背景：2026-12-31 健檢，都用假的 API 重現，沒有打真的服務。
+- 粗體、斜體、刪除線（D61）：
+  - 標記邊緣是空白，或是標點又緊接著字時，標記會讓出那幾個字元：`**重點：**先看` 寫成 `**重點**：先看`。不然 CommonMark 不認這個標記，看板會露出星號，存回 Jira 也變成純文字。代價是改過內文之後，那個標點不再是粗體。
+  - 不同標記在字中間相接時只留一種：刪除線優先於粗體，粗體優先於斜體。同時有粗體與刪除線的字也不留斜體。
+  - 沒選 HTML entity：存回 Jira 用的 parser 不會解碼。
+- 內文圖片（D61、D182）：
+  - media id 對附件 id 記在記憶體，不再每次列卡都 render。整份欄位內容（sha256）與附件（id、檔名、順序）都沒變才沿用，只有一般 `<img>` 的站也適用。
+  - 沒配齊的、讀取失敗的、列卡到 render 之間被改過的都不記。最多記 2000 筆，最久沒讀到的先丟。
+- `listUnkeyed` 也扣掉 Kanban 的 backlog（D203），有沒對到站的卡時才多讀一次。project key 存的時候去空白、轉大寫。推完 status 一起清掉看板設定的快取。
+- 指派人（D158、D233）：清單跟記下來的不一樣時，先讀 issue 本身。清單會落後，直接照它改的話，剛改派出去的卡會還給原本的人，連同他的 agent。
+- 改名的 repo 或 project（D154）：
+  - issue 的 key 仍用設定裡的名字，`url` 用現在的網址，所以不會重拉一次卡片。
+  - 寫入直接打現在的名字。GitLab 對舊路徑的寫入回 405；GitHub 若回 301，`fetch` 會把 POST 變成 GET，看起來成功其實沒寫（GitHub 實際回哪一種沒驗過）。
+  - 限制：設定的大小寫跟對方不同，之後又改名時，舊連結對不上，會重拉一次。
+- 還沒處理：自架 GitLab 升級後，網址從 `/-/issues/` 變成 `/-/work_items/` 時會重拉一次。adapter 不知道舊連結存的是哪一種，要在 core 比對時當成同一張。
+
+## D248 起 engine 先佔 port、匯入先試 agent、git 不碰終端機
+
+- 背景：2026-12-31 健檢，下面幾件都在本機重現過。
+- 起 engine（修改 D127、D141）：
+  - 讀完 config 就先佔 port，之後才開 store、收掉上一個 engine 留下的 agent、碰 tracker。原本先收 agent 才發現 port 被佔，前景多打一次 `souzu start` 會把正在跑的 agent 全部 SIGKILL。
+  - port 被佔時每 0.1 秒重試，約 3 秒後才報錯；engine 收到停止訊號時先放掉 port。這是為了 `pnpm dev` 重啟時新舊重疊。起好之前收到的請求會等到看板好了才回。
+  - 代價：同一個 `dataDir` 用不同 port 起兩個 engine 仍然擋不到。
+- 匯入 agents（修改 D167）：寫入前先照下次啟動的方式把 runner 建一次，建不起來就整包拒絕，錯誤用 plugin 自己的話。原本會存進去，engine 重開就掛掉，也進不了頁面修。檔案帶來的 SSH key 只在檢查時暫放 `dataDir`，檢查完就刪。
+- Stop：CLI 自己結束了，但它開的子程序還握著輸出時，Run 還算在跑，訊號照樣送給整個 process group，到輸出都關掉為止。
+- git（補 D120、D215）：
+  - 執行 git 的程式收成公開的 `@souzu/git-client`，逾時與 ssh 指令當參數。同一段在 server 與 claude-cli 各有一份，同一個修正已經各改過兩次。
+  - git 不接終端機，ssh 要問 host key 或 passphrase 時直接失敗。原本會停在 engine 的終端機等人回答，頁面只看到一直在存。
+  - 逾時對整個 process group 送 SIGTERM，5 秒後 SIGKILL。原本直接 SIGKILL，會留下 `shallow.lock`，那個來源之後永遠抓不到。engine 正常結束時也會收掉還在跑的 git。
+- 重新檢視：有人被「Could not read from remote repository」卡住、看不出是 host key 的問題時（把 ssh 自己那行也顯示出來）。
