@@ -124,6 +124,16 @@ test('every page and dialog fits a phone', async ({ page, request }) => {
     await dialog.getByRole('button', { name: 'Edit', exact: true }).click()
     await expect(dialog.getByRole('textbox', { name: 'Description' })).toBeVisible()
     await fits('a card being edited')
+    const at = `/api/boards/${board}/items/${ref}`
+    const { item } = (await (await request.get(at)).json()) as { item: { version: string } }
+    const saved = await request.patch(at, {
+      data: { expectedVersion: item.version, title: `${title}, and be told`, body: 'Theirs' },
+    })
+    expect(saved.ok(), await saved.text()).toBe(true)
+    await dialog.getByRole('textbox', { name: 'Title' }).fill('Mine')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(dialog.getByRole('region', { name: 'Their version' })).toBeVisible()
+    await fits('a card someone else changed meanwhile')
     expect(misfits).toEqual({})
   } finally {
     await removeBoard(request, board)

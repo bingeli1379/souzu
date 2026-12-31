@@ -30,9 +30,23 @@ const toast = useToast()
 // A plain copy: the settings come in as a reactive proxy, which structuredClone refuses.
 const copy = (s: Settings): Settings => JSON.parse(JSON.stringify(s)) as Settings
 const draft = ref<Settings>(copy(props.settings))
+// The version the draft started from, not the page's: that one may be read again meanwhile, and
+// a save would then replace settings never shown here.
+const version = ref(props.version)
 watch(open, (now) => {
-  if (now) draft.value = copy(props.settings)
+  if (!now) return
+  draft.value = copy(props.settings)
+  version.value = props.version
 })
+async function reload(): Promise<void> {
+  try {
+    const read = await call<{ settings: Settings; version?: number }>('/api/roadmap')
+    draft.value = read.settings
+    version.value = read.version
+  } catch (e) {
+    toast.add({ title: messageOf(e), color: 'error' })
+  }
+}
 const countedItems = computed(() =>
   draft.value.phaseTypes.map((t) => ({ label: t.name || 'Unnamed', value: t.id })),
 )
@@ -61,7 +75,7 @@ async function save(): Promise<void> {
     await call(
       '/api/roadmap/settings',
       sendJson('PUT', {
-        ...(props.version === undefined ? {} : { version: props.version }),
+        ...(version.value === undefined ? {} : { version: version.value }),
         settings: draft.value,
       }),
     )
@@ -74,7 +88,7 @@ async function save(): Promise<void> {
         title: 'Someone else changed the roadmap settings meanwhile',
         description: 'Reload to see theirs; what you changed here is not kept.',
         color: 'error',
-        actions: [{ label: 'Reload', onClick: () => emit('saved') }],
+        actions: [{ label: 'Reload', onClick: () => void reload() }],
       })
     else toast.add({ title: messageOf(e), color: 'error' })
   } finally {

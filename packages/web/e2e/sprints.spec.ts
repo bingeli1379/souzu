@@ -389,3 +389,68 @@ test('a Jira board without a backlog offers to turn it on in Jira', async ({ pag
   await expect(dialog).toBeHidden()
   expect(asked).toBe(true)
 })
+
+// A search reads the closed sprints nobody opened too, and still shows them after a change.
+test('archiving one of the cards a search of the history found keeps the others', async ({
+  page,
+  request,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'the sprints of souzu’s own')
+  const board = await addBoard(request, 'Found')
+  const at = `/api/boards/${board}`
+  try {
+    const { version } = (await (await request.get(`${at}/planning`)).json()) as { version?: number }
+    await request.put(`${at}/planning`, { data: { version, sprintWeeks: 1 } })
+    const refs: string[] = []
+    for (const title of ['Login page', 'Login form']) {
+      const made = await request.post(`${at}/items`, { data: { title } })
+      const { ref } = (await made.json()) as { ref: string }
+      await request.post(`${at}/items/${ref}/transition`, { data: { from: 'to-do', to: 'done' } })
+      refs.push(ref)
+    }
+    const { sprints } = (await (await request.get(`${at}/sprints`)).json()) as {
+      sprints: { id: string }[]
+    }
+    const closed = await request.post(`${at}/sprints/${sprints[0]?.id}/complete`, {
+      data: { to: 'backlog' },
+    })
+    expect(closed.ok(), await closed.text()).toBe(true)
+
+    await page.goto(`/?board=${board}&view=history`)
+    await page.getByLabel('Search the history').fill('login')
+    const sprint = page.getByRole('region', { name: 'Sprint 1' })
+    await expect(sprint.getByText('Login form')).toBeVisible()
+    await sprint.getByRole('button', { name: `Archive ${refs[0]}` }).click()
+    await expect(
+      page.getByRole('region', { name: 'Archived' }).getByText('Login page'),
+    ).toBeVisible()
+    await expect(sprint.getByText('Login form')).toBeVisible()
+    await expect(sprint.getByText('Login page')).toHaveCount(0)
+  } finally {
+    await removeBoard(request, board)
+  }
+})
+
+// The page is read on opening; turned to sprints meanwhile, it counts by the sprint at once.
+test('the statistics follow a board turned to sprints while they are open', async ({
+  page,
+  request,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'the sprints of souzu’s own')
+  const board = await addBoard(request, 'Counted')
+  try {
+    await page.goto(`/?board=${board}&view=statistics`)
+    await expect(page.getByRole('heading', { name: 'Done per week' })).toBeVisible()
+    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('menuitem', { name: 'Planning' }).click()
+    const planning = page.getByRole('dialog', { name: 'Planning' })
+    await planning.getByRole('combobox', { name: 'Sprints' }).click()
+    await page.getByRole('option', { name: '1 week' }).click()
+    await planning.getByRole('button', { name: 'Save' }).click()
+    await expect(planning).toBeHidden()
+    await expect(page.getByRole('heading', { name: 'Planned and done' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Done per week' })).toHaveCount(0)
+  } finally {
+    await removeBoard(request, board)
+  }
+})

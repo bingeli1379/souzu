@@ -36,6 +36,10 @@ export function undoSteps(run: (task: () => Promise<unknown>) => Promise<boolean
   }
 }
 
+// A dialog over the page has the keys; the assistant beside it does not.
+export const isCovered = (): boolean =>
+  document.querySelector('[role="dialog"][data-state="open"]') !== null
+
 export const isTyping = (e: KeyboardEvent): boolean =>
   (e.target as HTMLElement | null)?.closest('input, textarea, [contenteditable]') != null
 

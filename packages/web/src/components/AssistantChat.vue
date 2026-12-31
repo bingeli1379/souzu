@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, useTemplateRef, watch } from 'vue'
+import { nextTick, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { call, currentBoard, messageOf, sendJson, toolOf } from '../api'
 import { renderMarkdown } from '../markdown'
 
@@ -42,15 +42,19 @@ const loaded = ref(false)
 const toast = useToast()
 const list = useTemplateRef('list')
 
-async function load(): Promise<void> {
+// A turn sent from here, told of on its own stream.
+let streaming = false
+async function load(again = false): Promise<void> {
   try {
     const view = await call<ChatView>('/api/assistant/chat')
+    if (streaming) return
     messages.value = view.messages
     busy.value = view.busy
     unavailable.value = view.unavailable
     loaded.value = true
   } catch (e) {
-    toast.add({ title: messageOf(e), color: 'error' })
+    // Asked again in a moment: not a toast every time while the engine is away.
+    if (!again) toast.add({ title: messageOf(e), color: 'error' })
   }
 }
 
@@ -59,6 +63,14 @@ let loading: Promise<void> | undefined
 watch(open, (isOpen) => {
   if (isOpen && !loaded.value) loading ??= load().finally(() => (loading = undefined))
 })
+// A turn begun on another page, or before this one was loaded again, has no stream here: the
+// conversation is read again until it is over.
+const FOLLOW_MS = 2000
+const following = setInterval(() => {
+  if (!open.value || !busy.value || streaming) return
+  loading ??= load(true).finally(() => (loading = undefined))
+}, FOLLOW_MS)
+onUnmounted(() => clearInterval(following))
 
 const toBottom = async (): Promise<void> => {
   await nextTick()
@@ -97,6 +109,7 @@ async function send(): Promise<void> {
   // Read meanwhile: the conversation may be answering already, or a second Enter got here first.
   if (busy.value) return
   busy.value = true
+  streaming = true
   draft.value = ''
   messages.value.push({ from: 'person', text: message })
   const reply: ChatMessage = { from: 'assistant', text: '', tools: [] }
@@ -146,6 +159,7 @@ async function send(): Promise<void> {
     shown.error = true
     shown.text = messageOf(e)
   } finally {
+    streaming = false
     busy.value = false
   }
 }

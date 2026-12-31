@@ -11,12 +11,19 @@ import {
   type Task,
   type TaskDetail,
 } from '../api'
-import { changedSections, draftSections, toStoredMarkdown, type SectionDraft } from '../editor'
+import {
+  changedSections,
+  draftSections,
+  sameTexts,
+  toStoredMarkdown,
+  type SectionDraft,
+} from '../editor'
 import { clickedImage, renderMarkdown } from '../markdown'
 import { faceByName, type Person } from '../person'
 import ActivityLine from './ActivityLine.vue'
 import MarkdownEditor from './MarkdownEditor.vue'
 import TextSections from './TextSections.vue'
+import TheirVersion from './TheirVersion.vue'
 import CommentCard from './CommentCard.vue'
 import ImageLightbox from './ImageLightbox.vue'
 import { TASK_COLOR } from '../task-status'
@@ -44,6 +51,9 @@ const editing = ref(false)
 const draftTitle = ref('')
 const draftBody = ref('')
 const draftTexts = ref<SectionDraft[]>([])
+// As the item detail's: the task the draft started from, and what someone else saved meanwhile.
+const base = ref<TaskDetail['task']>()
+const theirs = ref<TaskDetail['task']>()
 const confirmingDelete = ref(false)
 const commentDraft = ref('')
 // The comment whose delete waits for a second click.
@@ -150,8 +160,13 @@ watch(
 )
 
 // A 409 carries the task as it is now; show it and let the person decide again.
-// Whether the work went through.
-async function act(work: () => Promise<void>, conflict: string): Promise<boolean> {
+// Whether the work went through. savesTexts: it goes again by itself when only something else
+// changed, such as the task's status.
+async function act(
+  work: () => Promise<void>,
+  conflict: string,
+  savesTexts = false,
+): Promise<boolean> {
   busy.value = true
   try {
     await work()
@@ -160,8 +175,15 @@ async function act(work: () => Promise<void>, conflict: string): Promise<boolean
     return true
   } catch (e) {
     if (e instanceof ApiError && e.status === 409) {
-      toast.add({ title: conflict, color: 'warning' })
       await load()
+      const now = detail.value?.task
+      const from = base.value
+      if (editing.value && now && from && now.version !== from.version) {
+        base.value = now
+        if (!sameTexts(now, from)) theirs.value = now
+        else if (savesTexts) return await act(work, conflict, true)
+      }
+      toast.add({ title: conflict, color: 'warning' })
       emit('changed')
       return false
     }
@@ -204,29 +226,35 @@ function startEdit(): void {
   draftTitle.value = detail.value.task.title
   draftBody.value = detail.value.task.body
   draftTexts.value = draftSections(detail.value.task.sections)
+  base.value = detail.value.task
+  theirs.value = undefined
   editing.value = true
 }
 
 const save = (): Promise<boolean> =>
-  act(async () => {
-    const current = detail.value
-    if (!current) return
-    const changes: { title?: string; body?: string; sections?: Record<string, string> } = {}
-    if (draftTitle.value !== current.task.title) changes.title = draftTitle.value
-    const stored = toStoredMarkdown(draftBody.value)
-    if (stored !== current.task.body) changes.body = stored
-    const texts = changedSections(draftTexts.value, current.task.sections)
-    if (texts !== undefined) changes.sections = texts
-    if (Object.keys(changes).length > 0) {
-      const edited = await call<TaskDetail['task']>(
-        `/api/tasks/${encodeURIComponent(current.task.ref)}`,
-        sendJson('PATCH', { expectedVersion: current.task.version, ...changes }),
-      )
-      if (detail.value) detail.value.task = { ...detail.value.task, ...edited }
-      edits++
-    }
-    editing.value = false
-  }, `${props.taskRef} was changed by someone else; your edit is still here`)
+  act(
+    async () => {
+      const from = base.value
+      if (!from) return
+      const changes: { title?: string; body?: string; sections?: Record<string, string> } = {}
+      if (draftTitle.value !== from.title) changes.title = draftTitle.value
+      const stored = toStoredMarkdown(draftBody.value)
+      if (stored !== from.body) changes.body = stored
+      const texts = changedSections(draftTexts.value, from.sections)
+      if (texts !== undefined) changes.sections = texts
+      if (Object.keys(changes).length > 0) {
+        const edited = await call<TaskDetail['task']>(
+          `/api/tasks/${encodeURIComponent(from.ref)}`,
+          sendJson('PATCH', { expectedVersion: from.version, ...changes }),
+        )
+        if (detail.value) detail.value.task = { ...detail.value.task, ...edited }
+        edits++
+      }
+      editing.value = false
+    },
+    `${props.taskRef} was changed by someone else: your edit is still here, theirs is below`,
+    true,
+  )
 
 // Closing unmounts this component, so it closes only after act has emitted changed.
 async function remove(): Promise<void> {
@@ -437,6 +465,7 @@ async function addComment(): Promise<void> {
                 <UButton label="Save" :loading="busy" @click="save" />
               </span>
             </div>
+            <TheirVersion v-if="theirs" :key="theirs.version" :unit="theirs" />
           </div>
 
           <section aria-labelledby="task-comments-heading" class="flex flex-col gap-3">

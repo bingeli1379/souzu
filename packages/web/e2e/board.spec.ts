@@ -1926,6 +1926,20 @@ test('a person archives a card and undoes it, then deletes it for good', async (
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(card).toBeVisible()
 
+  // Taken back with another card open by then, it returns just as soon.
+  const other = `Beside it ${Date.now()}`
+  await request.post('/api/boards/main/items', { data: { title: other, body: '' } })
+  await page.reload()
+  await open()
+  await page.getByRole('menuitem', { name: 'Archive' }).click()
+  await expect(card).toHaveCount(0)
+  await toDo.getByRole('button', { name: other, exact: true }).click()
+  await expect(page.getByRole('dialog').getByRole('heading', { name: other })).toBeVisible()
+  // Behind the dialog the toast is hidden from roles, not from the mouse.
+  await page.getByRole('button', { name: 'Undo', includeHidden: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+  await expect(card).toBeVisible()
+
   await open()
   await page.getByRole('menuitem', { name: 'Delete item' }).click()
   await page.getByRole('button', { name: 'Delete for good' }).click()
@@ -1971,4 +1985,141 @@ test('the Done button in a card asks what to leave on its issue, as moving it th
   } finally {
     await removeBoard(request, board)
   }
+})
+
+// Closed from its card in the backlog, off the board: the row follows once the issue is closed.
+test('a row of the backlog follows its card once its issue is closed', async ({
+  page,
+  request,
+}) => {
+  const board = await addBoard(request, 'Issue rows')
+  try {
+    const title = `e2e waiting issue ${Date.now()}`
+    const at = `/api/boards/${board}/items`
+    const made = await request.post(at, { data: { title, backlog: true } })
+    const { ref } = (await made.json()) as { ref: string }
+    await page.route(`**/api/boards/${board}/board`, async (route) => {
+      const response = await route.fetch()
+      const json = { ...((await response.json()) as object), sourced: true }
+      await route.fulfill({ response, json })
+    })
+    await page.route(`**${at}/${ref}/closing`, (route) =>
+      route.fulfill({
+        json: { issue: { name: '#12', url: 'https://x.test/12' }, draft: 'Did it' },
+      }),
+    )
+    await page.goto(`/?board=${board}&view=backlog`)
+    const row = page.getByRole('listitem').filter({ hasText: title })
+    await expect(row.getByText('To Do')).toBeVisible()
+    await page.getByRole('button', { name: title, exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'More actions' }).click()
+    await page.getByRole('menuitem', { name: 'Move to' }).click()
+    await page.getByRole('menuitem', { name: 'Done', exact: true }).click()
+    await page
+      .getByRole('dialog', { name: 'Close #12' })
+      .getByRole('button', { name: 'Close issue' })
+      .click()
+    await expect(page.getByText(`${ref} moved to Done`, { exact: true })).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    // Done, it is no longer among what waits to be planned.
+    await expect(row).toHaveCount(0)
+  } finally {
+    await removeBoard(request, board)
+  }
+})
+
+// What someone else saved while a person edits is never written over unseen: not even after a
+// change beside the text brought it in.
+test('an edit begun before someone else saved shows theirs before it replaces them', async ({
+  page,
+  request,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'the same page on every tracker')
+  const title = `e2e two editors ${Date.now()}`
+  const made = await request.post('/api/boards/main/items', { data: { title, body: 'first text' } })
+  const { ref } = (await made.json()) as { ref: string }
+  const at = `/api/boards/main/items/${ref}`
+  interface Unit {
+    title: string
+    body: string
+    version: string
+  }
+  const item = async () => ((await (await request.get(at)).json()) as { item: Unit }).item
+  const edit = async (path: string, was: Unit, body: string) => {
+    const res = await request.patch(path, { data: { expectedVersion: was.version, body } })
+    expect(res.ok(), await res.text()).toBe(true)
+  }
+  await page.goto('/')
+  await page.getByRole('button', { name: title, exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: ref })
+  await dialog.getByRole('button', { name: 'Edit', exact: true }).click()
+  await dialog.getByRole('textbox', { name: 'Title' }).fill(`${title} mine`)
+  await edit(at, await item(), 'their text')
+  await dialog.getByRole('button', { name: `Estimate of ${ref}` }).click()
+  await page.getByRole('menuitemcheckbox').first().click()
+  await expect(dialog.getByRole('region', { name: 'Activity' })).toBeVisible()
+  await expect.poll(async () => 'estimate' in (await item())).toBe(true)
+  await expect(dialog.getByRole('button', { name: `Estimate of ${ref}` })).not.toHaveText('None')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  const theirs = dialog.getByRole('region', { name: 'Their version' })
+  await expect(theirs).toContainText('their text')
+  await expect(dialog.getByRole('textbox', { name: 'Title' })).toHaveValue(`${title} mine`)
+  expect(await item()).toMatchObject({ title, body: 'their text' })
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog.getByRole('heading', { name: `${title} mine` })).toBeVisible()
+  await expect(theirs).toHaveCount(0)
+  expect(await item()).toMatchObject({ title: `${title} mine`, body: 'first text' })
+
+  // A task's too, where deleting a comment reads it again.
+  const { ref: taskRef } = (await (
+    await request.post(`${at}/tasks`, {
+      data: { title: 'Paint', body: 'first task text', status: 'to-do' },
+    })
+  ).json()) as { ref: string }
+  const taskAt = `/api/boards/main/tasks/${taskRef}`
+  const task = async () => ((await (await request.get(taskAt)).json()) as { task: Unit }).task
+  await request.post(`${taskAt}/comments`, { data: { body: 'passing note' } })
+  await page.reload()
+  await page.getByRole('button', { name: `${title} mine`, exact: true }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('listitem', { name: 'Task Paint' })
+    .getByRole('button')
+    .click()
+  const sub = page.getByRole('dialog', { name: taskRef })
+  await sub.getByRole('button', { name: 'Edit', exact: true }).click()
+  await sub.getByRole('textbox', { name: 'Title' }).fill('Paint it')
+  await edit(taskAt, await task(), 'their task text')
+  await sub.getByRole('button', { name: 'Delete comment' }).click()
+  await sub.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(sub.getByText('No comments yet.')).toBeVisible()
+  await sub.getByRole('button', { name: 'Save' }).click()
+  const theirTask = sub.getByRole('region', { name: 'Their version' })
+  await expect(theirTask).toContainText('their task text')
+  await expect(sub.getByRole('textbox', { name: 'Title' })).toHaveValue('Paint it')
+  await sub.getByRole('button', { name: 'Save' }).click()
+  await expect(sub.getByRole('heading', { name: 'Paint it' })).toBeVisible()
+  expect(await task()).toMatchObject({ title: 'Paint it', body: 'first task text' })
+})
+
+test('a card moved while it is being edited is no conflict: nobody touched its text', async ({
+  page,
+  request,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'the same page on every tracker')
+  const title = `e2e moved in edit ${Date.now()}`
+  const made = await request.post('/api/boards/main/items', { data: { title, body: 'text' } })
+  const { ref, status } = (await made.json()) as { ref: string; status: string }
+  await page.goto('/')
+  await page.getByRole('button', { name: title, exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: ref })
+  await dialog.getByRole('button', { name: 'Edit', exact: true }).click()
+  await dialog.getByRole('textbox', { name: 'Title' }).fill(`${title} mine`)
+  const moved = await request.post(`/api/boards/main/items/${ref}/transition`, {
+    data: { from: status, to: 'refining' },
+  })
+  expect(moved.ok(), await moved.text()).toBe(true)
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog.getByRole('heading', { name: `${title} mine` })).toBeVisible()
+  await expect(page.getByText('was changed by someone else')).toHaveCount(0)
 })

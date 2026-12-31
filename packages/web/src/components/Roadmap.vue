@@ -13,7 +13,7 @@ import {
   x as at,
   type Unit,
 } from '../timeline'
-import { isTyping, undoKey, undoSteps, type Step } from '../undo'
+import { isCovered, isTyping, undoKey, undoSteps, type Step } from '../undo'
 import { solidColour, tagColour } from '../palette'
 import { roadmapRows, toHtml } from '../roadmap-export'
 import { download } from '../download'
@@ -495,8 +495,8 @@ async function sketchDone(): Promise<void> {
 
 // Dragging an epic by its handle over another row puts it before that row, or after it from
 // its lower half, in that row's category; over a category's header, first in it. A line shows
-// where it lands. The positions of the whole category are written, and each epic's old place
-// is what Undo puts back.
+// where it lands. The positions of the whole category are written; Undo puts back each epic's old
+// place, and writes those of the category it left too: an epic nobody had ordered has none.
 const carried = ref<string>()
 // Where the epic carried would land: before the index-th epic of the group, or after its last.
 const landing = ref<{ group: string; index: number }>()
@@ -531,9 +531,10 @@ async function drop(group: Group): Promise<void> {
   if (ref !== undefined) await moveEpic(ref, group, index)
 }
 async function moveEpic(ref: string, to: Group, index: number): Promise<void> {
-  const was = new Map(
-    groups.value.flatMap((g) => g.epics.map((e, i) => [e.ref, { category: g.id, position: i }])),
-  )
+  const placesIn = (g: Group) =>
+    g.epics.map((e, i) => [e.ref, { category: g.id === '' ? null : g.id, position: i }] as const)
+  const was = new Map(groups.value.flatMap(placesIn))
+  const left = groups.value.find((g) => g.epics.some((e) => e.ref === ref))
   const order = to.epics.map((e) => e.ref)
   const from = order.indexOf(ref)
   let at = index
@@ -544,15 +545,11 @@ async function moveEpic(ref: string, to: Group, index: number): Promise<void> {
   order.splice(at, 0, ref)
   const toCategory = to.id === '' ? null : to.id
   const after = order.map((r, i) => [r, { category: toCategory, position: i }] as const)
-  const back = order.map((r) => {
-    const w = was.get(r)
-    return [r, { category: w?.category ? w.category : null, position: w?.position ?? 0 }] as const
-  })
+  const back = [...placesIn(to), ...(left === undefined || left.id === to.id ? [] : placesIn(left))]
   const write = (list: typeof after) => Promise.all(list.map(([r, p]) => api.place(r, p)))
   if (
     after.every(
-      ([r, p]) =>
-        was.get(r)?.position === p.position && (was.get(r)?.category || null) === p.category,
+      ([r, p]) => was.get(r)?.position === p.position && was.get(r)?.category === p.category,
     )
   )
     return
@@ -681,7 +678,9 @@ async function reread(): Promise<void> {
     toast.add({ title: messageOf(e), color: 'error' })
   }
 }
-defineExpose({ load: reread, follow })
+// The epics too, after they changed from outside this page; what was done here can still be undone.
+const refresh = (): Promise<unknown> => Promise.all([load(), reread()])
+defineExpose({ load: reread, refresh, follow })
 async function toggle(epic: Epic): Promise<void> {
   const next = new Set(opened.value)
   if (next.has(epic.ref)) next.delete(epic.ref)
@@ -710,7 +709,7 @@ const htmlExport = (m: Roadmap) => ({
 // Backspace removes the selected phase.
 function key(e: KeyboardEvent): void {
   if (!edits.value) return
-  if (isTyping(e)) return
+  if (isTyping(e) || isCovered()) return
   const which = undoKey(e)
   if (which !== undefined) {
     e.preventDefault()
