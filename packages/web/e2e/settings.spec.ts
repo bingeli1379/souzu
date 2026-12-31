@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
+import { addBoard, removeBoard } from './own-board'
 
 // W4a (D91): a status added on the settings page is a column on the board once saved. Added
 // after the others, so no other test's columns move.
@@ -780,4 +781,38 @@ test('the workflow page marks a status the tracker does not have, and opens on i
   await dialog.getByRole('button', { name: 'Match the rest for me' }).click()
   await expect(dialog.getByText(/is not a status in the tracker/)).toHaveCount(0)
   await expect(page.getByText(/^Once saved, agents start on the cards in/).first()).toBeVisible()
+})
+
+// D157: souzu start --host is opened from another machine over plain http, where browsers leave
+// out the clipboard and crypto.randomUUID.
+test('over plain http a phase type is still added, and a copy says why it did not', async ({
+  page,
+  request,
+}) => {
+  test.skip(test.info().project.name !== 'sqlite', 'the page is the same on every tracker')
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined })
+    Object.defineProperty(crypto, 'randomUUID', { value: undefined })
+  })
+  const board = await addBoard(request, 'Plain http')
+  try {
+    const title = 'Has code'
+    await request.post(`/api/boards/${board}/items`, {
+      data: { title, body: '```sh\npnpm dev\n```' },
+    })
+    await page.goto(`/?board=${board}`)
+    await page.getByRole('button', { name: title, exact: true }).click()
+    const card = page.getByRole('dialog')
+    await card.locator('.code-block').hover()
+    await card.getByRole('button', { name: 'Copy', exact: true }).click()
+    await expect(card.getByRole('button', { name: 'Select it to copy' })).toBeVisible()
+
+    await page.goto(`/?board=${board}&view=roadmap`)
+    await page.getByRole('button', { name: 'Roadmap settings' }).click()
+    const settings = page.getByRole('dialog', { name: 'Roadmap settings' })
+    await settings.getByRole('button', { name: 'Add a phase type' }).click()
+    await expect(settings.getByRole('textbox', { name: 'Phase type name' })).toBeVisible()
+  } finally {
+    await removeBoard(request, board)
+  }
 })
