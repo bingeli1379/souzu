@@ -12,6 +12,7 @@ import { settleLocalSprints, withLocalSprints } from '../local-sprints'
 import { createItem } from './create-item'
 import { listBoard } from './list-board'
 import {
+  archiveItems,
   completedIn,
   completeSprint,
   createSprint,
@@ -19,6 +20,7 @@ import {
   listCompleted,
   listSprints,
   moveToSprint,
+  restoreItems,
   startSprint,
 } from './sprints'
 
@@ -165,6 +167,21 @@ describe('sprints (D201)', () => {
         sprint: a.id,
       }),
     ).rejects.toBeInstanceOf(InvalidInput)
+  })
+
+  it('moves and archives an item named twice once, which some stores refuse otherwise', async () => {
+    const { tracker, store } = board([unit('X-1', 'to-do')])
+    const a = await createSprint(tracker, maintainer, {})
+    const asked: (readonly string[])[] = []
+    const counting = Object.assign(Object.create(tracker) as typeof tracker, {
+      moveToSprint: async (refs: readonly string[]) => void asked.push(refs),
+      archive: async (refs: readonly string[]) => void asked.push(refs),
+      restore: async (refs: readonly string[]) => void asked.push(refs),
+    })
+    await moveToSprint({ tracker: counting, store }, ['X-1', 'X-1'], a.id)
+    await archiveItems({ tracker: counting, store }, ['X-1', 'X-1'])
+    await restoreItems(counting, ['X-1', 'X-1'])
+    expect(asked).toEqual([['X-1'], ['X-1'], ['X-1']])
   })
 
   it('stops the agent of an item sent to the backlog, not of one moved into the sprint under way', async () => {

@@ -177,7 +177,8 @@ export async function moveToSprint(
 ): Promise<{ stopped: Ref[] }> {
   if (refs.length === 0) throw new InvalidInput('name the items to move')
   const { t, sprints } = await planning(deps.tracker)
-  await t.moveToSprint(refs, sprint)
+  // A ref given twice is refused by some stores.
+  await t.moveToSprint([...new Set(refs)], sprint)
   const target = sprint === undefined ? undefined : sprints.find((s) => s.id === sprint)
   if (target?.state === 'active') return { stopped: [] }
   return { stopped: await stopLeaving(deps.store, refs) }
@@ -215,14 +216,14 @@ export async function archiveItems(
 ): Promise<{ stopped: Ref[] }> {
   if (refs.length === 0) throw new InvalidInput('name the items to archive')
   if (deps.tracker.archive === undefined) throw new InvalidInput('this board archives nothing')
-  await deps.tracker.archive(refs)
+  await deps.tracker.archive([...new Set(refs)])
   return { stopped: await stopLeaving(deps.store, refs) }
 }
 
 export async function restoreItems(tracker: TrackerPort, refs: readonly Ref[]): Promise<void> {
   if (refs.length === 0) throw new InvalidInput('name the items to restore')
   if (tracker.restore === undefined) throw new InvalidInput('this board archives nothing')
-  await tracker.restore(refs)
+  await tracker.restore([...new Set(refs)])
 }
 
 export async function listArchived(

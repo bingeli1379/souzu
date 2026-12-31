@@ -85,6 +85,13 @@ describe('createTask', () => {
     expect(tasks).toEqual([])
   })
 
+  it('waits once for a task named twice, which a store would refuse after making the task', async () => {
+    const { deps, tasks } = recording()
+    const input = { title: 't', body: '', status: 'to-do', blockedBy: ['X-3', 'X-3'] }
+    await createTask(deps, run, input)
+    expect(tasks).toMatchObject([{ blockedBy: ['X-3'] }])
+  })
+
   it('refuses a blank title', async () => {
     const { deps } = recording()
     await expect(
