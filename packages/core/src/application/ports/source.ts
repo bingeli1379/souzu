@@ -35,6 +35,10 @@ export interface SourcePort {
   list(): Promise<SourceIssue[]>
   // Whose issues the agents work on, as a tracker's assignee; unset: everyone's (D158).
   readonly assignee?: string
+  // Where its issues live, the same text for the same repo or project however its address was
+  // typed, e.g. github.com/owner/name: one place feeds one board (D245). Unset, two boards on it
+  // are not told apart.
+  readonly place?: string
   // Who issues can be assigned to, for the board's filter.
   people?(): Promise<Person[]>
   // Reads the issue itself, never behind. undefined when it is gone: deleted, moved away, or

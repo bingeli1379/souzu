@@ -207,6 +207,7 @@ Each issue is a `SourceIssue`: `key`, `name`, `url`, `title`, `body`, `closed` a
 Some members are optional:
 
 - `assignee`: whose issues the agents work on. Unset means everyone's.
+- `place`: where the issues live, as one text per repo or project no matter how the address was typed, such as `github.com/acme/web`. Souzu refuses a second board on the same place. Without it, two boards on one repo each keep adding a new card for every issue.
 - `people()`: who an issue can be assigned to, for the board's filter and the assignee picker.
 - `assign(key, assignees)`: assigns the issue to exactly these ids, and returns who the source took.
 - `retitle(key, title)`: renames the issue when its card is renamed.

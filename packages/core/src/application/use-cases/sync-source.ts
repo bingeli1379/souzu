@@ -73,11 +73,7 @@ export async function syncSource(
   const listed = new Map(open.map((i) => [i.key, i.assignees]))
   for (const known of links) {
     await apart(known.ref, failed, async () => {
-      // A closed issue is out of the list: it keeps whoever it had.
-      const assignees = listed.get(known.issue) ?? known.assignees
-      const link =
-        assignees.join('\n') === known.assignees.join('\n') ? known : { ...known, assignees }
-      if (link !== known) await store.saveSourceLink(link)
+      const link = await followAssignees(deps, known, listed.get(known.issue))
       // Deleted on the board: it stays gone, and the issue is left alone.
       const item = items.get(link.ref)
       if (item === undefined) return
@@ -89,6 +85,26 @@ export async function syncSource(
   }
   await followIssues(deps, open, links, items)
   if (nesting) await followParents(deps, open, links, items, epics)
+}
+
+// Who a card is assigned to follows its issue (D158). Assigning it here was written there first,
+// so a list still showing who had it before is behind, and believing it would hand the card back
+// to them, and to their agent: the issue read again tells. A closed issue is out of the list and
+// keeps whoever it had.
+async function followAssignees(
+  { store, source }: SyncSourceDeps,
+  known: SourceLink,
+  listed: readonly string[] | undefined,
+): Promise<SourceLink> {
+  const same = (who: readonly string[]) => who.join('\n') === known.assignees.join('\n')
+  if (listed === undefined || same(listed)) return known
+  const assignees = (await source.get(known.issue))?.issue.assignees
+  if (assignees === undefined || same(assignees)) return known
+  // The person may have chosen what to leave on the issue while it was read.
+  const now = (await store.sourceLinks()).find((l) => l.issue === known.issue) ?? known
+  const link = { ...now, assignees }
+  await store.saveSourceLink(link)
+  return link
 }
 
 // A card is called what its issue is, and due when it is where issues have a day (D233). A

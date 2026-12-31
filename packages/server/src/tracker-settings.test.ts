@@ -61,6 +61,7 @@ const builtWith = () => (globalThis as { builtWith?: unknown }).builtWith
 
 const setup = async (blocked?: string, board: Board = MAIN_BOARD) => {
   let other = blocked
+  const others: { name: string; place: string | undefined }[] = []
   const dir = mkdtempSync(join(tmpdir(), 'souzu-tracker-'))
   writeFileSync(join(dir, 'secret-tracker.mjs'), SECRET_TRACKER)
   const db = openDatabase(':memory:')
@@ -81,6 +82,7 @@ const setup = async (blocked?: string, board: Board = MAIN_BOARD) => {
       storePlugin: '@souzu/sqlite',
       engineId: 'here',
       otherEngine: async () => other,
+      otherBoards: () => others,
     },
     { settings: DEFAULT_TRACKER },
   )
@@ -88,7 +90,7 @@ const setup = async (blocked?: string, board: Board = MAIN_BOARD) => {
   const block = (message: string) => {
     other = message
   }
-  return { dir, store, instance, live, block, flow }
+  return { dir, store, instance, live, block, flow, others }
 }
 
 describe('the tracker a store never saved one to runs on (D131)', () => {
@@ -727,6 +729,7 @@ export default {
   name: 'issues',
   apiVersion: 1,
   source: () => ({
+    place: 'example.test/a',
     list: async () => (globalThis.openIssues ?? []).map((n) => issue(n, false)),
     get: async (key) => {
       const n = Number(key.split('/').pop())
@@ -765,6 +768,22 @@ export default {
     })
     expect((await live.port.get(ref)).status).toBe('done')
     expect(((await live.port.plan?.('done')) ?? []).at(-1)?.items).toEqual([])
+  })
+
+  it('is refused the issues another board brings in, which both would bring in again each round', async () => {
+    const { dir, live, others } = await setup()
+    writeFileSync(join(dir, 'issues.mjs'), ISSUES)
+    others.push({ name: 'Ops', place: 'example.test/a' })
+    await expect(live.save(admin, undefined, './issues.mjs', {})).rejects.toThrow(
+      'board Ops already brings in the issues of example.test/a',
+    )
+    expect(live.sourced()).toBe(false)
+    others[0]!.place = 'example.test/b'
+    await live.save(admin, undefined, './issues.mjs', {})
+    expect(live.place()).toBe('example.test/a')
+    // Two that got there before this was refused bring nothing in.
+    others[0]!.place = 'example.test/a'
+    await expect(live.sync(() => {})).rejects.toThrow('board Ops already brings in')
   })
 
   it('runs sprints when the Tracker page turns them on', async () => {

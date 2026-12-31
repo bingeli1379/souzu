@@ -207,6 +207,7 @@ source: (ctx, options) => ({
 有些成員是選用的：
 
 - `assignee`：agent 要處理誰的 issue，沒設就是每個人的。
+- `place`：issue 放在哪裡。同一個 repo 或 project 不管網址怎麼打，都要是同一段字，例如 `github.com/acme/web`。Souzu 會擋下第二個接同一處的版子。沒給的話，兩個版子接同一個 repo 時，每個 issue 都會一直多出新的卡。
 - `people()`：issue 可以指派給誰，給看板的篩選跟指派選單用。
 - `assign(key, assignees)`：把 issue 指派給這些 id，不多也不少，回傳對方實際收下的人。
 - `retitle(key, title)`：卡片改名時跟著改 issue 的標題。

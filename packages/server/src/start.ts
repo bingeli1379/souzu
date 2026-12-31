@@ -30,6 +30,7 @@ import {
   createLiveTracker,
   openTracker,
   readTrackerSettings,
+  sharedPlace,
   type TrackerSettings,
 } from './tracker-settings'
 import {
@@ -98,27 +99,34 @@ async function boot(
   })
   const secrets = loadSecrets(config.dataDir)
   const engineId = engineIdOf(config.dataDir)
+  // Set once every board is open; an import at start opens trackers before that.
+  let boards: LiveBoards | undefined
   // Opens a tracker the way a board does, to see that it runs there before any of it is saved.
   let pollSeconds = (plugin: string): number => pollDefaultFor([plugin]).pollSeconds
+  const otherBoards = (id: string) =>
+    (boards?.all() ?? [])
+      .filter((r) => r.board.id !== id)
+      .map((r) => ({ name: r.board.name, place: r.tracker.place() }))
   const probeTracker = async (
     board: string,
     settings: TrackerSettings,
   ): Promise<string | undefined> => {
     const dataDir = join(config.dataDir, 'boards', board)
     mkdirSync(dataDir, { recursive: true })
-    let tracker: TrackerPort
+    let opened: Awaited<ReturnType<typeof openTracker>>
     try {
-      tracker = (
-        await openTracker(settings, {
-          configDir: config.configDir,
-          ctx: { ...base, dataDir, board, statuses: NO_STATUSES },
-          store: scopedStore(store, board),
-          storePlugin: config.store.plugin,
-        })
-      ).tracker
+      opened = await openTracker(settings, {
+        configDir: config.configDir,
+        ctx: { ...base, dataDir, board, statuses: NO_STATUSES },
+        store: scopedStore(store, board),
+        storePlugin: config.store.plugin,
+      })
     } catch (e) {
       return e instanceof Error ? e.message : String(e)
     }
+    const { tracker, source } = opened
+    const shared = sharedPlace(source, otherBoards(board))
+    if (shared !== undefined) return shared
     return (
       await engineCheck(tracker, clock, `${engineId}#${board}`, pollSeconds(settings.plugin))
     )[0]?.message
@@ -170,8 +178,6 @@ async function boot(
   void repos.sync(0)
   // A plugin fetching from git uses the keys on the Repositories page (D120).
   const gitAccess = (url: string) => repos.access(url)
-  // Set once every board is open; the agents only read it when one is saved.
-  let boards: LiveBoards | undefined
   const agents = await createLiveAgents(
     {
       store,
@@ -245,6 +251,7 @@ async function boot(
         storePlugin: config.store.plugin,
         engineId: id,
         otherEngine,
+        otherBoards: () => otherBoards(board.id),
         switched: () =>
           instance.rebase(
             pollDefaultFor(boards?.all().map((r) => r.tracker.current().plugin) ?? []),

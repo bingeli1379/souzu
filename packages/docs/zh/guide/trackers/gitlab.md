@@ -14,6 +14,7 @@ issue 在 GitLab 被關掉 ───────────▶ 卡片移到 Don
 
 同步在每輪 poll 一開始就做。你不用手動拉。
 
+- 一個 project 只能接一個版子，第二個版子接同一個 project 時會存不起來。
 - 只拉 open 的 issue。
 - 每個 issue 變成一張卡，標題照抄。issue 的內文跟留言不會寫進卡片的描述，而是以唯讀的段落顯示在卡片上，AI 開工時也會讀到整串討論。GitLab 自己產生的紀錄，像「changed the description」，不會算進去。卡片會多一則系統留言，寫著「Brought in from #12.」。
 - 新卡片會先放在 backlog，status 是新卡進來的那一欄。要讓 AI 做的，到 [Backlog 頁](/zh/guide/daily/sprints)拖上看板。這個功能出現之前就在看板上的卡，會留在看板上。

@@ -14,6 +14,7 @@ issue closed on GitLab ───────────────────
 
 The sync runs at the start of every poll round. You never pull by hand.
 
+- One project feeds one board. Souzu refuses a second board on the same project.
 - Only open issues come in.
 - Each issue becomes one card, with the same title. The issue's body and comments don't go into the card's description. They appear on the card as read-only sections, and the AI reads the whole thread when it starts. Notes GitLab writes itself, like "changed the description", are left out. The card also gets a system comment saying "Brought in from #12."
 - New cards wait in the backlog, in the column new cards start in. Drag the ones you want worked on onto the board on the [Backlog page](/guide/daily/sprints). Cards already on the board when the backlog arrived stay on the board.
