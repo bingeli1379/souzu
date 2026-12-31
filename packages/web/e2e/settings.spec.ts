@@ -476,7 +476,17 @@ test('a repository added on the Repositories page is fetched on save, or says wh
   await gone.getByLabel('URL').fill(`file://${repo}-missing`)
   await gone.getByLabel('Name').fill('WEB')
   await expect(gone.getByText('Another repository is named web')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
   await gone.getByLabel('Name').fill('gone')
+  // Two keys of one name would be saved as one of them.
+  const keys = dialog.getByRole('region', { name: 'SSH keys' })
+  for (const _ of [1, 2]) {
+    await dialog.getByRole('button', { name: 'Add SSH key' }).click()
+    await keys.getByRole('group').last().getByLabel('Name').fill('deploy')
+  }
+  await expect(keys.getByText('Another key is named deploy').first()).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+  for (const _ of [1, 2]) await keys.getByRole('button', { name: 'Remove deploy' }).last().click()
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('Saved, but gone could not be fetched').first()).toBeVisible()
   await expect(dialog.getByRole('group', { name: 'web' })).toContainText('default branch trunk')
