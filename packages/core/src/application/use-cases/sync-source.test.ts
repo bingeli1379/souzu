@@ -234,6 +234,21 @@ describe('syncSource (D154)', () => {
     expect(w.said).toEqual([])
   })
 
+  it('knows an issue whose address its source writes another way since', async () => {
+    const w = world({
+      items: [['TSK-1', 'to-do']],
+      links: [link(12, 'TSK-1')],
+      issues: [issue(12)],
+    })
+    w.source.list = async () => [
+      { ...issue(12), key: 'https://github.com/o/r/work_items/12', formerKeys: [`${URL}12`] },
+    ]
+    await w.sync()
+    expect([...w.items.keys()]).toEqual(['TSK-1'])
+    expect([...w.links.keys()]).toEqual([`${URL}12`])
+    expect(w.items.get('TSK-1')?.status).toBe('to-do')
+  })
+
   it('takes the card back when its link is not saved, so the next round brings it in once', async () => {
     const w = world({ issues: [issue(12)] })
     const save = w.store.saveSourceLink.bind(w.store)

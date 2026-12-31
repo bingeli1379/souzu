@@ -31,8 +31,15 @@ interface RawNote {
   system: boolean
 }
 
+// GitLab went from /-/issues/N to /-/work_items/N, each from the version that did so on.
+const otherForm = (key: string): string =>
+  /\/-\/issues\/\d+$/.test(key)
+    ? key.replace(/\/-\/issues\/(\d+)$/, '/-/work_items/$1')
+    : key.replace(/\/-\/work_items\/(\d+)$/, '/-/issues/$1')
+
 const toIssue = (r: RawIssue, keyed: (url: string) => string): SourceIssue => ({
   key: keyed(r.web_url),
+  formerKeys: [otherForm(keyed(r.web_url))],
   name: `#${r.iid}`,
   url: r.web_url,
   title: r.title,

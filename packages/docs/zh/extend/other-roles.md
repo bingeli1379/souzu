@@ -200,6 +200,7 @@ source: (ctx, options) => ({
 
 - `key` 在這個 source 可能指到的所有 repo 或 project 之間都不能重複，例如用 issue 的網頁網址。別的 repo 留下來的對應，不能對到這個 repo 的 issue。
 - `name` 是人平常怎麼稱呼它，像 `#12`。
+- `formerKeys` 列出同一個 issue 以前用過的 key，給 issue 網址改過格式的服務用。記在舊 key 底下的卡，仍然是這個 issue 的卡。
 - `assignees` 是 `people()` 列出來的 id，有這個方法的話。
 
 `list()` 回傳所有開著的 issue。它可以比寫入慢幾秒，所以呼叫的人看到它說有變動時，會再用 `get` 確認。`get(key)` 讀的是 issue 本身，不會落後，找不到時回 `undefined`：被刪了、搬走了，或是 token 看不到了。找到時連留言一起回傳，格式是 `{ issue, comments }`，每則留言有 `author`、`createdAt`、`body`。

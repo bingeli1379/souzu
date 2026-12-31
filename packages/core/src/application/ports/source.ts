@@ -7,6 +7,9 @@ export interface SourceIssue {
   // Unique across every repo or project the source could ever point at, e.g. its web URL, so
   // a link kept from another repo never matches one of this repo's issues.
   key: string
+  // Keys it had before, where the source's addresses changed: a link kept under one is still
+  // this issue's.
+  formerKeys?: readonly string[]
   // What people call it, e.g. #12.
   name: string
   url: string

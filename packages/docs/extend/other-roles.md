@@ -200,6 +200,7 @@ Each issue is a `SourceIssue`: `key`, `name`, `url`, `title`, `body`, `closed` a
 
 - `key` has to be unique across every repo or project the source could ever point at, like the issue's web URL. A link kept from another repo must never match one of this repo's issues.
 - `name` is what people call it, like `#12`.
+- `formerKeys` lists other keys the same issue had, for a service whose issue URLs changed. A card kept under one of them stays that issue's card.
 - `assignees` are ids that `people()` lists, when the source has that method.
 
 `list()` returns every open issue. It may trail writes by a few seconds, so callers check a change it suggests with `get`. `get(key)` reads the issue itself, never behind, and returns `undefined` when it's gone: deleted, moved away, or out of the token's reach. It returns the comments as well, as `{ issue, comments }`, each comment with `author`, `createdAt` and `body`.

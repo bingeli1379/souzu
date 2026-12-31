@@ -30,7 +30,7 @@ export async function syncSource(
   stations: readonly string[],
 ): Promise<void> {
   const { tracker, store, source, failed } = deps
-  const open = await source.list()
+  const listedNow = await source.list()
   // The items before the links: a person moving one into done saves what goes on its issue
   // first, so links read after the items never lag them. The other way round, a move landing
   // in between closed the issue without the person's words.
@@ -40,6 +40,11 @@ export async function syncSource(
   const epics = new Map(
     (await store.epics()).flatMap((e) => (e.issue === undefined ? [] : [[e.issue, e] as const])),
   )
+  // Known by the key it is kept under, from here on.
+  const open = listedNow.map((issue) => {
+    const kept = [issue.key, ...(issue.formerKeys ?? [])].find((k) => linked.has(k) || epics.has(k))
+    return kept === undefined || kept === issue.key ? issue : { ...issue, key: kept }
+  })
   const nesting = source.setParent !== undefined
   for (const issue of open) {
     await apart(issue.key, failed, async () => {

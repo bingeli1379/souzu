@@ -188,6 +188,17 @@ describe('gitlab source', () => {
     await expect(source.get('https://github.com/o/r/issues/1')).rejects.toThrow('not an issue URL')
   })
 
+  it('names the address an issue had before GitLab called it a work item, and the other way', async () => {
+    const gl = fakeGitLab()
+    const n = gl.add('one', 'x')
+    const [listed] = await createGitLabSource(gl.http, options).list()
+    const [from, to] = listed?.key.includes('/issues/')
+      ? ['issues', 'work_items']
+      : ['work_items', 'issues']
+    expect(listed?.key.endsWith(`/-/${from}/${n}`)).toBe(true)
+    expect(listed?.formerKeys).toEqual([listed?.key.replace(`/-/${from}/`, `/-/${to}/`)])
+  })
+
   it('keeps the keys of a project moved since, and writes to the path it has now', async () => {
     const gl = fakeGitLab('new/proj', 'group/sub/proj')
     const n = gl.add('one', 'x')
