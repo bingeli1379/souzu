@@ -98,6 +98,10 @@ export async function storeIndexes({ db }: Mongo): Promise<void> {
       { target: 1 },
       { name: 'one_live_run', unique: true, partialFilterExpression: { state: 'running' } },
     )
+  // one_live_run leads with the target, so it cannot find the live ones of every target.
+  await db
+    .collection('runs')
+    .createIndex({ state: 1 }, { partialFilterExpression: { state: 'running' } })
   await db.collection('runs').createIndex({ target: 1, startedAt: -1, seq: -1 })
   await db.collection('accounts').createIndex({ username: 1 }, { unique: true })
   await db
@@ -108,6 +112,8 @@ export async function storeIndexes({ db }: Mongo): Promise<void> {
     )
   await db.collection('api_tokens').createIndex({ tokenHash: 1 }, { unique: true })
   await db.collection('api_tokens').createIndex({ userId: 1, seq: 1 })
+  await db.collection('status_changes').createIndex({ ref: 1, seq: 1 })
+  await db.collection('sprint_moves').createIndex({ ref: 1 })
   await db.collection('settings').createIndex({ doc: 1, version: -1 }, { unique: true })
 }
 

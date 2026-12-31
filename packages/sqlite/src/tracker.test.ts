@@ -31,7 +31,18 @@ const memoryTracker = (refPrefix: string): ReturnType<typeof createSqliteTracker
   return createSqliteTracker(ctx(), db, refPrefix)
 }
 
-describeTrackerContract('sqlite', () => Promise.resolve({ tracker: memoryTracker('TSK') }))
+describeTrackerContract('sqlite', () => {
+  const db = openDatabase(':memory:')
+  migrate(db, TRACKER_MIGRATIONS)
+  return Promise.resolve({
+    tracker: createSqliteTracker(ctx(), db, 'TSK'),
+    tieRanks: async (first, second) => {
+      db.prepare(
+        'UPDATE work_unit SET rank = (SELECT rank FROM work_unit WHERE ref = ?) WHERE ref = ?',
+      ).run(first, second)
+    },
+  })
+})
 
 describe('sqlite refs', () => {
   it('numbers refs in order under the configured prefix', async () => {

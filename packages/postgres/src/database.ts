@@ -4,13 +4,20 @@ import pg from 'pg'
 export function openPool(url: string, schema?: string): pg.Pool {
   if (schema !== undefined && !/^[a-z_][a-z0-9_]*$/.test(schema))
     throw new Error(`${schema} is not a plain schema name`)
-  return new pg.Pool({
+  const pool = new pg.Pool({
     connectionString: url,
     // `souzu pause` and the other short commands open the store and end; idle connections
     // must not keep their process alive.
     allowExitOnIdle: true,
     ...(schema === undefined ? {} : { options: `-c search_path=${schema}` }),
   })
+  // A connection the server drops, as when it restarts, is an error event, and one nobody listens
+  // to ends the process. The pool lets go of the connection itself, and a query that cannot get
+  // another says so. The pool listens to a client only while it is idle, so one taken out needs
+  // its own.
+  pool.on('error', () => {})
+  pool.on('connect', (client) => client.on('error', () => {}))
+  return pool
 }
 
 // souzu's tables live in a schema of their own, so a shared database shows one more schema

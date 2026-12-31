@@ -69,6 +69,45 @@ if (url !== undefined && url !== '') {
       }
     })
 
+    it('reads the live Runs and the history of the items asked for through an index', async () => {
+      const mongo = await openDatabase(url, scratch())
+      try {
+        await storeIndexes(mongo)
+        const store = createMongoStore(mongo, ctx.clock)
+        const run = await store.createRun({
+          target: 'T-1',
+          item: 'T-1',
+          rule: 'split',
+          agent: 'fake',
+          attempt: 1,
+          from: 'ready-to-split',
+          workspace: '/ws',
+          leaseSeconds: 60,
+        })
+        await store.addStatusChange('T-1', { status: 'refining', at: run.startedAt })
+        await store.setItemSprint(['T-1'], '1', run.startedAt)
+        await mongo.db.command({ profile: 2 })
+        await store.liveRuns()
+        await store.statusHistory(['T-1'])
+        await store.forgetItemSprint('T-1')
+        await mongo.db.command({ profile: 0 })
+        const planOf = async (collection: string, op: string) =>
+          (
+            await mongo.db
+              .collection('system.profile')
+              .findOne({ ns: `${mongo.db.databaseName}.${collection}`, op })
+          )?.['planSummary']
+        expect([
+          await planOf('runs', 'query'),
+          await planOf('status_changes', 'query'),
+          await planOf('sprint_moves', 'remove'),
+        ]).toEqual(['IXSCAN { state: 1 }', 'IXSCAN { ref: 1, seq: 1 }', 'IXSCAN { ref: 1 }'])
+      } finally {
+        await mongo.db.dropDatabase()
+        await mongo.client.close()
+      }
+    })
+
     it('tells usernames apart by case, as the other stores do', async () => {
       const mongo = await openDatabase(url, scratch())
       try {

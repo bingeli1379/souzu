@@ -6,7 +6,7 @@
 
 | 角色      | 函式                                   | 你給的 setup 要回傳                                |
 | --------- | -------------------------------------- | -------------------------------------------------- |
-| `tracker` | `describeTrackerContract(name, setup)` | `{ tracker, teardown? }`                           |
+| `tracker` | `describeTrackerContract(name, setup)` | `{ tracker, tieRanks?, teardown? }`                |
 | `store`   | `describeStoreContract(name, setup)`   | `{ store, teardown? }`，`setup` 會拿到一個 `Clock` |
 | `runner`  | `describeRunnerContract(name, setup)`  | `{ runner(behavior), missing() }`                  |
 | `source`  | `describeSourceContract(name, setup)`  | `{ source, open, closeElsewhere, teardown? }`      |
@@ -54,7 +54,7 @@ it('refuses a ref prefix that is not upper-case', () => {
 })
 ```
 
-fixture 是呼叫你自己的工廠建出實例，所以契約走的路跟 engine 走的是同一條。你要是回傳 `teardown`，整組測完會執行它，連到真的服務的 tracker 可以在這裡清東西。
+fixture 是呼叫你自己的工廠建出實例，所以契約走的路跟 engine 走的是同一條。你要是回傳 `teardown`，整組測完會執行它，連到真的服務的 tracker 可以在這裡清東西。自己存排序值的 tracker 還可以回傳 `tieRanks(first, second)`，把第二張卡的排序值改成跟第一張一樣。沒給的話，排序值相同的那條測試就不會檢查任何東西。
 
 第二個測試是 plugin 自己的：`options` 的檢查不在契約裡面。
 

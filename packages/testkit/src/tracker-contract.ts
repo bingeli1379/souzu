@@ -11,6 +11,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 export interface TrackerFixture {
   tracker: TrackerPort
   teardown?: () => Promise<void>
+  // Gives the second item the first one's rank, as two made at the same moment can end up with.
+  // The port cannot, so a tracker that keeps ranks of its own says how; left out, that is not tested.
+  tieRanks?: (first: string, second: string) => Promise<void>
 }
 
 // Every tracker plugin runs this suite. The fixture must map the item statuses `refining`,
@@ -182,6 +185,23 @@ export function describeTrackerContract(name: string, setup: () => Promise<Track
         await expect
           .poll(() => order([a.ref, b.ref, c.ref]), { timeout: 10_000, interval: 500 })
           .toEqual([a.ref, c.ref, b.ref])
+      })
+
+      it('puts an item between two that share a rank', async () => {
+        if (fixture.tieRanks === undefined) return
+        const make = (title: string) =>
+          fixture.tracker.createItem({ title, body: '', status: 'refining' })
+        const a = await make('contract: rank tie a')
+        const b = await make('contract: rank tie b')
+        const c = await make('contract: rank tie c')
+        const refs = [a.ref, b.ref, c.ref]
+        await fixture.tieRanks(a.ref, b.ref)
+        expect(await order(refs)).toEqual(refs)
+        await fixture.tracker.rank(c.ref, { after: a.ref })
+        expect(await order(refs)).toEqual([a.ref, c.ref, b.ref])
+        await fixture.tieRanks(a.ref, b.ref)
+        await fixture.tracker.rank(c.ref, { before: b.ref })
+        expect(await order(refs)).toEqual([a.ref, c.ref, b.ref])
       })
 
       it('an unknown ref is NotFound', async () => {

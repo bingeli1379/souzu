@@ -8,7 +8,6 @@ import {
   type Run,
   type SettingsVersion,
   movesByRef,
-  type Sprint,
   type StorePort,
 } from '@souzu/core'
 import {
@@ -17,8 +16,13 @@ import {
   optional,
   toAccount,
   toApiToken,
+  toEpic,
+  toPhase,
+  toPlacement,
   toRun,
   toSettings,
+  toSprint,
+  toUnitStation,
 } from '@souzu/store-rows'
 import type sql from 'mssql'
 import { randomUUID } from 'node:crypto'
@@ -244,20 +248,7 @@ export function createMssqlStore(
          WHERE ref IN (SELECT value FROM OPENJSON(@refs))`,
         { refs: JSON.stringify(refs) },
       )
-      return Object.fromEntries(
-        found.map((r) => {
-          const from = r['moving_from']
-          const at = r['recorded_at']
-          return [
-            String(r['ref']),
-            {
-              status: String(r['status']),
-              ...(typeof from === 'string' ? { from } : {}),
-              ...(typeof at === 'string' ? { at } : {}),
-            },
-          ]
-        }),
-      )
+      return Object.fromEntries(found.map((r) => [String(r['ref']), toUnitStation(r)]))
     },
     // Each case is one statement, so two engines setting the same ref cannot both win.
     async sourceLinks() {
@@ -294,16 +285,7 @@ export function createMssqlStore(
           `SELECT id, name, goal, state, start_date, end_date, started_at, completed_at FROM ${s}.sprint
            ORDER BY seq`,
         )
-      ).map((r): Sprint => ({
-        id: String(r['id']),
-        name: String(r['name']),
-        goal: String(r['goal']),
-        state: String(r['state']) as Sprint['state'],
-        ...optional('startDate', r['start_date']),
-        ...optional('endDate', r['end_date']),
-        ...optional('startedAt', r['started_at']),
-        ...optional('completedAt', r['completed_at']),
-      }))
+      ).map(toSprint)
     },
     async saveSprint(sprint) {
       await rows(
@@ -334,11 +316,7 @@ export function createMssqlStore(
       return Object.fromEntries(found.map((r) => [String(r['ref']), String(r['sprint'])]))
     },
     async epics() {
-      return (await rows(`SELECT ref, title, issue FROM ${s}.epic ORDER BY seq`)).map((r) => ({
-        ref: String(r['ref']),
-        title: String(r['title']),
-        ...optional('issue', r['issue']),
-      }))
+      return (await rows(`SELECT ref, title, issue FROM ${s}.epic ORDER BY seq`)).map(toEpic)
     },
     async saveEpic(epic) {
       await rows(
@@ -489,13 +467,7 @@ export function createMssqlStore(
         await rows(
           `SELECT id, epic, type, start_date, end_date FROM ${s}.roadmap_phase ORDER BY seq`,
         )
-      ).map((r) => ({
-        id: String(r['id']),
-        epic: String(r['epic']),
-        type: String(r['type']),
-        start: String(r['start_date']),
-        end: String(r['end_date']),
-      }))
+      ).map(toPhase)
     },
     async savePhase(p) {
       await rows(
@@ -513,12 +485,7 @@ export function createMssqlStore(
     async epicPlacements() {
       return (
         await rows(`SELECT epic, tag, category, position FROM ${s}.roadmap_epic ORDER BY epic`)
-      ).map((r) => ({
-        epic: String(r['epic']),
-        ...optional('tag', r['tag']),
-        ...optional('category', r['category']),
-        position: Number(r['position']),
-      }))
+      ).map(toPlacement)
     },
     async savePlacement(p) {
       await rows(

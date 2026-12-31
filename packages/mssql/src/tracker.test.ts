@@ -41,7 +41,18 @@ if (url !== undefined && url !== '') {
   const tracker = async (refPrefix: string) => {
     const s = await scratchSchema(url)
     await migrate(s.pool, s.schema, 'tracker_migration', TRACKER_MIGRATIONS)
-    return { tracker: createMssqlTracker(ctx, s.pool, s.schema, refPrefix), teardown: s.drop }
+    return {
+      tracker: createMssqlTracker(ctx, s.pool, s.schema, refPrefix),
+      tieRanks: async (first: string, second: string) => {
+        await run(
+          s.pool,
+          `UPDATE ${s.schema}.work_unit SET [rank] =
+             (SELECT [rank] FROM ${s.schema}.work_unit WHERE ref = @first) WHERE ref = @second`,
+          { first, second },
+        )
+      },
+      teardown: s.drop,
+    }
   }
 
   describeTrackerContract('mssql', () => tracker('TSK'))

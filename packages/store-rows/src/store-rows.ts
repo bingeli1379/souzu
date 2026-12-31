@@ -4,10 +4,15 @@ import type {
   ApiToken,
   CancelMode,
   CancelReason,
+  EpicPlacement,
+  KeptEpic,
   Outcome,
+  Phase,
   Run,
   SettingsVersion,
+  Sprint,
   StatusChange,
+  UnitStation,
   Verdict,
 } from '@souzu/core'
 import { optional } from './fields'
@@ -89,5 +94,53 @@ export function toApiToken(row: Row): ApiToken {
     name: String(row['name']),
     ...optional('expiresAt', row['expires_at']),
     createdAt: String(row['created_at']),
+  }
+}
+
+export function toUnitStation(row: Row): UnitStation {
+  return {
+    status: String(row['status']),
+    ...optional('from', row['moving_from']),
+    ...optional('at', row['recorded_at']),
+  }
+}
+
+export function toSprint(row: Row): Sprint {
+  return {
+    id: String(row['id']),
+    name: String(row['name']),
+    goal: String(row['goal']),
+    state: row['state'] as Sprint['state'],
+    ...optional('startDate', row['start_date']),
+    ...optional('endDate', row['end_date']),
+    ...optional('startedAt', row['started_at']),
+    ...optional('completedAt', row['completed_at']),
+  }
+}
+
+export function toEpic(row: Row): KeptEpic {
+  return {
+    ref: String(row['ref']),
+    title: String(row['title']),
+    ...optional('issue', row['issue']),
+  }
+}
+
+export function toPhase(row: Row): Phase {
+  return {
+    id: String(row['id']),
+    epic: String(row['epic']),
+    type: String(row['type']),
+    start: String(row['start_date']),
+    end: String(row['end_date']),
+  }
+}
+
+export function toPlacement(row: Row): EpicPlacement {
+  return {
+    epic: String(row['epic']),
+    ...optional('tag', row['tag']),
+    ...optional('category', row['category']),
+    position: Number(row['position']),
   }
 }

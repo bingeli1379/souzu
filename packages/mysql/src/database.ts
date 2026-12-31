@@ -55,3 +55,34 @@ export async function openDatabase(url: string, database: string): Promise<mysql
 // MySQL's code for a duplicate key, from a unique index or a primary key.
 export const isDuplicate = (e: unknown): boolean =>
   typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 'ER_DUP_ENTRY'
+
+const isDeadlock = (e: unknown): boolean =>
+  typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 'ER_LOCK_DEADLOCK'
+
+const ATTEMPTS = 10
+
+// Writing a row that is not there yet locks the gap it goes into, and two transactions can hold
+// one gap: MySQL ends either of them, undone whole, for its client to run again. So work may run
+// several times and must do nothing but its queries on conn. A single statement that takes such
+// locks goes through here too.
+export async function transaction<T>(
+  pool: mysql.Pool,
+  work: (conn: mysql.PoolConnection) => Promise<T>,
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    const conn = await pool.getConnection()
+    try {
+      await conn.beginTransaction()
+      const result = await work(conn)
+      await conn.commit()
+      return result
+    } catch (e) {
+      await conn.rollback()
+      if (!isDeadlock(e) || attempt === ATTEMPTS) throw e
+    } finally {
+      conn.release()
+    }
+    // Apart from the others ended with it, or they run into each other again.
+    await new Promise((r) => setTimeout(r, Math.random() * 10 * attempt))
+  }
+}

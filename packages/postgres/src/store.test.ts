@@ -93,5 +93,31 @@ if (url !== undefined && url !== '') {
         await admin.end()
       }
     })
+
+    // An error event nobody listens to would end the engine; vitest reports it as unhandled.
+    it('goes on after the server drops its connections, idle or in use', async () => {
+      const admin = openPool(url)
+      const pool = openPool(url)
+      const pid = 'SELECT pg_backend_pid() AS pid'
+      const kill = 'SELECT pg_terminate_backend($1)'
+      try {
+        const idle = (await pool.query(pid)).rows[0].pid
+        const removed = new Promise((r) => pool.once('remove', r))
+        await admin.query(kill, [idle])
+        await removed
+        expect((await pool.query(pid)).rows[0].pid).not.toBe(idle)
+
+        const client = await pool.connect()
+        const ended = new Promise((r) => client.once('end', r))
+        await admin.query(kill, [(await client.query(pid)).rows[0].pid])
+        await ended
+        await expect(client.query('SELECT 1')).rejects.toThrow()
+        client.release()
+        expect((await pool.query('SELECT 1 AS one')).rows).toEqual([{ one: 1 }])
+      } finally {
+        await pool.end()
+        await admin.end()
+      }
+    })
   })
 }
