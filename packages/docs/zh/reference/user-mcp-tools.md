@@ -146,7 +146,7 @@ tag、category 跟順序用 `update_epic` 設在每個 epic 上。
 | `export_settings`                   | 把設定讀成另一台能匯入的檔案，不帶任何 secret。只給 admin。                                                                                                                                                                                          | `picks?`                                                                                                                                           |
 | `import_settings`                   | 把設定檔裡勾的部分寫進這台，寫完 engine 會重新開始。只給 admin。                                                                                                                                                                                     | `file`、`picks`、`into?`                                                                                                                           |
 
-secret 不會經過這些 tool，因為交給 AI 的值會留在它的對話紀錄裡。讀的時候只看得到哪些 secret 有設（`secretsSet`）。寫的時候填了值的 secret 會整個被拒絕，留空就沿用原本的，要換新的就到設定頁填。SSH key、密碼、API token 也一樣，所以 Souzu 自己管密碼的帳號、重設密碼、API token 都要在看板上做。匯入時檔案裡直接寫出值的 secret 會被拒絕：留空就沿用這台的，寫成 `${VAR}` 就讀這台的環境變數。這台沒有的，匯入後到設定頁填。
+secret 不會經過這些 tool，因為交給 AI 的值會留在它的對話紀錄裡。讀的時候只看得到哪些 secret 有設（`secretsSet`）。寫的時候填了值的 secret 會整個被拒絕，留空就沿用原本的，要換新的就到設定頁填。SSH key、密碼、API token 也一樣，所以 Souzu 自己管密碼的帳號、重設密碼、API token 都要在看板上做。匯入時檔案裡直接寫出值的 secret 會被拒絕：留空就沿用這台的，寫成 `${VAR}` 就讀這台的環境變數。這台沒有、而 agent 或 tracker 少了它就跑不起來時，整份匯入會被拒絕，什麼都不會寫入。這時改用 `${VAR}`，或到看板上匯入，secret 可以當場填。
 
 ## Engine
 

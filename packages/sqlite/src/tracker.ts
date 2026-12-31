@@ -178,10 +178,10 @@ export function createSqliteTracker(
         const neighbour = db
           .prepare(
             before
-              ? "SELECT MAX(rank) AS r FROM work_unit WHERE kind = 'item' AND rank < ? AND ref != ?"
-              : "SELECT MIN(rank) AS r FROM work_unit WHERE kind = 'item' AND rank > ? AND ref != ?",
+              ? "SELECT MAX(rank) AS r FROM work_unit WHERE kind = 'item' AND rank <= ? AND ref NOT IN (?, ?)"
+              : "SELECT MIN(rank) AS r FROM work_unit WHERE kind = 'item' AND rank >= ? AND ref NOT IN (?, ?)",
           )
-          .get(anchor, ref) as { r: number | null }
+          .get(anchor, ref, anchorRef) as { r: number | null }
         return rankNextTo(anchor, neighbour.r ?? undefined, before)
       }
       // IMMEDIATE takes the write lock before the reads, so another engine on the same file

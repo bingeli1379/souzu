@@ -8,7 +8,6 @@ import {
   type Run,
   type SettingsVersion,
   movesByRef,
-  type Sprint,
   type StorePort,
 } from '@souzu/core'
 import {
@@ -17,13 +16,18 @@ import {
   optional,
   toAccount,
   toApiToken,
+  toEpic,
+  toPhase,
+  toPlacement,
   toRun,
   toSettings,
+  toSprint,
+  toUnitStation,
   type Row,
 } from '@souzu/store-rows'
 import type mysql from 'mysql2/promise'
 import { randomUUID } from 'node:crypto'
-import { isDuplicate } from './database'
+import { isDuplicate, transaction } from './database'
 
 const NEWEST_FIRST = 'ORDER BY started_at DESC, seq DESC'
 
@@ -150,8 +154,12 @@ export function createMysqlStore(pool: mysql.Pool, clock: Clock): StorePort {
           if (!isDuplicate(e)) throw e
         }
     },
+    // live_target is set while a Run is running and, unlike state, has an index: this is asked
+    // every second.
     async liveRuns() {
-      return (await rows(`SELECT * FROM run WHERE state = 'running' ${NEWEST_FIRST}`)).map(toRun)
+      return (await rows(`SELECT * FROM run WHERE live_target IS NOT NULL ${NEWEST_FIRST}`)).map(
+        toRun,
+      )
     },
     async runsFor(target) {
       return (await rows(`SELECT * FROM run WHERE target = ? ${NEWEST_FIRST}`, [target])).map(toRun)
@@ -215,20 +223,7 @@ export function createMysqlStore(pool: mysql.Pool, clock: Clock): StorePort {
         'SELECT ref, status, moving_from, recorded_at FROM unit_status WHERE ref IN (?)',
         [[...refs]],
       )
-      return Object.fromEntries(
-        found.map((r) => {
-          const from = r['moving_from']
-          const at = r['recorded_at']
-          return [
-            String(r['ref']),
-            {
-              status: String(r['status']),
-              ...(typeof from === 'string' ? { from } : {}),
-              ...(typeof at === 'string' ? { at } : {}),
-            },
-          ]
-        }),
-      )
+      return Object.fromEntries(found.map((r) => [String(r['ref']), toUnitStation(r)]))
     },
     // Each case is one statement, so two engines setting the same ref cannot both win.
     async sourceLinks() {
@@ -255,16 +250,7 @@ export function createMysqlStore(pool: mysql.Pool, clock: Clock): StorePort {
         await rows(
           'SELECT id, name, goal, state, start_date, end_date, started_at, completed_at FROM sprint ORDER BY seq',
         )
-      ).map((r): Sprint => ({
-        id: String(r['id']),
-        name: String(r['name']),
-        goal: String(r['goal']),
-        state: String(r['state']) as Sprint['state'],
-        ...optional('startDate', r['start_date']),
-        ...optional('endDate', r['end_date']),
-        ...optional('startedAt', r['started_at']),
-        ...optional('completedAt', r['completed_at']),
-      }))
+      ).map(toSprint)
     },
     async saveSprint(s) {
       await rows(
@@ -291,11 +277,7 @@ export function createMysqlStore(pool: mysql.Pool, clock: Clock): StorePort {
       return Object.fromEntries(found.map((r) => [String(r['ref']), String(r['sprint'])]))
     },
     async epics() {
-      return (await rows('SELECT ref, title, issue FROM epic ORDER BY seq')).map((r) => ({
-        ref: String(r['ref']),
-        title: String(r['title']),
-        ...optional('issue', r['issue']),
-      }))
+      return (await rows('SELECT ref, title, issue FROM epic ORDER BY seq')).map(toEpic)
     },
     async saveEpic(e) {
       await rows(
@@ -317,9 +299,11 @@ export function createMysqlStore(pool: mysql.Pool, clock: Clock): StorePort {
       if (refs.length === 0) return
       if (epic === undefined) await rows('DELETE FROM epic_item WHERE ref IN (?)', [[...refs]])
       else
-        await rows(
-          'INSERT INTO epic_item (ref, epic) VALUES ? ON DUPLICATE KEY UPDATE epic = VALUES(epic)',
-          [refs.map((r) => [r, epic])],
+        await transaction(pool, (conn) =>
+          conn.query(
+            'INSERT INTO epic_item (ref, epic) VALUES ? ON DUPLICATE KEY UPDATE epic = VALUES(epic)',
+            [refs.map((r) => [r, epic])],
+          ),
         )
     },
     async itemAssignees(refs) {
@@ -397,32 +381,18 @@ export function createMysqlStore(pool: mysql.Pool, clock: Clock): StorePort {
       ])
     },
     async setStatusHistory(ref, changes) {
-      const connection = await pool.getConnection()
-      try {
-        await connection.beginTransaction()
-        await connection.query('DELETE FROM status_change WHERE ref = ?', [ref])
+      await transaction(pool, async (conn) => {
+        await conn.query('DELETE FROM status_change WHERE ref = ?', [ref])
         if (changes.length > 0)
-          await connection.query('INSERT INTO status_change (ref, status, at) VALUES ?', [
+          await conn.query('INSERT INTO status_change (ref, status, at) VALUES ?', [
             changes.map((c) => [ref, c.status, c.at]),
           ])
-        await connection.commit()
-      } catch (e) {
-        await connection.rollback()
-        throw e
-      } finally {
-        connection.release()
-      }
+      })
     },
     async roadmapPhases() {
       return (
         await rows('SELECT id, epic, type, start_date, end_date FROM roadmap_phase ORDER BY seq')
-      ).map((r) => ({
-        id: String(r['id']),
-        epic: String(r['epic']),
-        type: String(r['type']),
-        start: String(r['start_date']),
-        end: String(r['end_date']),
-      }))
+      ).map(toPhase)
     },
     async savePhase(p) {
       await rows(
@@ -438,12 +408,7 @@ export function createMysqlStore(pool: mysql.Pool, clock: Clock): StorePort {
     async epicPlacements() {
       return (
         await rows('SELECT epic, tag, category, position FROM roadmap_epic ORDER BY epic')
-      ).map((r) => ({
-        epic: String(r['epic']),
-        ...optional('tag', r['tag']),
-        ...optional('category', r['category']),
-        position: Number(r['position']),
-      }))
+      ).map(toPlacement)
     },
     async savePlacement(p) {
       await rows(
@@ -466,33 +431,25 @@ export function createMysqlStore(pool: mysql.Pool, clock: Clock): StorePort {
       if (refs.length === 0) return
       if (at === undefined) await rows('DELETE FROM archived_item WHERE ref IN (?)', [[...refs]])
       else
-        await rows('INSERT IGNORE INTO archived_item (ref, archived_at) VALUES ?', [
-          refs.map((r) => [r, at]),
-        ])
+        await transaction(pool, (conn) =>
+          conn.query('INSERT IGNORE INTO archived_item (ref, archived_at) VALUES ?', [
+            refs.map((r) => [r, at]),
+          ]),
+        )
     },
     async everySprintMove() {
       return movesByRef(await rows('SELECT ref, sprint, at FROM sprint_move ORDER BY seq'))
     },
     async forgetItemSprint(ref) {
-      const connection = await pool.getConnection()
-      try {
-        await connection.beginTransaction()
-        await connection.query('DELETE FROM sprint_item WHERE ref = ?', [ref])
-        await connection.query('DELETE FROM sprint_move WHERE ref = ?', [ref])
-        await connection.commit()
-      } catch (e) {
-        await connection.rollback()
-        throw e
-      } finally {
-        connection.release()
-      }
+      await transaction(pool, async (conn) => {
+        await conn.query('DELETE FROM sprint_item WHERE ref = ?', [ref])
+        await conn.query('DELETE FROM sprint_move WHERE ref = ?', [ref])
+      })
     },
     async setItemSprint(refs, sprint, at) {
       if (refs.length === 0) return
-      const connection = await pool.getConnection()
-      try {
-        await connection.beginTransaction()
-        const [found] = await connection.query(
+      await transaction(pool, async (conn) => {
+        const [found] = await conn.query(
           'SELECT ref, sprint FROM sprint_item WHERE ref IN (?) FOR UPDATE',
           [[...refs]],
         )
@@ -501,23 +458,17 @@ export function createMysqlStore(pool: mysql.Pool, clock: Clock): StorePort {
         )
         const moved = refs.filter((r) => held.get(r) !== sprint)
         if (moved.length > 0)
-          await connection.query('INSERT INTO sprint_move (ref, sprint, at) VALUES ?', [
+          await conn.query('INSERT INTO sprint_move (ref, sprint, at) VALUES ?', [
             moved.map((r) => [r, sprint ?? null, at]),
           ])
         if (sprint === undefined)
-          await connection.query('DELETE FROM sprint_item WHERE ref IN (?)', [[...refs]])
+          await conn.query('DELETE FROM sprint_item WHERE ref IN (?)', [[...refs]])
         else
-          await connection.query(
+          await conn.query(
             'INSERT INTO sprint_item (ref, sprint) VALUES ? ON DUPLICATE KEY UPDATE sprint = VALUES(sprint)',
             [refs.map((r) => [r, sprint])],
           )
-        await connection.commit()
-      } catch (e) {
-        await connection.rollback()
-        throw e
-      } finally {
-        connection.release()
-      }
+      })
     },
     async setUnitStatus(ref, expected, next) {
       if (expected === undefined && next === undefined)
@@ -615,19 +566,11 @@ export function createMysqlStore(pool: mysql.Pool, clock: Clock): StorePort {
       await changed('UPDATE account SET password_hash = ? WHERE user_id = ?', [hash, userId])
     },
     async deleteAccount(userId) {
-      const conn = await pool.getConnection()
-      try {
-        await conn.beginTransaction()
+      await transaction(pool, async (conn) => {
         await conn.query('DELETE FROM session WHERE user_id = ?', [userId])
         await conn.query('DELETE FROM api_token WHERE user_id = ?', [userId])
         await conn.query('DELETE FROM account WHERE user_id = ?', [userId])
-        await conn.commit()
-      } catch (e) {
-        await conn.rollback()
-        throw e
-      } finally {
-        conn.release()
-      }
+      })
     },
     async createSession(tokenHash, session) {
       await changed(

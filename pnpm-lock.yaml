@@ -229,6 +229,10 @@ importers:
         version: link:../core
 
   packages/claude-cli:
+    dependencies:
+      '@souzu/git-client':
+        specifier: workspace:*
+        version: link:../git-client
     devDependencies:
       '@souzu/core':
         specifier: workspace:*
@@ -303,6 +307,8 @@ importers:
       '@souzu/core':
         specifier: workspace:*
         version: link:../core
+
+  packages/git-client: {}
 
   packages/github:
     dependencies:
@@ -426,6 +432,9 @@ importers:
       '@souzu/core':
         specifier: workspace:*
         version: link:../core
+      '@souzu/git-client':
+        specifier: workspace:*
+        version: link:../git-client
       hono:
         specifier: 5.0.5
         version: 5.0.5

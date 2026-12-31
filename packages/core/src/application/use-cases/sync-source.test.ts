@@ -187,10 +187,38 @@ describe('syncSource (D154)', () => {
     const w = world({ issues: [issue(12, false, ['eli', 'amy'])] })
     await w.sync()
     expect(w.links.get(`${URL}12`)?.assignees).toEqual(['eli', 'amy'])
-    w.source.list = async () => [issue(12, false, ['amy'])]
+    w.issues.set(`${URL}12`, issue(12, false, ['amy']))
     await w.sync()
     expect(w.links.get(`${URL}12`)?.assignees).toEqual(['amy'])
     expect(w.items.size).toBe(1)
+  })
+
+  it('does not give a card back to who had it when the list lags its new assignee', async () => {
+    const w = world({
+      items: [['TSK-1', 'to-do']],
+      links: [link(12, 'TSK-1', false, { assignees: ['bo'] })],
+      issues: [issue(12, false, ['bo'])],
+    })
+    w.source.list = async () => [issue(12, false, ['eli'])]
+    await w.sync()
+    expect(w.links.get(`${URL}12`)?.assignees).toEqual(['bo'])
+  })
+
+  it('keeps what a person chose while a new assignee is being read', async () => {
+    const w = world({
+      items: [['TSK-1', 'to-do']],
+      links: [link(12, 'TSK-1')],
+      issues: [issue(12, false, ['amy'])],
+    })
+    const { get } = w.source
+    w.source.get = async (key) => {
+      w.links.set(key, link(12, 'TSK-1', false, { closing: 'Fixed by hand.' }))
+      return get(key)
+    }
+    await w.sync()
+    expect(w.links.get(`${URL}12`)).toEqual(
+      link(12, 'TSK-1', false, { assignees: ['amy'], closing: 'Fixed by hand.' }),
+    )
   })
 
   it('brings an open issue in at the entry station, once', async () => {
@@ -204,6 +232,21 @@ describe('syncSource (D154)', () => {
     expect(w.log).toEqual(['TSK-1: Brought in from #12.'])
     expect(w.authors).toEqual(['engine system'])
     expect(w.said).toEqual([])
+  })
+
+  it('knows an issue whose address its source writes another way since', async () => {
+    const w = world({
+      items: [['TSK-1', 'to-do']],
+      links: [link(12, 'TSK-1')],
+      issues: [issue(12)],
+    })
+    w.source.list = async () => [
+      { ...issue(12), key: 'https://github.com/o/r/work_items/12', formerKeys: [`${URL}12`] },
+    ]
+    await w.sync()
+    expect([...w.items.keys()]).toEqual(['TSK-1'])
+    expect([...w.links.keys()]).toEqual([`${URL}12`])
+    expect(w.items.get('TSK-1')?.status).toBe('to-do')
   })
 
   it('takes the card back when its link is not saved, so the next round brings it in once', async () => {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { mentions } from '@souzu/core'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { call, messageOf, sendJson, type Item } from '../api'
 import { dayOf, sprintDates, type Sprint } from '../sprint'
 import EstimatePicker from './EstimatePicker.vue'

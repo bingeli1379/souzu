@@ -212,11 +212,11 @@ store（S4 建了 `run` 表、只建了用到的欄位，S5 加了 `produced_que
 
 postgres 的 store 是同一個形狀，一支 migration 建好，時間一樣存 ISO 字串，多一欄 `seq` 代替 sqlite 的 `rowid` 排同一毫秒寫進的列，見 `packages/postgres/src/store-migrations.ts`（D130）。
 
-MySQL 的 store 也是同一個形狀（`packages/mysql/src/store-migrations.ts`）。三個差別：MySQL 沒有部分索引，不變量 1 用一欄 `live_target`（`state = 'running'` 時是 target，不然是 NULL）加 unique index，NULL 可以重複；表一律 `utf8mb4_bin`，MySQL 預設的 collation 不分大小寫，`Eli` 跟 `eli` 會被當成同一個帳號；DDL 不在 transaction 裡，一支 migration 跑到一半失敗不會回復（D146）。
+MySQL 的 store 也是同一個形狀（`packages/mysql/src/store-migrations.ts`）。三個差別：MySQL 沒有部分索引，不變量 1 用一欄 `live_target`（`state = 'running'` 時是 target，不然是 NULL）加 unique index，NULL 可以重複；表一律 `utf8mb4_bin`，MySQL 預設的 collation 不分大小寫，`Eli` 跟 `eli` 會被當成同一個帳號；DDL 不在 transaction 裡，一支 migration 跑到一半失敗不會回復（D146）。找還在跑的 Run 要查 `live_target IS NOT NULL`，不要查 `state = 'running'`：後者沒有索引，而 engine 每秒查一次。
 
 SQL Server 的 store 也是同一個形狀（`packages/mssql/src/store-migrations.ts`），不變量 1 跟 postgres 一樣用 filtered unique index。差別：每個文字欄位都標 `Latin1_General_100_BIN2`，理由跟 MySQL 一樣是預設的 collation 不分大小寫；`external_id` 的 unique 也要用 filtered index（`WHERE external_id IS NOT NULL`），因為 SQL Server 的 unique constraint 只放一個 NULL 過去；dbo 帳號不吃 default schema，所以每一句都寫明 schema（D146）。
 
-MongoDB 的 store 也是同一組欄位，collection 是 `runs`、`engine_state`、`accounts`、`sessions`、`api_tokens`、`unit_status`、`settings`、`source_links`、`sprints`、`sprint_items`、`archived_items`、`sprint_moves`、`item_estimates`、`epics`、`epic_items`、`roadmap_phases`、`roadmap_epics`，沒設的欄位存成 null，compare-and-set 的條件寫 null 才對得上。不變量 1 用 partial unique index（`state: 'running'`）；`seq` 從 `counters` 拿；字串比對本來就分大小寫。沒有 migration，開的時候把要的 index 建好，已經有就不動。一定要 replica set（單節點也行），因為刪帳號連 session 是 transaction；連到單機的 mongod 時開 store 就失敗，訊息講怎麼開（D146）。
+MongoDB 的 store 也是同一組欄位，collection 是 `runs`、`engine_state`、`accounts`、`sessions`、`api_tokens`、`unit_status`、`settings`、`source_links`、`sprints`、`sprint_items`、`archived_items`、`sprint_moves`、`item_estimates`、`epics`、`epic_items`、`roadmap_phases`、`roadmap_epics`，沒設的欄位存成 null，compare-and-set 的條件寫 null 才對得上。不變量 1 用 partial unique index（`state: 'running'`）；`seq` 從 `counters` 拿；字串比對本來就分大小寫。沒有 migration，開的時候把要的 index 建好，已經有就不動。一定要 replica set（單節點也行），因為刪帳號連 session 是 transaction；連到單機的 mongod 時開 store 就失敗，訊息講怎麼開（D146）。`runs` 另有一個只含 `state: 'running'` 的 partial index，給不分 target 找還在跑的 Run 用；`status_changes` 的索引是 `{ ref, seq }`，`sprint_moves` 是 `{ ref }`，跟 SQL 那幾家一樣。
 
 ```sql
 CREATE TABLE run (

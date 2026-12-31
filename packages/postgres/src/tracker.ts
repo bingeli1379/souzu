@@ -197,7 +197,7 @@ export function createPostgresTracker(
           const { rows: found } = await client.query<{ a: number; r: number | null }>(
             `SELECT a.rank AS a, (
                SELECT ${before ? 'MAX' : 'MIN'}(w.rank) FROM work_unit w
-               WHERE w.kind = 'item' AND w.ref <> $1 AND w.rank ${before ? '<' : '>'} a.rank) AS r
+               WHERE w.kind = 'item' AND w.ref NOT IN ($1, $2) AND w.rank ${before ? '<=' : '>='} a.rank) AS r
              FROM work_unit a WHERE a.ref = $2`,
             [ref, anchorRef],
           )

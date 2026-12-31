@@ -21,6 +21,8 @@ export interface CreateTaskInput {
 
 const INITIAL = ['to-do', 'manual']
 
+const once = (refs: readonly Ref[]): Ref[] => [...new Set(refs)]
+
 function checked(input: CreateTaskInput): void {
   if (input.title.trim() === '') throw new InvalidInput('title is empty')
   if (!INITIAL.includes(input.status))
@@ -39,7 +41,7 @@ export async function createTask(
     body: input.body,
     status: input.status,
     origin: 'splitter',
-    blockedBy: input.blockedBy,
+    blockedBy: once(input.blockedBy),
   })
   await store.bumpProduced(run.id, 'tasks')
   return task
@@ -61,7 +63,7 @@ export async function addTask(
     body: input.body,
     status: input.status,
     origin: 'human',
-    blockedBy: input.blockedBy,
+    blockedBy: once(input.blockedBy),
   })
   await logAction(tracker, item, `Added the task ${task.ref} **${task.title}**.`)
   return task

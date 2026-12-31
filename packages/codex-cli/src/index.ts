@@ -320,6 +320,7 @@ const plugin: Plugin = definePlugin({
           ...(spec.repos === undefined ? {} : { SOUZU_REPOS: spec.repos }),
           [TOKEN_ENV]: spec.mcp.token,
         })
+        // Until its output closes: the CLI can exit before what it started, which is still to end.
         let child: ChildProcess | undefined
         let stopped = false
 
@@ -369,7 +370,10 @@ const plugin: Plugin = definePlugin({
               log.write(`could not start ${options.command}: ${e.message}\n`)
               resolve({ exit: { code: null, signal: null }, stderr })
             })
-            proc.on('close', (code, signal) => resolve({ exit: { code, signal }, stderr }))
+            proc.on('close', (code, signal) => {
+              child = undefined
+              resolve({ exit: { code, signal }, stderr })
+            })
           })
 
         const exit = (async (): Promise<RunExit> => {
@@ -386,8 +390,7 @@ const plugin: Plugin = definePlugin({
           exit,
           terminate(signal) {
             stopped = true
-            if (child?.pid === undefined || child.exitCode !== null || child.signalCode !== null)
-              return
+            if (child?.pid === undefined) return
             try {
               process.kill(-child.pid, signal)
             } catch {

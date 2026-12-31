@@ -31,8 +31,15 @@ interface RawNote {
   system: boolean
 }
 
-const toIssue = (r: RawIssue): SourceIssue => ({
-  key: r.web_url,
+// GitLab went from /-/issues/N to /-/work_items/N, each from the version that did so on.
+const otherForm = (key: string): string =>
+  /\/-\/issues\/\d+$/.test(key)
+    ? key.replace(/\/-\/issues\/(\d+)$/, '/-/work_items/$1')
+    : key.replace(/\/-\/work_items\/(\d+)$/, '/-/issues/$1')
+
+const toIssue = (r: RawIssue, keyed: (url: string) => string): SourceIssue => ({
+  key: keyed(r.web_url),
+  formerKeys: [otherForm(keyed(r.web_url))],
   name: `#${r.iid}`,
   url: r.web_url,
   title: r.title,
@@ -42,6 +49,8 @@ const toIssue = (r: RawIssue): SourceIssue => ({
   ...(r.due_date == null ? {} : { dueDate: r.due_date }),
 })
 
+const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
+
 const projectPath = (project: string) => `/projects/${encodeURIComponent(project)}`
 
 export function createGitLabSource(http: RestClient, options: GitLabOptions): SourcePort {
@@ -49,13 +58,40 @@ export function createGitLabSource(http: RestClient, options: GitLabOptions): So
   // the Tracker page no longer points at still reaches its own issue (D154). gitlab.com hands out
   // /-/work_items/N since issues became work items (seen 2026-12-05); the REST API still reads
   // them at /issues/N.
-  const pathOf = (key: string): string => {
+  const partsOf = (key: string): { project: string; rest: string; iid: string } | undefined => {
     const prefix = `${options.baseUrl}/`
     const m = key.startsWith(prefix)
-      ? /^(.+)\/-\/(?:issues|work_items)\/(\d+)$/.exec(key.slice(prefix.length))
+      ? /^(.+)(\/-\/(?:issues|work_items)\/(\d+))$/.exec(key.slice(prefix.length))
       : null
-    if (m === null) throw new Error(`not an issue URL of ${options.baseUrl}: ${key}`)
-    return `${projectPath(m[1] ?? '')}/issues/${m[2]}`
+    return m === null ? undefined : { project: m[1] ?? '', rest: m[2] ?? '', iid: m[3] ?? '' }
+  }
+  // What the configured project's path is now. Moved on GitLab, reads of the old path are sent
+  // on while every issue answers with the new one. Its keys stay under the configured path, or
+  // each open issue would come in again as a second card. Writes go to the path it has now:
+  // GitLab refuses them on the old one.
+  let current: string | undefined
+  async function projectNow(): Promise<string> {
+    if (current !== undefined) return current
+    const res = await http('GET', projectPath(options.project))
+    const found = (res.body as { path_with_namespace?: string } | undefined)?.path_with_namespace
+    if (res.status >= 400 || found === undefined) return options.project
+    return (current = found)
+  }
+  // By case alone it is the same path, and the key is the one GitLab gives.
+  const keyed = (url: string): string => {
+    const parts = partsOf(url)
+    return parts !== undefined &&
+      current !== undefined &&
+      same(parts.project, current) &&
+      !same(parts.project, options.project)
+      ? `${options.baseUrl}/${options.project}${parts.rest}`
+      : url
+  }
+  const pathOf = async (key: string): Promise<string> => {
+    const parts = partsOf(key)
+    if (parts === undefined) throw new Error(`not an issue URL of ${options.baseUrl}: ${key}`)
+    const project = same(parts.project, options.project) ? await projectNow() : parts.project
+    return `${projectPath(project)}/issues/${parts.iid}`
   }
   const call = async (method: string, path: string, body?: unknown): Promise<RestResponse> => {
     const res = await http(method, path, body)
@@ -72,15 +108,18 @@ export function createGitLabSource(http: RestClient, options: GitLabOptions): So
   }
   return {
     ...(options.assignee === undefined ? {} : { assignee: options.assignee }),
+    place: `${options.baseUrl.replace(/^https?:\/\//, '')}/${options.project}`.toLowerCase(),
     people: () => people(http, options.project),
     async list() {
       const raw = await all<RawIssue>(
         `${projectPath(options.project)}/issues?state=opened&per_page=100`,
       )
-      return raw.map(toIssue)
+      // Asked for again when no issue says.
+      current = raw[0] === undefined ? undefined : partsOf(raw[0].web_url)?.project
+      return raw.map((r) => toIssue(r, keyed))
     },
     async get(key) {
-      const path = pathOf(key)
+      const path = await pathOf(key)
       let issue: RawIssue
       try {
         issue = (await call('GET', path)).body as RawIssue
@@ -90,7 +129,7 @@ export function createGitLabSource(http: RestClient, options: GitLabOptions): So
       }
       const notes = await all<RawNote>(`${path}/notes?sort=asc&order_by=created_at&per_page=100`)
       return {
-        issue: toIssue(issue),
+        issue: toIssue(issue, keyed),
         comments: notes
           .filter((n) => !n.system)
           .map((n): SourceComment => ({
@@ -101,16 +140,16 @@ export function createGitLabSource(http: RestClient, options: GitLabOptions): So
       }
     },
     async comment(key, body) {
-      await call('POST', `${pathOf(key)}/notes`, { body })
+      await call('POST', `${await pathOf(key)}/notes`, { body })
     },
     async close(key) {
-      await call('PUT', pathOf(key), { state_event: 'close' })
+      await call('PUT', await pathOf(key), { state_event: 'close' })
     },
     async reopen(key) {
-      await call('PUT', pathOf(key), { state_event: 'reopen' })
+      await call('PUT', await pathOf(key), { state_event: 'reopen' })
     },
     async retitle(key, title) {
-      await call('PUT', pathOf(key), { title })
+      await call('PUT', await pathOf(key), { title })
     },
     // GitLab takes ids, while everything else names people by username. A free plan keeps only
     // the first.
@@ -120,11 +159,13 @@ export function createGitLabSource(http: RestClient, options: GitLabOptions): So
         const found = await call('GET', `/users?username=${encodeURIComponent(username)}`)
         ids.push(...(found.body as { id: number }[]).map((u) => u.id))
       }
-      const issue = await call('PUT', pathOf(key), { assignee_ids: ids.length === 0 ? [0] : ids })
-      return toIssue(issue.body as RawIssue).assignees
+      const issue = await call('PUT', await pathOf(key), {
+        assignee_ids: ids.length === 0 ? [0] : ids,
+      })
+      return toIssue(issue.body as RawIssue, keyed).assignees
     },
     async setDueDate(key, day) {
-      await call('PUT', pathOf(key), { due_date: day ?? '' })
+      await call('PUT', await pathOf(key), { due_date: day ?? '' })
     },
   }
 }

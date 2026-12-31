@@ -20,7 +20,8 @@ interface FakeIssue {
 }
 
 // GitLab's issue endpoints as the source calls them, pages of two so paging is exercised.
-function fakeGitLab(project = 'group/sub/proj') {
+// was: a path the project had before: GitLab sends reads of it on, and refuses the rest.
+function fakeGitLab(project = 'group/sub/proj', was?: string) {
   const issues = new Map<number, FakeIssue>()
   let clock = 0
   const url = (n: number) => `${BASE}/${project}/-/issues/${n}`
@@ -43,7 +44,17 @@ function fakeGitLab(project = 'group/sub/proj') {
     }
   }
   const http: RestClient = async (method, rawPath, body) => {
-    const path = rawPath.replace(`${BASE}/api/v4`, '')
+    const given = rawPath.replace(`${BASE}/api/v4`, '')
+    const before = `/projects/${encodeURIComponent(was ?? '')}`
+    const old = was !== undefined && given.startsWith(before)
+    if (old && method !== 'GET')
+      return {
+        status: 405,
+        body: { message: 'Non GET methods are not allowed for moved projects' },
+      }
+    const now = `/projects/${encodeURIComponent(project)}`
+    const path = old ? given.replace(before, now) : given
+    if (path === now) return { status: 200, body: { path_with_namespace: project } }
     const base = `/projects/${encodeURIComponent(project)}/issues`
     if (method === 'GET' && path.startsWith(`${base}?`)) {
       const who = /assignee_username=([^&]+)/.exec(path)?.[1]
@@ -175,6 +186,50 @@ describe('gitlab source', () => {
     expect((await source.get(gl.url(1)))?.issue.title).toBe('elsewhere')
     expect((await source.get(`${BASE}/other/repo/-/work_items/1`))?.issue.title).toBe('elsewhere')
     await expect(source.get('https://github.com/o/r/issues/1')).rejects.toThrow('not an issue URL')
+  })
+
+  it('names the address an issue had before GitLab called it a work item, and the other way', async () => {
+    const gl = fakeGitLab()
+    const n = gl.add('one', 'x')
+    const [listed] = await createGitLabSource(gl.http, options).list()
+    const [from, to] = listed?.key.includes('/issues/')
+      ? ['issues', 'work_items']
+      : ['work_items', 'issues']
+    expect(listed?.key.endsWith(`/-/${from}/${n}`)).toBe(true)
+    expect(listed?.formerKeys).toEqual([listed?.key.replace(`/-/${from}/`, `/-/${to}/`)])
+  })
+
+  it('keeps the keys of a project moved since, and writes to the path it has now', async () => {
+    const gl = fakeGitLab('new/proj', 'group/sub/proj')
+    const n = gl.add('one', 'x')
+    const key = `${BASE}/group/sub/proj/-/issues/${n}`
+    const open = () => createGitLabSource(gl.http, options)
+    expect((await open().list()).map((i) => [i.key, i.url])).toEqual([[key, gl.url(n)]])
+    // Before any list too, right after a start.
+    expect((await open().get(key))?.issue).toMatchObject({ key, url: gl.url(n) })
+    await open().comment(key, 'Done.')
+    expect(gl.issues.get(n)?.notes.map((c) => c.body)).toEqual(['Done.'])
+    await open().close(key)
+    expect(gl.issues.get(n)?.state).toBe('closed')
+  })
+
+  it('leaves the key as GitLab gives it when the project was typed in another case', async () => {
+    const gl = fakeGitLab('Group/Sub/Proj', 'group/sub/proj')
+    gl.add('one', null)
+    const source = createGitLabSource(gl.http, options)
+    expect((await source.list())[0]?.key).toBe(gl.url(1))
+    expect((await source.get(gl.url(1)))?.issue.key).toBe(gl.url(1))
+  })
+
+  it('says where its issues live, however the address was typed', () => {
+    const gl = fakeGitLab()
+    const place = (given: object) =>
+      createGitLabSource(gl.http, parseOptions({ token: 't', ...given })).place
+    expect(place({ project: 'Group/Proj' })).toBe('gitlab.com/group/proj')
+    expect(place({ baseUrl: 'https://GitLab.com/', project: 'group/proj' })).toBe(
+      'gitlab.com/group/proj',
+    )
+    expect(place({ baseUrl: BASE, project: 'g/p' })).toBe('gitlab.example.com/g/p')
   })
 
   it('says what is wrong with the options, gitlab.com when no address is given', () => {

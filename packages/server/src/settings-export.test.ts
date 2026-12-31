@@ -1,6 +1,6 @@
 import { DEFAULT_ROADMAP, scopedStore, type Account, type StorePort } from '@souzu/core'
 import { createSqliteStore, migrate, openDatabase, STORE_MIGRATIONS } from '@souzu/sqlite'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
@@ -75,7 +75,9 @@ function instance(opts: { running?: boolean; probe?: string } = {}): Instance {
     deps: {
       store,
       secrets,
+      clock: { now: () => new Date() },
       configDir: dir,
+      dataDir: dir,
       storePlugin: STORE_PLUGIN,
       probeTracker: async (board) => {
         probed.push(board)
@@ -304,6 +306,61 @@ describe('the settings export', () => {
     delete process.env['MEM_TOKEN']
   })
 
+  it('refuses an agent its runner turns down, in its own words, and writes nothing', async () => {
+    const from = instance()
+    await setUp(from)
+    const file = await exported(from)
+    const to = instance()
+    const picks = ['instance', 'agents']
+    await expect(applyImport(to.deps, admin, file, picks, {})).rejects.toThrow(
+      'agent claude: options.auth api-key needs options.env.ANTHROPIC_API_KEY',
+    )
+    expect(await isFresh(to.store)).toBe(true)
+
+    // A plugin folder of the machine it was exported on.
+    const key = { 'agents:claude:env.ANTHROPIC_API_KEY': 'sk-2' }
+    const local = structuredClone(file)
+    local.agents!['claude']!.options['plugins'] = ['/nowhere/sdd']
+    await expect(applyImport(to.deps, admin, local, picks, key)).rejects.toThrow(
+      'agent claude: options.plugins: /nowhere/sdd does not exist',
+    )
+    expect(await isFresh(to.store)).toBe(true)
+
+    await applyImport(to.deps, admin, file, picks, key)
+    expect((await to.store.latestSettings('agents'))?.version).toBe(1)
+  })
+
+  it('checks an agent with the SSH keys the same file brings, and leaves no copy of them', async () => {
+    const to = instance()
+    const { configDir } = to.deps
+    // Says which key a private repository would be fetched with, and whether it is there.
+    writeFileSync(
+      join(configDir, 'keyed.mjs'),
+      `import { readFileSync } from 'node:fs'
+      export default { name: 'keyed', apiVersion: 1, runner: (ctx) => {
+        const command = ctx.gitAccess('git@github.com:acme/skills.git')?.sshCommand ?? ''
+        const key = readFileSync(/-i '([^']+)'/.exec(command)[1], 'utf8')
+        if (!key.includes('PRIVATE KEY')) throw new Error('no key')
+        return { start() {} }
+      } }`,
+    )
+    const file = {
+      souzu: 'settings',
+      version: 1,
+      plugins: ['./keyed.mjs'],
+      agents: { keyed: { plugin: './keyed.mjs', options: {} } },
+      repos: {
+        keys: { deploy: '' },
+        repos: { acme: { url: 'git@github.com:acme/*', key: 'deploy' } },
+      },
+    }
+    await applyImport(to.deps, admin, file, ['agents', 'repos'], { 'repos:deploy': PEM })
+    const left = readdirSync(configDir, { recursive: true, withFileTypes: true })
+      .filter((f) => f.isFile())
+      .map((f) => readFileSync(join(f.parentPath, f.name), 'utf8'))
+    expect(left.filter((text) => text.includes('BEGIN OPENSSH'))).toEqual([])
+  })
+
   it('refuses an assistant on an agent the instance will not have, and writes nothing', async () => {
     const from = instance()
     await setUp(from)
@@ -382,7 +439,9 @@ describe('the settings export', () => {
     await expect(applyImport(i.deps, admin, file, ['flow@ops'], {})).rejects.toThrow(
       'there is no board Ops here: pick Boards too',
     )
-    await applyImport(i.deps, admin, file, ['agents', 'boards', 'flow@ops'], {})
+    await applyImport(i.deps, admin, file, ['agents', 'boards', 'flow@ops'], {
+      'agents:claude:env.ANTHROPIC_API_KEY': 'sk-2',
+    })
     expect((await i.store.latestSettings('boards'))?.value).toEqual([
       { id: 'main', name: 'Main' },
       { id: 'ops', name: 'Ops' },

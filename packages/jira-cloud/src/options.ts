@@ -26,9 +26,9 @@ function requireStrings(value: unknown, path: string): string[] {
 }
 
 function requireString(value: unknown, path: string): string {
-  if (typeof value !== 'string' || value === '')
+  if (typeof value !== 'string' || value.trim() === '')
     throw new Error(`options.${path} must be a non-empty string`)
-  return value
+  return value.trim()
 }
 
 export function parseOptions(raw: unknown): JiraOptions {
@@ -38,7 +38,8 @@ export function parseOptions(raw: unknown): JiraOptions {
     baseUrl: requireString(o['baseUrl'], 'baseUrl').replace(/\/+$/, ''),
     email: requireString(o['email'], 'email'),
     apiToken: requireString(o['apiToken'], 'apiToken'),
-    project: requireString(o['project'], 'project'),
+    // Jira's keys are upper case, and an issue is known as the project's by its key.
+    project: requireString(o['project'], 'project').toUpperCase(),
     issueTypes: {
       items: requireStrings(types['items'], 'issueTypes.items'),
       task: requireString(types['task'], 'issueTypes.task'),

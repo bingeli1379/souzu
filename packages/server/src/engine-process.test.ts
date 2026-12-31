@@ -1,9 +1,10 @@
-import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import {
+  engineOn,
   releasePidFile,
   runningPid,
   startDetached,
@@ -60,5 +61,25 @@ describe('the engine pid file', () => {
     expect(readFileSync(join(dir, 'souzu.log'), 'utf8')).toBe(
       'an earlier run: 先前那一次\nno tracker\n',
     )
+  })
+})
+
+describe('engineOn', () => {
+  it('knows the engine that wrote the file from a program given its pid since', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'souzu-pid-'))
+    const other = spawn('sleep', ['60'], { stdio: 'ignore' })
+    const file = join(dir, 'souzu.pid')
+    try {
+      writeFileSync(file, `${other.pid}\n`)
+      expect(await engineOn(dir)).toBe(other.pid)
+      // Written before that program started, as by an engine killed before the machine restarted.
+      const before = new Date(Date.now() - 3_600_000)
+      utimesSync(file, before, before)
+      expect(await engineOn(dir)).toBeUndefined()
+      writeFileSync(file, `${process.pid}\n`)
+      expect(await engineOn(dir)).toBeUndefined()
+    } finally {
+      other.kill('SIGKILL')
+    }
   })
 })

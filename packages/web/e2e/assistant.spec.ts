@@ -67,3 +67,26 @@ test('a change after the web waits in the chat until the person confirms it', as
   await expect(chat.getByText(/^I could not: this board runs no sprints/)).toBeVisible()
   await chat.getByRole('button', { name: 'New chat' }).click()
 })
+
+// A page opened while an answer is on its way has no stream of it: it reads the conversation
+// again until the answer is there.
+test('a second page follows an answer begun in the first', async ({ page, context }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Open the assistant' }).click()
+  const first = page.getByRole('dialog', { name: 'Assistant' })
+  await first.getByRole('textbox', { name: 'Message' }).fill('web new sprint From afar')
+  await first.getByRole('textbox', { name: 'Message' }).press('Enter')
+  await expect(first.getByLabel('Confirm create_sprint')).toBeVisible({ timeout: 15_000 })
+
+  const other = await context.newPage()
+  await other.goto('/')
+  await other.getByRole('button', { name: 'Open the assistant' }).click()
+  const second = other.getByRole('dialog', { name: 'Assistant' })
+  const ask = second.getByLabel('Confirm create_sprint')
+  await ask.getByRole('button', { name: 'Decline' }).click()
+  await expect(ask.getByText('Declined', { exact: true })).toBeVisible()
+  await expect(second.getByText(/^I could not: the person declined this/)).toBeVisible()
+  await second.getByRole('textbox', { name: 'Message' }).fill('And now?')
+  await expect(second.getByRole('button', { name: 'Send' })).toBeEnabled()
+  await second.getByRole('button', { name: 'New chat' }).click()
+})

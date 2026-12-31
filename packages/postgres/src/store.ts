@@ -8,7 +8,6 @@ import {
   type Run,
   type SettingsVersion,
   movesByRef,
-  type Sprint,
   type StorePort,
 } from '@souzu/core'
 import {
@@ -17,8 +16,13 @@ import {
   optional,
   toAccount,
   toApiToken,
+  toEpic,
+  toPhase,
+  toPlacement,
   toRun,
   toSettings,
+  toSprint,
+  toUnitStation,
   type Row,
 } from '@souzu/store-rows'
 import { randomUUID } from 'node:crypto'
@@ -215,20 +219,7 @@ export function createPostgresStore(pool: pg.Pool, clock: Clock): StorePort {
         'SELECT ref, status, moving_from, recorded_at FROM unit_status WHERE ref = ANY($1)',
         [[...refs]],
       )
-      return Object.fromEntries(
-        found.map((r) => {
-          const from = r['moving_from']
-          const at = r['recorded_at']
-          return [
-            String(r['ref']),
-            {
-              status: String(r['status']),
-              ...(typeof from === 'string' ? { from } : {}),
-              ...(typeof at === 'string' ? { at } : {}),
-            },
-          ]
-        }),
-      )
+      return Object.fromEntries(found.map((r) => [String(r['ref']), toUnitStation(r)]))
     },
     async sourceLinks() {
       return (await rows('SELECT issue, ref, closed, assignees, closing FROM source_link', [])).map(
@@ -255,16 +246,7 @@ export function createPostgresStore(pool: pg.Pool, clock: Clock): StorePort {
           'SELECT id, name, goal, state, start_date, end_date, started_at, completed_at FROM sprint ORDER BY seq',
           [],
         )
-      ).map((r): Sprint => ({
-        id: String(r['id']),
-        name: String(r['name']),
-        goal: String(r['goal']),
-        state: String(r['state']) as Sprint['state'],
-        ...optional('startDate', r['start_date']),
-        ...optional('endDate', r['end_date']),
-        ...optional('startedAt', r['started_at']),
-        ...optional('completedAt', r['completed_at']),
-      }))
+      ).map(toSprint)
     },
     async saveSprint(s) {
       await rows(
@@ -293,11 +275,7 @@ export function createPostgresStore(pool: pg.Pool, clock: Clock): StorePort {
       return Object.fromEntries(found.map((r) => [String(r['ref']), String(r['sprint'])]))
     },
     async epics() {
-      return (await rows('SELECT ref, title, issue FROM epic ORDER BY seq', [])).map((r) => ({
-        ref: String(r['ref']),
-        title: String(r['title']),
-        ...optional('issue', r['issue']),
-      }))
+      return (await rows('SELECT ref, title, issue FROM epic ORDER BY seq', [])).map(toEpic)
     },
     async saveEpic(e) {
       await rows(
@@ -423,13 +401,7 @@ export function createPostgresStore(pool: pg.Pool, clock: Clock): StorePort {
           'SELECT id, epic, type, start_date, end_date FROM roadmap_phase ORDER BY seq',
           [],
         )
-      ).map((r) => ({
-        id: String(r['id']),
-        epic: String(r['epic']),
-        type: String(r['type']),
-        start: String(r['start_date']),
-        end: String(r['end_date']),
-      }))
+      ).map(toPhase)
     },
     async savePhase(p) {
       await rows(
@@ -445,12 +417,7 @@ export function createPostgresStore(pool: pg.Pool, clock: Clock): StorePort {
     async epicPlacements() {
       return (
         await rows('SELECT epic, tag, category, position FROM roadmap_epic ORDER BY epic', [])
-      ).map((r) => ({
-        epic: String(r['epic']),
-        ...optional('tag', r['tag']),
-        ...optional('category', r['category']),
-        position: Number(r['position']),
-      }))
+      ).map(toPlacement)
     },
     async savePlacement(p) {
       await rows(

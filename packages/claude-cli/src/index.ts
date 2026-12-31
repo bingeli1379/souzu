@@ -539,7 +539,10 @@ function readInit(options: ClaudeOptions, cwd: string): Promise<Init | string> {
       }
     })
     proc.on('error', (e) => end(e.message))
-    proc.on('close', (code) => end(`exited with ${String(code)} before its init line`))
+    proc.on('close', (code) => {
+      clearTimeout(timer)
+      resolve(`exited with ${String(code)} before its init line`)
+    })
   })
 }
 
@@ -650,6 +653,7 @@ const plugin: Plugin = definePlugin({
           SOUZU_WORKSPACE: spec.workspace,
           ...(spec.repos === undefined ? {} : { SOUZU_REPOS: spec.repos }),
         })
+        // Until its output closes: the CLI can exit before what it started, which is still to end.
         let child: ChildProcess | undefined
         let stopped = false
         // Read off the stream as it goes (D107).
@@ -739,7 +743,10 @@ const plugin: Plugin = definePlugin({
               log.write(`could not start ${options.command}: ${e.message}\n`)
               resolve({ exit: { code: null, signal: null }, stderr })
             })
-            proc.on('close', (code, signal) => resolve({ exit: { code, signal }, stderr }))
+            proc.on('close', (code, signal) => {
+              child = undefined
+              resolve({ exit: { code, signal }, stderr })
+            })
           })
 
         // The rule's, over the agent's own (D195).
@@ -777,8 +784,7 @@ const plugin: Plugin = definePlugin({
           exit,
           terminate(signal) {
             stopped = true
-            if (child?.pid === undefined || child.exitCode !== null || child.signalCode !== null)
-              return
+            if (child?.pid === undefined) return
             try {
               process.kill(-child.pid, signal)
             } catch {
@@ -842,15 +848,20 @@ const plugin: Plugin = definePlugin({
           proc.on('error', (e) =>
             resolve({ code: null, stderr: `could not start ${options.command}: ${e.message}` }),
           )
-          proc.on('close', (code) => resolve({ code, stderr }))
+          proc.on('close', (code) => {
+            child = undefined
+            resolve({ code, stderr })
+          })
         })
       const done = (async (): Promise<{ error?: string }> => {
         let result = await once(
           spec.resume === undefined ? { id: randomUUID() } : { resume: spec.resume },
         )
         // The conversation is gone (cleared, another machine): a new one rather than an error.
-        if (!stopped && spec.resume !== undefined && result.stderr.includes(NO_SESSION))
+        if (!stopped && spec.resume !== undefined && result.stderr.includes(NO_SESSION)) {
+          failed = undefined
           result = await once({ id: randomUUID() })
+        }
         if (stopped) return {}
         if (failed !== undefined) return { error: failed }
         if (result.code !== 0)
@@ -863,8 +874,7 @@ const plugin: Plugin = definePlugin({
         done,
         stop() {
           stopped = true
-          if (child?.pid === undefined || child.exitCode !== null || child.signalCode !== null)
-            return
+          if (child?.pid === undefined) return
           try {
             process.kill(-child.pid, 'SIGTERM')
           } catch {

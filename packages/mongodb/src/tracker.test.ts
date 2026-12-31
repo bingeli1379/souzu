@@ -43,6 +43,11 @@ if (url !== undefined && url !== '') {
     return {
       tracker: createMongoTracker(ctx, mongo, refPrefix),
       mongo,
+      tieRanks: async (first: string, second: string) => {
+        const units = mongo.db.collection<{ _id: string; rank: number }>('work_units')
+        const rank = (await units.findOne({ _id: first }))?.rank as number
+        await units.updateOne({ _id: second }, { $set: { rank } })
+      },
       teardown: async () => {
         await mongo.db.dropDatabase()
         await mongo.client.close()

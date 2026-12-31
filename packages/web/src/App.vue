@@ -58,7 +58,7 @@ import { toStoredMarkdown } from './editor'
 import { epicColour, stationColour } from './palette'
 import { avatarOf, UNASSIGNED_AVATAR, type Person } from './person'
 import { copyCode } from './markdown'
-import { isTyping, undoKey, undoSteps } from './undo'
+import { isCovered, isTyping, undoKey, undoSteps } from './undo'
 import { estimates } from './estimates'
 import { mayChange } from './viewer'
 import {
@@ -603,6 +603,10 @@ const viewItems = computed(() => [
 ])
 // Read the Backlog page again from scratch, after a sprint was completed above it.
 const backlogRound = ref(0)
+// The same for the Statistics page, whose figures are of the board as it was set up when read,
+// and for the Roadmap, whose Undo is of no use on another tracker.
+const statisticsRound = ref(0)
+const roadmapRound = ref(0)
 const completing = ref<{ sprint: Sprint; unfinished: string[]; working: string[] }>()
 const completeOpen = computed({
   get: () => completing.value !== undefined,
@@ -815,11 +819,12 @@ const closingOpen = computed({
     if (!isOpen) closing.value = undefined
   },
 })
-function closeIssue(): void {
+async function closeIssue(): Promise<void> {
   const asked = closing.value
   if (asked === undefined) return
   closing.value = undefined
-  void move(asked.item, asked.to, asked.text)
+  await move(asked.item, asked.to, asked.text)
+  for (const page of lists()) void page.load()
 }
 
 // Undo and Redo on the board (D222): moves, order and assignees, until the page is read again.
@@ -864,14 +869,12 @@ function undoable(ref: string, act: () => Promise<boolean>): Promise<void> {
 }
 function onKey(e: KeyboardEvent): void {
   const which = undoKey(e)
-  // A dialog over the board has the keys; the assistant beside it does not.
-  const covered = document.querySelector('[role="dialog"][data-state="open"]') !== null
   if (
     which === undefined ||
     !mayChange.value ||
     shownView.value !== 'board' ||
     isTyping(e) ||
-    covered
+    isCovered()
   )
     return
   e.preventDefault()
@@ -1038,6 +1041,32 @@ function deleted(ref: string): void {
   wrote()
 }
 
+// Out of the way rather than gone: History keeps it to restore, as does the toast's Undo. Here
+// rather than in the detail, which is gone once another card is opened.
+function archived(ref: string, stopped: boolean): void {
+  toast.add({
+    title: `Archived ${ref}`,
+    ...(stopped ? { description: 'Its agent stopped.' } : {}),
+    color: 'success',
+    actions: [{ label: 'Undo', onClick: () => void unarchive(ref) }],
+  })
+  deleted(ref)
+  backlogRound.value++
+}
+async function unarchive(ref: string): Promise<void> {
+  try {
+    await call('/api/archived/restore', sendJson('POST', { refs: [ref] }))
+  } catch (e) {
+    toast.add({ title: messageOf(e), color: 'error' })
+    return
+  }
+  // Archiving it was our own write, which would keep it off the board a minute.
+  recent.delete(ref)
+  void load()
+  void roadmapPage.value?.load()
+  backlogRound.value++
+}
+
 // dragleave also fires when the pointer moves onto a card inside the column.
 function leave(e: DragEvent, status: string): void {
   const column = e.currentTarget as Node
@@ -1110,7 +1139,13 @@ async function openBoard(): Promise<void> {
     error.value = 'There is no board you can see: ask an admin to add you to one.'
     return
   }
-  showBoard(boards.value.some((b) => b.id === currentBoard()) ? currentBoard() : first.id)
+  const there = boards.value.some((b) => b.id === currentBoard())
+  // The board on the page was removed: another is a page of its own, as when one is picked.
+  if (!there && boardKnown.value) {
+    location.assign(boardLink(first.id))
+    return
+  }
+  showBoard(there ? currentBoard() : first.id)
   boardKnown.value = true
   await Promise.all([load(), loadPeople(), loadPlaces()])
 }
@@ -1389,7 +1424,9 @@ onMounted(start)
                 () => {
                   void load()
                   void loadPlaces()
+                  void roadmapPage?.refresh()
                   backlogRound++
+                  statisticsRound++
                 }
               "
             />
@@ -1401,6 +1438,8 @@ onMounted(start)
                   void load()
                   void loadPeople()
                   backlogRound++
+                  statisticsRound++
+                  roadmapRound++
                 }
               "
             />
@@ -1410,8 +1449,9 @@ onMounted(start)
               @saved="
                 () => {
                   void load()
-                  // Sprints turned on or off change what the Backlog page holds (D202).
+                  // Sprints turned on or off change what these pages hold (D202, D235).
                   backlogRound++
+                  statisticsRound++
                 }
               "
             />
@@ -1562,12 +1602,14 @@ onMounted(start)
           <Roadmap
             v-if="shownView === 'roadmap' && boardKnown"
             ref="roadmapPage"
+            :key="roadmapRound"
             :names="stationNames"
             :colour="statusColour"
             @open="openDetail"
           />
           <Statistics
             v-if="shownView === 'statistics' && boardKnown"
+            :key="statisticsRound"
             :names="stationNames"
             :colour="statusColour"
             @open="(ref) => openDetail({ ref })"
@@ -1909,21 +1951,7 @@ onMounted(start)
           }
         "
         @deleted="deleted"
-        @archived="
-          (ref) => {
-            deleted(ref)
-            backlogRound++
-          }
-        "
-        @restored="
-          (ref) => {
-            // Archiving it was our own write, which would keep it off the board a minute.
-            recent.delete(ref)
-            void load()
-            void roadmapPage?.load()
-            backlogRound++
-          }
-        "
+        @archived="archived"
       />
     </template>
   </UApp>

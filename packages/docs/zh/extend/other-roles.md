@@ -200,6 +200,7 @@ source: (ctx, options) => ({
 
 - `key` 在這個 source 可能指到的所有 repo 或 project 之間都不能重複，例如用 issue 的網頁網址。別的 repo 留下來的對應，不能對到這個 repo 的 issue。
 - `name` 是人平常怎麼稱呼它，像 `#12`。
+- `formerKeys` 列出同一個 issue 以前用過的 key，給 issue 網址改過格式的服務用。記在舊 key 底下的卡，仍然是這個 issue 的卡。
 - `assignees` 是 `people()` 列出來的 id，有這個方法的話。
 
 `list()` 回傳所有開著的 issue。它可以比寫入慢幾秒，所以呼叫的人看到它說有變動時，會再用 `get` 確認。`get(key)` 讀的是 issue 本身，不會落後，找不到時回 `undefined`：被刪了、搬走了，或是 token 看不到了。找到時連留言一起回傳，格式是 `{ issue, comments }`，每則留言有 `author`、`createdAt`、`body`。
@@ -207,6 +208,7 @@ source: (ctx, options) => ({
 有些成員是選用的：
 
 - `assignee`：agent 要處理誰的 issue，沒設就是每個人的。
+- `place`：issue 放在哪裡。同一個 repo 或 project 不管網址怎麼打，都要是同一段字，例如 `github.com/acme/web`。Souzu 會擋下第二個接同一處的版子。沒給的話，兩個版子接同一個 repo 時，每個 issue 都會一直多出新的卡。
 - `people()`：issue 可以指派給誰，給看板的篩選跟指派選單用。
 - `assign(key, assignees)`：把 issue 指派給這些 id，不多也不少，回傳對方實際收下的人。
 - `retitle(key, title)`：卡片改名時跟著改 issue 的標題。

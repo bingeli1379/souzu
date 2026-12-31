@@ -1,4 +1,5 @@
 import type { AgentSkill, Clock, FetchedPlugin, PluginContext, RowChoice } from '@souzu/core'
+import { git as runGit } from '@souzu/git-client'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
@@ -63,41 +64,18 @@ const IS_MARKET = 'is a marketplace, not a plugin: pick its plugins under it on 
 
 type Access = PluginContext['gitAccess']
 
+const GIT_TIMEOUT_MS = 120_000
+
 // A fetch from a url the Repositories page has a key for goes out with that key (D120).
 const git = (args: string[], sshCommand?: string): Promise<string> =>
-  new Promise((resolveGit, reject) => {
-    const proc = spawn('git', args, {
-      // Never a prompt for a password: a source the machine cannot read fails instead.
-      env: {
-        ...process.env,
-        GIT_TERMINAL_PROMPT: '0',
-        // In English whatever the machine's language, for what it says to be found below.
-        LC_ALL: 'C',
-        ...(sshCommand === undefined ? {} : { GIT_SSH_COMMAND: sshCommand }),
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
-    let out = ''
-    let err = ''
-    proc.stdout.setEncoding('utf8').on('data', (d: string) => (out += d))
-    proc.stderr.setEncoding('utf8').on('data', (d: string) => (err += d))
-    const timer = setTimeout(() => proc.kill('SIGKILL'), 120_000)
-    proc.on('error', (e) => {
-      clearTimeout(timer)
-      reject(e)
-    })
-    proc.on('close', (code) => {
-      clearTimeout(timer)
-      if (code === 0) resolveGit(out.trim())
-      else {
-        // git's own words are on its fatal or error line; the lines after only give advice,
-        // e.g. "Please make sure you have the correct access rights".
-        const lines = err.trim().split('\n')
-        const said = lines.find((l) => /^(fatal|error): /.test(l))?.replace(/^\w+: /, '')
-        reject(new Error(said ?? (lines.at(-1) || `git ${args[2] ?? ''} failed`)))
-      }
-    })
-  })
+  runGit(args, { timeoutMs: GIT_TIMEOUT_MS, ...(sshCommand === undefined ? {} : { sshCommand }) })
+
+// HEAD, not the folder: a git that is missing or failed can leave a folder with nothing in it.
+async function bareRepo(repo: string): Promise<void> {
+  if (existsSync(join(repo, 'HEAD'))) return
+  mkdirSync(repo, { recursive: true })
+  await git(['init', '--bare', '-q', repo])
+}
 
 const isSkill = (dir: string): boolean =>
   existsSync(join(dir, 'SKILL.md')) && !existsSync(join(dir, '.claude-plugin', 'plugin.json'))
@@ -177,10 +155,7 @@ export function createPluginSet(
     const going = fetching.get(repo)
     if (going !== undefined) return going
     const run = (async () => {
-      if (!existsSync(repo)) {
-        mkdirSync(repo, { recursive: true })
-        await git(['init', '--bare', '-q', repo])
-      }
+      await bareRepo(repo)
       const access = ctx.gitAccess?.(source.url)
       await git(
         [
@@ -420,10 +395,7 @@ export async function marketplaceOf(
       await git(['ls-remote', '--symref', url, 'HEAD'], access?.sshCommand),
     )?.[1]
   const repo = join(ctx.dataDir, 'plugins', 'marketplaces', hash(source.url), 'repo.git')
-  if (!existsSync(repo)) {
-    mkdirSync(repo, { recursive: true })
-    await git(['init', '--bare', '-q', repo])
-  }
+  await bareRepo(repo)
   await git(
     ['--git-dir', repo, 'fetch', '-q', '--depth', '1', url, ref ?? 'HEAD'],
     access?.sshCommand,

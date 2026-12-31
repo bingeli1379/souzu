@@ -210,7 +210,7 @@ export function createMssqlTracker(
               t,
               `SELECT a.[rank] AS a, (
                  SELECT ${before ? 'MAX' : 'MIN'}(w.[rank]) FROM ${s}.work_unit w
-                 WHERE w.kind = 'item' AND w.ref <> @ref AND w.[rank] ${before ? '<' : '>'} a.[rank]) AS r
+                 WHERE w.kind = 'item' AND w.ref NOT IN (@ref, @anchor) AND w.[rank] ${before ? '<=' : '>='} a.[rank]) AS r
                FROM ${s}.work_unit a WHERE a.ref = @anchor`,
               { ref, anchor: anchorRef },
             )

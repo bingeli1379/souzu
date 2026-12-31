@@ -6,7 +6,7 @@
 
 | Role      | Function                               | The setup you give it returns                          |
 | --------- | -------------------------------------- | ------------------------------------------------------ |
-| `tracker` | `describeTrackerContract(name, setup)` | `{ tracker, teardown? }`                               |
+| `tracker` | `describeTrackerContract(name, setup)` | `{ tracker, tieRanks?, teardown? }`                    |
 | `store`   | `describeStoreContract(name, setup)`   | `{ store, teardown? }`, and `setup` receives a `Clock` |
 | `runner`  | `describeRunnerContract(name, setup)`  | `{ runner(behavior), missing() }`                      |
 | `source`  | `describeSourceContract(name, setup)`  | `{ source, open, closeElsewhere, teardown? }`          |
@@ -54,7 +54,7 @@ it('refuses a ref prefix that is not upper-case', () => {
 })
 ```
 
-The fixture builds an instance by calling your own factory, so the contract exercises the same code path as the engine. `teardown`, if you return one, runs after the suite. A tracker that talks to a real service uses it to clean up.
+The fixture builds an instance by calling your own factory, so the contract exercises the same code path as the engine. `teardown`, if you return one, runs after the suite. A tracker that talks to a real service uses it to clean up. A tracker that keeps its own order can also return `tieRanks(first, second)`, which gives the second item the first one's rank. Without it, the test for two items on the same rank checks nothing.
 
 The second test is the plugin's own: `options` validation isn't part of the contract.
 

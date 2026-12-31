@@ -9,9 +9,7 @@ import {
   type Run,
   type SettingsVersion,
   movesByRef,
-  type Sprint,
   type StorePort,
-  type UnitStation,
 } from '@souzu/core'
 import {
   historyOf,
@@ -19,35 +17,17 @@ import {
   optional,
   toAccount,
   toApiToken,
+  toEpic,
+  toPhase,
+  toPlacement,
   toRun,
   toSettings,
+  toSprint,
+  toUnitStation,
   type Row,
 } from '@souzu/store-rows'
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-
-function toUnitStation(row: Row): UnitStation {
-  const from = row['moving_from']
-  const at = row['recorded_at']
-  return {
-    status: String(row['status']),
-    ...(typeof from === 'string' ? { from } : {}),
-    ...(typeof at === 'string' ? { at } : {}),
-  }
-}
-
-function toSprint(row: Row): Sprint {
-  return {
-    id: String(row['id']),
-    name: String(row['name']),
-    goal: String(row['goal']),
-    state: String(row['state']) as Sprint['state'],
-    ...optional('startDate', row['start_date']),
-    ...optional('endDate', row['end_date']),
-    ...optional('startedAt', row['started_at']),
-    ...optional('completedAt', row['completed_at']),
-  }
-}
 
 // rowid breaks ties: a fake clock can start two Runs in the same millisecond.
 const NEWEST_FIRST = 'ORDER BY started_at DESC, rowid DESC'
@@ -299,14 +279,7 @@ export function createSqliteStore(db: DatabaseSync, clock: Clock): StorePort {
       return Object.fromEntries(rows.map((r) => [String(r['ref']), String(r['sprint'])]))
     },
     async epics() {
-      return db
-        .prepare('SELECT ref, title, issue FROM epic ORDER BY seq')
-        .all()
-        .map((r) => ({
-          ref: String(r['ref']),
-          title: String(r['title']),
-          ...optional('issue', r['issue']),
-        }))
+      return db.prepare('SELECT ref, title, issue FROM epic ORDER BY seq').all().map(toEpic)
     },
     async saveEpic(e) {
       db.prepare(
@@ -451,13 +424,7 @@ export function createSqliteStore(db: DatabaseSync, clock: Clock): StorePort {
       return db
         .prepare('SELECT id, epic, type, start_date, end_date FROM roadmap_phase ORDER BY seq')
         .all()
-        .map((r) => ({
-          id: String(r['id']),
-          epic: String(r['epic']),
-          type: String(r['type']),
-          start: String(r['start_date']),
-          end: String(r['end_date']),
-        }))
+        .map(toPhase)
     },
     async savePhase(p) {
       db.prepare(
@@ -473,12 +440,7 @@ export function createSqliteStore(db: DatabaseSync, clock: Clock): StorePort {
       return db
         .prepare('SELECT epic, tag, category, position FROM roadmap_epic ORDER BY epic')
         .all()
-        .map((r) => ({
-          epic: String(r['epic']),
-          ...optional('tag', r['tag']),
-          ...optional('category', r['category']),
-          position: Number(r['position']),
-        }))
+        .map(toPlacement)
     },
     async savePlacement(p) {
       db.prepare(

@@ -342,6 +342,7 @@ packages/
   testkit/      contract tests that every tracker / store / runner / auth plugin has to pass
   store-rows/   rows of a SQL store read back as core's types, shared by the SQL plugins (D215)
   rest-client/  fetch with a timeout, JSON or text bodies and Link-header pages, for REST sources (D215)
+  git-client/   git with a timeout and no terminal, for the engine and plugins that fetch (D248)
   sqlite/       tracker and store plugin
   jira-cloud/   tracker plugin
   postgres/     tracker and store plugin (D130), official: not in the CLI (D146)

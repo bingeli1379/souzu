@@ -59,6 +59,12 @@ if (url !== undefined && url !== '') {
     await migrate(pool, 'tracker_migration', TRACKER_MIGRATIONS)
     return {
       tracker: createPostgresTracker(ctx, pool, refPrefix),
+      tieRanks: async (first: string, second: string) => {
+        await pool.query(
+          'UPDATE work_unit SET rank = (SELECT rank FROM work_unit WHERE ref = $1) WHERE ref = $2',
+          [first, second],
+        )
+      },
       teardown: async () => {
         await pool.end()
         await s.drop()

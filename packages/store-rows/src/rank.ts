@@ -4,7 +4,9 @@
 const MIN_RANK_GAP = 1e-6
 
 // The rank that puts an item next to the anchor: halfway to the anchor's neighbour on that side,
-// or one past the anchor at an end. Undefined when the gap is too small to split: renumber, then ask again.
+// or one past the anchor at an end. Undefined when the gap is too small to split: renumber, then ask
+// again. An item sharing the anchor's rank, as two made at the same moment do, has to be handed in
+// as the neighbour: there is no gap at all.
 export function rankNextTo(
   anchor: number,
   neighbour: number | undefined,

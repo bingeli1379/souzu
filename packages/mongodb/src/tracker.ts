@@ -225,7 +225,11 @@ export function createMongoTracker(
         const nextTo = async (): Promise<number | undefined> => {
           const anchor = Number((await units.findOne({ _id: anchorRef }, { session }))?.['rank'])
           const neighbour = await units.findOne(
-            { kind: 'item', _id: { $ne: ref }, rank: before ? { $lt: anchor } : { $gt: anchor } },
+            {
+              kind: 'item',
+              _id: { $nin: [ref, anchorRef] },
+              rank: before ? { $lte: anchor } : { $gte: anchor },
+            },
             { sort: { rank: before ? -1 : 1 }, session },
           )
           return rankNextTo(

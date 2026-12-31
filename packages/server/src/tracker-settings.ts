@@ -147,6 +147,8 @@ export interface LiveTracker {
   sync(failed: Failed): Promise<void>
   // Whether the board's items come from a source, whose issues a move to done closes (D158).
   sourced(): boolean
+  // Where a source's issues live, when one feeds the board and says so.
+  place(): string | undefined
   // What a person moving ref to done is offered to leave on its issue; undefined when it came
   // from no source (D158).
   closingDraft(
@@ -187,6 +189,22 @@ export interface TrackerDeps {
   switched?: () => void
   // An error message when another engine already runs the rules on this tracker (D66).
   otherEngine(tracker: TrackerPort): Promise<string | undefined>
+  // The other boards this engine runs, and where the issues of each come from (D245).
+  otherBoards(): { name: string; place: string | undefined }[]
+}
+
+// An error message when another board brings its cards in from the same place. Each issue has one
+// link in the store, so two boards would take it from each other and bring it in again every
+// round (D245). A tracker's heartbeat tells two boards apart (D66); a source has none.
+export function sharedPlace(
+  source: SourcePort | undefined,
+  others: ReturnType<TrackerDeps['otherBoards']>,
+): string | undefined {
+  if (source?.place === undefined) return undefined
+  const same = others.find((o) => o.place === source.place)
+  return same === undefined
+    ? undefined
+    : `board ${same.name} already brings in the issues of ${source.place}: a repo or project feeds one board`
 }
 
 // The tracker as last saved, its secrets opened. Never saved, it is the store's plugin when
@@ -469,7 +487,8 @@ export async function createLiveTracker(
         )
     }
     if (retargets) {
-      const other = await deps.otherEngine(built.tracker)
+      const other =
+        sharedPlace(built.source, deps.otherBoards()) ?? (await deps.otherEngine(built.tracker))
       if (other !== undefined) throw new InvalidInput(other)
     }
     const saved = await saveInstance(store, 'tracker', actor, expected, {
@@ -524,6 +543,8 @@ export async function createLiveTracker(
     plugins: () => offeredPlugins('tracker', ctx.configDir),
     async sync(failed) {
       if (source === undefined) return
+      const shared = sharedPlace(source, deps.otherBoards())
+      if (shared !== undefined) throw new Error(shared)
       const { workflow } = flow.current()
       await syncSource(
         { tracker: whole, store, source, named: itemStatusNames(workflow), failed },
@@ -532,6 +553,7 @@ export async function createLiveTracker(
       )
     },
     sourced: () => source !== undefined,
+    place: () => source?.place,
     async closingDraft(ref) {
       return source === undefined ? undefined : closingDraft({ store, source }, ref)
     },

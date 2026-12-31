@@ -6,7 +6,7 @@ import { promisify } from 'node:util'
 const run = promisify(execFile)
 
 // When the process started, or undefined when there is none: ps prints nothing and fails.
-async function startedAt(pid: number): Promise<number | undefined> {
+export async function startedAt(pid: number): Promise<number | undefined> {
   try {
     // In English whatever the machine's language: Date.parse reads no 四 12月/31.
     const { stdout } = await run('ps', ['-o', 'lstart=', '-p', String(pid)], {

@@ -19,6 +19,7 @@ import {
   refFor,
 } from '@souzu/store-rows'
 import type mysql from 'mysql2/promise'
+import { transaction } from './database'
 
 function toWorkUnit(ctx: PluginContext, row: Row): WorkUnit {
   const kind = row['kind'] as Kind
@@ -63,21 +64,6 @@ export function createMysqlTracker(
     on: mysql.Pool | mysql.PoolConnection = pool,
   ): Promise<number> => (await on.query<mysql.ResultSetHeader>(sql, params))[0].affectedRows
 
-  async function transaction<T>(work: (conn: mysql.PoolConnection) => Promise<T>): Promise<T> {
-    const conn = await pool.getConnection()
-    try {
-      await conn.beginTransaction()
-      const result = await work(conn)
-      await conn.commit()
-      return result
-    } catch (e) {
-      await conn.rollback()
-      throw e
-    } finally {
-      conn.release()
-    }
-  }
-
   async function get(ref: string): Promise<WorkUnit> {
     const row = await first('SELECT * FROM work_unit WHERE ref = ?', [ref])
     if (row === undefined) throw new NotFound(`${ref} does not exist`)
@@ -86,7 +72,7 @@ export function createMysqlTracker(
 
   // Moved to the end when already there, as postgres's array_append(array_remove(...)).
   async function setLabel(ref: string, label: string, on: boolean): Promise<WorkUnit> {
-    await transaction(async (conn) => {
+    await transaction(pool, async (conn) => {
       const row = await first('SELECT labels FROM work_unit WHERE ref = ? FOR UPDATE', [ref], conn)
       if (row === undefined) throw new NotFound(`${ref} does not exist`)
       const labels = (row['labels'] as string[]).filter((l) => l !== label)
@@ -108,7 +94,7 @@ export function createMysqlTracker(
 
   // Removes the units with what hangs off them, in one transaction.
   async function remove(units: string[]): Promise<void> {
-    await transaction(async (conn) => {
+    await transaction(pool, async (conn) => {
       await conn.query('DELETE FROM dependency WHERE task IN (?) OR blocked_by IN (?)', [
         units,
         units,
@@ -154,11 +140,14 @@ export function createMysqlTracker(
       const now = ctx.clock.now().toISOString()
       const ref = await refFor(item.ref, refPrefix, nextRef)
       // INSERT ... SELECT, since MySQL will not read the table a VALUES list writes to.
-      await changed(
-        `INSERT INTO work_unit (ref, kind, title, body, status, labels, created_at, updated_at, \`rank\`)
-         SELECT ?, 'item', ?, ?, ?, '[]', ?, ?, COALESCE(MAX(\`rank\`), 0) + 1
-         FROM work_unit WHERE kind = 'item'`,
-        [ref, item.title, item.body, ctx.statuses.toTracker('item', item.status), now, now],
+      await transaction(pool, (conn) =>
+        changed(
+          `INSERT INTO work_unit (ref, kind, title, body, status, labels, created_at, updated_at, \`rank\`)
+           SELECT ?, 'item', ?, ?, ?, '[]', ?, ?, COALESCE(MAX(\`rank\`), 0) + 1
+           FROM work_unit WHERE kind = 'item'`,
+          [ref, item.title, item.body, ctx.statuses.toTracker('item', item.status), now, now],
+          conn,
+        ),
       )
       return get(ref)
     },
@@ -214,7 +203,7 @@ export function createMysqlTracker(
         if ((await get(r)).kind !== 'item') throw new NotFound(`${r} is not an item`)
       if (ref === anchorRef) return
       const before = 'before' in place
-      await transaction(async (conn) => {
+      await transaction(pool, async (conn) => {
         // Every item's rank, locked, so two moves at once do not land on the same spot.
         await conn.query("SELECT `rank` FROM work_unit WHERE kind = 'item' FOR UPDATE")
         const nextTo = async (): Promise<number | undefined> => {
@@ -226,8 +215,8 @@ export function createMysqlTracker(
           const neighbour = (
             await first(
               `SELECT ${before ? 'MAX' : 'MIN'}(\`rank\`) AS r FROM work_unit
-               WHERE kind = 'item' AND ref <> ? AND \`rank\` ${before ? '<' : '>'} ?`,
-              [ref, anchor],
+               WHERE kind = 'item' AND ref NOT IN (?, ?) AND \`rank\` ${before ? '<=' : '>='} ?`,
+              [ref, anchorRef, anchor],
               conn,
             )
           )?.['r']

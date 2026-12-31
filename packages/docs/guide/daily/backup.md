@@ -72,6 +72,8 @@ It doesn't carry secrets, accounts, sessions, API tokens, SSH keys, cards, or th
 
 On import, you tick the parts you want. Each one replaces what the target has, as a whole, and the old version stays in its history. Then the page asks for the secrets those parts need, with the same password boxes as the settings pages. Leave one blank to keep the value already set on the target, if it has the same plugin. A secret written as `${NAME}` in the file is read from the environment when you import, then encrypted and stored.
 
+Everything is checked before anything is written. If an agent can't start with what the file gives it, such as an API key left blank or a plugin folder that isn't on this machine, the import is refused, says why, and changes nothing.
+
 A board's workflow, roadmap and tracker go into the board with the same ID on the target, unless you pick another one in the **Into** menu beside the board's name.
 
 This is the way to share a setup with a teammate, or to carry it over when you change what the store uses. It isn't a backup, since it leaves out the cards and the accounts.

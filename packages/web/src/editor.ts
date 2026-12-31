@@ -247,3 +247,20 @@ export function changedSections(
     .filter(([id, text]) => text !== (sections.find((s) => s.id === id)?.body ?? ''))
   return changed.length === 0 ? undefined : Object.fromEntries(changed)
 }
+
+interface Texts {
+  title: string
+  body: string
+  sections?: readonly { id?: string; body: string }[]
+}
+// Whether two readings of a unit differ in nothing a person edits: moving a card gives it a new
+// version too, which is no one else's edit to look over.
+export function sameTexts(a: Texts, b: Texts): boolean {
+  const texts = (u: Texts) =>
+    JSON.stringify([
+      u.title,
+      u.body,
+      (u.sections ?? []).flatMap((s) => (s.id ? [[s.id, s.body]] : [])),
+    ])
+  return texts(a) === texts(b)
+}

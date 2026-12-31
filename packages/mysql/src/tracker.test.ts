@@ -60,6 +60,12 @@ if (url !== undefined && url !== '') {
     await migrate(pool, 'tracker_migration', TRACKER_MIGRATIONS)
     return {
       tracker: createMysqlTracker(ctx, pool, refPrefix),
+      tieRanks: async (first: string, second: string) => {
+        await pool.query(
+          'UPDATE work_unit a JOIN work_unit b ON a.ref = ? AND b.ref = ? SET b.`rank` = a.`rank`',
+          [first, second],
+        )
+      },
       teardown: async () => {
         await pool.end()
         await s.drop()
@@ -78,6 +84,18 @@ if (url !== undefined && url !== '') {
         await t.deleteItem(b.ref)
         const c = await t.createItem({ title: 'c', body: '', status: 'refining' })
         expect([a.ref, b.ref, c.ref]).toEqual(['APP-1', 'APP-2', 'APP-3'])
+      } finally {
+        await teardown()
+      }
+    })
+
+    it('makes every card of several made at the same moment', async () => {
+      const { tracker: t, teardown } = await tracker('APP')
+      try {
+        const card = { title: 'a', body: '', status: 'refining' }
+        for (let round = 0; round < 5; round++)
+          await Promise.all(Array.from({ length: 10 }, () => t.createItem(card)))
+        expect(await t.list('item', ['refining'])).toHaveLength(50)
       } finally {
         await teardown()
       }

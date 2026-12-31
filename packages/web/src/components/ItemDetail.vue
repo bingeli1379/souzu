@@ -21,7 +21,13 @@ import {
   type ItemDetail,
   type Run,
 } from '../api'
-import { changedSections, draftSections, toStoredMarkdown, type SectionDraft } from '../editor'
+import {
+  changedSections,
+  draftSections,
+  sameTexts,
+  toStoredMarkdown,
+  type SectionDraft,
+} from '../editor'
 import { clickedImage, renderMarkdown } from '../markdown'
 import { TASK_COLOR } from '../task-status'
 import ActivityLine from './ActivityLine.vue'
@@ -33,6 +39,7 @@ import EstimatePicker from './EstimatePicker.vue'
 import MarkdownEditor from './MarkdownEditor.vue'
 import StaleBadge from './StaleBadge.vue'
 import TextSections from './TextSections.vue'
+import TheirVersion from './TheirVersion.vue'
 import { estimates } from '../estimates'
 import { mayChange } from '../viewer'
 import TaskDetail from './TaskDetail.vue'
@@ -65,10 +72,8 @@ const emit = defineEmits<{
   // With the item as read here: opened from the roadmap, it may not be on the board.
   move: [to: string, item: Item]
   deleted: [ref: string]
-  // Off the board until restored from History (D203).
-  archived: [ref: string]
-  // An archive undone from its toast.
-  restored: [ref: string]
+  // Off the board until restored from History (D203), its agent stopped or not.
+  archived: [ref: string, stopped: boolean]
   answered: []
   // From whom to whom, so the board can take it back with Undo (D222).
   assigned: [ref: string, was: string | undefined, now: string | undefined]
@@ -83,6 +88,11 @@ const editing = ref(false)
 const draftTitle = ref('')
 const draftBody = ref('')
 const draftTexts = ref<SectionDraft[]>([])
+// The item the draft started from. What is shown may be read again while editing, with someone
+// else's text in it: saved against that, theirs would be replaced unseen.
+const base = ref<Item>()
+// What someone else saved meanwhile, shown under the draft.
+const theirs = ref<Item>()
 const saving = ref(false)
 const commentDraft = ref('')
 // The comment whose delete waits for a second click.
@@ -408,18 +418,20 @@ function startEdit(): void {
   draftTitle.value = item.value.title
   draftBody.value = item.value.body
   draftTexts.value = draftSections(item.value.sections)
+  base.value = item.value
+  theirs.value = undefined
   editing.value = true
 }
 
 async function save(): Promise<void> {
-  const current = detail.value
-  if (!current) return
+  const from = base.value
+  if (!from) return
   const changes: { title?: string; body?: string; sections?: Record<string, string> } = {}
-  if (draftTitle.value !== current.item.title) changes.title = draftTitle.value
+  if (draftTitle.value !== from.title) changes.title = draftTitle.value
   // An untouched body is not sent: rewriting it could only lose formatting.
   const body = toStoredMarkdown(draftBody.value)
-  if (body !== current.item.body) changes.body = body
-  const texts = changedSections(draftTexts.value, current.item.sections)
+  if (body !== from.body) changes.body = body
+  const texts = changedSections(draftTexts.value, from.sections)
   if (texts !== undefined) changes.sections = texts
   if (Object.keys(changes).length === 0) {
     editing.value = false
@@ -428,8 +440,8 @@ async function save(): Promise<void> {
   saving.value = true
   try {
     const item = await call<Item>(
-      `/api/items/${encodeURIComponent(current.item.ref)}`,
-      sendJson('PATCH', { expectedVersion: current.item.version, ...changes }),
+      `/api/items/${encodeURIComponent(from.ref)}`,
+      sendJson('PATCH', { expectedVersion: from.version, ...changes }),
     )
     if (detail.value) detail.value.item = item
     edits++
@@ -440,6 +452,9 @@ async function save(): Promise<void> {
     if (e instanceof ApiError && e.status === 409 && e.data.item) {
       // Theirs is shown underneath; the draft stays, and saving again replaces theirs.
       if (detail.value) detail.value.item = e.data.item
+      base.value = e.data.item
+      if (sameTexts(e.data.item, from)) return await save()
+      theirs.value = e.data.item
       emit('updated', e.data.item)
       toast.add({
         title: `${e.data.item.ref} was changed by someone else`,
@@ -623,7 +638,6 @@ async function control(action: 'stop' | 'hold' | 'release'): Promise<void> {
   }
 }
 
-// Out of the way rather than gone: History keeps it to restore, as does the toast's Undo.
 async function archive(): Promise<void> {
   const ref = props.itemRef
   try {
@@ -631,22 +645,7 @@ async function archive(): Promise<void> {
       '/api/archived',
       sendJson('POST', { refs: [ref] }),
     )
-    toast.add({
-      title: `Archived ${ref}`,
-      ...(stopped.length > 0 ? { description: 'Its agent stopped.' } : {}),
-      color: 'success',
-      actions: [
-        {
-          label: 'Undo',
-          onClick: () =>
-            void call('/api/archived/restore', sendJson('POST', { refs: [ref] })).then(
-              () => emit('restored', ref),
-              (e: unknown) => toast.add({ title: messageOf(e), color: 'error' }),
-            ),
-        },
-      ],
-    })
-    emit('archived', ref)
+    emit('archived', ref, stopped.length > 0)
     open.value = false
   } catch (e) {
     toast.add({ title: messageOf(e), color: 'error' })
@@ -936,6 +935,7 @@ const DOT: Record<ReturnType<typeof outcomeColor>, string> = {
               <UButton label="Cancel" color="neutral" variant="ghost" @click="editing = false" />
               <UButton label="Save" :loading="saving" @click="save" />
             </div>
+            <TheirVersion v-if="theirs" :key="theirs.version" :unit="theirs" />
           </div>
         </template>
 

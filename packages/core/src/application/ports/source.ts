@@ -7,6 +7,9 @@ export interface SourceIssue {
   // Unique across every repo or project the source could ever point at, e.g. its web URL, so
   // a link kept from another repo never matches one of this repo's issues.
   key: string
+  // Keys it had before, where the source's addresses changed: a link kept under one is still
+  // this issue's.
+  formerKeys?: readonly string[]
   // What people call it, e.g. #12.
   name: string
   url: string
@@ -35,6 +38,10 @@ export interface SourcePort {
   list(): Promise<SourceIssue[]>
   // Whose issues the agents work on, as a tracker's assignee; unset: everyone's (D158).
   readonly assignee?: string
+  // Where its issues live, the same text for the same repo or project however its address was
+  // typed, e.g. github.com/owner/name: one place feeds one board (D245). Unset, two boards on it
+  // are not told apart.
+  readonly place?: string
   // Who issues can be assigned to, for the board's filter.
   people?(): Promise<Person[]>
   // Reads the issue itself, never behind. undefined when it is gone: deleted, moved away, or

@@ -38,8 +38,13 @@ async function load(): Promise<void> {
     ])
     completed.value = done
     archived.value = kept
-    finished.value = {}
-    for (const id of opened.value) await read(id)
+    // What is on the page is read again: a search shows the sprints nobody opened too.
+    const ids =
+      searching.value && 'sprints' in done ? done.sprints.map((s) => s.id) : [...opened.value]
+    finished.value = Object.fromEntries(
+      Object.entries(finished.value).filter(([id]) => ids.includes(id)),
+    )
+    await Promise.all(ids.map(read))
     error.value = ''
   } catch (e) {
     error.value = messageOf(e)
@@ -57,10 +62,9 @@ function follow(ref: string, item: Item | undefined): void {
 defineExpose({ load, follow })
 
 async function read(id: string): Promise<void> {
-  finished.value = {
-    ...finished.value,
-    [id]: await call<Item[]>(`/api/completed/${encodeURIComponent(id)}`),
-  }
+  // Read before the others are copied: several are read at once, and each keeps the rest.
+  const items = await call<Item[]>(`/api/completed/${encodeURIComponent(id)}`)
+  finished.value = { ...finished.value, [id]: items }
 }
 async function toggle(id: string): Promise<void> {
   const next = new Set(opened.value)

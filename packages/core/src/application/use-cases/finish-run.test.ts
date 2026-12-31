@@ -40,7 +40,7 @@ describe('finishRun on a Run stopped because its item is gone (D153)', () => {
       [cancelled('X-2', 'X-1'), true],
     ] as const) {
       const finished: string[] = []
-      const outcome = await finishRun(
+      const { outcome, wrapUp } = await finishRun(
         {
           store: storeStub({
             getRun: () => Promise.resolve(run),
@@ -56,6 +56,7 @@ describe('finishRun on a Run stopped because its item is gone (D153)', () => {
         'run',
         { code: null, signal: 'SIGTERM' },
       )
+      await wrapUp()
       expect(outcome).toBe('cancelled')
       expect(finished).toEqual(['cancelled'])
     }

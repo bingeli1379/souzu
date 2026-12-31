@@ -17,7 +17,9 @@ interface FakeIssue {
 }
 
 // GitHub's issue endpoints as the source calls them, pages of two so paging is exercised.
-function fakeGitHub(repo = 'o/r') {
+// was: a name the repo had before: GETs of it are sent on, and a POST arrives as a GET, as fetch
+// follows a 301.
+function fakeGitHub(repo = 'o/r', was?: string) {
   const issues = new Map<number, FakeIssue>()
   let clock = 0
   const url = (n: number) => `https://github.com/${repo}/issues/${n}`
@@ -47,9 +49,14 @@ function fakeGitHub(repo = 'o/r') {
         : {}),
     }
   }
-  const http: RestClient = async (method, rawPath, body) => {
-    const path = rawPath.replace('https://api.github.com', '')
+  const http: RestClient = async (asked, rawPath, body) => {
+    const given = rawPath.replace('https://api.github.com', '')
+    const old = was !== undefined && given.startsWith(`/repos/${was}`)
+    const path = old ? given.replace(`/repos/${was}`, `/repos/${repo}`) : given
+    const method = old && asked === 'POST' ? 'GET' : asked
     const base = `/repos/${repo}/issues`
+    if (method === 'GET' && path === `/repos/${repo}`)
+      return { status: 200, body: { full_name: repo } }
     if (method === 'GET' && path.startsWith(`${base}?`)) {
       const who = /assignee=([^&]+)/.exec(path)?.[1]
       const open = [...issues.values()].filter(
@@ -232,6 +239,49 @@ describe('github source', () => {
     await source.setParent!(gh.url(child), undefined)
     expect((await listed())[gh.url(child)]?.parent).toBeUndefined()
     expect((await listed())[search.key]?.nests).toBeUndefined()
+  })
+
+  it('keeps the keys of a repo renamed since, and writes to the name it has now', async () => {
+    const gh = fakeGitHub('new/name', 'o/r')
+    const epic = gh.add('Billing', null)
+    const child = gh.add('Invoice', null, { parent: epic })
+    const other = gh.add('Search', null)
+    const key = (n: number) => `https://github.com/o/r/issues/${n}`
+    const open = () => createGitHubSource(gh.http, { repo: 'o/r', token: 't' })
+    const source = open()
+    expect((await source.list()).map((i) => [i.key, i.url, i.parent])).toEqual([
+      [key(epic), gh.url(epic), undefined],
+      [key(child), gh.url(child), key(epic)],
+      [key(other), gh.url(other), undefined],
+    ])
+    // Before any list too, right after a start.
+    expect((await open().get(key(child)))?.issue).toMatchObject({
+      key: key(child),
+      url: gh.url(child),
+      parent: key(epic),
+    })
+    await open().comment(key(child), 'Done.')
+    expect(gh.issues.get(child)?.comments.map((c) => c.body)).toEqual(['Done.'])
+    await open().setParent!(key(child), key(other))
+    expect(gh.issues.get(child)?.parent).toBe(other)
+    expect((await open().createIssue!('Reports')).key).toBe(key(4))
+    await source.close(key(child))
+    expect(gh.issues.get(child)?.state).toBe('closed')
+  })
+
+  it('leaves the key as GitHub gives it when the repo was typed in another case', async () => {
+    const gh = fakeGitHub('O/R', 'o/r')
+    gh.add('one', null)
+    const source = createGitHubSource(gh.http, { repo: 'o/r', token: 't' })
+    expect((await source.list())[0]?.key).toBe('https://github.com/O/R/issues/1')
+    expect((await source.get(gh.url(1)))?.issue.key).toBe('https://github.com/O/R/issues/1')
+  })
+
+  it('says where its issues live, however the repo was typed', () => {
+    const gh = fakeGitHub()
+    const place = (repo: string) => createGitHubSource(gh.http, { repo, token: 't' }).place
+    expect(place('Owner/Name')).toBe('github.com/owner/name')
+    expect(place('owner/name')).toBe('github.com/owner/name')
   })
 
   it('says what is wrong with the options', () => {

@@ -4,7 +4,7 @@ import type mysql from 'mysql2/promise'
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { describe, expect, it } from 'vite-plus/test'
+import { describe, expect, it, vi } from 'vite-plus/test'
 import { openPool } from './database'
 import plugin from './index'
 import { migrate } from './migrate'
@@ -138,6 +138,63 @@ if (url !== undefined && url !== '') {
       })
       expect([run.signal, run.status, run.stderr]).toEqual([null, 0, ''])
     }, 15_000)
+
+    it('finds the live Runs without reading the finished ones, which only pile up', async () => {
+      const s = await scratch()
+      const pool = openPool(url, s.database)
+      try {
+        await migrate(pool, 'store_migration', STORE_MIGRATIONS)
+        const store = createMysqlStore(pool, ctx.clock)
+        const start = (target: string) =>
+          store.createRun({
+            target,
+            item: target,
+            rule: 'split',
+            agent: 'fake',
+            attempt: 1,
+            from: 'ready-to-split',
+            workspace: '/ws',
+            leaseSeconds: 60,
+          })
+        for (let i = 0; i < 50; i++) await store.finishRun((await start(`T-${i}`)).id, 'succeeded')
+        const live = await start('T-live')
+        await pool.query('ANALYZE TABLE run')
+        const asked = vi.spyOn(pool, 'query')
+        expect((await store.liveRuns()).map((r) => r.id)).toEqual([live.id])
+        const sql = asked.mock.calls[0]?.[0] as unknown as string
+        const [plan] = await pool.query<mysql.RowDataPacket[]>(`EXPLAIN ${sql}`)
+        expect(plan[0]).toMatchObject({ key: 'one_live_run', rows: 1 })
+      } finally {
+        await pool.end()
+        await s.drop()
+      }
+    })
+
+    it('takes writes of several engines or people at the same moment', async () => {
+      const s = await scratch()
+      const pool = openPool(url, s.database)
+      try {
+        await migrate(pool, 'store_migration', STORE_MIGRATIONS)
+        const store = createMysqlStore(pool, ctx.clock)
+        const at = '2026-12-31T00:00:00.000Z'
+        const cards = Array.from({ length: 10 }, (_, i) => `T-${i}`)
+        const turned = (i: number) => [...cards.slice(i), ...cards.slice(0, i)]
+        await Promise.all(cards.map((ref) => store.setItemSprint([ref], '1', at)))
+        expect(Object.keys(await store.itemSprints(cards))).toHaveLength(10)
+        expect(Object.values(await store.everySprintMove()).flat()).toHaveLength(10)
+        await Promise.all(
+          cards.map((ref) => store.setStatusHistory(ref, [{ status: 'refining', at }])),
+        )
+        expect(Object.values(await store.everyStatusHistory()).flat()).toHaveLength(10)
+        await Promise.all(cards.map((_, i) => store.setItemEpic(turned(i), 'EPIC-1')))
+        expect(Object.keys(await store.itemEpics(cards))).toHaveLength(10)
+        await Promise.all(cards.map((_, i) => store.setArchived(turned(i), at)))
+        expect(await store.archivedItems()).toHaveLength(10)
+      } finally {
+        await pool.end()
+        await s.drop()
+      }
+    })
 
     it('tells usernames apart by case, as the other stores do', async () => {
       const s = await scratch()
