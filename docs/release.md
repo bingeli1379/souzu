@@ -16,7 +16,7 @@ pnpm verify:plugin-example
 (
   set -e
   out="$(mktemp -d)"
-  for pkg in core testkit server sqlite jira-cloud claude-cli codex-cli fake-runner auth-builtin auth-http postgres mysql mssql mongodb github gitlab cli; do
+  for pkg in core testkit store-rows rest-client git-client server sqlite jira-cloud claude-cli codex-cli fake-runner auth-builtin auth-http postgres mysql mssql mongodb github gitlab cli; do
     pnpm --dir "packages/$pkg" pack --pack-destination "$out"
   done
   printf '%s\n' "$out"
@@ -33,7 +33,8 @@ pnpm verify:plugin-example
 
 第一次要在 npmjs.com 與 GitHub 各設一次：
 
-- 17 個套件各自到 Settings → Trusted publishing 加一個 GitHub Actions 的 trusted publisher：使用者 `bingeli1379`、repo `souzu`、workflow `release.yml`，environment 留空，允許的動作勾 `npm publish` 與 Allow npm dist-tag（預設是關的）。npm 存檔時不檢查，填錯要到發佈時才會失敗；新建的設定兩天內沒有成功發佈過一次就會失效。trusted publishing 會比對 `package.json` 的 `repository.url`，每個套件都寫著這個 repo。
+- 20 個套件各自到 Settings → Trusted publishing 加一個 GitHub Actions 的 trusted publisher：使用者 `bingeli1379`、repo `souzu`、workflow `release.yml`，environment 留空，允許的動作勾 `npm publish` 與 Allow npm dist-tag（預設是關的）。npm 存檔時不檢查，填錯要到發佈時才會失敗；新建的設定兩天內沒有成功發佈過一次就會失效。trusted publishing 會比對 `package.json` 的 `repository.url`，每個套件都寫著這個 repo。
+- 新的套件還沒有設定頁可以填 trusted publisher，推 tag 之前要先在本機發一次：`npm login`，到那個套件的資料夾跑 `pnpm build`、`pnpm pack --out /tmp/new.tgz`、`npm publish /tmp/new.tgz --access public --tag beta`，再照上一條設好。沒先發的話，腳本會停在那一份，排在前面的已經發出去了（用 token 登入的本機發佈不受影響）。
 - ghcr 的 `souzu` image 在 package 設定的 Manage Actions access 給 `souzu` repo Write，workflow 的 `GITHUB_TOKEN` 才推得上去。
 
 本機還是可以跑 `pnpm release:publish`，例如 Actions 壞掉的時候：npm 沒登入就先 `npm login`，每一份都要在瀏覽器確認，沒有終端機的 shell 會回 `EOTP`（D166），`docker login ghcr.io` 要有 `write:packages` 的 classic token，`gh` 用 repo 主人 `bingeli1379` 的登入。加 `--no-image` 就只發 npm；加 `--dry-run` 只讓 npm 檢查每份 tarball，不發也不建 image。第一次推上去的 image package 預設是 private，要到 GitHub 的 package 設定改成 public（D166）。

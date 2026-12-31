@@ -21,6 +21,7 @@ const PACKAGES = [
   'testkit',
   'store-rows',
   'rest-client',
+  'git-client',
   'server',
   'sqlite',
   'jira-cloud',

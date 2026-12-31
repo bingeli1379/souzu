@@ -81,4 +81,4 @@ docker exec souzu souzu plugin add souzu-plugin-memory
 
 ## 共用的小工具
 
-Souzu 自己的 plugin 共用的東西放在另外兩個公開的 package，你的 plugin 也可以用。`@souzu/store-rows` 把 SQL 資料庫讀出來的資料轉成 core 的型別（Run、Account、Comment 等），給接在 SQL 資料庫上的 store 或 tracker 用。`@souzu/rest-client` 是帶逾時的 fetch，回應不是 JSON 時保留原文，也會照 `Link` header 翻頁，給接在 REST API 後面的 issue 來源用。兩個都把 `@souzu/core` 列成 peer，版本要跟 core 一起升。
+Souzu 自己的 plugin 共用的東西放在另外三個公開的 package，你的 plugin 也可以用。`@souzu/store-rows` 把 SQL 資料庫讀出來的資料轉成 core 的型別（Run、Account、Comment 等），給接在 SQL 資料庫上的 store 或 tracker 用。`@souzu/rest-client` 是帶逾時的 fetch，回應不是 JSON 時保留原文，也會照 `Link` header 翻頁，給接在 REST API 後面的 issue 來源用。`@souzu/git-client` 用來執行 git，有逾時，不會停下來等人輸入密碼，失敗時給的是 git 自己的錯誤那一行，給要從 repo 抓東西的 plugin 用。版本要跟 core 一起升。

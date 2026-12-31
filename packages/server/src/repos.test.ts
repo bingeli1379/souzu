@@ -103,6 +103,16 @@ describe('the repositories agents work in (D120)', () => {
     expect(live.view().repos[0]?.fetchedAt).toBe('2026-12-02T00:00:30.000Z')
   })
 
+  it('goes on with a clone whose first setup was cut short', async () => {
+    const repo = remote()
+    const { live, dataDir } = setup()
+    const path = join(dataDir, 'repos', 'souzu.git')
+    execFileSync('git', ['init', '--bare', '-q', path])
+    await live.save(admin, undefined, { repos: { souzu: { url: repo.url } } })
+    expect(live.view().repos[0]?.error).toBeUndefined()
+    expect(gitIn(path, 'rev-parse', 'origin/trunk')).toBe(repo.head())
+  })
+
   it('shows a repository it cannot reach on the page, and saves it all the same', async () => {
     // A git that speaks the machine's language is still read (it does on macOS with Homebrew's).
     vi.stubEnv('LC_ALL', 'zh_TW.UTF-8')

@@ -6,7 +6,7 @@ import {
   type Clock,
   type StorePort,
 } from '@souzu/core'
-import { spawn } from 'node:child_process'
+import { git as runGit } from '@souzu/git-client'
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, sep } from 'node:path'
 import type { Secrets } from './secrets'
@@ -105,6 +105,14 @@ function where(url: string): string {
 const sshCommandFor = (keyFile: string): string =>
   `ssh -i '${keyFile}' -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new`
 
+// ssh reads a key from a file, readable by this user alone.
+export function writeKeyFiles(dataDir: string, keys: Record<string, string>): void {
+  const dir = join(dataDir, 'repos', 'keys')
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  for (const [name, key] of Object.entries(keys))
+    writeFileSync(join(dir, name), `${key}\n`, { mode: 0o600 })
+}
+
 // The entry with a key a url falls under, from the settings alone: `souzu doctor` uses it on
 // the key files the engine wrote.
 export function gitAccessOf(
@@ -134,36 +142,7 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 // The first clone of a large repository takes a while; past this it is taken for stuck.
 const GIT_TIMEOUT_MS = 10 * 60 * 1000
 
-function git(args: string[]): Promise<string> {
-  return new Promise((resolve, reject) => {
-    // Never a prompt for a password: a repository this machine cannot read fails instead.
-    const proc = spawn('git', args, {
-      // In English whatever the machine's language, for what it says to be found below.
-      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
-    let out = ''
-    let err = ''
-    proc.stdout.setEncoding('utf8').on('data', (d: string) => (out += d))
-    proc.stderr.setEncoding('utf8').on('data', (d: string) => (err += d))
-    const timer = setTimeout(() => proc.kill('SIGKILL'), GIT_TIMEOUT_MS)
-    proc.on('error', (e) => {
-      clearTimeout(timer)
-      reject(e)
-    })
-    proc.on('close', (code) => {
-      clearTimeout(timer)
-      if (code === 0) resolve(out.trim())
-      else {
-        // git's own words are on its fatal or error line; the lines after only give advice,
-        // e.g. "Please make sure you have the correct access rights".
-        const lines = err.trim().split('\n')
-        const said = lines.find((l) => /^(fatal|error): /.test(l))?.replace(/^\w+: /, '')
-        reject(new Error(said ?? (lines.at(-1) || `git ${args[2] ?? ''} failed`)))
-      }
-    })
-  })
-}
+const git = (args: string[]): Promise<string> => runGit(args, { timeoutMs: GIT_TIMEOUT_MS })
 
 // The repositories as last saved, their keys opened.
 export async function readRepoSettings(
@@ -296,12 +275,9 @@ export function createLiveRepos(
   const pathOf = (name: string): string => join(dir, `${name}.git`)
   const keysDir = join(dir, 'keys')
 
-  // ssh reads a key from a file: each one saved is written out, readable by this user alone,
-  // and one taken off is deleted.
+  // Each key saved is written out, and one taken off is deleted.
   function writeKeys(): void {
-    mkdirSync(keysDir, { recursive: true, mode: 0o700 })
-    for (const [name, key] of Object.entries(settings.keys))
-      writeFileSync(join(keysDir, name), `${key}\n`, { mode: 0o600 })
+    writeKeyFiles(deps.dataDir, settings.keys)
     const kept = new Set(Object.keys(settings.keys).map((k) => k.toLowerCase()))
     for (const file of readdirSync(keysDir))
       if (!kept.has(file.toLowerCase())) rmSync(join(keysDir, file), { force: true })
@@ -311,18 +287,11 @@ export function createLiveRepos(
   async function fetchOne(name: string, repo: RepoSettings): Promise<void> {
     const path = pathOf(name)
     mkdirSync(dirname(path), { recursive: true })
-    if (!existsSync(path)) {
-      await git(['init', '--bare', '-q', path])
-      await git(['-C', path, 'remote', 'add', 'origin', repo.url])
-      // Branches land as origin/*, so a worktree starts from what the remote has now.
-      await git([
-        '-C',
-        path,
-        'config',
-        'remote.origin.fetch',
-        '+refs/heads/*:refs/remotes/origin/*',
-      ])
-    } else await git(['-C', path, 'remote', 'set-url', 'origin', repo.url])
+    if (!existsSync(join(path, 'HEAD'))) await git(['init', '--bare', '-q', path])
+    // Set every time, so a clone whose first setup was cut short is made whole.
+    await git(['-C', path, 'config', 'remote.origin.url', repo.url])
+    // Branches land as origin/*, so a worktree starts from what the remote has now.
+    await git(['-C', path, 'config', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*'])
     if (repo.key === undefined)
       await git(['-C', path, 'config', '--unset-all', 'core.sshCommand']).catch(() => {})
     else {

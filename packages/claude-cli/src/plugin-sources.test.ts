@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vite-plus/test'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { callableSkills, createPluginSet, gitSource, marketplaceOf } from './plugin-sources'
 
 // A repository to fetch from: a plugin under plugins/foo and a single skill under skills/bar.
@@ -37,6 +37,8 @@ const context = () => {
 }
 
 describe('where an agent plugin comes from (D118)', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
   it('reads GitHub and GitLab pages, any git URL with #ref:folder, and the rest as a folder', () => {
     expect(gitSource('https://github.com/acme/skills')).toEqual({
       url: 'https://github.com/acme/skills.git',
@@ -193,6 +195,20 @@ describe('where an agent plugin comes from (D118)', () => {
     later(61 * 60 * 1000)
     set.refreshIfStale()
     await expect.poll(() => set.fetched()[0]?.commit).toBe(next)
+  })
+
+  it('fetches once git is there, after a first try on a machine without it', async () => {
+    const repo = remote()
+    const { ctx } = context()
+    const line = `${repo.url}#main:plugins/foo`
+    const set = createPluginSet([line], ctx)
+    vi.stubEnv('PATH', '/nowhere')
+    expect((await set.update())[0]?.error).toContain('ENOENT')
+    await expect(marketplaceOf(line, ctx)).rejects.toThrow('ENOENT')
+    vi.unstubAllEnvs()
+    const [fetched] = await set.update()
+    expect(fetched?.error).toBeUndefined()
+    expect(fetched?.commit).toBe(repo.head())
   })
 
   it('says which folder the repository does not have', async () => {

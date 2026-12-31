@@ -1,0 +1,3 @@
+# @souzu/git-client
+
+The git command that the engine and a souzu plugin fetching from a repository need: `git(args, { timeoutMs, sshCommand })` answers with what git printed and fails with git's own `fatal:` or `error:` line, read in English whatever the machine's language. It never waits on a person: it has no terminal, so git and ssh fail where they would ask for a password, a passphrase or whether to trust a host. Past the timeout git and everything it started are ended, with time to remove its lock files, and the same happens when the process that called it exits. What to run, and what to do when it fails, stays with the caller.

@@ -29,6 +29,7 @@
     "@hono/node-server": "2.1.13",
     "@modelcontextprotocol/sdk": "1.32.3",
     "@souzu/core": "workspace:*",
+    "@souzu/git-client": "workspace:*",
     "hono": "5.0.5",
     "zod": "4.6.7"
   },
