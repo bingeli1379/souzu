@@ -20,5 +20,8 @@ export function parseJsonc(text: string): unknown {
       i++
     }
   }
-  return JSON.parse(out.replace(/,(\s*[}\]])/g, '$1'))
+  // Strings are matched first and kept whole, so a comma inside one is never a trailing one.
+  return JSON.parse(
+    out.replace(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, (_, text?: string) => text ?? ''),
+  )
 }
