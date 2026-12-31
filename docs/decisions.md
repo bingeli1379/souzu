@@ -3054,7 +3054,7 @@
   - issue 的 key 仍用設定裡的名字，`url` 用現在的網址，所以不會重拉一次卡片。
   - 寫入直接打現在的名字。GitLab 對舊路徑的寫入回 405；GitHub 若回 301，`fetch` 會把 POST 變成 GET，看起來成功其實沒寫（GitHub 實際回哪一種沒驗過）。
   - 限制：設定的大小寫跟對方不同，之後又改名時，舊連結對不上，會重拉一次。
-- 還沒處理：自架 GitLab 升級後，網址從 `/-/issues/` 變成 `/-/work_items/` 時會重拉一次。adapter 不知道舊連結存的是哪一種，要在 core 比對時當成同一張。
+- 網址換格式：GitLab 的 issue 會從 `/-/issues/N` 變成 `/-/work_items/N`。`SourceIssue` 多選填的 `formerKeys`，GitLab 帶上另一種寫法，同步時對得到舊連結的就沿用舊 key，不重拉。
 
 ## D248 起 engine 先佔 port、匯入先試 agent、git 不碰終端機
 
@@ -3062,7 +3062,7 @@
 - 起 engine（修改 D127、D141）：
   - 讀完 config 就先佔 port，之後才開 store、收掉上一個 engine 留下的 agent、碰 tracker。原本先收 agent 才發現 port 被佔，前景多打一次 `souzu start` 會把正在跑的 agent 全部 SIGKILL。
   - port 被佔時每 0.1 秒重試，約 3 秒後才報錯；engine 收到停止訊號時先放掉 port。這是為了 `pnpm dev` 重啟時新舊重疊。起好之前收到的請求會等到看板好了才回。
-  - 代價：同一個 `dataDir` 用不同 port 起兩個 engine 仍然擋不到。
+  - 佔到 port 之後再看 pid 檔：同一個 `dataDir` 有別的 engine 活著，等約 3 秒還在就拒絕，換 port 也一樣。原本第二顆會殺掉第一顆的 agent。pid 可能在當機或重開機後給了別的程式，所以比對開始時間：比 pid 檔還晚開始的不是 engine。讀不到開始時間時（沒有 `ps`）照舊放行。
 - 匯入 agents（修改 D167）：寫入前先照下次啟動的方式把 runner 建一次，建不起來就整包拒絕，錯誤用 plugin 自己的話。原本會存進去，engine 重開就掛掉，也進不了頁面修。檔案帶來的 SSH key 只在檢查時暫放 `dataDir`，檢查完就刪。
 - Stop：CLI 自己結束了，但它開的子程序還握著輸出時，Run 還算在跑，訊號照樣送給整個 process group，到輸出都關掉為止。
 - git（補 D120、D215）：
