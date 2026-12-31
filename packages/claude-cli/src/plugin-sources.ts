@@ -10,6 +10,7 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
@@ -51,7 +52,7 @@ export function gitSource(line: string): GitSource | undefined {
 
 const pinned = (source: GitSource): boolean => /^[0-9a-f]{40}$/.test(source.ref ?? '')
 
-// A fetched version stays this long after a newer one, for a Run that started on it.
+// A fetched version stays this long after a newer one replaced it, for a Run that started on it.
 const KEEP_MS = 7 * 24 * 60 * 60 * 1000
 // A branch is looked at again at most this often, when a Run starts.
 const STALE_MS = 60 * 60 * 1000
@@ -134,6 +135,15 @@ export interface PluginSet {
   refreshIfStale(): void
 }
 
+// What an earlier fetch left under a source's folder, in use until the next one.
+function held(home: string): { commit: string; dir: string } | undefined {
+  const current = join(home, 'current')
+  if (!existsSync(current)) return undefined
+  const commit = readFileSync(current, 'utf8').trim()
+  const dir = join(home, commit)
+  return existsSync(dir) ? { commit, dir } : undefined
+}
+
 export function createPluginSet(
   lines: string[],
   ctx: { configDir: string; dataDir: string; clock: Clock; gitAccess?: Access },
@@ -153,12 +163,7 @@ export function createPluginSet(
     }
     const home = join(root, hash(`${fromGit.url}#${fromGit.ref ?? ''}:${fromGit.path}`))
     const name = basename(fromGit.path || fromGit.url.replace(/\.git$/, ''))
-    // What an earlier fetch left, in use until the next one.
-    const current = join(home, 'current')
-    const commit = existsSync(current) ? readFileSync(current, 'utf8').trim() : undefined
-    return commit !== undefined && existsSync(join(home, commit))
-      ? { source, name, git: fromGit, home, commit, dir: join(home, commit) }
-      : { source, name, git: fromGit, home }
+    return { source, name, git: fromGit, home, ...held(home) }
   })
 
   // Folders of one repository and ref share one clone and one fetch.
@@ -233,6 +238,10 @@ export function createPluginSet(
       rmSync(tmp, { recursive: true, force: true })
     }
     writeFileSync(join(home, 'current'), commit)
+    // Its week starts now: the folder's own time is its commit's, or when it was fetched, and a
+    // Run may have started on it a moment ago.
+    if (entry.dir !== undefined && entry.dir !== dir && existsSync(entry.dir))
+      utimesSync(entry.dir, ctx.clock.now(), ctx.clock.now())
     entry.commit = commit
     entry.dir = dir
     for (const old of readdirSync(home))
@@ -313,6 +322,9 @@ export function createPluginSet(
     },
     refreshIfStale() {
       const now = ctx.clock.now().getTime()
+      // Another agent on the same source moved on more than a week ago, and this one's went.
+      for (const e of fetchedOnes())
+        if (e.dir !== undefined && !existsSync(e.dir)) Object.assign(e, held(e.home))
       for (const e of fetchedOnes())
         if (!pinned(e.git) && !checking.has(e) && now - (e.checkedAt?.getTime() ?? 0) > STALE_MS)
           void check(e)

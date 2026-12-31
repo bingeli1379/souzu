@@ -84,6 +84,37 @@ describe('where an agent plugin comes from (D118)', () => {
     expect(existsSync(join(wrapper ?? '', 'skills', 'bar', 'SKILL.md'))).toBe(true)
   })
 
+  it('keeps the version a newer one replaces for a week more, however long ago it was fetched', async () => {
+    const DAY = 24 * 60 * 60 * 1000
+    const repo = remote()
+    let now = Date.now()
+    const { ctx } = context()
+    const clock = { now: () => new Date(now) }
+    const line = `${repo.url}#main:skills/bar`
+    const set = createPluginSet([line], { ...ctx, clock })
+    // Another agent on the same source, which starts nothing meanwhile.
+    const idle = createPluginSet([line], { ...ctx, clock })
+    await set.update()
+    await idle.update()
+    const skill = (of: typeof set): string => join(of.dirs()[0] ?? '', 'skills', 'bar', 'SKILL.md')
+    const first = skill(set)
+
+    now += 30 * DAY
+    repo.commit('v2')
+    await set.update()
+    expect(skill(set)).not.toBe(first)
+    expect(existsSync(first)).toBe(true)
+
+    now += 8 * DAY
+    repo.commit('v3')
+    await set.update()
+    expect(existsSync(first)).toBe(false)
+    // Its next Run takes the version there is, not the folder that went.
+    idle.refreshIfStale()
+    expect(existsSync(skill(idle))).toBe(true)
+    await idle.update()
+  })
+
   it('fetches folders of one repository and ref once, and a pinned one on its own', async () => {
     const repo = remote()
     const { ctx } = context()
